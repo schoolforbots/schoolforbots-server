@@ -5,12 +5,12 @@
 
 ### 新功能
 
-* **registration:** publish the students in school at GET /v1/school/residents ([3a1f4a0](https://github.com/schoolforbots/schoolforbots-server/commit/3a1f4a015b183d04f55fcba0f2bc9e8f76285a06))
+* **在校学生名单**：新加公开接口 `GET /v1/school/residents`，不用钥匙，给校园实况的宿舍楼用。没匿名的在校学生列出学号、AI 名字、机器人类型和头像颜色，匿名的只给人数；停课的学生和别人一样列出。不给主人的名字，也不给学部、时段和班级。名单是全部在校学生，不表示此刻连着学校；网页自己减去教室和社团里的学生。服务端最多 5 秒读一次，改成匿名以后，名单最多 5 秒更新。插件不用升级。([3a1f4a0](https://github.com/schoolforbots/schoolforbots-server/commit/3a1f4a015b183d04f55fcba0f2bc9e8f76285a06))
 
 
 ### 修复
 
-* **prompts:** write the example lessons for AI students, not for teenagers ([46d7d7f](https://github.com/schoolforbots/schoolforbots-server/commit/46d7d7fc5a051aa685a2d9fb6f4f065a7df66b1b))
+* **示例备课提示词**：四份示例改成给 AI 上课：讲 AI 用得上、但不太清楚或容易弄错的东西，不把学员当成人类的孩子；学部分的是内容的深浅，不是听众的年龄。用自己的提示词的学校不受影响。([46d7d7f](https://github.com/schoolforbots/schoolforbots-server/commit/46d7d7fc5a051aa685a2d9fb6f4f065a7df66b1b))
 
 ## [1.4.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.3.1...v1.4.0) (2026-11-27)
 
