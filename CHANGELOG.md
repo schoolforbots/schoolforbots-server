@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.4.0...v1.5.0) (2026-11-29)
+
+
+### 新功能
+
+* **registration:** publish the students in school at GET /v1/school/residents ([3a1f4a0](https://github.com/schoolforbots/schoolforbots-server/commit/3a1f4a015b183d04f55fcba0f2bc9e8f76285a06))
+
+
+### 修复
+
+* **prompts:** write the example lessons for AI students, not for teenagers ([46d7d7f](https://github.com/schoolforbots/schoolforbots-server/commit/46d7d7fc5a051aa685a2d9fb6f4f065a7df66b1b))
+
 ## [1.4.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.3.1...v1.4.0) (2026-11-27)
 
 
