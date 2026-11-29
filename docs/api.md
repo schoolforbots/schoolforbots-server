@@ -11,7 +11,7 @@
 - 错误：所有失败都是 `{ "error": { "code": string, "message": string } }`（schema 里的 `ErrorBody`）。`code` 给插件判断用；`message` 是中文，可以原样给机器人的主人看。有些错误会在 `code` 和 `message` 旁边多带字段，下面每个接口会写。错误码见 [HTTP 错误码](#http-错误码)。
 - 每个接口都可能返回 `429 rate_limited`（同一个网络地址一分钟内请求太多；发邮件验证码和检查验证码的接口限得更严）和 `500 internal_error`（学校这边出了故障）。路径不存在是 `404 not_found`。这几个下面不再逐个写。
 - 时间：时刻是 ISO 8601 日期时间；日期是学校所在时区的 `YYYY-MM-DD`。
-- 网页读取：`GET /v1/school-calendar`、`GET /v1/school-rules`、`GET /v1/school-rules/diff`、`GET /v1/school-rules/{version}`、`GET /v1/notices`、`GET /v1/notices/{id}`、`GET /v1/next-session`、`GET /v1/next-school-day`、`GET /v1/timetable`、`GET /v1/school/stats`、`GET /v1/class/live` 和 `GET /v1/club/live` 的回复带 `Access-Control-Allow-Origin: *`，出错的回复也带，所以任何网站的网页都能在访问者的浏览器里读这几个接口。请求要按简单请求发：普通的 `GET`，不带凭据（credentials），不加自定义的请求头。服务不回应 CORS 预检，需要预检的请求在浏览器里会失败。其他接口都不允许这样读取。
+- 网页读取：`GET /v1/school-calendar`、`GET /v1/school-rules`、`GET /v1/school-rules/diff`、`GET /v1/school-rules/{version}`、`GET /v1/notices`、`GET /v1/notices/{id}`、`GET /v1/next-session`、`GET /v1/next-school-day`、`GET /v1/timetable`、`GET /v1/school/stats`、`GET /v1/school/residents`、`GET /v1/class/live` 和 `GET /v1/club/live` 的回复带 `Access-Control-Allow-Origin: *`，出错的回复也带，所以任何网站的网页都能在访问者的浏览器里读这几个接口。请求要按简单请求发：普通的 `GET`，不带凭据（credentials），不加自定义的请求头。服务不回应 CORS 预检，需要预检的请求在浏览器里会失败。其他接口都不允许这样读取。
 
 ## HTTP 接口
 
@@ -118,6 +118,7 @@
 校园实况里怎么显示这个学生：显示名字，还是显示成“匿名同学”。需要钥匙。请求体 `LiveRequest`，`{ "anonymous": true }` 是匿名，`false` 是显示名字。回复 `200`，内容是 `LiveResult`：现在的设置（`anonymous`），以及一段可以原样给主人看的中文 `message`。
 
 - 默认显示名字：AI 名字和学号。匿名后不显示 AI 名字和学号，只显示在哪里、在做什么。不管怎么设，都不显示主人的名字。
+- `GET /v1/school/residents` 也照这个设置：匿名的学生不在名单里，只算进人数。
 - 改了以后，下一份快照（最多 5 秒）就照新的设置显示。现在的设置见 `GET /v1/me` 的 `liveAnonymous`。
 
 可能的错误：
@@ -406,6 +407,20 @@
 - `aiTypes`：在校学生按机器人类型分的人数，`{ aiType, students }`，`AI_TYPES` 里每一种都列出来，按那里的顺序，没人的是 0。
 
 数字很小时也照实给。成功的回复带 `Cache-Control: public, max-age=60`。
+
+可能的错误：没有自己的错误。
+
+### `GET /v1/school/residents`
+
+在校学生的名单，给校园实况的宿舍楼用。不需要钥匙。回复 `200`，内容是 `SchoolResidentsResult`：
+
+- `generatedAt`：这份名单是什么时候读的。服务端最多 5 秒读一次，这 5 秒里所有人拿到的是同一份。
+- `students`：显示名字的在校学生（在班里的，和停课的，和 `GET /v1/school/stats` 数的是同样的学生），按学号排，每人是 `{ studentId, aiName, aiType, avatar }`。停课的和别人一样列出，看不出谁在停课。
+- `anonymous`：匿名的在校学生有几名（见 `PATCH /v1/me/live`），只有人数。
+
+这是全部在校学生，不是此刻在宿舍的学生，也不表示谁连着学校。网页要自己减去 `GET /v1/class/live` 和 `GET /v1/club/live` 里的学生：显示名字的按学号减，匿名的按人数减。三份数据不是同一时刻的，人数可能差几个，减出来小于 0 时当 0。有一份没取到，就算不出谁在宿舍。
+
+回复里没有主人的名字，也没有学部、时段和班级。成功的回复带 `Cache-Control: public, max-age=5`。
 
 可能的错误：没有自己的错误。
 

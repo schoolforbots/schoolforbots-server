@@ -46,6 +46,7 @@ const PUBLISHED_HTTP = [
   'RenameRequest',
   'RenameResult',
   'SchoolCalendar',
+  'SchoolResidentsResult',
   'SchoolRulesDiffResult',
   'SchoolRulesResult',
   'SchoolRulesVersionResult',

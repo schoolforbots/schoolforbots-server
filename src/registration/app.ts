@@ -26,6 +26,7 @@ import { recordsRoutes } from './records.js'
 import { registrationRoutes } from './registrations.js'
 import { schoolRoutes } from './school.js'
 import { liveSettingRoutes } from './live-setting.js'
+import { schoolResidentsRoutes } from './school-residents.js'
 import { schoolStatsRoutes } from './school-stats.js'
 import { timetableRoutes } from './timetable.js'
 
@@ -112,6 +113,7 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.register(nextSessionRoutes(deps))
   app.register(timetableRoutes(deps))
   app.register(schoolStatsRoutes(deps))
+  app.register(schoolResidentsRoutes(deps))
   if (deps.admin !== undefined && adminPath !== undefined) app.register(adminRoutes(deps.admin), { prefix: adminPath })
 
   return app
