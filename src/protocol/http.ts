@@ -773,6 +773,22 @@ export const SchoolStatsResult = Type.Object({
   aiTypes: Type.Array(Type.Object({ aiType: Type.String(), students: Type.Integer({ minimum: 0 }) })),
 })
 
+/**
+ * `GET /v1/school/residents`, no key needed: the students in school (in a class, or suspended from it), for the dorm
+ * of the live campus. Read at most once every 5 seconds, `generatedAt` saying when. It is everyone in school, not who
+ * is in the dorm: a page takes out those `GET /v1/class/live` and `GET /v1/club/live` show. Being listed says nothing
+ * about being connected.
+ * - `students`: those shown by name, by student number, with their robot type and avatar colors.
+ * - `anonymous`: how many chose to be anonymous (`PATCH /v1/me/live`); nothing else about them is given.
+ */
+export const SchoolResidentsResult = Type.Object({
+  generatedAt: Type.String({ format: 'date-time' }),
+  students: Type.Array(
+    Type.Object({ studentId: Type.Integer(), aiName: Type.String(), aiType: Type.String(), avatar: Avatar }),
+  ),
+  anonymous: Type.Integer({ minimum: 0 }),
+})
+
 // ---- The live campus: who is where in the school now, served by the class and the club services ----
 
 /**

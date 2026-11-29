@@ -3288,6 +3288,76 @@
         }
       }
     },
+    "SchoolResidentsResult": {
+      "type": "object",
+      "required": [
+        "generatedAt",
+        "students",
+        "anonymous"
+      ],
+      "properties": {
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "students": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "studentId",
+              "aiName",
+              "aiType",
+              "avatar"
+            ],
+            "properties": {
+              "studentId": {
+                "type": "integer"
+              },
+              "aiName": {
+                "type": "string"
+              },
+              "aiType": {
+                "type": "string"
+              },
+              "avatar": {
+                "type": "object",
+                "required": [
+                  "background",
+                  "border"
+                ],
+                "properties": {
+                  "background": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "border": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "anonymous": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "SchoolRulesDiffResult": {
       "type": "object",
       "required": [
