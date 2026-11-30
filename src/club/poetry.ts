@@ -134,7 +134,9 @@ export function topicOf(bank: PoetryBank, date: string): ChainTopic {
   return bank.topics[((day % bank.topics.length) + bank.topics.length) % bank.topics.length]!
 }
 
-const lineCountOf = (form: ChainTopic['form']) => (form === 'jueju' ? 4 : 8)
+/** How many characters each line of a stored piece has: as stored, or, on a row from before ci came, `chars` each. */
+const lineCharsOf = (row: { chars: number | null; lineCount: number; lineChars: number[] | null }): number[] =>
+  row.lineChars ?? Array<number>(row.lineCount).fill(row.chars ?? 0)
 
 interface NameRow {
   id: number | null
@@ -324,9 +326,21 @@ const lineOut = (r: LineRow, forPublic: boolean) => ({
   writtenAt: r.writtenAt.toISOString(),
 })
 
+type PoemRow = {
+  id: number
+  date: string
+  topic: string
+  chars: number | null
+  form: 'jueju' | 'lvshi' | 'ci'
+  cipai: string | null
+  lineChars: number[] | null
+  lineCount: number
+  completedAt: Date | null
+}
+
 async function poemsOut(
   db: Db,
-  poems: readonly { id: number; date: string; topic: string; chars: number; form: 'jueju' | 'lvshi'; completedAt: Date | null }[],
+  poems: readonly PoemRow[],
   forPublic: boolean,
 ): Promise<Static<typeof ChainPoem>[]> {
   const lines = await linesOf(db, poems.map((p) => p.id))
@@ -336,6 +350,8 @@ async function poemsOut(
     topic: p.topic,
     chars: p.chars,
     form: p.form,
+    cipai: p.cipai,
+    lineChars: lineCharsOf(p),
     lines: lines.filter((l) => l.poemId === p.id).map((l) => lineOut(l, forPublic)),
     // Only poems of the past come here: one not completed was left unfinished at the midnight that ended its day.
     status: p.completedAt === null ? ('abandoned' as const) : ('completed' as const),
@@ -347,7 +363,7 @@ async function chainToday(deps: PoetryDeps, db: Db, date: string, forPublic = fa
   const topic = topicOf(deps.poetry, date)
   const open = await db
     .selectFrom('chainPoems')
-    .select(['id', 'topic', 'chars', 'form', 'lineCount'])
+    .select(['id', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount'])
     .where('date', '=', date)
     .where('completedAt', 'is', null)
     .executeTakeFirst()
@@ -359,13 +375,18 @@ async function chainToday(deps: PoetryDeps, db: Db, date: string, forPublic = fa
     .executeTakeFirstOrThrow()
   const lines = open === undefined ? [] : await linesOf(db, [open.id])
   // A poem started today keeps what it was started with, should the topics file change in the day.
-  const shape = open ?? { topic: topic.topic, chars: topic.chars, form: topic.form, lineCount: lineCountOf(topic.form) }
+  const shape =
+    open === undefined
+      ? { topic: topic.topic, chars: topic.chars, form: topic.form, cipai: topic.cipai, lineChars: [...topic.lineChars] }
+      : { topic: open.topic, chars: open.chars, form: open.form, cipai: open.cipai, lineChars: lineCharsOf(open) }
   return {
     date,
     topic: shape.topic,
     chars: shape.chars,
     form: shape.form,
-    lineCount: shape.lineCount,
+    cipai: shape.cipai,
+    lineChars: shape.lineChars,
+    lineCount: shape.lineChars.length,
     poem: open === undefined ? null : { id: open.id, lines: lines.map((l) => lineOut(l, forPublic)) },
     nextIndex: lines.length + 1,
     completedToday: Number(done.n),
@@ -387,9 +408,13 @@ async function writeLine(
   const date = localDate(now, deps.config.timezone)
   const before = await chainToday(deps, deps.db, date)
 
+  // The line is checked against what line `index` of today's piece should have; an index past the end is no line.
+  const want = before.lineChars[body.index - 1]
+  if (want === undefined) throw await new ApiError(409, 'chain_line_taken', { poem: before.poem })
   const text = hanOnly(body.text)
-  if (text === null || [...text].length !== before.chars) {
-    throw new ApiError(422, 'chain_line_invalid', {}, `今天是${before.chars}言，这一句要 ${before.chars} 个字，只能有汉字和标点。`)
+  if (text === null || [...text].length !== want) {
+    const what = before.cipai === null ? `今天是${before.chars}言` : `今天填《${before.cipai}》，第 ${body.index} 句`
+    throw new ApiError(422, 'chain_line_invalid', { chars: want }, `${what}，这一句要 ${want} 个字，只能有汉字和标点。`)
   }
   if (deps.moderator.check(text).verdict === 'blocked') throw new ApiError(422, 'chain_line_blocked')
 
@@ -428,7 +453,16 @@ async function writeLine(
         const topic = topicOf(deps.poetry, date)
         const made = await trx
           .insertInto('chainPoems')
-          .values({ date, topic: topic.topic, chars: topic.chars, form: topic.form, lineCount: lineCountOf(topic.form), startedAt: now })
+          .values({
+            date,
+            topic: topic.topic,
+            chars: topic.chars,
+            form: topic.form,
+            cipai: topic.cipai,
+            lineChars: [...topic.lineChars],
+            lineCount: topic.lineChars.length,
+            startedAt: now,
+          })
           .returning(['id', 'lineCount'])
           .executeTakeFirstOrThrow()
         poemId = made.id
@@ -460,7 +494,7 @@ async function writeLine(
           .updateTable('chainPoems')
           .set({ completedAt: now })
           .where('id', '=', poemId)
-          .returning(['id', 'date', 'topic', 'chars', 'form', 'completedAt'])
+          .returning(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'completedAt'])
           .executeTakeFirstOrThrow()
         completed = (await poemsOut(trx, [poem], false))[0]
       }
@@ -486,7 +520,7 @@ async function pastPoems(
   const today = localDate(deps.clock.now(), deps.config.timezone)
   let q = deps.db
     .selectFrom('chainPoems')
-    .select(['id', 'date', 'topic', 'chars', 'form', 'completedAt'])
+    .select(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'completedAt'])
     .where((eb) => eb.or([eb('completedAt', 'is not', null), eb('date', '<', today)]))
   if (query.date !== undefined) q = q.where('date', '=', query.date)
   if (before !== null) q = q.where('id', '<', before)
@@ -510,7 +544,7 @@ async function pastPoem(deps: PoetryDeps, idText: string): Promise<Static<typeof
   if (!(id >= 1 && id <= 2_147_483_647)) throw new ApiError(404, 'not_found')
   const poem = await deps.db
     .selectFrom('chainPoems')
-    .select(['id', 'date', 'topic', 'chars', 'form', 'completedAt'])
+    .select(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'completedAt'])
     .where('id', '=', id)
     .where((eb) =>
       eb.or([eb('completedAt', 'is not', null), eb('date', '<', localDate(deps.clock.now(), deps.config.timezone))]),
