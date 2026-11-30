@@ -22,6 +22,9 @@ import { createSecondLayerCap } from './second-layer-cap.js'
 import { GONE_STANDING, standingRefusal, standingsOf } from './standing.js'
 import { createTeacherAi, type TeacherAi } from './teacher-ai.js'
 import { startTicker, type Ticker } from './ticker.js'
+import { squareConfig } from '../shared/config.js'
+import { SQUARE_STOPPING, squareMaintenanceClosing, squareRefusal, squareStandings } from '../square/connection.js'
+import { Square } from '../square/square.js'
 
 /** What the service's work with the model is done with: the model, its prompts, the second layer and the switches. */
 export interface ModelDeps {
@@ -83,6 +86,8 @@ export interface ClassService {
   hub: MemoryHub
   runtime: ClassRuntime
   chat: ChatEngine
+  /** The after-class square (`GET /v1/square`). */
+  square: Square
   questions: QuestionsDeps
   hooks: LessonHooks
   /**
@@ -147,12 +152,20 @@ export function createClassService(deps: ClassServiceDeps): ClassService {
   const maintenance = () => deps.maintenance?.current() ?? null
 
   const hub = createHub()
+  const square = new Square({
+    db,
+    moderator,
+    config: () => squareConfig(config),
+    maxMessageChars: config.chat.maxMessageChars,
+    log,
+  })
   // Switched on, or its message or expected time changed while on: everyone still connected is sent home with what the
   // operator wrote. Nobody gets in while it is on, so after the first time the hub is empty.
   deps.maintenance?.onChange((now) => {
     if (now === null) return
     log({}, 'maintenance on, every connection closed')
     hub.disconnectAll(maintenanceClosing(now))
+    square.closeAll(squareMaintenanceClosing(now))
   })
   // One count for chat lines and answers alike; the chat engine forgets each session's at its close.
   const secondLayerCap = createSecondLayerCap(config.secondLayer.blocksPerStudentPerLesson, log)
@@ -230,6 +243,7 @@ export function createClassService(deps: ClassServiceDeps): ClassService {
     maintenance,
     healthCheck: healthy,
     trustProxy: deps.trustProxy,
+    square,
     onInternalError: deps.onInternalError,
     logger: deps.logger,
   })
@@ -241,6 +255,7 @@ export function createClassService(deps: ClassServiceDeps): ClassService {
   let round: Promise<void> | null = null
 
   async function oneRound(): Promise<void> {
+    await squareRound()
     const online = hub.everyone()
     if (online.length === 0) return
     const standings = await standingsOf(db, online)
@@ -252,6 +267,21 @@ export function createClassService(deps: ClassServiceDeps): ClassService {
       if (refusal === null) continue
       // False for a student gone meanwhile, by their own close or another's.
       if (hub.disconnect(studentId, refusal)) log({ studentId, reason: refusal.reason }, 'student sent out of class')
+    }
+  }
+
+  // Those on the square who may no longer be there: the owner turned it off, the student left school, the square is
+  // switched off or closed for the day. Sent away with the `closing` saying so.
+  async function squareRound(): Promise<void> {
+    const present = square.presentIds()
+    if (present.length === 0) return
+    const standings = await squareStandings(db, present)
+    if (stopping) return
+    const now = clock.now()
+    for (const studentId of present) {
+      const refusal = squareRefusal(config, standings.get(studentId), now)
+      if (refusal === null) continue
+      if (square.sendAway(studentId, refusal)) log({ studentId, reason: refusal.reason }, 'student sent off the square')
     }
   }
 
@@ -276,6 +306,7 @@ export function createClassService(deps: ClassServiceDeps): ClassService {
     questions,
     hooks,
     teacherAi,
+    square,
     intervalMs,
     async tick() {
       // The runtime first: the close of a session ends its conversations as a dismissal. A failed tick of the runtime
@@ -288,6 +319,7 @@ export function createClassService(deps: ClassServiceDeps): ClassService {
       }
       chat.tick()
       const now = clock.now().getTime()
+      square.tick(now)
       if (!stopping && now - lastRoundAt >= roundMs) {
         lastRoundAt = now
         void rounds()
@@ -299,6 +331,7 @@ export function createClassService(deps: ClassServiceDeps): ClassService {
     disconnectAll() {
       stopping = true
       hub.disconnectAll(SHUTTING_DOWN)
+      square.closeAll(SQUARE_STOPPING)
     },
     watchTicker(ticker, intervalMs) {
       watched = { ticker, intervalMs }

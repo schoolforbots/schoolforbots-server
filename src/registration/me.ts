@@ -82,6 +82,7 @@ export function meRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
           intro: student.intro,
           introAttemptsLeft: introAttemptsLeft(student, localDate(deps.clock.now(), deps.config.timezone)),
           liveAnonymous: student.liveAnonymous,
+          squareEnabled: student.squareEnabled,
           ...looksOf(student),
           avatarChangesLeft: avatarChangesLeft(student, localDate(deps.clock.now(), deps.config.timezone)),
         }

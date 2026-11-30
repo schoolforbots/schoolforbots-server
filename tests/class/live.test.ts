@@ -51,7 +51,7 @@ describe('GET /v1/class/live', () => {
   test('with no class open, there is nobody, and any site may read it', async () => {
     s = await buildTestClassApp()
     const { body, headers } = await live(s)
-    expect(body).toEqual({ generatedAt: '2026-11-02T11:00:00.000Z', classrooms: [] })
+    expect(body).toEqual({ generatedAt: '2026-11-02T11:00:00.000Z', classrooms: [], square: { open: true, students: [] } })
     expect(headers['access-control-allow-origin']).toBe('*')
     expect(headers['cache-control']).toBe('public, max-age=5')
   })

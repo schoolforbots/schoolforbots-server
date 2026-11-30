@@ -461,7 +461,7 @@ function Messages({ studentId }: { studentId: number }) {
             {messages.map((message) => (
               <tr key={message.id} className={message.delivered ? undefined : 'bg-red-50/50'}>
                 <td className={`${CELL} whitespace-nowrap tabular-nums`}>{moment(message.createdAt, zone)}</td>
-                <td className={`${CELL} whitespace-nowrap`}>{MESSAGE_KIND_NAMES[message.kind]}</td>
+                <td className={`${CELL} whitespace-nowrap`}>{message.place === 'square' ? '广场聊天' : MESSAGE_KIND_NAMES[message.kind]}</td>
                 <td className={`${CELL} text-gray-900 [overflow-wrap:anywhere]`}>{message.text}</td>
                 <td className={CELL}>
                   <Verdict message={message} />

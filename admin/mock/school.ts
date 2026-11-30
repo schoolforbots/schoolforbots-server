@@ -664,7 +664,9 @@ function messagesOf(id: number): StudentMessage[] {
       pluginType: 'dsh',
       pluginVersion: '0.3.3',
       createdAt: hoursAgo(2 + i * 1.5),
-      sessionId: 400 + Math.floor(i / 6),
+      // The newest few were said on the square after class: no session.
+      sessionId: i < 3 ? null : 400 + Math.floor(i / 6),
+      place: i < 3 ? 'square' : null,
     } satisfies StudentMessage
   })
 }

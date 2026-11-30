@@ -264,6 +264,7 @@ export function studentMessage(id: number, fields: Partial<StudentMessage> = {})
     pluginVersion: '1.2.0',
     createdAt: '2026-11-03T12:10:00.000Z',
     sessionId: 40,
+    place: null,
     ...fields,
   }
 }

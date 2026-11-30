@@ -12,7 +12,7 @@ import { dropFromSchool } from '../registration/me.js'
 import { className } from '../shared/identity.js'
 import { localDate } from '../shared/local-time.js'
 import { recordText } from '../shared/record-text.js'
-import type { Database, DisciplineKind, MessageKind, MessageModeration, StudentStatus } from '../shared/schema.js'
+import type { Database, DisciplineKind, MessageKind, MessageModeration, MessagePlace, StudentStatus } from '../shared/schema.js'
 import type { AdminDeps } from './app.js'
 
 // Looking up a student, and the penalties the admin gives by hand: suspend, withdraw, lift. Every one is written as a
@@ -70,7 +70,10 @@ export interface MessageView {
   pluginType: string
   pluginVersion: string
   createdAt: string
-  sessionId: number
+  /** The session a line was said in; null for a line said after class. */
+  sessionId: number | null
+  /** Where a line said after class was said ('square'); null in class. */
+  place: MessagePlace | null
 }
 
 export interface RecordView {
@@ -161,7 +164,7 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
         // One more than asked for tells whether there is a next page.
         const rows = await db
           .selectFrom('messages')
-          .select(['id', 'kind', 'text', 'moderation', 'matchedTerm', 'delivered', 'ip', 'pluginType', 'pluginVersion', 'createdAt', 'sessionId'])
+          .select(['id', 'kind', 'text', 'moderation', 'matchedTerm', 'delivered', 'ip', 'pluginType', 'pluginVersion', 'createdAt', 'sessionId', 'place'])
           .where('senderId', '=', id)
           .$if(before !== null, (qb) => qb.where('id', '<', before!))
           .orderBy('id', 'desc')

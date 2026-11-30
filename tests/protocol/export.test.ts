@@ -9,7 +9,7 @@ test('protocol export contains every v1 schema', () => {
     'Admission', 'AvatarLimitError', 'AvatarRequest', 'AvatarResult', 'Broadcast', 'BroadcastsResult', 'ClassLiveResult', 'Classmates', 'ClubLiveResult', 'ErrorBody', 'IntroLimitError', 'IntroRequest', 'IntroResult', 'InvalidIntroError', 'InvalidNameError', 'KeyResetAccepted', 'KeyResetRequest', 'KeyResetResult',
     'KeyResetVerifyRequest', 'LivePerson', 'LiveRequest', 'LiveResult', 'LiveStep', 'Me', 'NextSchoolDayResult', 'NextSessionResult', 'Notice', 'NoticeResult', 'NoticesResult', 'PlacementRequest', 'PlacementResult', 'ReEnrollRequest', 'ReEnrollResult',
     'RecordsResult', 'RegistrationAccepted', 'RegistrationRequest', 'RenameRequest', 'RenameResult', 'SchoolCalendar', 'SchoolResidentsResult', 'SchoolRulesDiffResult',
-    'SchoolRulesResult', 'SchoolRulesVersionResult', 'SchoolStatsResult', 'SummariesResult', 'Summary', 'TimetableResult', 'VerifyRequest', 'VerifyResult',
+    'SchoolRulesResult', 'SchoolRulesVersionResult', 'SchoolStatsResult', 'SquareRequest', 'SquareResult', 'SummariesResult', 'Summary', 'TimetableResult', 'VerifyRequest', 'VerifyResult',
     'WithdrawResult',
     // the club's HTTP replies
     'ClubGameList', 'ClubHours', 'ClubLeaderboard', 'ClubMembership', 'DoudizhuGameRecord', 'DoudizhuStats',

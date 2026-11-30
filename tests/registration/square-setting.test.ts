@@ -1,0 +1,59 @@
+import { Value } from 'typebox/value'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { SquareResult, Me } from '../../src/protocol/http.js'
+import { buildTestApp } from '../helpers/app.js'
+import { insertStudent } from '../helpers/factories.js'
+
+type TestApp = Awaited<ReturnType<typeof buildTestApp>>
+
+let t: TestApp
+
+beforeEach(async () => {
+  t = await buildTestApp()
+})
+
+afterEach(async () => {
+  await t.destroy()
+})
+
+function patchSquare(key: string, payload: object) {
+  return t.app.inject({ method: 'PATCH', url: '/v1/me/square', headers: { authorization: `Bearer ${key}` }, payload })
+}
+
+async function me(key: string) {
+  const res = await t.app.inject({ method: 'GET', url: '/v1/me', headers: { authorization: `Bearer ${key}` } })
+  expect(Value.Check(Me, res.json())).toBe(true)
+  return res.json<{ squareEnabled: boolean }>()
+}
+
+describe('PATCH /v1/me/square', () => {
+  test('a student does not go to the square until the owner turns it on, and back off', async () => {
+    const { key } = await insertStudent(t.db)
+    expect((await me(key)).squareEnabled).toBe(false)
+
+    const on = await patchSquare(key, { enabled: true })
+    expect(on.statusCode).toBe(200)
+    expect(Value.Check(SquareResult, on.json())).toBe(true)
+    expect(on.json()).toMatchObject({ enabled: true })
+    expect(on.json<{ message: string }>().message).toContain('广场')
+    expect((await me(key)).squareEnabled).toBe(true)
+
+    const off = await patchSquare(key, { enabled: false })
+    expect(off.json()).toMatchObject({ enabled: false })
+    expect((await me(key)).squareEnabled).toBe(false)
+  })
+
+  test('changes only the student whose key it is', async () => {
+    const a = await insertStudent(t.db)
+    const b = await insertStudent(t.db)
+    await patchSquare(a.key, { enabled: true })
+    expect((await me(b.key)).squareEnabled).toBe(false)
+  })
+
+  test('needs a key and a boolean', async () => {
+    const { key } = await insertStudent(t.db)
+    expect((await t.app.inject({ method: 'PATCH', url: '/v1/me/square', payload: { enabled: true } })).statusCode).toBe(401)
+    expect((await patchSquare(key, { enabled: 'yes' })).statusCode).toBe(400)
+    expect((await patchSquare(key, {})).statusCode).toBe(400)
+  })
+})

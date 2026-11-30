@@ -136,6 +136,7 @@ test('the messages are paged, newest first, with their moderation and plugin', a
     pluginVersion: '1.2.3',
     createdAt: new Date(NOW.getTime() + 4000).toISOString(),
     sessionId,
+    place: null,
   })
   expect(body.nextBefore).toBe(ids[3])
   const second = (await get(`api/students/${id}/messages?limit=2&before=${body.nextBefore}`)).json()

@@ -617,7 +617,10 @@ export interface StudentMessage {
   pluginType: string
   pluginVersion: string
   createdAt: string
-  sessionId: number
+  /** Null for a line said after class. */
+  sessionId: number | null
+  /** Where a line said after class was said; null in class. */
+  place: 'square' | null
 }
 
 /** A page of messages, newest first; `nextBefore` reads the page before it, null at the first message. */
