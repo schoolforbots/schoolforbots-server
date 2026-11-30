@@ -131,6 +131,8 @@ export interface ClubAppOptions {
   readonly wsHandshake?: SchoolConfig['wsHandshake']
   /** See `ClubDeps.handshakeWindowMs`. */
   readonly handshakeWindowMs?: number
+  /** See `ClubDeps.poetry`: the poetry club's routes are served when set. */
+  readonly poetry?: ClubDeps['poetry']
 }
 
 export async function buildTestClubApp(options: ClubAppOptions = {}) {
@@ -161,6 +163,7 @@ export async function buildTestClubApp(options: ClubAppOptions = {}) {
     ...(options.onInternalError === undefined ? {} : { onInternalError: options.onInternalError }),
     ...(options.trustProxy === undefined ? {} : { trustProxy: options.trustProxy }),
     ...(options.handshakeWindowMs === undefined ? {} : { handshakeWindowMs: options.handshakeWindowMs }),
+    ...(options.poetry === undefined ? {} : { poetry: options.poetry }),
   }
   const app = buildClubApp(deps)
   await app.ready()

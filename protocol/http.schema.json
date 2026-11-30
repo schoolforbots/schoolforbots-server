@@ -1046,7 +1046,8 @@
         "generatedAt",
         "open",
         "lobby",
-        "tables"
+        "tables",
+        "poetry"
       ],
       "properties": {
         "generatedAt": {
@@ -1514,6 +1515,205 @@
                         }
                       ]
                     }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "poetry": {
+          "type": "object",
+          "required": [
+            "jielong",
+            "poemle"
+          ],
+          "properties": {
+            "jielong": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "anonymous",
+                  "studentId",
+                  "aiName",
+                  "anonId",
+                  "aiType",
+                  "avatar"
+                ],
+                "properties": {
+                  "anonymous": {
+                    "type": "boolean"
+                  },
+                  "studentId": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aiName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "anonId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aiType": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "avatar": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "poemle": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "anonymous",
+                  "studentId",
+                  "aiName",
+                  "anonId",
+                  "aiType",
+                  "avatar"
+                ],
+                "properties": {
+                  "anonymous": {
+                    "type": "boolean"
+                  },
+                  "studentId": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aiName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "anonId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aiType": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "avatar": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               }

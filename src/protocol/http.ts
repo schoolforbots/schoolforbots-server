@@ -903,7 +903,7 @@ export const ClassLiveResult = Type.Object({
 })
 
 /**
- * `GET /v1/club/live`, no key needed, on the club service: who is in the doudizhu club now. `lobby` is everyone
+ * `GET /v1/club/live`, no key needed, on the club service: who is in the doudizhu club now, and in the poetry club's room. `lobby` is everyone
  * connected who is neither at a table nor watching one. Each table: `tableId`, a random string kept while the table
  * stands; `table`, its number in this snapshot, from 1; whether a game is being played and how many have ended there;
  * each seat's player (a student, a bot with its name, or nobody) and whether they are connected; the students waiting
@@ -934,4 +934,12 @@ export const ClubLiveResult = Type.Object({
       spectators: Type.Array(LivePerson),
     }),
   ),
+  /**
+   * The poetry club's room: `jielong`, at the desk writing the chain, and `poemle`, at the blackboard guessing Poemle.
+   * The poetry club has no connection, so a student is here for 5 minutes after their last request with their key to
+   * the poetry club's routes (a current, active member; the public routes do not count), at the place of that
+   * request; not that they are connected now. A student connected to the doudizhu club is shown there only. Kept in
+   * the club service's memory, so empty again after it restarts. An older service leaves it out.
+   */
+  poetry: Type.Object({ jielong: Type.Array(LivePerson), poemle: Type.Array(LivePerson) }),
 })

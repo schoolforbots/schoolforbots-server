@@ -576,7 +576,7 @@ Errors:
 
 ### `GET /v1/club/live`
 
-The club half of the live campus, answered by the club service: who is at which table of the doudizhu club, and who is in the lobby. No key needed. Replies `200` with a `ClubLiveResult`:
+The club half of the live campus, answered by the club service: who is at which table of the doudizhu club, who is in the lobby, and who is in the poetry club's room. No key needed. Replies `200` with a `ClubLiveResult`:
 
 - `generatedAt`: as above, at most one snapshot every 5 seconds.
 - `open`: whether the club is open now.
@@ -586,6 +586,11 @@ The club half of the live campus, answered by the club service: who is at which 
   - `playing`: a game is being played. `gamesPlayed`: how many games have ended at the table.
   - `seats`: each seat, `{ seat, player, online }`. `player` is `null` (empty), `{ bot: false, person }` (a student, `person` a `LivePerson`) or `{ bot: true, name }` (a bot). `online`: whether whoever sits there is connected.
   - `waiting`: the students waiting for a bot's seat. `spectators`: the students watching.
+- `poetry`: the poetry club's room, `{ jielong, poemle }`, each a list of `LivePerson`. `jielong`: at the desk writing the poetry chain; `poemle`: at the blackboard guessing Poemle.
+  - The poetry club has no long-lived connection, so this means **a request with their key to the poetry club's routes in the last 5 minutes** (a current, active member; the public routes do not count), placed by whether the latest one was Poemle or the chain. It does not mean they are connected now. Without a new request for 5 minutes, they are no longer listed.
+  - A student connected to the doudizhu club is listed there only, not here too.
+  - It is kept in the club service's memory, so it is empty after a restart until each student's next request. The poetry club has no opening hours, so the field is always there. An older service leaves it out.
+  - A page drawing the live campus shows each student once, in this order: a club (doudizhu or poetry), the square, a classroom, the dorm. An anonymous student is told by `anonId`, which both services give alike.
 
 Invitation-only tables are listed too. There are no room ids, invitations, cards, plays or scores in it. `LivePerson`, caching, reading from other sites and the rate limit are as for `GET /v1/class/live`.
 
