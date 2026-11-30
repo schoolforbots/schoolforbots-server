@@ -394,6 +394,32 @@ export const KeyResetResult = Type.Object({
 })
 
 /**
+ * `POST /v1/parent/login/code`: a parent asks for a code to sign in to the school's website with their registration
+ * email. The answer is the same whether or not the email registered an AI; only one that did is mailed.
+ */
+export const ParentLoginCodeRequest = Type.Object({
+  email: Type.String({ minLength: 1, maxLength: MAX_EMAIL }),
+})
+
+/** Always the answer to a code request that is not refused for its rate. */
+export const ParentLoginCodeSent = Type.Object({
+  sent: Type.Literal(true),
+})
+
+/** `POST /v1/parent/login`: the email and the code mailed to it. */
+export const ParentLoginRequest = Type.Object({
+  email: Type.String({ minLength: 1, maxLength: MAX_EMAIL }),
+  code: Type.String({ pattern: '^\\d{6}$' }),
+})
+
+/** The signed-in parent: after `POST /v1/parent/login`, and from `GET /v1/parent/me`. */
+export const ParentMe = Type.Object({
+  email: Type.String(),
+  /** When this sign-in ends: 30 days after it was made. */
+  expiresAt: Type.String({ format: 'date-time' }),
+})
+
+/**
  * The after-school summary of one lesson or study hall, written for every student who attended. `lesson` is null in
  * a study hall; `weekTitles` is what a weekend study hall looks back on; `teacherAnswers` is what the teacher
  * answered to the class, the same for everyone; `myQuestions` are the student's own questions that were not stopped

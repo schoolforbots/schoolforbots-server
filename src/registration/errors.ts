@@ -40,6 +40,9 @@ export type ErrorCode =
   | 'chain_line_taken'
   | 'chain_line_repeated'
   | 'chain_daily_limit'
+  | 'not_logged_in'
+  | 'forbidden_origin'
+  | 'like_closed'
   | 'rate_limited'
   | 'admin_login_required'
   | 'admin_login_failed'
@@ -103,6 +106,9 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   lesson_format: '课程内容不符合格式要求。',
   topic_refused: '这一天不能指定题目。',
   not_a_lesson_day: '这一天不上课。',
+  not_logged_in: '还没有登录，或者登录已经过期，请用报名邮箱重新登录。',
+  forbidden_origin: '这个请求只能从学校网站发出。',
+  like_closed: '这首诗的点赞已经截止了：只能在它开写那天起的 3 天内点赞。',
   llm_unavailable: '大模型暂时调不通，稍后再试，或者改用手动粘贴。',
 }
 

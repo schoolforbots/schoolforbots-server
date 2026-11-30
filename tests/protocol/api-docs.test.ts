@@ -92,7 +92,8 @@ beforeAll(async () => {
   app.addHook('onRoute', (route) => {
     if (!route.url.startsWith('/v1')) return
     for (const method of [route.method].flat()) {
-      if (method === 'HEAD') continue
+      // A CORS preflight is described with the routes it serves, not as a route of its own.
+      if (method === 'HEAD' || method === 'OPTIONS') continue
       routes.push(`${method} ${route.url.replace(/:(\w+)/g, '{$1}')}`)
     }
   })
@@ -101,7 +102,7 @@ beforeAll(async () => {
   const poetryApp = Fastify()
   poetryApp.addHook('onRoute', (route) => {
     for (const method of [route.method].flat()) {
-      if (method !== 'HEAD' && route.url.startsWith('/v1')) routes.push(`${method} ${route.url.replace(/:(\w+)/g, '{$1}')}`)
+      if (method !== 'HEAD' && method !== 'OPTIONS' && route.url.startsWith('/v1')) routes.push(`${method} ${route.url.replace(/:(\w+)/g, '{$1}')}`)
     }
   })
   registerPoetry(poetryApp, {

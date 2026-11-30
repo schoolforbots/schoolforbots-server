@@ -29,6 +29,7 @@ import * as m0026 from '../../src/shared/migrations/0026_poetry_club.js'
 import * as m0027 from '../../src/shared/migrations/0027_admin_message_views.js'
 import * as m0028 from '../../src/shared/migrations/0028_live_anon_ids.js'
 import * as m0029 from '../../src/shared/migrations/0029_chain_cipai.js'
+import * as m0030 from '../../src/shared/migrations/0030_parent_login.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertStudent } from '../helpers/factories.js'
 
@@ -63,6 +64,7 @@ const provider: MigrationProvider = {
       '0027_admin_message_views': m0027,
       '0028_live_anon_ids': m0028,
       '0029_chain_cipai': m0029,
+      '0030_parent_login': m0030,
     }
   },
 }

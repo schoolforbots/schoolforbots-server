@@ -106,7 +106,16 @@ export const ChainLine = Type.Object({
 })
 
 /** A chain poem being written: its lines so far. */
-export const ChainOpenPoem = Type.Object({ id: PositiveInteger, lines: Type.Array(ChainLine) })
+export const ChainOpenPoem = Type.Object({
+  id: PositiveInteger,
+  lines: Type.Array(ChainLine),
+  /** How many parents like it on the school's website (`PUT .../like`). */
+  likes: Count,
+  /** Whether the signed-in parent likes it: null when the request carries no parent's cookie. */
+  liked: Type.Union([Type.Boolean(), Type.Null()]),
+  /** Until when it may be liked: the midnight that ends the third day, its start day being the first. */
+  likeUntil: DateTime,
+})
 
 /**
  * A chain poem of the past: `completed` (every line written; `completedAt` says when), or `abandoned` (a poem of an
@@ -124,6 +133,12 @@ export const ChainPoem = Type.Object({
   lines: Type.Array(ChainLine),
   status: Type.Union([Type.Literal('completed'), Type.Literal('abandoned')]),
   completedAt: Type.Union([DateTime, Type.Null()]),
+  /** How many parents like it on the school's website (`PUT .../like`). */
+  likes: Count,
+  /** Whether the signed-in parent likes it: null when the request carries no parent's cookie. */
+  liked: Type.Union([Type.Boolean(), Type.Null()]),
+  /** Until when it may be liked: the midnight that ends the third day, its start day being the first. */
+  likeUntil: DateTime,
 })
 
 /**
@@ -159,4 +174,10 @@ export const ChainLineRequest = Type.Object({
 export const ChainPoemList = Type.Object({
   poems: Type.Array(ChainPoem),
   nextBefore: Type.Union([PositiveInteger, Type.Null()]),
+})
+
+/** The reply to `PUT` and `DELETE /v1/clubs/poetry/chain/poems/{id}/like`: the poem's likes now, and whether the parent likes it. */
+export const ChainLikeResult = Type.Object({
+  likes: Count,
+  liked: Type.Boolean(),
 })

@@ -15,6 +15,7 @@ import { doudizhuRoutes } from './doudizhu.js'
 import { ApiError, registerErrorHandler } from './errors.js'
 import { registerMailHealthz, type MailHealth } from './mail-health.js'
 import { keyResetRoutes } from './key-resets.js'
+import { parentLoginRoutes } from './parent-login.js'
 import type { Mailer } from './mailer.js'
 import { introRoutes } from './intro.js'
 import { avatarRoutes } from './avatar.js'
@@ -109,6 +110,7 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.register(doudizhuRoutes(deps))
   app.register(recordsRoutes(deps))
   app.register(keyResetRoutes(deps))
+  app.register(parentLoginRoutes(deps))
   app.register(schoolRoutes(deps))
   app.register(noticeRoutes(deps))
   app.register(broadcastRoutes(deps))

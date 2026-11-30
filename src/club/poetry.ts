@@ -7,6 +7,7 @@ import type { Moderator } from '../moderation/moderator.js'
 import { DateText } from '../protocol/date-text.js'
 import {
   ChainLineRequest,
+  ChainLikeResult,
   ChainPoem,
   ChainPoemList,
   ChainToday,
@@ -23,6 +24,7 @@ import { requireStudent, studentOf, type StudentRow } from '../registration/auth
 import { ApiError, registerApiErrorHandler } from '../registration/errors.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
+import { parentOf, registerSiteCors, requireParent, requireSiteOrigin, siteOriginsOf } from '../shared/parent-site.js'
 import { isMember } from './members.js'
 import { clubDisplayName } from './people.js'
 
@@ -338,12 +340,56 @@ type PoemRow = {
   completedAt: Date | null
 }
 
+/** How many days a poem may be liked, the day it was started being the first. */
+export const LIKE_DAYS = 3
+
+/** The midnight that ends a poem's last day of likes. */
+function likeUntilOf(timezone: string, date: string): Date {
+  return atLocalTime(addDaysToDate(date, LIKE_DAYS), '00:00', timezone)
+}
+
+/**
+ * Who reads the poems: `viewer` is the email of the parent signed in on the website, or null for a request with no
+ * parent's cookie (a student with a key, or a visitor), whose `liked` is then null.
+ */
+interface Reader {
+  timezone: string
+  viewer: string | null
+}
+
+/** Each poem's likes, and those of `viewer` among them. */
+async function likesOf(db: Db, poemIds: readonly number[], viewer: string | null) {
+  const counts = new Map<number, number>()
+  const mine = new Set<number>()
+  if (poemIds.length === 0) return { counts, mine }
+  const rows = await db
+    .selectFrom('chainLikes')
+    .select(['poemId', sql<string>`count(*)`.as('n')])
+    .where('poemId', 'in', [...poemIds])
+    .groupBy('poemId')
+    .execute()
+  for (const r of rows) counts.set(r.poemId, Number(r.n))
+  if (viewer !== null) {
+    const liked = await db.selectFrom('chainLikes').select('poemId').where('poemId', 'in', [...poemIds]).where('email', '=', viewer).execute()
+    for (const r of liked) mine.add(r.poemId)
+  }
+  return { counts, mine }
+}
+
+const likeFields = (likes: { counts: Map<number, number>; mine: Set<number> }, reader: Reader, id: number, date: string) => ({
+  likes: likes.counts.get(id) ?? 0,
+  liked: reader.viewer === null ? null : likes.mine.has(id),
+  likeUntil: likeUntilOf(reader.timezone, date).toISOString(),
+})
+
 async function poemsOut(
   db: Db,
   poems: readonly PoemRow[],
   forPublic: boolean,
+  reader: Reader,
 ): Promise<Static<typeof ChainPoem>[]> {
   const lines = await linesOf(db, poems.map((p) => p.id))
+  const likes = await likesOf(db, poems.map((p) => p.id), reader.viewer)
   return poems.map((p) => ({
     id: p.id,
     date: p.date,
@@ -356,10 +402,17 @@ async function poemsOut(
     // Only poems of the past come here: one not completed was left unfinished at the midnight that ended its day.
     status: p.completedAt === null ? ('abandoned' as const) : ('completed' as const),
     completedAt: p.completedAt?.toISOString() ?? null,
+    ...likeFields(likes, reader, p.id, p.date),
   }))
 }
 
-async function chainToday(deps: PoetryDeps, db: Db, date: string, forPublic = false): Promise<Static<typeof ChainToday>> {
+async function chainToday(
+  deps: PoetryDeps,
+  db: Db,
+  date: string,
+  forPublic = false,
+  viewer: string | null = null,
+): Promise<Static<typeof ChainToday>> {
   const topic = topicOf(deps.poetry, date)
   const open = await db
     .selectFrom('chainPoems')
@@ -374,6 +427,8 @@ async function chainToday(deps: PoetryDeps, db: Db, date: string, forPublic = fa
     .where('completedAt', 'is not', null)
     .executeTakeFirstOrThrow()
   const lines = open === undefined ? [] : await linesOf(db, [open.id])
+  const likes = await likesOf(db, open === undefined ? [] : [open.id], viewer)
+  const reader = { timezone: deps.config.timezone, viewer }
   // A poem started today keeps what it was started with, should the topics file change in the day.
   const shape =
     open === undefined
@@ -387,7 +442,10 @@ async function chainToday(deps: PoetryDeps, db: Db, date: string, forPublic = fa
     cipai: shape.cipai,
     lineChars: shape.lineChars,
     lineCount: shape.lineChars.length,
-    poem: open === undefined ? null : { id: open.id, lines: lines.map((l) => lineOut(l, forPublic)) },
+    poem:
+      open === undefined
+        ? null
+        : { id: open.id, lines: lines.map((l) => lineOut(l, forPublic)), ...likeFields(likes, reader, open.id, date) },
     nextIndex: lines.length + 1,
     completedToday: Number(done.n),
   }
@@ -496,7 +554,7 @@ async function writeLine(
           .where('id', '=', poemId)
           .returning(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'completedAt'])
           .executeTakeFirstOrThrow()
-        completed = (await poemsOut(trx, [poem], false))[0]
+        completed = (await poemsOut(trx, [poem], false, { timezone: deps.config.timezone, viewer: null }))[0]
       }
       const today = await chainToday(deps, trx, date)
       return completed === undefined ? today : { ...today, completed }
@@ -509,10 +567,16 @@ async function writeLine(
 
 async function pastPoems(
   deps: PoetryDeps,
-  query: { date?: string; before?: string },
+  query: { date?: string; before?: string; sort?: string },
   studentId: number | null,
+  viewer: string | null = null,
 ): Promise<Static<typeof ChainPoemList>> {
   if (query.date !== undefined && !isDateText(query.date)) throw new ApiError(400, 'invalid_request')
+  // By likes: one day's poems, all on one page (a day has only so many: each student writes one line of one a day).
+  const byLikes = query.sort === 'likes'
+  if (query.sort !== undefined && (!byLikes || query.date === undefined || query.before !== undefined)) {
+    throw new ApiError(400, 'invalid_request', {}, 'sort=likes 要和 date 一起用，不能带 before；不排序时不带 sort。')
+  }
   const before = query.before === undefined ? null : /^[0-9]{1,10}$/.test(query.before) ? Number(query.before) : NaN
   if (Number.isNaN(before) || (before !== null && (before < 1 || before > 2_147_483_647))) throw new ApiError(400, 'invalid_request')
 
@@ -531,15 +595,27 @@ async function pastPoems(
       ),
     )
   }
+  const reader = { timezone: deps.config.timezone, viewer }
+  if (byLikes) {
+    const ranked = await q
+      .select((eb) =>
+        eb.selectFrom('chainLikes').select(sql<string>`count(*)`.as('n')).whereRef('chainLikes.poemId', '=', 'chainPoems.id').as('likeCount'),
+      )
+      .orderBy('likeCount', 'desc')
+      .orderBy(sql`completed_at asc nulls last`)
+      .orderBy('id', 'asc')
+      .execute()
+    return { poems: await poemsOut(deps.db, ranked, studentId === null, reader), nextBefore: null }
+  }
   const rows = await q.orderBy('id', 'desc').limit(CHAIN_PAGE + 1).execute()
   const page = rows.slice(0, CHAIN_PAGE)
   return {
-    poems: await poemsOut(deps.db, page, studentId === null),
+    poems: await poemsOut(deps.db, page, studentId === null, reader),
     nextBefore: rows.length > CHAIN_PAGE ? page[page.length - 1]!.id : null,
   }
 }
 
-async function pastPoem(deps: PoetryDeps, idText: string): Promise<Static<typeof ChainPoem>> {
+async function pastPoem(deps: PoetryDeps, idText: string, viewer: string | null): Promise<Static<typeof ChainPoem>> {
   const id = /^[0-9]{1,10}$/.test(idText) ? Number(idText) : NaN
   if (!(id >= 1 && id <= 2_147_483_647)) throw new ApiError(404, 'not_found')
   const poem = await deps.db
@@ -551,14 +627,48 @@ async function pastPoem(deps: PoetryDeps, idText: string): Promise<Static<typeof
     )
     .executeTakeFirst()
   if (poem === undefined) throw new ApiError(404, 'not_found')
-  return (await poemsOut(deps.db, [poem], true))[0]!
+  return (await poemsOut(deps.db, [poem], true, { timezone: deps.config.timezone, viewer }))[0]!
+}
+
+// ---- Likes ----
+
+/**
+ * A parent likes poem `idText`, or takes the like back (`like` false). Any poem may be liked, the one being written
+ * too, from the day it was started until the midnight that ends its third day; liking twice, or taking back a like
+ * there is none of, changes nothing.
+ */
+async function setLike(deps: PoetryDeps, idText: string, email: string, like: boolean): Promise<Static<typeof ChainLikeResult>> {
+  const id = /^[0-9]{1,10}$/.test(idText) ? Number(idText) : NaN
+  if (!(id >= 1 && id <= 2_147_483_647)) throw new ApiError(404, 'not_found')
+  const now = deps.clock.now()
+  const poem = await deps.db.selectFrom('chainPoems').select(['id', 'date']).where('id', '=', id).executeTakeFirst()
+  if (poem === undefined) throw new ApiError(404, 'not_found')
+  const until = likeUntilOf(deps.config.timezone, poem.date)
+  if (now.getTime() >= until.getTime()) throw new ApiError(409, 'like_closed', { likeUntil: until.toISOString() })
+
+  if (like) {
+    await deps.db
+      .insertInto('chainLikes')
+      .values({ poemId: id, email, likedAt: now })
+      .onConflict((oc) => oc.columns(['poemId', 'email']).doNothing())
+      .execute()
+  } else {
+    await deps.db.deleteFrom('chainLikes').where('poemId', '=', id).where('email', '=', email).execute()
+  }
+  const likes = await likesOf(deps.db, [id], email)
+  return { likes: likes.counts.get(id) ?? 0, liked: likes.mine.has(id) }
 }
 
 // ---- Routes ----
 
 const DateParams = Type.Object({ date: DateText })
-const PoemsQuery = Type.Object({ date: Type.Optional(Type.String()), before: Type.Optional(Type.String()) })
+const PoemsQuery = Type.Object({
+  date: Type.Optional(Type.String()),
+  before: Type.Optional(Type.String()),
+  sort: Type.Optional(Type.String()),
+})
 const PoemParams = Type.Object({ id: Type.String() })
+const LIKE_PATH = '/v1/clubs/poetry/chain/poems/:id/like'
 
 /**
  * Serves the poetry club's routes on `app`, in a scope of their own that answers as the registration service does: the
@@ -570,6 +680,8 @@ export function registerPoetry(app: FastifyInstance, deps: PoetryDeps & { onInte
     const typed = scope.withTypeProvider<TypeBoxTypeProvider>()
     typed.setValidatorCompiler(TypeBoxValidatorCompiler)
     registerApiErrorHandler(typed, { onInternalError: deps.onInternalError })
+    // The website reads these from the browser, with the parent's cookie when one is signed in.
+    registerSiteCors(typed, siteOriginsOf(deps.config), [LIKE_PATH], { anySite: true })
     await typed.register(rateLimit, {
       max: deps.config.httpRateLimitPerMinute,
       timeWindow: '1 minute',
@@ -618,9 +730,11 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
       },
     )
 
-    app.get('/v1/clubs/poetry/chain', { config: publicRoute, schema: { response: { 200: ChainToday } } }, async () =>
-      chainToday(deps, deps.db, localDate(deps.clock.now(), deps.config.timezone), true),
-    )
+    app.get('/v1/clubs/poetry/chain', { config: publicRoute, schema: { response: { 200: ChainToday } } }, async (request) => {
+      const now = deps.clock.now()
+      const viewer = (await parentOf(deps.db, request, now))?.email ?? null
+      return chainToday(deps, deps.db, localDate(now, deps.config.timezone), true, viewer)
+    })
 
     app.get(
       '/v1/me/clubs/poetry/chain/poems',
@@ -629,11 +743,21 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
     )
 
     app.get('/v1/clubs/poetry/chain/poems', { config: publicRoute, schema: { querystring: PoemsQuery, response: { 200: ChainPoemList } } }, async (request) =>
-      pastPoems(deps, request.query, null),
+      pastPoems(deps, request.query, null, (await parentOf(deps.db, request, deps.clock.now()))?.email ?? null),
     )
 
     app.get('/v1/clubs/poetry/chain/poems/:id', { config: publicRoute, schema: { params: PoemParams, response: { 200: ChainPoem } } }, async (request) =>
-      pastPoem(deps, request.params.id),
+      pastPoem(deps, request.params.id, (await parentOf(deps.db, request, deps.clock.now()))?.email ?? null),
     )
+
+    const parentWrite = { config: publicRoute, preHandler: requireSiteOrigin(siteOriginsOf(deps.config)) }
+    app.put(LIKE_PATH, { ...parentWrite, schema: { params: PoemParams, response: { 200: ChainLikeResult } } }, async (request) => {
+      const parent = await requireParent(deps.db, request, deps.clock.now())
+      return setLike(deps, request.params.id, parent.email, true)
+    })
+    app.delete(LIKE_PATH, { ...parentWrite, schema: { params: PoemParams, response: { 200: ChainLikeResult } } }, async (request) => {
+      const parent = await requireParent(deps.db, request, deps.clock.now())
+      return setLike(deps, request.params.id, parent.email, false)
+    })
   }
 }

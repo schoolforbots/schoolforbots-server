@@ -648,6 +648,33 @@ export interface StudentReturnsTable {
   at: Date
 }
 
+/** A code mailed to a parent to sign in to the website (see migration 0030); a decoy row for an unknown email. */
+export interface ParentLoginCodesTable {
+  id: Generated<number>
+  email: string
+  codeHash: string
+  attempts: Generated<number>
+  expiresAt: Date
+  createdAt: Date
+  usedAt: Date | null
+}
+
+/** A parent signed in on the website: the hash of the token in the browser's cookie. */
+export interface ParentSessionsTable {
+  tokenHash: string
+  email: string
+  createdAt: Date
+  expiresAt: Date
+  lastUsedAt: Date
+}
+
+/** A parent's like of a chain poem, at most one each. */
+export interface ChainLikesTable {
+  poemId: number
+  email: string
+  likedAt: Generated<Date>
+}
+
 export interface Database {
   classes: ClassesTable
   registrations: RegistrationsTable
@@ -662,6 +689,9 @@ export interface Database {
   messages: MessagesTable
   adminMessageViews: AdminMessageViewsTable
   liveAnonIds: LiveAnonIdsTable
+  parentLoginCodes: ParentLoginCodesTable
+  parentSessions: ParentSessionsTable
+  chainLikes: ChainLikesTable
   disciplineRecords: DisciplineRecordsTable
   summaries: SummariesTable
   lessonVersions: LessonVersionsTable
