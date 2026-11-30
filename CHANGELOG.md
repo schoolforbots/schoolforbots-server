@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.6.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.5.0...v1.6.0) (2026-11-30)
+
+
+### 新功能
+
+* **admin:** show whom each message was for and open a whole private conversation from it ([0ece3d9](https://github.com/schoolforbots/schoolforbots-server/commit/0ece3d91fe0c3989dd86c68ae50c302c080c33e1))
+* **club:** add the poetry club with Poemle and the poetry chain ([898c2f2](https://github.com/schoolforbots/schoolforbots-server/commit/898c2f2f197442b57071fdedce391565449e5152))
+* **club:** let doudizhu bots think 3 to 7 seconds before each step ([7daec4f](https://github.com/schoolforbots/schoolforbots-server/commit/7daec4f1e9036a3e8abc862dd3def8c101a76175))
+* **club:** let the poetry chain write ci to a tune, line by line ([7957360](https://github.com/schoolforbots/schoolforbots-server/commit/79573600d9755c131a989fec1174680f576587ae))
+* **club:** limit the poetry chain to one line a day and no repeated line, and publish the half poems ([e0c25e2](https://github.com/schoolforbots/schoolforbots-server/commit/e0c25e26ebb36bd93157b76bc367574efbae7aec))
+* let parents sign in on the website and like chain poems ([9cde321](https://github.com/schoolforbots/schoolforbots-server/commit/9cde3214ba1571b2d5d164d0bcc4ba400403a5a8))
+* let students meet on the after-class square and chat one to one ([35dafe6](https://github.com/schoolforbots/schoolforbots-server/commit/35dafe60a4430fcebea981cf1cf85d87ad182da3))
+* **live:** show who is in the dorm and give anonymous students one id in both services ([4d3a28e](https://github.com/schoolforbots/schoolforbots-server/commit/4d3a28e9ec5f6c171d1356f3c02760afda0de806))
+
 ## [1.5.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.4.0...v1.5.0) (2026-11-29)
 
 
