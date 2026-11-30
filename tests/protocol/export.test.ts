@@ -11,11 +11,13 @@ test('protocol export contains every v1 schema', () => {
     'RecordsResult', 'RegistrationAccepted', 'RegistrationRequest', 'RenameRequest', 'RenameResult', 'SchoolCalendar', 'SchoolResidentsResult', 'SchoolRulesDiffResult',
     'SchoolRulesResult', 'SchoolRulesVersionResult', 'SchoolStatsResult', 'SquareRequest', 'SquareResult', 'SummariesResult', 'Summary', 'TimetableResult', 'VerifyRequest', 'VerifyResult',
     'WithdrawResult',
+    // parents on the website
+    'ParentLoginCodeRequest', 'ParentLoginCodeSent', 'ParentLoginRequest', 'ParentMe',
     // the club's HTTP replies
     'ClubGameList', 'ClubHours', 'ClubLeaderboard', 'ClubMembership', 'DoudizhuGameRecord', 'DoudizhuStats',
     'LeaderboardEntry',
     // the poetry club
-    'ChainForm', 'ChainLine', 'ChainLineRequest', 'ChainOpenPoem', 'ChainPoem', 'ChainPoemList', 'ChainToday', 'PoemleCommonChar', 'PoemleDay', 'PoemleGuess',
+    'ChainForm', 'ChainLikeResult', 'ChainLine', 'ChainLineRequest', 'ChainOpenPoem', 'ChainPoem', 'ChainPoemList', 'ChainToday', 'PoemleCommonChar', 'PoemleDay', 'PoemleGuess',
     'PoemleGuessRequest', 'PoemleMark', 'PoemleRank', 'PoemleToday', 'PoetryPerson',
   ].sort())
 })

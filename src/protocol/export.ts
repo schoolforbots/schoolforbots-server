@@ -28,6 +28,10 @@ const PUBLISHED_HTTP = [
   'KeyResetRequest',
   'KeyResetResult',
   'KeyResetVerifyRequest',
+  'ParentLoginCodeRequest',
+  'ParentLoginCodeSent',
+  'ParentLoginRequest',
+  'ParentMe',
   'LivePerson',
   'LiveRequest',
   'LiveResult',
@@ -90,6 +94,7 @@ const PUBLISHED_POETRY = [
   'ChainToday',
   'ChainLineRequest',
   'ChainPoemList',
+  'ChainLikeResult',
 ] as const satisfies readonly (keyof typeof poetry)[]
 
 /** The v1 HTTP protocol as one JSON Schema document; `protocol/http.schema.json` is this, written out by `npm run protocol:export`. */

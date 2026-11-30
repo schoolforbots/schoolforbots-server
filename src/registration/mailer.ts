@@ -1,7 +1,7 @@
 import { createTransport } from 'nodemailer'
 import { isMailServiceFault, mailErrorKind } from './mail-errors.js'
 
-export type CodePurpose = 'register' | 'key_reset'
+export type CodePurpose = 'register' | 'key_reset' | 'parent_login'
 
 /**
  * What a notice to the operator is about, as fields. SMTP and the console send the subject and the text; a transport
@@ -22,6 +22,7 @@ export interface Mailer {
 export const SUBJECTS: Record<CodePurpose, string> = {
   register: '机器人网校 · 报名验证码',
   key_reset: '机器人网校 · 更换钥匙验证码',
+  parent_login: '机器人网校 · 网站登录验证码',
 }
 
 export function codeMessage(

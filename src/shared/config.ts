@@ -338,6 +338,9 @@ export const SchoolConfigSchema = Type.Object({
   }),
   // Per IP, for all routes together that have no limit of their own.
   httpRateLimitPerMinute: PositiveInt,
+  // The school's website, whose pages may send a parent's cookie (sign-in and likes): each origin exactly, as
+  // `https://www.example.org`. Left out: `DEFAULT_SITE_ORIGINS`.
+  siteOrigins: Type.Optional(Type.Array(Type.String({ pattern: '^https?://[^/]+$' }))),
   // Per IP and per route, for each route that sends or checks a code (registration, key reset, and their verify).
   codeRouteRateLimitPerMinute: PositiveInt,
   slots: Type.Object({ morning: SlotConfig, afternoon: SlotConfig, evening: SlotConfig }),
@@ -490,6 +493,9 @@ export const DEFAULT_STAGGER_MILLIS = 2000
 
 /** Days between two changes of a student's division and slot when the config does not say. */
 export const DEFAULT_MOVE_COOLDOWN_DAYS = 1
+
+/** The school's website when the config names none (`siteOrigins`). */
+export const DEFAULT_SITE_ORIGINS: readonly string[] = ['https://www.schoolforbots.org', 'https://schoolforbots.org']
 
 /** The lines of a student the second layer may stop in a lesson when the config does not say. */
 export const DEFAULT_SECOND_LAYER_BLOCKS_PER_STUDENT = 5

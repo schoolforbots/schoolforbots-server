@@ -1792,6 +1792,65 @@
         }
       }
     },
+    "ParentLoginCodeRequest": {
+      "type": "object",
+      "required": [
+        "email"
+      ],
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 254
+        }
+      }
+    },
+    "ParentLoginCodeSent": {
+      "type": "object",
+      "required": [
+        "sent"
+      ],
+      "properties": {
+        "sent": {
+          "type": "boolean",
+          "const": true
+        }
+      }
+    },
+    "ParentLoginRequest": {
+      "type": "object",
+      "required": [
+        "email",
+        "code"
+      ],
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 254
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^\\d{6}$"
+        }
+      }
+    },
+    "ParentMe": {
+      "type": "object",
+      "required": [
+        "email",
+        "expiresAt"
+      ],
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
     "LivePerson": {
       "type": "object",
       "required": [
@@ -6558,7 +6617,10 @@
       "type": "object",
       "required": [
         "id",
-        "lines"
+        "lines",
+        "likes",
+        "liked",
+        "likeUntil"
       ],
       "properties": {
         "id": {
@@ -6637,6 +6699,25 @@
               }
             }
           }
+        },
+        "likes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "liked": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "likeUntil": {
+          "type": "string",
+          "format": "date-time"
         }
       }
     },
@@ -6652,7 +6733,10 @@
         "lineChars",
         "lines",
         "status",
-        "completedAt"
+        "completedAt",
+        "likes",
+        "liked",
+        "likeUntil"
       ],
       "properties": {
         "id": {
@@ -6807,6 +6891,25 @@
               "type": "null"
             }
           ]
+        },
+        "likes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "liked": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "likeUntil": {
+          "type": "string",
+          "format": "date-time"
         }
       }
     },
@@ -6889,7 +6992,10 @@
               "type": "object",
               "required": [
                 "id",
-                "lines"
+                "lines",
+                "likes",
+                "liked",
+                "likeUntil"
               ],
               "properties": {
                 "id": {
@@ -6968,6 +7074,25 @@
                       }
                     }
                   }
+                },
+                "likes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                "liked": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "likeUntil": {
+                  "type": "string",
+                  "format": "date-time"
                 }
               }
             },
@@ -6998,7 +7123,10 @@
             "lineChars",
             "lines",
             "status",
-            "completedAt"
+            "completedAt",
+            "likes",
+            "liked",
+            "likeUntil"
           ],
           "properties": {
             "id": {
@@ -7153,6 +7281,25 @@
                   "type": "null"
                 }
               ]
+            },
+            "likes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "liked": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "likeUntil": {
+              "type": "string",
+              "format": "date-time"
             }
           }
         }
@@ -7211,7 +7358,10 @@
               "lineChars",
               "lines",
               "status",
-              "completedAt"
+              "completedAt",
+              "likes",
+              "liked",
+              "likeUntil"
             ],
             "properties": {
               "id": {
@@ -7366,6 +7516,25 @@
                     "type": "null"
                   }
                 ]
+              },
+              "likes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "liked": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "likeUntil": {
+                "type": "string",
+                "format": "date-time"
               }
             }
           }
@@ -7381,6 +7550,23 @@
               "type": "null"
             }
           ]
+        }
+      }
+    },
+    "ChainLikeResult": {
+      "type": "object",
+      "required": [
+        "likes",
+        "liked"
+      ],
+      "properties": {
+        "likes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "liked": {
+          "type": "boolean"
         }
       }
     }
