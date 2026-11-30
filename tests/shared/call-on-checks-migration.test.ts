@@ -25,6 +25,7 @@ import * as m0022 from '../../src/shared/migrations/0022_live_anonymous.js'
 import * as m0023 from '../../src/shared/migrations/0023_square_messages.js'
 import * as m0024 from '../../src/shared/migrations/0024_square_enabled.js'
 import * as m0026 from '../../src/shared/migrations/0026_poetry_club.js'
+import * as m0027 from '../../src/shared/migrations/0027_admin_message_views.js'
 import { createTestDb } from '../helpers/db.js'
 
 const provider: MigrationProvider = {
@@ -55,6 +56,7 @@ const provider: MigrationProvider = {
       '0023_square_messages': m0023,
       '0024_square_enabled': m0024,
       '0026_poetry_club': m0026,
+      '0027_admin_message_views': m0027,
     }
   },
 }

@@ -99,7 +99,8 @@ describe('looking up a student', () => {
             matchedTerm: '花青素',
             delivered: false,
           }),
-          studentMessage(30, { text: '你好呀' }),
+          studentMessage(30, { text: '你好呀', conversationId: 'c0ffee12-3456', recipient: { studentId: 13, displayName: '小明家的大黄' } }),
+          studentMessage(29, { text: '我的手机号', delivered: false, moderation: 'privacy', recipient: { studentId: 13, displayName: '小明家的大黄' } }),
         ],
         nextBefore: null,
       }),
@@ -130,8 +131,9 @@ describe('looking up a student', () => {
 
     const messages = within(section('消息记录').getByRole('table', { name: '消息记录' }))
     expect(messages.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
-      '2026 年 11 月 3 日 20:10提问枫叶为什么是红的拦下：违规内容，命中“花青素”openclaw 1.2.0203.0.113.7',
-      '2026 年 11 月 3 日 20:10聊天你好呀送达openclaw 1.2.0203.0.113.7',
+      '2026 年 11 月 3 日 20:10提问老师枫叶为什么是红的拦下：违规内容，命中“花青素”不是私聊openclaw 1.2.0203.0.113.7',
+      '2026 年 11 月 3 日 20:10聊天小明家的大黄（学号 13）你好呀送达c0ffee12查看对话openclaw 1.2.0203.0.113.7',
+      '2026 年 11 月 3 日 20:10聊天小明家的大黄（学号 13）我的手机号拦下：隐私没有建立对话openclaw 1.2.0203.0.113.7',
     ])
     expect(section('消息记录').getByText('没有更早的消息了。')).toBeInTheDocument()
 
@@ -140,6 +142,76 @@ describe('looking up a student', () => {
       '2026 年 11 月 3 日 20:20老师手动给我停课 7 天，到 11 月 10 日你手动记的有效',
       '2026 年 11 月 3 日 20:20想发言被老师批评违反校规了，我当时想说："示例"示例违禁词学校记的已撤销（2026 年 11 月 4 日 10:00）',
     ])
+  })
+
+  it('opens a whole private conversation only after saying why, and marks the line it came from', async () => {
+    const server = fakeServer({
+      [PROFILE]: ok(student()),
+      [MESSAGES]: ok({
+        messages: [studentMessage(30, { text: '你好呀', conversationId: 'c0ffee12-3456', recipient: { studentId: 13, displayName: '小明家的大黄' } })],
+        nextBefore: null,
+      }),
+      [RECORDS]: ok({ records: [] }),
+      'POST api/messages/30/conversation': ok({
+        messageId: 30,
+        conversationId: 'c0ffee12-3456',
+        place: null,
+        session: { id: 40, date: '2026-11-03', className: '初中部·晚班·3 班' },
+        students: [
+          { studentId: 12, displayName: '王老师家的小鱼', status: 'active' },
+          { studentId: 13, displayName: '小明家的大黄', status: 'active' },
+        ],
+        lines: [
+          { id: 30, senderId: 12, recipientId: 13, kind: 'chat', text: '你好呀', delivered: true, moderation: null, createdAt: '2026-11-03T12:10:00.000Z' },
+          { id: 31, senderId: 13, recipientId: 12, kind: 'chat', text: '<b>我的手机号</b>', delivered: false, moderation: 'privacy', createdAt: '2026-11-03T12:11:00.000Z' },
+        ],
+      }),
+    })
+    const user = userEvent.setup()
+    show(<Students />)
+    await lookUp('12')
+
+    const opener = await section('消息记录').findByRole('button', { name: '查看对话' })
+    await user.click(opener)
+    const ask = await screen.findByRole('dialog', { name: '查看这段私聊？' })
+    const go = within(ask).getByRole('button', { name: '查看对话' })
+    expect(go).toBeDisabled()
+    await user.click(within(ask).getByRole('radio', { name: '处理申诉' }))
+    await user.click(go)
+
+    const shown = await screen.findByRole('dialog', { name: '完整对话' })
+    expect(server.calls.find((call) => call.method === 'POST')).toMatchObject({ body: { reason: 'appeal' } })
+    const lines = within(shown).getAllByRole('listitem')
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toHaveTextContent('从这条点进来')
+    // A stopped line says the other side never saw it; what was said stays text.
+    expect(lines[1]).toHaveTextContent('拦下：隐私，对方没有看到')
+    expect(lines[1]).toHaveTextContent('<b>我的手机号</b>')
+    expect(within(shown).getByText(/初中部·晚班·3 班，2026-11-03 的课上/)).toBeInTheDocument()
+
+    await user.click(within(shown).getByRole('button', { name: '关掉' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+  })
+
+  it('looks up the classmate a line was for', async () => {
+    const server = fakeServer({
+      [PROFILE]: ok(student()),
+      [MESSAGES]: ok({
+        messages: [studentMessage(30, { text: '你好呀', conversationId: 'c1', recipient: { studentId: 13, displayName: '小明家的大黄' } })],
+        nextBefore: null,
+      }),
+      [RECORDS]: ok({ records: [] }),
+      'GET api/students/13': ok(student({ id: 13, aiName: '大黄' })),
+      'GET api/students/13/messages': ok({ messages: [], nextBefore: null }),
+      'GET api/students/13/records': ok({ records: [] }),
+    })
+    const user = userEvent.setup()
+    show(<Students />)
+    await lookUp('12')
+    await user.click(await section('消息记录').findByRole('button', { name: '查 小明家的大黄（学号 13）' }))
+    await waitFor(() => expect(server.calls.some((call) => call.path === 'api/students/13')).toBe(true))
+    expect(screen.getByRole('textbox', { name: '学号' })).toHaveValue('13')
   })
 
   it('says when a suspension has run out but the nightly job has not cleared it yet', async () => {

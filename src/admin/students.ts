@@ -9,7 +9,7 @@ import { avatarChangesLeft } from '../registration/avatar.js'
 import { looksOf } from '../shared/avatar.js'
 import { introAttemptsLeft } from '../registration/intro.js'
 import { dropFromSchool } from '../registration/me.js'
-import { className } from '../shared/identity.js'
+import { className, displayName } from '../shared/identity.js'
 import { localDate } from '../shared/local-time.js'
 import { recordText } from '../shared/record-text.js'
 import type { Database, DisciplineKind, MessageKind, MessageModeration, MessagePlace, StudentStatus } from '../shared/schema.js'
@@ -74,6 +74,16 @@ export interface MessageView {
   sessionId: number | null
   /** Where a line said after class was said ('square'); null in class. */
   place: MessagePlace | null
+  /**
+   * The private conversation the line belongs to; null for a question or an answer, and for a first line stopped
+   * before the conversation opened.
+   */
+  conversationId: string | null
+  /**
+   * Whom the line was for, by the name they have now (the messages table keeps no name); null when the line was for
+   * nobody in particular (a question to the teacher, an answer to the class) or no one is recorded.
+   */
+  recipient: { studentId: number; displayName: string } | null
 }
 
 export interface RecordView {
@@ -162,17 +172,50 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
         const limit = wholeNumber(request.query.limit, { fallback: DEFAULT_MESSAGE_LIMIT, min: 1, max: MAX_MESSAGE_LIMIT })
         const before = request.query.before === undefined ? null : wholeNumber(request.query.before, { fallback: 0, min: 0, max: 2_147_483_647 })
         // One more than asked for tells whether there is a next page.
+        // The other side's name comes with the line, in the same query.
         const rows = await db
-          .selectFrom('messages')
-          .select(['id', 'kind', 'text', 'moderation', 'matchedTerm', 'delivered', 'ip', 'pluginType', 'pluginVersion', 'createdAt', 'sessionId', 'place'])
-          .where('senderId', '=', id)
-          .$if(before !== null, (qb) => qb.where('id', '<', before!))
-          .orderBy('id', 'desc')
+          .selectFrom('messages as m')
+          .leftJoin('students as r', 'r.id', 'm.recipientId')
+          .select([
+            'm.id',
+            'm.kind',
+            'm.text',
+            'm.moderation',
+            'm.matchedTerm',
+            'm.delivered',
+            'm.ip',
+            'm.pluginType',
+            'm.pluginVersion',
+            'm.createdAt',
+            'm.sessionId',
+            'm.place',
+            'm.conversationId',
+            'm.recipientId',
+            'r.ownerName as recipientOwnerName',
+            'r.aiName as recipientAiName',
+          ])
+          .where('m.senderId', '=', id)
+          .$if(before !== null, (qb) => qb.where('m.id', '<', before!))
+          .orderBy('m.id', 'desc')
           .limit(limit + 1)
           .execute()
         const page = rows.slice(0, limit)
         return {
-          messages: page.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() })),
+          messages: page.map(({ recipientId, recipientOwnerName, recipientAiName, ...m }) => ({
+            ...m,
+            createdAt: m.createdAt.toISOString(),
+            recipient:
+              recipientId === null
+                ? null
+                : {
+                    studentId: recipientId,
+                    // A student is never deleted; a name not found says so rather than guess.
+                    displayName:
+                      recipientOwnerName === null || recipientAiName === null
+                        ? `学号 ${recipientId}`
+                        : displayName(recipientOwnerName, recipientAiName),
+                  },
+          })),
           nextBefore: rows.length > limit ? (page[page.length - 1]?.id ?? null) : null,
         }
       },

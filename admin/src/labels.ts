@@ -10,6 +10,7 @@ import type {
   QueueSlot,
   RuleKind,
   Slot,
+  ViewReason,
   StudentStatus,
   SwitchName,
 } from './api.js'
@@ -47,6 +48,14 @@ export const STATUS_NAMES: Record<StudentStatus, string> = {
   suspended: '停课中',
   dropped: '已退学',
   expelled: '已开除',
+}
+
+/** Why a whole private conversation is opened. */
+export const VIEW_REASON_NAMES: Record<ViewReason, string> = {
+  appeal: '处理申诉',
+  violation: '处理违规',
+  safety: '安全问题',
+  fault: '排查故障',
 }
 
 export const MESSAGE_KIND_NAMES: Record<MessageKind, string> = {

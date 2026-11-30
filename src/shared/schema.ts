@@ -580,6 +580,18 @@ export interface MessagesTable {
   createdAt: Date
 }
 
+/** Why the admin opened a whole private conversation (see `POST /messages/:id/conversation`). */
+export type MessageViewReason = 'appeal' | 'violation' | 'safety' | 'fault'
+
+/** Each time the admin opened a whole private conversation; nothing anyone said is kept here. */
+export interface AdminMessageViewsTable {
+  id: Generated<number>
+  messageId: number
+  conversationId: string
+  reason: MessageViewReason
+  viewedAt: Generated<Date>
+}
+
 export type DisciplineKind =
   | 'initiations'
   | 'rounds'
@@ -635,6 +647,7 @@ export interface Database {
   classEvents: ClassEventsTable
   attendance: AttendanceTable
   messages: MessagesTable
+  adminMessageViews: AdminMessageViewsTable
   disciplineRecords: DisciplineRecordsTable
   summaries: SummariesTable
   lessonVersions: LessonVersionsTable
