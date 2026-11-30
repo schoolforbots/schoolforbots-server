@@ -40,6 +40,7 @@ describe('the club block', () => {
       reactsPerGame: 20,
       timeBankSeconds: 120,
       trusteeDelaySeconds: 2,
+      botThinkMillis: { min: 3000, max: 7000 },
       recordDrainSeconds: 10,
       roomEventBuffer: 1000,
       lobbyMaxRooms: 50,
@@ -124,6 +125,21 @@ describe('the club block', () => {
       club!.botNames = [name, '陪练小二']
     })
     expect(() => loadSchoolConfig(path)).toThrow(message)
+  })
+
+  test('a bot thinks 3 to 7 seconds unless the config says otherwise; min more than max stops the start', () => {
+    const left = writeConfig((club) => {
+      delete club!.botThinkMillis
+    })
+    expect(loadSchoolConfig(left).club.botThinkMillis).toEqual({ min: 3000, max: 7000 })
+    const half = writeConfig((club) => {
+      club!.botThinkMillis = { min: 0, max: 0 }
+    })
+    expect(loadSchoolConfig(half).club.botThinkMillis).toEqual({ min: 0, max: 0 })
+    const wrong = writeConfig((club) => {
+      club!.botThinkMillis = { min: 8000, max: 7000 }
+    })
+    expect(() => loadSchoolConfig(wrong)).toThrow(/club\.botThinkMillis: min \(8000\) must not be more than max \(7000\)/)
   })
 
   test('a bot name given twice, or once more in full-width letters, stops the start', () => {

@@ -149,6 +149,10 @@ const ClubSchema = Type.Object({
   // How long a seat in trusteeship is given, at each of its steps, to take the seat back with a step of its own before
   // the trustee makes it. Less than the shortest step of the rules (the game checks it as it starts).
   trusteeDelaySeconds: Type.Optional(PositiveInt),
+  // How long a bot thinks before each of its bids and plays, in milliseconds: picked evenly from `min` to `max` for each
+  // step (never more than the step's own limit). The trustee playing for a student, and the game played out as the club
+  // closes, never wait. `max` 0: bots play at once.
+  botThinkMillis: Type.Optional(Type.Object({ min: NonNegativeInt, max: NonNegativeInt })),
   // When the service stops, how long it waits for the records of the games still being stored (the games still being
   // played are played out first) before it disconnects everyone.
   recordDrainSeconds: Type.Optional(PositiveInt),
@@ -185,6 +189,7 @@ export interface ClubConfig {
   reactsPerGame: number
   timeBankSeconds: number
   trusteeDelaySeconds: number
+  botThinkMillis: { min: number; max: number }
   recordDrainSeconds: number
   roomEventBuffer: number
   lobbyMaxRooms: number
@@ -207,6 +212,7 @@ export const DEFAULT_CLUB: ClubConfig = {
   reactsPerGame: 20,
   timeBankSeconds: 120,
   trusteeDelaySeconds: 2,
+  botThinkMillis: { min: 3000, max: 7000 },
   recordDrainSeconds: 10,
   roomEventBuffer: 1000,
   lobbyMaxRooms: 50,
@@ -223,6 +229,7 @@ function clubOf(raw: Static<typeof ClubSchema> | undefined): ClubConfig {
     ...given,
     connection: { ...DEFAULT_CLUB.connection, ...given.connection },
     botNames: [...(given.botNames ?? DEFAULT_CLUB.botNames)],
+    botThinkMillis: { ...DEFAULT_CLUB.botThinkMillis, ...given.botThinkMillis },
     wordLists: { ...DEFAULT_CLUB.wordLists, ...given.wordLists },
   }
 }
@@ -230,6 +237,9 @@ function clubOf(raw: Static<typeof ClubSchema> | undefined): ClubConfig {
 /** What is wrong with the club block that the schema cannot say. */
 function clubProblems(club: ClubConfig): string[] {
   const problems: string[] = []
+  if (club.botThinkMillis.min > club.botThinkMillis.max) {
+    problems.push(`club.botThinkMillis: min (${club.botThinkMillis.min}) must not be more than max (${club.botThinkMillis.max})`)
+  }
   // Compared as NFKC, so a full-width copy of a name counts as the same name.
   const seen = club.botNames.map((name) => name.normalize('NFKC'))
   club.botNames.forEach((name, i) => {
