@@ -83,8 +83,17 @@ const DIR = 'src/shared/migrations'
 const FIRST_CHECKED = 11
 
 // A migration that really is the second release of a rename or drop (the new code stopped reading the old column in
-// the release before) is listed here with what it may use (the names `forbiddenInUp` gives) and why. Empty today.
-const ALLOWED: { file: string; calls: string[]; reason: string }[] = []
+// the release before) is listed here with what it may use (the names `forbiddenInUp` gives) and why. A migration that
+// only loosens a column, which the old version goes on writing as before, is listed too.
+const ALLOWED: { file: string; calls: string[]; reason: string }[] = [
+  {
+    file: '0023_square_messages.ts',
+    calls: ['alterColumn'],
+    reason:
+      'drops NOT NULL from messages.session_id and class_id for the lines said on the square; the old version still ' +
+      'writes both on every line, which the new check constraint accepts',
+  },
+]
 
 /** The source of `up`: everything before `down` is declared. */
 function upSource(file: string): string {

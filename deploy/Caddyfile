@@ -25,6 +25,11 @@
 		reverse_proxy class:8081
 	}
 
+	# The after-class square (WebSocket), served by the class service.
+	handle /v1/square {
+		reverse_proxy class:8081
+	}
+
 	# What an outside check asks the class service.
 	handle /healthz/class {
 		rewrite * /healthz

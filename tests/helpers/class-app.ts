@@ -80,7 +80,7 @@ export async function buildTestClassApp(
     model: overrides.model?.({ db, config, clock }),
     maintenance,
   })
-  const { app, runtime, hub, chat, questions, hooks, teacherAi } = service
+  const { app, runtime, hub, chat, questions, hooks, teacherAi, square } = service
   try {
     await app.ready()
   } catch (err) {
@@ -99,6 +99,7 @@ export async function buildTestClassApp(
     questions,
     hooks,
     teacherAi,
+    square,
     config,
     maintenance,
     tick: service.tick,

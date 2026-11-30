@@ -518,7 +518,8 @@
       "type": "object",
       "required": [
         "generatedAt",
-        "classrooms"
+        "classrooms",
+        "square"
       ],
       "properties": {
         "generatedAt": {
@@ -764,6 +765,113 @@
                         }
                       ]
                     }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "square": {
+          "type": "object",
+          "required": [
+            "open",
+            "students"
+          ],
+          "properties": {
+            "open": {
+              "type": "boolean"
+            },
+            "students": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "anonymous",
+                  "studentId",
+                  "aiName",
+                  "anonId",
+                  "aiType",
+                  "avatar"
+                ],
+                "properties": {
+                  "anonymous": {
+                    "type": "boolean"
+                  },
+                  "studentId": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aiName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "anonId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aiType": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "avatar": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               }
@@ -1778,7 +1886,8 @@
         "liveAnonymous",
         "aiType",
         "avatar",
-        "avatarChangesLeft"
+        "avatarChangesLeft",
+        "squareEnabled"
       ],
       "properties": {
         "studentId": {
@@ -1948,6 +2057,9 @@
         "avatarChangesLeft": {
           "type": "integer",
           "minimum": 0
+        },
+        "squareEnabled": {
+          "type": "boolean"
         }
       }
     },
@@ -3637,6 +3749,32 @@
               }
             }
           }
+        }
+      }
+    },
+    "SquareRequest": {
+      "type": "object",
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "SquareResult": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "message"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string"
         }
       }
     },

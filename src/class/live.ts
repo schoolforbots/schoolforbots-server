@@ -3,7 +3,9 @@ import type { Static } from 'typebox'
 import type { ClassLiveResult, LiveStep } from '../protocol/http.js'
 import type { Clock } from '../shared/clock.js'
 import { AnonIds, byShownOrder, livePeople } from '../shared/live.js'
+import { type SchoolConfig, squareConfig } from '../shared/config.js'
 import type { Database } from '../shared/schema.js'
+import type { Square } from '../square/square.js'
 import type { Hub } from './hub.js'
 import type { ClassRuntime } from './runtime.js'
 import type { StepName } from './timeline.js'
@@ -41,6 +43,10 @@ export function classLive(deps: {
   clock: Clock
   runtime: Pick<ClassRuntime, 'openSessions'>
   hub: Pick<Hub, 'online'>
+  /** For the square: whether it is switched on. */
+  config: SchoolConfig
+  /** Who is on the square; unset: nobody. */
+  square?: Pick<Square, 'presentIds'>
 }): (now: number) => Promise<Snapshot> {
   const anonIds = new AnonIds()
   return async (now) => {
@@ -56,7 +62,8 @@ export function classLive(deps: {
         ? []
         : await deps.db.selectFrom('lessons').select(['id', 'title']).where('id', 'in', lessonIds).execute()
     const online = new Map(open.map((o) => [o.session.classId, deps.hub.online(o.session.classId)]))
-    const people = await livePeople(deps.db, [...online.values()].flat(), anonIds, now)
+    const onSquare = deps.square?.presentIds() ?? []
+    const people = await livePeople(deps.db, [...online.values()].flat().concat(onSquare), anonIds, now)
 
     const classrooms = open.map((o) => {
       const { session } = o
@@ -79,6 +86,10 @@ export function classLive(deps: {
         DIVISION_ORDER[a.division] - DIVISION_ORDER[b.division] ||
         a.classNo - b.classNo,
     )
-    return { generatedAt: new Date(now).toISOString(), classrooms }
+    const square = {
+      open: squareConfig(deps.config).enabled,
+      students: onSquare.flatMap((id) => people.get(id) ?? []).sort(byShownOrder),
+    }
+    return { generatedAt: new Date(now).toISOString(), classrooms, square }
   }
 }

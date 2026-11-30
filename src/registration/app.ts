@@ -26,6 +26,7 @@ import { recordsRoutes } from './records.js'
 import { registrationRoutes } from './registrations.js'
 import { schoolRoutes } from './school.js'
 import { liveSettingRoutes } from './live-setting.js'
+import { squareSettingRoutes } from './square-setting.js'
 import { schoolResidentsRoutes } from './school-residents.js'
 import { schoolStatsRoutes } from './school-stats.js'
 import { timetableRoutes } from './timetable.js'
@@ -102,6 +103,7 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.register(meRoutes(deps))
   app.register(introRoutes(deps))
   app.register(liveSettingRoutes(deps))
+  app.register(squareSettingRoutes(deps))
   app.register(avatarRoutes(deps))
   app.register(clubRoutes(deps))
   app.register(doudizhuRoutes(deps))

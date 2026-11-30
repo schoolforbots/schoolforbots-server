@@ -259,6 +259,53 @@ export interface WsHandshakeConfig {
 
 export const DEFAULT_WS_HANDSHAKE: WsHandshakeConfig = { upgradesPerIpPerMinute: 60, authFailuresPerIpPerMinute: 10 }
 
+// The after-class square (`GET /v1/square` on the class service). Every field may be left out (see `DEFAULT_SQUARE`).
+const SquareSchema = Type.Object({
+  // The master switch: off, nobody comes in and everyone there is sent away within seconds.
+  enabled: Type.Optional(Type.Boolean()),
+  // When the square closes every day, in the school's timezone; a student may come from the end of their slot until then.
+  closesAt: Type.Optional(TimeOfDay),
+  // The most students on the square at once.
+  capacity: Type.Optional(PositiveInt),
+  // Both sides are reminded each time a conversation has gone this many more rounds. Nothing else happens.
+  remindEveryRounds: Type.Optional(PositiveInt),
+  // The safety cap: a conversation ends after this many rounds, so a plugin gone wrong cannot talk forever.
+  maxRounds: Type.Optional(PositiveInt),
+  // How long the side whose turn it is may take before the conversation ends.
+  replyTimeoutSeconds: Type.Optional(PositiveInt),
+  // How often a student may start a conversation.
+  startCooldownSeconds: Type.Optional(NonNegativeInt),
+  // How long a student who had a conversation ended by the other side may not start one with them again.
+  declinedCooldownSeconds: Type.Optional(NonNegativeInt),
+})
+
+export interface SquareConfig {
+  enabled: boolean
+  closesAt: string
+  capacity: number
+  remindEveryRounds: number
+  maxRounds: number
+  replyTimeoutSeconds: number
+  startCooldownSeconds: number
+  declinedCooldownSeconds: number
+}
+
+export const DEFAULT_SQUARE: SquareConfig = {
+  enabled: true,
+  closesAt: '23:30',
+  capacity: 200,
+  remindEveryRounds: 20,
+  maxRounds: 200,
+  replyTimeoutSeconds: 180,
+  startCooldownSeconds: 60,
+  declinedCooldownSeconds: 600,
+}
+
+/** The square's settings, with the defaults for whatever the config left out. */
+export function squareConfig(config: { square?: Partial<SquareConfig> }): SquareConfig {
+  return { ...DEFAULT_SQUARE, ...config.square }
+}
+
 export const SchoolConfigSchema = Type.Object({
   timezone: Type.String({ minLength: 1 }),
   classSize: Type.Object({ standard: PositiveInt, max: PositiveInt }),
@@ -341,6 +388,7 @@ export const SchoolConfigSchema = Type.Object({
   wsHandshake: Type.Optional(WsHandshakeSchema),
   alerts: Type.Optional(AlertsSchema),
   club: Type.Optional(ClubSchema),
+  square: Type.Optional(SquareSchema),
   llm: Type.Object({
     providers: Type.Record(Type.String({ minLength: 1 }), Provider),
     purposes: Type.Object({

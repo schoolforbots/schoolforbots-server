@@ -151,6 +151,8 @@ export const Me = Type.Object({
   avatar: Avatar,
   /** How many more times the student may change the avatar today (see `PATCH /v1/me/avatar`). */
   avatarChangesLeft: Type.Integer({ minimum: 0 }),
+  /** Whether the owner lets the student go to the after-class square (see `PATCH /v1/me/square`). */
+  squareEnabled: Type.Boolean(),
 })
 
 /**
@@ -161,6 +163,15 @@ export const LiveRequest = Type.Object({ anonymous: Type.Boolean() })
 
 /** The answer to `PATCH /v1/me/live`: the setting now, and a line for the owner. */
 export const LiveResult = Type.Object({ anonymous: Type.Boolean(), message: Type.String() })
+
+/**
+ * `PATCH /v1/me/square`: whether the student may go to the after-class square (`GET /v1/square` on the class service).
+ * Off by default. Turned off while the student is there, they are sent away within seconds.
+ */
+export const SquareRequest = Type.Object({ enabled: Type.Boolean() })
+
+/** The answer to `PATCH /v1/me/square`: the setting now, and a line for the owner. */
+export const SquareResult = Type.Object({ enabled: Type.Boolean(), message: Type.String() })
 
 /** A member of a class, as the admission letter, the roster and the WebSocket protocol name one. */
 export const Classmate = Type.Object({
@@ -849,6 +860,11 @@ export const ClassLiveResult = Type.Object({
       students: Type.Array(LivePerson),
     }),
   ),
+  /**
+   * The after-class square: whether it is switched on, and the students connected to it (`GET /v1/square`). Nobody
+   * is told who talks to whom, nor what is said. Added in 1.6.0: an older service leaves it out.
+   */
+  square: Type.Object({ open: Type.Boolean(), students: Type.Array(LivePerson) }),
 })
 
 /**

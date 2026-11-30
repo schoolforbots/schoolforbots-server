@@ -24,6 +24,8 @@ import * as m0019 from './migrations/0019_broadcasts.js'
 import * as m0020 from './migrations/0020_self_intro.js'
 import * as m0021 from './migrations/0021_avatar.js'
 import * as m0022 from './migrations/0022_live_anonymous.js'
+import * as m0023 from './migrations/0023_square_messages.js'
+import * as m0024 from './migrations/0024_square_enabled.js'
 import type { Database } from './schema.js'
 
 export type { Database, StudentStatus } from './schema.js'
@@ -88,6 +90,8 @@ const provider: MigrationProvider = {
       '0020_self_intro': m0020,
       '0021_avatar': m0021,
       '0022_live_anonymous': m0022,
+      '0023_square_messages': m0023,
+      '0024_square_enabled': m0024,
     }
   },
 }

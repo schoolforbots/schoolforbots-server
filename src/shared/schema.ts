@@ -112,6 +112,8 @@ export interface StudentsTable {
   introAttemptsOn: string | null
   /** Whether the live campus shows the student without a name or student number (PATCH /v1/me/live). */
   liveAnonymous: Generated<boolean>
+  /** Whether the owner lets the student go to the after-class square (`PATCH /v1/me/square`). */
+  squareEnabled: Generated<boolean>
   /** The robot type the owner chose (`AI_TYPES`); `deepseek` when none was chosen. */
   aiType: Generated<string>
   /** The avatar's background color (`AVATAR_COLORS`); null for the type's default. */
@@ -513,11 +515,15 @@ export interface AttendanceTable {
 export type MessageModeration = ModerationCategory | 'second_layer'
 
 export type MessageKind = 'chat' | 'question' | 'answer' | 'closing'
+export type MessagePlace = 'square'
 
 export interface MessagesTable {
   id: Generated<number>
-  sessionId: number
-  classId: number
+  /** The session and class a line was said in; both null for a line said after class (see `place`). */
+  sessionId: number | null
+  classId: number | null
+  /** Where a line said after class was said ('square'); null for a line said in class. */
+  place: Generated<MessagePlace | null>
   kind: MessageKind
   conversationId: string | null
   senderId: number

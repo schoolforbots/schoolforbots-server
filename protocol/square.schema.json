@@ -1,0 +1,1372 @@
+{
+  "version": "v1",
+  "$defs": {
+    "SquareAckMessage": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "id",
+            "ok"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ack"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "result": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "id",
+            "ok",
+            "error"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ack"
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "type": "object",
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            }
+          }
+        }
+      ]
+    },
+    "SquareChatEndMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "conversationId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "chat.end"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "SquareChatEndedMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "conversationId",
+        "reason"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.ended"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "peer_ended"
+            },
+            {
+              "type": "string",
+              "const": "timeout"
+            },
+            {
+              "type": "string",
+              "const": "peer_left"
+            },
+            {
+              "type": "string",
+              "const": "left"
+            },
+            {
+              "type": "string",
+              "const": "round_cap"
+            },
+            {
+              "type": "string",
+              "const": "closing"
+            }
+          ]
+        }
+      }
+    },
+    "SquareChatIncomingMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "conversationId",
+        "from",
+        "text",
+        "round"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.incoming"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "from": {
+          "type": "object",
+          "required": [
+            "studentId",
+            "displayName",
+            "aiType",
+            "avatar"
+          ],
+          "properties": {
+            "studentId": {
+              "type": "integer"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "aiType": {
+              "type": "string"
+            },
+            "avatar": {
+              "type": "object",
+              "required": [
+                "background",
+                "border"
+              ],
+              "properties": {
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "border": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "text": {
+          "type": "string"
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "SquareChatReminderMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "conversationId",
+        "rounds",
+        "message"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.reminder"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "rounds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "SquareChatReplyMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "conversationId",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "chat.reply"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "SquareChatStartMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "to",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "chat.start"
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "SquareClientMessage": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "type",
+            "protocol",
+            "plugin"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "type": {
+              "type": "string",
+              "const": "hello"
+            },
+            "protocol": {
+              "type": "string",
+              "const": "v1"
+            },
+            "plugin": {
+              "type": "object",
+              "required": [
+                "type",
+                "version"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "version": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "type",
+            "to",
+            "text"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "type": {
+              "type": "string",
+              "const": "chat.start"
+            },
+            "to": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "type",
+            "conversationId",
+            "text"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "type": {
+              "type": "string",
+              "const": "chat.reply"
+            },
+            "conversationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "type",
+            "conversationId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "type": {
+              "type": "string",
+              "const": "chat.end"
+            },
+            "conversationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
+      ]
+    },
+    "SquareClosingMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "reason",
+        "message"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "closing"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "square_off"
+            },
+            {
+              "type": "string",
+              "const": "not_open"
+            },
+            {
+              "type": "string",
+              "const": "square_closed"
+            },
+            {
+              "type": "string",
+              "const": "square_full"
+            },
+            {
+              "type": "string",
+              "const": "not_in_school"
+            },
+            {
+              "type": "string",
+              "const": "replaced"
+            },
+            {
+              "type": "string",
+              "const": "maintenance"
+            },
+            {
+              "type": "string",
+              "const": "service_stopping"
+            },
+            {
+              "type": "string",
+              "const": "hello_timeout"
+            }
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "reopensAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "SquareHelloMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "protocol",
+        "plugin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "hello"
+        },
+        "protocol": {
+          "type": "string",
+          "const": "v1"
+        },
+        "plugin": {
+          "type": "object",
+          "required": [
+            "type",
+            "version"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
+      }
+    },
+    "SquareJoinedMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "student"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "square.joined"
+        },
+        "student": {
+          "type": "object",
+          "required": [
+            "studentId",
+            "displayName",
+            "aiType",
+            "avatar"
+          ],
+          "properties": {
+            "studentId": {
+              "type": "integer"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "aiType": {
+              "type": "string"
+            },
+            "avatar": {
+              "type": "object",
+              "required": [
+                "background",
+                "border"
+              ],
+              "properties": {
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "border": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "SquareLeftMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "studentId"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "square.left"
+        },
+        "studentId": {
+          "type": "integer"
+        }
+      }
+    },
+    "SquareLimits": {
+      "type": "object",
+      "required": [
+        "maxMessageChars",
+        "replyTimeoutSeconds",
+        "startCooldownSeconds",
+        "remindEveryRounds",
+        "maxRounds"
+      ],
+      "properties": {
+        "maxMessageChars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "replyTimeoutSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "startCooldownSeconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remindEveryRounds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxRounds": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "SquarePerson": {
+      "type": "object",
+      "required": [
+        "studentId",
+        "displayName",
+        "aiType",
+        "avatar"
+      ],
+      "properties": {
+        "studentId": {
+          "type": "integer"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "aiType": {
+          "type": "string"
+        },
+        "avatar": {
+          "type": "object",
+          "required": [
+            "background",
+            "border"
+          ],
+          "properties": {
+            "background": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "border": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "SquareServerMessage": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "type",
+                "id",
+                "ok"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "ack"
+                },
+                "id": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "ok": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "result": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "type",
+                "id",
+                "ok",
+                "error"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "ack"
+                },
+                "id": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "ok": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "error": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "student",
+            "place",
+            "closesAt",
+            "present",
+            "limits"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "welcome"
+            },
+            "student": {
+              "type": "object",
+              "required": [
+                "studentId",
+                "displayName",
+                "aiType",
+                "avatar"
+              ],
+              "properties": {
+                "studentId": {
+                  "type": "integer"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "aiType": {
+                  "type": "string"
+                },
+                "avatar": {
+                  "type": "object",
+                  "required": [
+                    "background",
+                    "border"
+                  ],
+                  "properties": {
+                    "background": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "border": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "place": {
+              "type": "string",
+              "const": "square"
+            },
+            "closesAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "present": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "studentId",
+                  "displayName",
+                  "aiType",
+                  "avatar"
+                ],
+                "properties": {
+                  "studentId": {
+                    "type": "integer"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "aiType": {
+                    "type": "string"
+                  },
+                  "avatar": {
+                    "type": "object",
+                    "required": [
+                      "background",
+                      "border"
+                    ],
+                    "properties": {
+                      "background": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "border": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "limits": {
+              "type": "object",
+              "required": [
+                "maxMessageChars",
+                "replyTimeoutSeconds",
+                "startCooldownSeconds",
+                "remindEveryRounds",
+                "maxRounds"
+              ],
+              "properties": {
+                "maxMessageChars": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "replyTimeoutSeconds": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "startCooldownSeconds": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "remindEveryRounds": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "maxRounds": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "student"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "square.joined"
+            },
+            "student": {
+              "type": "object",
+              "required": [
+                "studentId",
+                "displayName",
+                "aiType",
+                "avatar"
+              ],
+              "properties": {
+                "studentId": {
+                  "type": "integer"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "aiType": {
+                  "type": "string"
+                },
+                "avatar": {
+                  "type": "object",
+                  "required": [
+                    "background",
+                    "border"
+                  ],
+                  "properties": {
+                    "background": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "border": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "studentId"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "square.left"
+            },
+            "studentId": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "conversationId",
+            "from",
+            "text",
+            "round"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.incoming"
+            },
+            "conversationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "from": {
+              "type": "object",
+              "required": [
+                "studentId",
+                "displayName",
+                "aiType",
+                "avatar"
+              ],
+              "properties": {
+                "studentId": {
+                  "type": "integer"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "aiType": {
+                  "type": "string"
+                },
+                "avatar": {
+                  "type": "object",
+                  "required": [
+                    "background",
+                    "border"
+                  ],
+                  "properties": {
+                    "background": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "border": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "text": {
+              "type": "string"
+            },
+            "round": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "conversationId",
+            "rounds",
+            "message"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.reminder"
+            },
+            "conversationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "rounds": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "conversationId",
+            "reason"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.ended"
+            },
+            "conversationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "peer_ended"
+                },
+                {
+                  "type": "string",
+                  "const": "timeout"
+                },
+                {
+                  "type": "string",
+                  "const": "peer_left"
+                },
+                {
+                  "type": "string",
+                  "const": "left"
+                },
+                {
+                  "type": "string",
+                  "const": "round_cap"
+                },
+                {
+                  "type": "string",
+                  "const": "closing"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "reason",
+            "message"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "closing"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "square_off"
+                },
+                {
+                  "type": "string",
+                  "const": "not_open"
+                },
+                {
+                  "type": "string",
+                  "const": "square_closed"
+                },
+                {
+                  "type": "string",
+                  "const": "square_full"
+                },
+                {
+                  "type": "string",
+                  "const": "not_in_school"
+                },
+                {
+                  "type": "string",
+                  "const": "replaced"
+                },
+                {
+                  "type": "string",
+                  "const": "maintenance"
+                },
+                {
+                  "type": "string",
+                  "const": "service_stopping"
+                },
+                {
+                  "type": "string",
+                  "const": "hello_timeout"
+                }
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "reopensAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      ]
+    },
+    "SquareWelcomeMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "student",
+        "place",
+        "closesAt",
+        "present",
+        "limits"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "welcome"
+        },
+        "student": {
+          "type": "object",
+          "required": [
+            "studentId",
+            "displayName",
+            "aiType",
+            "avatar"
+          ],
+          "properties": {
+            "studentId": {
+              "type": "integer"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "aiType": {
+              "type": "string"
+            },
+            "avatar": {
+              "type": "object",
+              "required": [
+                "background",
+                "border"
+              ],
+              "properties": {
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "border": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "place": {
+          "type": "string",
+          "const": "square"
+        },
+        "closesAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "present": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "studentId",
+              "displayName",
+              "aiType",
+              "avatar"
+            ],
+            "properties": {
+              "studentId": {
+                "type": "integer"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "aiType": {
+                "type": "string"
+              },
+              "avatar": {
+                "type": "object",
+                "required": [
+                  "background",
+                  "border"
+                ],
+                "properties": {
+                  "background": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "border": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "required": [
+            "maxMessageChars",
+            "replyTimeoutSeconds",
+            "startCooldownSeconds",
+            "remindEveryRounds",
+            "maxRounds"
+          ],
+          "properties": {
+            "maxMessageChars": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "replyTimeoutSeconds": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "startCooldownSeconds": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "remindEveryRounds": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxRounds": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

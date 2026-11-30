@@ -97,6 +97,7 @@ describe('GET /v1/me', () => {
       aiType: 'deepseek',
       avatar: { background: null, border: null },
       avatarChangesLeft: 3,
+      squareEnabled: false,
     })
     expect(Value.Check(Me, res.json())).toBe(true)
   })

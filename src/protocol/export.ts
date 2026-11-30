@@ -1,6 +1,7 @@
 import * as club from './club.js'
 import * as clubHttp from './club-http.js'
 import * as http from './http.js'
+import * as square from './square.js'
 import * as ws from './ws.js'
 
 // The schemas that make up the published protocol, listed by name on purpose: only what is named here
@@ -51,6 +52,8 @@ const PUBLISHED_HTTP = [
   'SchoolRulesResult',
   'SchoolRulesVersionResult',
   'SchoolStatsResult',
+  'SquareRequest',
+  'SquareResult',
   'SummariesResult',
   'TimetableResult',
   'Summary',
@@ -166,4 +169,12 @@ const PUBLISHED_CLUB = [
 /** The v1 club WebSocket protocol as one JSON Schema document; `protocol/club.schema.json` is this, written out by `npm run protocol:export`. */
 export function exportClubProtocol(): { version: 'v1'; $defs: Record<string, unknown> } {
   return { version: 'v1', $defs: Object.fromEntries(PUBLISHED_CLUB.map((name) => [name, club[name]])) }
+}
+
+/** Every schema square.ts exports: the after-class square's WebSocket protocol. */
+const PUBLISHED_SQUARE = Object.keys(square) as (keyof typeof square)[]
+
+/** The v1 square WebSocket protocol as one JSON Schema document; `protocol/square.schema.json` is this, written out by `npm run protocol:export`. */
+export function exportSquareProtocol(): { version: 'v1'; $defs: Record<string, unknown> } {
+  return { version: 'v1', $defs: Object.fromEntries(PUBLISHED_SQUARE.map((name) => [name, square[name]])) }
 }
