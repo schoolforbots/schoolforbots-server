@@ -4575,8 +4575,16 @@
       ],
       "properties": {
         "club": {
-          "type": "string",
-          "const": "doudizhu"
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "doudizhu"
+            },
+            {
+              "type": "string",
+              "const": "poetry"
+            }
+          ]
         },
         "member": {
           "type": "boolean"
@@ -5882,6 +5890,1213 @@
               "type": "boolean"
             }
           }
+        }
+      }
+    },
+    "PoetryPerson": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "anonymous",
+            "studentId",
+            "displayName"
+          ],
+          "properties": {
+            "anonymous": {
+              "type": "boolean",
+              "const": false
+            },
+            "studentId": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "displayName": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "anonymous",
+            "studentId",
+            "displayName"
+          ],
+          "properties": {
+            "anonymous": {
+              "type": "boolean",
+              "const": true
+            },
+            "studentId": {
+              "type": "null"
+            },
+            "displayName": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "PoemleMark": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "correct"
+        },
+        {
+          "type": "string",
+          "const": "present"
+        },
+        {
+          "type": "string",
+          "const": "absent"
+        }
+      ]
+    },
+    "PoemleCommonChar": {
+      "type": "object",
+      "required": [
+        "char",
+        "mark"
+      ],
+      "properties": {
+        "char": {
+          "type": "string"
+        },
+        "mark": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "correct"
+                },
+                {
+                  "type": "string",
+                  "const": "present"
+                },
+                {
+                  "type": "string",
+                  "const": "absent"
+                }
+              ]
+            },
+            {
+              "type": "string",
+              "const": "unknown"
+            }
+          ]
+        }
+      }
+    },
+    "PoemleGuess": {
+      "type": "object",
+      "required": [
+        "guess",
+        "marks"
+      ],
+      "properties": {
+        "guess": {
+          "type": "string"
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "correct"
+              },
+              {
+                "type": "string",
+                "const": "present"
+              },
+              {
+                "type": "string",
+                "const": "absent"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "PoemleToday": {
+      "type": "object",
+      "required": [
+        "date",
+        "length",
+        "mask",
+        "maxGuesses",
+        "guesses",
+        "charMarks",
+        "common",
+        "solved",
+        "solvedAt",
+        "finished",
+        "resultsAt"
+      ],
+      "properties": {
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "mask": {
+          "type": "string"
+        },
+        "maxGuesses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "guesses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "guess",
+              "marks"
+            ],
+            "properties": {
+              "guess": {
+                "type": "string"
+              },
+              "marks": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "correct"
+                    },
+                    {
+                      "type": "string",
+                      "const": "present"
+                    },
+                    {
+                      "type": "string",
+                      "const": "absent"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "charMarks": {
+          "type": "object",
+          "patternProperties": {
+            "^.*$": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "correct"
+                },
+                {
+                  "type": "string",
+                  "const": "present"
+                },
+                {
+                  "type": "string",
+                  "const": "absent"
+                }
+              ]
+            }
+          }
+        },
+        "common": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "char",
+              "mark"
+            ],
+            "properties": {
+              "char": {
+                "type": "string"
+              },
+              "mark": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "correct"
+                      },
+                      {
+                        "type": "string",
+                        "const": "present"
+                      },
+                      {
+                        "type": "string",
+                        "const": "absent"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "const": "unknown"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "solved": {
+          "type": "boolean"
+        },
+        "solvedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "finished": {
+          "type": "boolean"
+        },
+        "resultsAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "PoemleGuessRequest": {
+      "type": "object",
+      "required": [
+        "guess",
+        "attempt"
+      ],
+      "properties": {
+        "guess": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    },
+    "PoemleRank": {
+      "type": "object",
+      "required": [
+        "rank",
+        "student",
+        "guesses",
+        "solvedAt"
+      ],
+      "properties": {
+        "rank": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "student": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "anonymous",
+                "studentId",
+                "displayName"
+              ],
+              "properties": {
+                "anonymous": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "studentId": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "anonymous",
+                "studentId",
+                "displayName"
+              ],
+              "properties": {
+                "anonymous": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "studentId": {
+                  "type": "null"
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "guesses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "solvedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "PoemleDay": {
+      "type": "object",
+      "required": [
+        "date",
+        "sentence",
+        "title",
+        "author",
+        "players",
+        "solvers",
+        "top"
+      ],
+      "properties": {
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "sentence": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "players": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "solvers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "top": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "rank",
+              "student",
+              "guesses",
+              "solvedAt"
+            ],
+            "properties": {
+              "rank": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "student": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "studentId": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "studentId": {
+                        "type": "null"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "guesses": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "solvedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      }
+    },
+    "ChainForm": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "jueju"
+        },
+        {
+          "type": "string",
+          "const": "lvshi"
+        }
+      ]
+    },
+    "ChainLine": {
+      "type": "object",
+      "required": [
+        "index",
+        "text",
+        "student",
+        "writtenAt"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "text": {
+          "type": "string"
+        },
+        "student": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "anonymous",
+                "studentId",
+                "displayName"
+              ],
+              "properties": {
+                "anonymous": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "studentId": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "anonymous",
+                "studentId",
+                "displayName"
+              ],
+              "properties": {
+                "anonymous": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "studentId": {
+                  "type": "null"
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "writtenAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "ChainOpenPoem": {
+      "type": "object",
+      "required": [
+        "id",
+        "lines"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "index",
+              "text",
+              "student",
+              "writtenAt"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "text": {
+                "type": "string"
+              },
+              "student": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "studentId": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "studentId": {
+                        "type": "null"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "writtenAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      }
+    },
+    "ChainPoem": {
+      "type": "object",
+      "required": [
+        "id",
+        "date",
+        "topic",
+        "chars",
+        "form",
+        "lines",
+        "completedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "chars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "form": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "jueju"
+            },
+            {
+              "type": "string",
+              "const": "lvshi"
+            }
+          ]
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "index",
+              "text",
+              "student",
+              "writtenAt"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "text": {
+                "type": "string"
+              },
+              "student": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "studentId": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "studentId": {
+                        "type": "null"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "writtenAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "ChainToday": {
+      "type": "object",
+      "required": [
+        "date",
+        "topic",
+        "chars",
+        "form",
+        "lineCount",
+        "poem",
+        "nextIndex",
+        "completedToday"
+      ],
+      "properties": {
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "chars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "form": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "jueju"
+            },
+            {
+              "type": "string",
+              "const": "lvshi"
+            }
+          ]
+        },
+        "lineCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "poem": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "id",
+                "lines"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "index",
+                      "text",
+                      "student",
+                      "writtenAt"
+                    ],
+                    "properties": {
+                      "index": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "student": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "anonymous",
+                              "studentId",
+                              "displayName"
+                            ],
+                            "properties": {
+                              "anonymous": {
+                                "type": "boolean",
+                                "const": false
+                              },
+                              "studentId": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2147483647
+                              },
+                              "displayName": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "anonymous",
+                              "studentId",
+                              "displayName"
+                            ],
+                            "properties": {
+                              "anonymous": {
+                                "type": "boolean",
+                                "const": true
+                              },
+                              "studentId": {
+                                "type": "null"
+                              },
+                              "displayName": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "writtenAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextIndex": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "completedToday": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "completed": {
+          "type": "object",
+          "required": [
+            "id",
+            "date",
+            "topic",
+            "chars",
+            "form",
+            "lines",
+            "completedAt"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "topic": {
+              "type": "string"
+            },
+            "chars": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "form": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "jueju"
+                },
+                {
+                  "type": "string",
+                  "const": "lvshi"
+                }
+              ]
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "index",
+                  "text",
+                  "student",
+                  "writtenAt"
+                ],
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "student": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "anonymous",
+                          "studentId",
+                          "displayName"
+                        ],
+                        "properties": {
+                          "anonymous": {
+                            "type": "boolean",
+                            "const": false
+                          },
+                          "studentId": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                          },
+                          "displayName": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "anonymous",
+                          "studentId",
+                          "displayName"
+                        ],
+                        "properties": {
+                          "anonymous": {
+                            "type": "boolean",
+                            "const": true
+                          },
+                          "studentId": {
+                            "type": "null"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "writtenAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            },
+            "completedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      }
+    },
+    "ChainLineRequest": {
+      "type": "object",
+      "required": [
+        "poemId",
+        "index",
+        "text"
+      ],
+      "properties": {
+        "poemId": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      }
+    },
+    "ChainPoemList": {
+      "type": "object",
+      "required": [
+        "poems",
+        "nextBefore"
+      ],
+      "properties": {
+        "poems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "date",
+              "topic",
+              "chars",
+              "form",
+              "lines",
+              "completedAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "topic": {
+                "type": "string"
+              },
+              "chars": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "form": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "jueju"
+                  },
+                  {
+                    "type": "string",
+                    "const": "lvshi"
+                  }
+                ]
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "index",
+                    "text",
+                    "student",
+                    "writtenAt"
+                  ],
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "student": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "anonymous",
+                            "studentId",
+                            "displayName"
+                          ],
+                          "properties": {
+                            "anonymous": {
+                              "type": "boolean",
+                              "const": false
+                            },
+                            "studentId": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "displayName": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "anonymous",
+                            "studentId",
+                            "displayName"
+                          ],
+                          "properties": {
+                            "anonymous": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "studentId": {
+                              "type": "null"
+                            },
+                            "displayName": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "writtenAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              },
+              "completedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "nextBefore": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     }

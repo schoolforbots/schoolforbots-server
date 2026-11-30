@@ -14,6 +14,9 @@ test('protocol export contains every v1 schema', () => {
     // the club's HTTP replies
     'ClubGameList', 'ClubHours', 'ClubLeaderboard', 'ClubMembership', 'DoudizhuGameRecord', 'DoudizhuStats',
     'LeaderboardEntry',
+    // the poetry club
+    'ChainForm', 'ChainLine', 'ChainLineRequest', 'ChainOpenPoem', 'ChainPoem', 'ChainPoemList', 'ChainToday', 'PoemleCommonChar', 'PoemleDay', 'PoemleGuess',
+    'PoemleGuessRequest', 'PoemleMark', 'PoemleRank', 'PoemleToday', 'PoetryPerson',
   ].sort())
 })
 

@@ -132,7 +132,7 @@ const sectionPages = ['http', 'ws/class', 'ws/square', 'ws/club', 'offline', 'au
 // Which HTTP page a route goes on, by its path. A route that matches none fails the build.
 function httpPage(path) {
   if (/^\/v1\/(registrations|key-resets)(\/|$)/.test(path)) return 'http/registration'
-  if (/^\/v1\/me\/clubs(\/|$)/.test(path)) return 'http/clubs'
+  if (/^\/v1\/(me\/)?clubs(\/|$)/.test(path)) return 'http/clubs'
   if (/^\/v1\/me(\/|$)/.test(path)) return 'http/me'
   if (/^\/v1\/(school-calendar|school-rules|notices|next-session|next-school-day|timetable|school\/stats|school\/residents|class\/live|club\/live)(\/|$)/.test(path)) return 'http/public'
   return null

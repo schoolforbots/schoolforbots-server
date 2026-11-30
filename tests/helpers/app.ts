@@ -8,6 +8,7 @@ import { parseInjectionPatterns, parseWordList } from '../../src/moderation/load
 import { startMaintenanceWatch } from '../../src/shared/maintenance.js'
 import { loadSchoolConfig, type SchoolConfig } from '../../src/shared/config.js'
 import { loadSchoolRules, type SchoolRules } from '../../src/shared/school-rules.js'
+import { parseChainTopics, parsePoemleLines, type PoetryBank } from '../../src/shared/poetry-bank.js'
 import { createTestClock } from './clock.js'
 import { createTestDb } from './db.js'
 
@@ -41,6 +42,16 @@ export function exampleModerator(): Moderator {
       readFileSync(fromRoot('data/moderation/injection-patterns.example.txt'), 'utf8'),
     ),
   })
+}
+
+/** The poetry club's example lines and topics (`data/poetry/`). */
+export function examplePoetry(): PoetryBank {
+  const poemle = fromRoot('data/poetry/poemle.example.json')
+  const topics = fromRoot('data/poetry/chain-topics.example.txt')
+  return {
+    poemle: parsePoemleLines(readFileSync(poemle, 'utf8'), poemle),
+    topics: parseChainTopics(readFileSync(topics, 'utf8'), topics),
+  }
 }
 
 /**

@@ -124,6 +124,8 @@ expect_status 200 /healthz/class
 expect_status 200 /healthz/club
 expect_status 200 /healthz/mail
 expect_status 200 /v1/school-calendar
+# The poetry club's public routes reach the club service; the registration service has no such path (404).
+expect_status 200 /v1/clubs/poetry/chain
 
 # A WebSocket upgrade without a key is turned away by the class or club service itself (401 with its own error), not
 # by the proxy (502 or 404), nor by the registration service behind it (404 for a path it does not serve). HTTP/1.1 is

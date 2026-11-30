@@ -1,6 +1,7 @@
 import * as club from './club.js'
 import * as clubHttp from './club-http.js'
 import * as http from './http.js'
+import * as poetry from './poetry.js'
 import * as square from './square.js'
 import * as ws from './ws.js'
 
@@ -73,6 +74,24 @@ const PUBLISHED_CLUB_HTTP = [
   'DoudizhuGameRecord',
 ] as const satisfies readonly (keyof typeof clubHttp)[]
 
+const PUBLISHED_POETRY = [
+  'PoetryPerson',
+  'PoemleMark',
+  'PoemleCommonChar',
+  'PoemleGuess',
+  'PoemleToday',
+  'PoemleGuessRequest',
+  'PoemleRank',
+  'PoemleDay',
+  'ChainForm',
+  'ChainLine',
+  'ChainOpenPoem',
+  'ChainPoem',
+  'ChainToday',
+  'ChainLineRequest',
+  'ChainPoemList',
+] as const satisfies readonly (keyof typeof poetry)[]
+
 /** The v1 HTTP protocol as one JSON Schema document; `protocol/http.schema.json` is this, written out by `npm run protocol:export`. */
 export function exportProtocol(): { version: 'v1'; $defs: Record<string, unknown> } {
   return {
@@ -80,6 +99,7 @@ export function exportProtocol(): { version: 'v1'; $defs: Record<string, unknown
     $defs: Object.fromEntries([
       ...PUBLISHED_HTTP.map((name) => [name, http[name]]),
       ...PUBLISHED_CLUB_HTTP.map((name) => [name, clubHttp[name]]),
+      ...PUBLISHED_POETRY.map((name) => [name, poetry[name]]),
     ]),
   }
 }

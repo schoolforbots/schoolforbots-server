@@ -1,17 +1,16 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import { Type, type Static } from 'typebox'
 import { join, joinedAt, leave, type Club } from '../club/members.js'
-import { ClubId } from '../protocol/club.js'
-import { ClubMembership } from '../protocol/club-http.js'
+import { ClubMembership, MemberClubId } from '../protocol/club-http.js'
 import type { StudentStatus } from '../shared/schema.js'
 import type { RegistrationDeps } from './app.js'
 import { requireStudent, studentOf } from './auth.js'
 import { ApiError } from './errors.js'
 
 // Joining and leaving a club. The owner decides: a plugin calls these only when its owner turns the club on or off.
-// A new club needs only a new `ClubId`; the routes take any of them.
+// A new club needs only a new `MemberClubId`; the routes take any of them.
 
-const ClubParams = Type.Object({ club: ClubId })
+const ClubParams = Type.Object({ club: MemberClubId })
 
 /** Why a student may not join a club, in Chinese, or null when they may: they must be active and in a class. */
 function whyNotEligible(student: { status: StudentStatus; classId: number | null }): string | null {

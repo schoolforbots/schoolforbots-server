@@ -63,6 +63,8 @@ export interface ClubServiceDeps {
    * of the students online that failed. To count it for the alert mails.
    */
   onInternalError?: () => void
+  /** The poetry club's routes, served when set (see `ClubDeps.poetry`). */
+  poetry?: ClubDeps['poetry']
 }
 
 export interface ClubService {
@@ -143,6 +145,7 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     ...(deps.pingIntervalMs === undefined ? {} : { pingIntervalMs: deps.pingIntervalMs }),
     ...(deps.rateWindowMs === undefined ? {} : { rateWindowMs: deps.rateWindowMs }),
     ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+    ...(deps.poetry === undefined ? {} : { poetry: deps.poetry }),
   }
   const app = buildClubApp(appDeps)
 

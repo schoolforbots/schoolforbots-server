@@ -16,6 +16,7 @@ import { preCloseWebSockets } from '../shared/ws-close.js'
 import type { Club } from './club.js'
 import { MAX_FRAME_BYTES, RATE_WINDOW_MS, serveConnection } from './connection.js'
 import { clubLive } from './live.js'
+import { registerPoetry, type PoetryDeps } from './poetry.js'
 import type { ClubClosed } from './hours.js'
 
 export interface ClubDeps {
@@ -64,6 +65,11 @@ export interface ClubDeps {
   onInternalError?: () => void
   /** Fastify logger options; unset means no logging. */
   logger?: FastifyServerOptions['logger']
+  /**
+   * The poetry club's lines and topics and the word lists its chain lines are checked with: its HTTP routes
+   * (`/v1/me/clubs/poetry/...`, `/v1/clubs/poetry/...`) are served when set, not otherwise.
+   */
+  poetry?: Pick<PoetryDeps, 'poetry' | 'moderator'>
 }
 
 /** The hard ceiling on a frame, as in the class: past it the connection closes with 1009 before it is read whole. */
@@ -104,6 +110,10 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
     now: () => deps.clock.now().getTime(),
     take: clubLive(deps),
   })
+
+  if (deps.poetry !== undefined) {
+    registerPoetry(app, { ...deps.poetry, db: deps.db, config: deps.config, clock: deps.clock, onInternalError: noteInternalError })
+  }
 
   app.register(websocket, {
     options: { maxPayload: WS_MAX_PAYLOAD },

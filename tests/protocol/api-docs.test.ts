@@ -11,7 +11,9 @@ import { ClubClosingMessage } from '../../src/protocol/club.js'
 import { loadSchoolRules } from '../../src/shared/school-rules.js'
 import { createTestClock } from '../helpers/clock.js'
 import { createTestDb } from '../helpers/db.js'
-import { exampleConfig, exampleModerator } from '../helpers/app.js'
+import Fastify from 'fastify'
+import { registerPoetry } from '../../src/club/poetry.js'
+import { exampleConfig, exampleModerator, examplePoetry } from '../helpers/app.js'
 
 // The plugin API reference is written twice, by hand, and this test keeps both copies in step with the code: every
 // route, every error code and every closing reason, the classroom's and the club's, is in both documents, and the documents name nothing else.
@@ -95,10 +97,26 @@ beforeAll(async () => {
     }
   })
   await app.ready()
+  // The poetry club's routes, which the club service serves (see `registerPoetry`).
+  const poetryApp = Fastify()
+  poetryApp.addHook('onRoute', (route) => {
+    for (const method of [route.method].flat()) {
+      if (method !== 'HEAD' && route.url.startsWith('/v1')) routes.push(`${method} ${route.url.replace(/:(\w+)/g, '{$1}')}`)
+    }
+  })
+  registerPoetry(poetryApp, {
+    db,
+    config: exampleConfig(),
+    clock: createTestClock(new Date('2026-11-02T12:00:00+08:00')),
+    poetry: examplePoetry(),
+    moderator: exampleModerator(),
+  })
+  await poetryApp.ready()
   // The class and the club services serve one HTTP route each besides their WebSockets: their halves of the live
   // campus (tests/class/live.test.ts and tests/club/live.test.ts call them).
   routes.push('GET /v1/class/live', 'GET /v1/club/live')
   destroy = async () => {
+    await poetryApp.close()
     await app.close()
     await destroyDb()
   }

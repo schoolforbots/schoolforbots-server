@@ -300,7 +300,7 @@ npm run words:tidy -- --out .sim/word-list-suggestions.md [--batch 200]
 | `registration` | 报名服务。启动时升级数据库。 |
 | `class` | 上课服务。等 `registration` 健康之后才启动。 |
 | `club` | 社团服务。等 `registration` 健康之后才启动。停止时先让托管打完打到一半的牌局、写进库，所以停止宽限给了 30 秒（Docker 默认 10 秒，超时就强行结束）。 |
-| `caddy` | 开 80 和 443 的代理，证书对应 `SCHOOL_DOMAIN`。`/v1/class` 和 `/healthz/class` 转给上课服务，`/v1/club` 和 `/healthz/club` 转给社团服务，其余都转给报名服务（读超时 200 秒，比示例配置里重写一节课最多等的 180 秒长；把 `lessonGeneration.timeoutSeconds` 调到 200 秒以上时，`deploy/Caddyfile` 里的 `read_timeout` 也要跟着调大）。访问日志是卷里的文件，按天滚动（到 100 MiB 也会提前滚动），滚出来的文件超过 30 天就删掉。 |
+| `caddy` | 开 80 和 443 的代理，证书对应 `SCHOOL_DOMAIN`。`/v1/class` 和 `/healthz/class` 转给上课服务，`/v1/club`、`/healthz/club` 和古诗词社的接口（`/v1/me/clubs/poetry/*`、`/v1/clubs/poetry`、`/v1/clubs/poetry/*`）转给社团服务，其余都转给报名服务（读超时 200 秒，比示例配置里重写一节课最多等的 180 秒长；把 `lessonGeneration.timeoutSeconds` 调到 200 秒以上时，`deploy/Caddyfile` 里的 `read_timeout` 也要跟着调大）。访问日志是卷里的文件，按天滚动（到 100 MiB 也会提前滚动），滚出来的文件超过 30 天就删掉。 |
 | `watchdog` | 每 30 秒把带 `school.watchdog=true`、正在运行、健康检查说不健康的容器逐个重启。手动停掉的容器不会被拉起来。 |
 | `backup` | 在服务器上用 `deploy/backup/Dockerfile` 构建（`postgres:17-alpine` 加装 `age` 和 `rclone`）。每天夜里把数据库加密备份出去（见下面的"备份"）。 |
 
@@ -659,7 +659,7 @@ npm run dev:club           # 再启动社团服务，改代码会自动重启
 说明：
 
 - 社团服务和上课服务一样，自己不升级表结构，启动时只检查数据库是不是已经升级到最新，所以要先启动一次报名服务。
-- 服务默认监听 `8082` 端口，用 `CLUB_PORT` 修改。它只读 `DATABASE_URL`、`DATABASE_STATEMENT_TIMEOUT_MS`、`DATABASE_LOCK_TIMEOUT_MS`、`SCHOOL_CONFIG`、`TRUST_PROXY`、`CLUB_PORT` 和 `LOG_LEVEL`，不需要邮件和大模型的设置。
+- 服务默认监听 `8082` 端口，用 `CLUB_PORT` 修改。它只读 `DATABASE_URL`、`DATABASE_STATEMENT_TIMEOUT_MS`、`DATABASE_LOCK_TIMEOUT_MS`、`SCHOOL_CONFIG`、`TRUST_PROXY`、`CLUB_PORT`、`MODERATION_DATA_DIR`、`POETRY_DIR` 和 `LOG_LEVEL`，不需要邮件和大模型的设置。古诗词社的 HTTP 接口（`/v1/me/clubs/poetry/...` 和公开的 `/v1/clubs/poetry/...`）也由它回答：诗词库从 `POETRY_DIR` 读，接龙的诗句用 `MODERATION_DATA_DIR` 的词库检查。入社和退社仍由报名服务回答。
 - `club.wordLists` 指的词表文件不存在时，服务改用旁边的示例文件（`*.example.json`），并在启动时打印警告；词表格式不对时拒绝启动。
 - `hello` 的期限、ping 和 `connection` 的限额和上课服务一样。它也有 `GET /healthz`，和上课服务一样要求时钟在走。
 - 社团服务只运行一个实例。房间、邀请、观战和房间事件都只存在内存里：服务停止或重启时，打到一半的牌局先由托管替所有人打完、照常记录，等这些牌局写进库（最多 `club.recordDrainSeconds` 秒），然后所有连接以 `service_stopping` 断开（客户端 1 秒内没有回应的连接直接切断），房间全部消失。
