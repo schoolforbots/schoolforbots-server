@@ -27,6 +27,7 @@ import type { SchoolConfig } from '../shared/config.js'
 import { parentOf, registerSiteCors, requireParent, requireSiteOrigin, siteOriginsOf } from '../shared/parent-site.js'
 import { isMember } from './members.js'
 import { clubDisplayName } from './people.js'
+import { poetrySpotOf, type PoetryPresence } from './poetry-presence.js'
 
 // The poetry club (`poetry`): Poemle and the chain, over plain HTTP, served by the club service (the shapes and what
 // they mean are in src/protocol/poetry.ts). Joining and leaving it are the registration service's, as for every club. A student plays with their key once they are a current member and active; anyone may read
@@ -66,6 +67,8 @@ export interface PoetryDeps {
   poetry: PoetryBank
   /** Checks a chain line before it is taken. */
   moderator: Pick<Moderator, 'check'>
+  /** Where students are in the club for the live campus, noted on each request with a key. Unset: not noted. */
+  presence?: PoetryPresence
 }
 type Db = Kysely<Database> | Transaction<Database>
 
@@ -694,6 +697,24 @@ export function registerPoetry(app: FastifyInstance, deps: PoetryDeps & { onInte
 export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
   return async (app) => {
     const student = { preHandler: requireStudent(deps) }
+
+    // A current, active member who asks anything with their key is in the club's room for a while: at the blackboard
+    // for Poemle, at the desk for the chain (see poetry-presence.ts). Before the reply goes, so the next live snapshot
+    // has them; a failure here never changes the reply.
+    const { presence } = deps
+    if (presence !== undefined) {
+      app.addHook('onSend', async (request, _reply, payload) => {
+        const spot = poetrySpotOf(request.routeOptions.url)
+        const me = request.student
+        if (spot === null || me === undefined || me.status !== 'active') return payload
+        try {
+          if (await isMember(deps.db, me.id, 'poetry')) presence.note(me.id, spot, deps.clock.now().getTime())
+        } catch (err) {
+          request.log.warn({ err }, 'could not note where a student is in the poetry club')
+        }
+        return payload
+      })
+    }
 
     app.get('/v1/me/clubs/poetry/poemle', { ...student, schema: { response: { 200: PoemleToday } } }, async (request) => {
       const me = studentOf(request)

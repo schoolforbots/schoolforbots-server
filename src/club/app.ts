@@ -17,6 +17,7 @@ import type { Club } from './club.js'
 import { MAX_FRAME_BYTES, RATE_WINDOW_MS, serveConnection } from './connection.js'
 import { clubLive } from './live.js'
 import { registerPoetry, type PoetryDeps } from './poetry.js'
+import { PoetryPresence } from './poetry-presence.js'
 import type { ClubClosed } from './hours.js'
 
 export interface ClubDeps {
@@ -103,16 +104,25 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
   })
 
   registerHealthz(app, deps.healthCheck ?? (() => databaseAlive(deps.db)))
+  // Who is in the poetry club's room: noted by its routes, shown on the live campus.
+  const poetryPresence = new PoetryPresence()
   registerLiveRoute(app, {
     url: '/v1/club/live',
     schema: ClubLiveResult,
     perMinute: deps.config.httpRateLimitPerMinute,
     now: () => deps.clock.now().getTime(),
-    take: clubLive(deps),
+    take: clubLive(deps, poetryPresence),
   })
 
   if (deps.poetry !== undefined) {
-    registerPoetry(app, { ...deps.poetry, db: deps.db, config: deps.config, clock: deps.clock, onInternalError: noteInternalError })
+    registerPoetry(app, {
+      ...deps.poetry,
+      db: deps.db,
+      config: deps.config,
+      clock: deps.clock,
+      presence: poetryPresence,
+      onInternalError: noteInternalError,
+    })
   }
 
   app.register(websocket, {
