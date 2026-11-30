@@ -28,6 +28,7 @@ import * as m0024 from '../../src/shared/migrations/0024_square_enabled.js'
 import * as m0026 from '../../src/shared/migrations/0026_poetry_club.js'
 import * as m0027 from '../../src/shared/migrations/0027_admin_message_views.js'
 import * as m0028 from '../../src/shared/migrations/0028_live_anon_ids.js'
+import * as m0029 from '../../src/shared/migrations/0029_chain_cipai.js'
 import type { Database } from '../../src/shared/schema.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertClass, insertLesson, insertSession, insertStudent } from '../helpers/factories.js'
@@ -434,6 +435,7 @@ describe('undoing and redoing 0004', () => {
       '0026_poetry_club': m0026,
       '0027_admin_message_views': m0027,
       '0028_live_anon_ids': m0028,
+      '0029_chain_cipai': m0029,
       }
     },
   }

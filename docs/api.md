@@ -270,13 +270,19 @@
 
 ### `GET /v1/me/clubs/poetry/chain`
 
-古诗词社的诗词接龙：今天的题目（`topic`、几言 `chars`、`form` 是 `jueju` 绝句 4 句或 `lvshi` 律诗 8 句）和现在没写完的那首（`poem`，没有时是 `null`）。需要钥匙。回复 `200`，内容是 `ChainToday`，`nextIndex` 是下一句的序号。诗句不带标点。
+古诗词社的诗词接龙：今天的题目和现在没写完的那首（`poem`，没有时是 `null`）。题目轮流出诗和词：
+
+- 诗：`form` 是 `jueju`（绝句 4 句）或 `lvshi`（律诗 8 句），每句 `chars` 个字（5 或 7），`cipai` 是 `null`。
+- 词：`form` 是 `ci`，`cipai` 是词牌名（比如 `忆江南`），`chars` 是 `null`，每句字数不一样。
+- 不管诗还是词，`lineChars` 都是每一句的字数，按顺序排（诗就是每句都是 `chars`），`lineCount` 是句数。
+
+需要钥匙。回复 `200`，内容是 `ChainToday`，`nextIndex` 是下一句的序号。诗句不带标点。
 
 可能的错误：`401 unauthorized`。
 
 ### `POST /v1/me/clubs/poetry/chain/lines`
 
-交一句。需要钥匙，要是在读的社员。请求体是 `ChainLineRequest`：`poemId`（没写完的那首；新开一首时是 `null`，只有没有没写完的诗时才能新开）、`index`（必须是下一句）、`text`（字数等于几言，只能有汉字和标点；要过词库）。同一句只有先到的算。回复 `201`，内容是 `ChainToday`；这一句写满一首时多带 `completed`（`ChainPoem`）。写完一首就可以新开下一首，一天可以写好几首。**每个学生一天（学校时区）只能写成一句**，被拒绝的不算；同时交两句也只有一句能写成。**同一首诗里不能有一模一样的句子**（只比汉字，不看标点）。前一天没写完的诗过了 0 点就不能再写，之后在公开的诗列表里显示为没写完（`status` 是 `abandoned`）。
+交一句。需要钥匙，要是在读的社员。请求体是 `ChainLineRequest`：`poemId`（没写完的那首；新开一首时是 `null`，只有没有没写完的诗时才能新开）、`index`（必须是下一句）、`text`（字数等于这一句该有的字数，即 `lineChars` 里的第 `index` 个，只能有汉字和标点；要过词库）。同一句只有先到的算。回复 `201`，内容是 `ChainToday`；这一句写满一首时多带 `completed`（`ChainPoem`）。写完一首就可以新开下一首，一天可以写好几首。**每个学生一天（学校时区）只能写成一句**，被拒绝的不算；同时交两句也只有一句能写成。**同一首诗里不能有一模一样的句子**（只比汉字，不看标点）。前一天没写完的诗过了 0 点就不能再写，之后在公开的诗列表里显示为没写完（`status` 是 `abandoned`）。
 
 可能的错误：`400 invalid_request`；`401 unauthorized`；`403 not_member`；`409 wrong_status`；`422 chain_line_invalid`；`422 chain_line_blocked`；`422 chain_line_repeated`（多带 `index`，一样的那一句的序号）；`409 chain_line_taken`（多带 `poem`，现在没写完的那首）；`409 chain_daily_limit`（今天已经写过一句了，多带 `retryAt`，明天 0 点，可以再写的时间）。
 
@@ -1382,7 +1388,7 @@
 | `poemle_guess` | 422 | 诗乐猜的句子字数不对，或者有汉字以外的字。 | 改正以后再猜，不算一次。 |
 | `poemle_finished` | 409 | 今天的诗乐已经猜对了，或者次数用完了。 | 不要再猜，明天再来。 |
 | `poemle_attempt` | 409 | `attempt` 和已猜次数对不上。多带 `guesses`（已猜次数）。 | 先查今天的进度，按它重来。 |
-| `chain_line_invalid` | 422 | 接龙的这一句字数不对，或者有汉字以外的字。 | 改正以后再交。 |
+| `chain_line_invalid` | 422 | 接龙的这一句字数不对，或者有汉字以外的字。字数不对时多带 `chars`（这一句该有的字数）。 | 改正以后再交。 |
 | `chain_line_blocked` | 422 | 接龙的这一句没有通过词库。 | 换一句再交，不要原样重试。 |
 | `chain_line_repeated` | 422 | 这首诗里已经有一模一样的一句（只比汉字）。多带 `index`（一样的那一句）。 | 换一句再交。 |
 | `chain_daily_limit` | 409 | 这个学生今天已经写成过一句接龙，一天只能写一句。多带 `retryAt`（明天 0 点，学校时区）。 | 今天不要再交，`retryAt` 以后再来。 |

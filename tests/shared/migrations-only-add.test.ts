@@ -93,6 +93,13 @@ const ALLOWED: { file: string; calls: string[]; reason: string }[] = [
       'drops NOT NULL from messages.session_id and class_id for the lines said on the square; the old version still ' +
       'writes both on every line, which the new check constraint accepts',
   },
+  {
+    file: '0029_chain_cipai.ts',
+    calls: ['alterColumn'],
+    reason:
+      'drops NOT NULL from chain_poems.chars for a ci, which has no chars; the old version only writes poems, with ' +
+      'chars, which the new check constraint accepts',
+  },
 ]
 
 /** The source of `up`: everything before `down` is declared. */

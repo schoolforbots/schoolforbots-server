@@ -85,8 +85,17 @@ export const PoemleDay = Type.Object({
   top: Type.Array(PoemleRank),
 })
 
-/** `jueju` has 4 lines, `lvshi` 8. */
-export const ChainForm = Type.Union([Type.Literal('jueju'), Type.Literal('lvshi')])
+/** `jueju` has 4 lines, `lvshi` 8, each of `chars` characters; `ci` is written to the tune `cipai` (see `lineChars`). */
+export const ChainForm = Type.Union([Type.Literal('jueju'), Type.Literal('lvshi'), Type.Literal('ci')])
+
+/** A poem's `chars` characters a line; null for a ci, whose lines differ (see `lineChars`). */
+const ChainChars = Type.Union([PositiveInteger, Type.Null()])
+
+/** The tune of a ci, as `忆江南`; null for a poem. */
+const Cipai = Type.Union([Type.String(), Type.Null()])
+
+/** How many characters each line has, in order: for a poem, `chars` on every line. */
+const LineChars = Type.Array(PositiveInteger)
 
 /** A line of a chain poem, without punctuation (a reader puts `，` after odd lines and `。` after even ones). */
 export const ChainLine = Type.Object({
@@ -108,8 +117,10 @@ export const ChainPoem = Type.Object({
   id: PositiveInteger,
   date: DateText,
   topic: Type.String(),
-  chars: PositiveInteger,
+  chars: ChainChars,
   form: ChainForm,
+  cipai: Cipai,
+  lineChars: LineChars,
   lines: Type.Array(ChainLine),
   status: Type.Union([Type.Literal('completed'), Type.Literal('abandoned')]),
   completedAt: Type.Union([DateTime, Type.Null()]),
@@ -123,8 +134,10 @@ export const ChainPoem = Type.Object({
 export const ChainToday = Type.Object({
   date: DateText,
   topic: Type.String(),
-  chars: PositiveInteger,
+  chars: ChainChars,
   form: ChainForm,
+  cipai: Cipai,
+  lineChars: LineChars,
   lineCount: PositiveInteger,
   poem: Type.Union([ChainOpenPoem, Type.Null()]),
   nextIndex: PositiveInteger,
@@ -135,7 +148,7 @@ export const ChainToday = Type.Object({
 /** `POST /v1/me/clubs/poetry/chain/lines`: line `index` of poem `poemId`, or line 1 of a new poem with `poemId` null. */
 export const ChainLineRequest = Type.Object({
   poemId: Type.Union([PositiveInteger, Type.Null()]),
-  index: Type.Integer({ minimum: 1, maximum: 8 }),
+  index: Type.Integer({ minimum: 1, maximum: 30 }),
   text: Type.String({ minLength: 1, maxLength: 100 }),
 })
 

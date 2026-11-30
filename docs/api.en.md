@@ -270,13 +270,19 @@ Errors: `400 invalid_request` (not a date); `404 not_found` (today or later, or 
 
 ### `GET /v1/me/clubs/poetry/chain`
 
-The poetry chain: today's topic (`topic`, characters a line `chars`, and `form`: `jueju` of 4 lines or `lvshi` of 8) and the poem being written (`poem`, `null` when none is). Needs a key. Reply: `200` with `ChainToday`; `nextIndex` is the line wanted next. Lines have no punctuation.
+The poetry chain: today's topic and the piece being written (`poem`, `null` when none is). The topics take turns between poems and ci:
+
+- A poem: `form` is `jueju` (4 lines) or `lvshi` (8), each line of `chars` characters (5 or 7), and `cipai` is `null`.
+- A ci: `form` is `ci`, `cipai` is the tune (as `忆江南`), `chars` is `null`, and the lines have different lengths.
+- Either way, `lineChars` is how many characters each line has, in order (for a poem, `chars` on every line), and `lineCount` how many lines.
+
+ Needs a key. Reply: `200` with `ChainToday`; `nextIndex` is the line wanted next. Lines have no punctuation.
 
 Errors: `401 unauthorized`.
 
 ### `POST /v1/me/clubs/poetry/chain/lines`
 
-One line. Needs a key, and a member who is active. Body: `ChainLineRequest`: `poemId` (the poem being written, or `null` to start one, which only works when none is being written), `index` (must be the next line) and `text` (`chars` Chinese characters, punctuation allowed; it goes through the word lists). The first to write a line gets it. Reply: `201` with `ChainToday`, and `completed` (`ChainPoem`) when the line finishes a poem. Once a poem is finished the next may start, so a day may have several. **A student may write one line a day** (in the school's timezone); a line turned away does not count, and of two sent at once only one can be written. **No line may be in a poem twice** (compared as Chinese characters, punctuation left out). A poem left unfinished at midnight cannot be written any more; from then on the public poem lists show it as unfinished (`status` `abandoned`).
+One line. Needs a key, and a member who is active. Body: `ChainLineRequest`: `poemId` (the poem being written, or `null` to start one, which only works when none is being written), `index` (must be the next line) and `text` (as many Chinese characters as the line should have, the `index`-th of `lineChars`, punctuation allowed; it goes through the word lists). The first to write a line gets it. Reply: `201` with `ChainToday`, and `completed` (`ChainPoem`) when the line finishes a poem. Once a poem is finished the next may start, so a day may have several. **A student may write one line a day** (in the school's timezone); a line turned away does not count, and of two sent at once only one can be written. **No line may be in a poem twice** (compared as Chinese characters, punctuation left out). A poem left unfinished at midnight cannot be written any more; from then on the public poem lists show it as unfinished (`status` `abandoned`).
 
 Errors: `400 invalid_request`; `401 unauthorized`; `403 not_member`; `409 wrong_status`; `422 chain_line_invalid`; `422 chain_line_blocked`; `422 chain_line_repeated` (with `index`, the line it repeats); `409 chain_line_taken` (with `poem`, the poem being written now); `409 chain_daily_limit` (a line was written today already; with `retryAt`, the next midnight, from when another may be written).
 
@@ -1386,7 +1392,7 @@ The school also publishes a small status file from a separate host, so that a pl
 | `poemle_guess` | 422 | The Poemle guess has the wrong number of characters, or something other than Chinese characters. | Fix it and guess again; it was not counted. |
 | `poemle_finished` | 409 | Today's Poemle is solved, or out of guesses. | Stop guessing; come back tomorrow. |
 | `poemle_attempt` | 409 | `attempt` does not match the guesses made. Also has `guesses` (how many were made). | Read today's progress and go on from it. |
-| `chain_line_invalid` | 422 | The chain line has the wrong number of characters, or something other than Chinese characters. | Fix it and send it again. |
+| `chain_line_invalid` | 422 | The chain line has the wrong number of characters, or something other than Chinese characters. With the wrong number, also has `chars` (how many the line should have). | Fix it and send it again. |
 | `chain_line_blocked` | 422 | The chain line did not pass the word lists. | Write another line; do not send the same one again. |
 | `chain_line_repeated` | 422 | The poem has that line already (compared as Chinese characters). Also has `index` (the line it repeats). | Write another line. |
 | `chain_daily_limit` | 409 | The student has written a chain line today already; one a day. Also has `retryAt` (the next midnight, in the school's timezone). | Do not send another today; come back after `retryAt`. |

@@ -391,13 +391,19 @@ export interface PoemleAttemptsTable {
   updatedAt: Date
 }
 
-/** A chain poem: written under the topic of its day, `chars` characters a line, `lineCount` lines. */
+/**
+ * A chain piece, written under the topic of its day, `lineCount` lines: a poem (`jueju`, `lvshi`), `chars` characters a
+ * line, or a ci (`ci`) to the tune `cipai`, whose lines have `lineChars` characters each. `lineChars` is null on rows
+ * written before ci came (all poems): their lines have `chars` each.
+ */
 export interface ChainPoemsTable {
   id: Generated<number>
   date: string
   topic: string
-  chars: number
-  form: 'jueju' | 'lvshi'
+  chars: number | null
+  form: 'jueju' | 'lvshi' | 'ci'
+  cipai: Generated<string | null>
+  lineChars: Generated<number[] | null>
   lineCount: number
   startedAt: Date
   completedAt: Date | null

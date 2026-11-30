@@ -6478,6 +6478,10 @@
         {
           "type": "string",
           "const": "lvshi"
+        },
+        {
+          "type": "string",
+          "const": "ci"
         }
       ]
     },
@@ -6644,6 +6648,8 @@
         "topic",
         "chars",
         "form",
+        "cipai",
+        "lineChars",
         "lines",
         "status",
         "completedAt"
@@ -6662,9 +6668,16 @@
           "type": "string"
         },
         "chars": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 2147483647
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "form": {
           "anyOf": [
@@ -6675,8 +6688,30 @@
             {
               "type": "string",
               "const": "lvshi"
+            },
+            {
+              "type": "string",
+              "const": "ci"
             }
           ]
+        },
+        "cipai": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lineChars": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
         },
         "lines": {
           "type": "array",
@@ -6782,6 +6817,8 @@
         "topic",
         "chars",
         "form",
+        "cipai",
+        "lineChars",
         "lineCount",
         "poem",
         "nextIndex",
@@ -6796,9 +6833,16 @@
           "type": "string"
         },
         "chars": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 2147483647
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "form": {
           "anyOf": [
@@ -6809,8 +6853,30 @@
             {
               "type": "string",
               "const": "lvshi"
+            },
+            {
+              "type": "string",
+              "const": "ci"
             }
           ]
+        },
+        "cipai": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lineChars": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
         },
         "lineCount": {
           "type": "integer",
@@ -6928,6 +6994,8 @@
             "topic",
             "chars",
             "form",
+            "cipai",
+            "lineChars",
             "lines",
             "status",
             "completedAt"
@@ -6946,9 +7014,16 @@
               "type": "string"
             },
             "chars": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "form": {
               "anyOf": [
@@ -6959,8 +7034,30 @@
                 {
                   "type": "string",
                   "const": "lvshi"
+                },
+                {
+                  "type": "string",
+                  "const": "ci"
                 }
               ]
+            },
+            "cipai": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lineChars": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
             },
             "lines": {
               "type": "array",
@@ -7084,7 +7181,7 @@
         "index": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 8
+          "maximum": 30
         },
         "text": {
           "type": "string",
@@ -7110,6 +7207,8 @@
               "topic",
               "chars",
               "form",
+              "cipai",
+              "lineChars",
               "lines",
               "status",
               "completedAt"
@@ -7128,9 +7227,16 @@
                 "type": "string"
               },
               "chars": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 2147483647
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "form": {
                 "anyOf": [
@@ -7141,8 +7247,30 @@
                   {
                     "type": "string",
                     "const": "lvshi"
+                  },
+                  {
+                    "type": "string",
+                    "const": "ci"
                   }
                 ]
+              },
+              "cipai": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lineChars": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                }
               },
               "lines": {
                 "type": "array",
