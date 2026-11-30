@@ -621,6 +621,37 @@ export interface StudentMessage {
   sessionId: number | null
   /** Where a line said after class was said; null in class. */
   place: 'square' | null
+  /** The private conversation it belongs to; null for a question, an answer, and a first line stopped before it opened. */
+  conversationId: string | null
+  /** Whom it was for, by the name they have now; null for a question, an answer, or when nobody is recorded. */
+  recipient: { studentId: number; displayName: string } | null
+}
+
+/** Why the admin opens a whole private conversation; each opening is recorded with it. */
+export type ViewReason = 'appeal' | 'violation' | 'safety' | 'fault'
+
+/** A line of a whole private conversation: no address, plugin or matched term. */
+export interface ConversationLine {
+  id: number
+  senderId: number
+  recipientId: number | null
+  kind: MessageKind
+  text: string
+  delivered: boolean
+  moderation: BlockCategory | 'second_layer' | null
+  createdAt: string
+}
+
+/** A whole private conversation, opened from one of its lines (`messageId`). */
+export interface Conversation {
+  messageId: number
+  conversationId: string
+  /** 'square' after class; null in class. */
+  place: 'square' | null
+  /** The session it was in; null after class. */
+  session: { id: number; date: string; className: string } | null
+  students: { studentId: number; displayName: string; status: Student['status'] }[]
+  lines: ConversationLine[]
 }
 
 /** A page of messages, newest first; `nextBefore` reads the page before it, null at the first message. */
@@ -656,6 +687,8 @@ export const liftPenalty = (id: number) => request<Student>('POST', `${studentPa
 export const deleteIntro = (id: number) => request<Student>('DELETE', `${studentPath(id)}/intro`)
 export const resetIntroAttempts = (id: number) => request<Student>('POST', `${studentPath(id)}/intro-attempts`)
 export const resetAvatarChanges = (id: number) => request<Student>('POST', `${studentPath(id)}/avatar-changes`)
+export const openConversation = (messageId: number, reason: ViewReason) =>
+  request<Conversation>('POST', `api/messages/${messageId}/conversation`, { reason })
 
 export interface SwitchState {
   name: SwitchName

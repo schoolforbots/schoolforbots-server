@@ -27,6 +27,7 @@ import * as m0022 from './migrations/0022_live_anonymous.js'
 import * as m0023 from './migrations/0023_square_messages.js'
 import * as m0024 from './migrations/0024_square_enabled.js'
 import * as m0026 from './migrations/0026_poetry_club.js'
+import * as m0027 from './migrations/0027_admin_message_views.js'
 import type { Database } from './schema.js'
 
 export type { Database, StudentStatus } from './schema.js'
@@ -94,6 +95,7 @@ const provider: MigrationProvider = {
       '0023_square_messages': m0023,
       '0024_square_enabled': m0024,
       '0026_poetry_club': m0026,
+      '0027_admin_message_views': m0027,
     }
   },
 }

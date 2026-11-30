@@ -20,6 +20,7 @@ import {
   type StudentRecord,
 } from '../api.js'
 import { Confirm } from '../components/Confirm.js'
+import { ConversationDialog } from '../components/ConversationDialog.js'
 import { Empty, Failed, Loading } from '../components/States.js'
 import { CELL, DataTable } from '../components/Tables.js'
 import { useFocusOnMount } from '../focus.js'
@@ -409,9 +410,45 @@ function Verdict({ message }: { message: StudentMessage }) {
   )
 }
 
-function Messages({ studentId }: { studentId: number }) {
+/** Whom a line was for: the teacher, the class, a classmate (a button that looks them up), or nobody recorded. */
+function Recipient({ message, onLookUp }: { message: StudentMessage; onLookUp: (studentId: number) => void }) {
+  if (message.kind === 'question') return <>老师</>
+  if (message.kind === 'answer') return <>全班</>
+  if (message.recipient === null) return <span className="text-gray-500">没有记录</span>
+  const { studentId, displayName } = message.recipient
+  return (
+    <button
+      type="button"
+      className="text-left text-accent underline underline-offset-2 hover:no-underline"
+      onClick={() => onLookUp(studentId)}
+      aria-label={`查 ${displayName}（学号 ${studentId}）`}
+    >
+      {displayName}（学号 {studentId}）
+    </button>
+  )
+}
+
+/** The conversation a line belongs to: its first characters (only to tell conversations apart) and a button to open it. */
+function ConversationCell({ message, onOpen }: { message: StudentMessage; onOpen: (button: HTMLButtonElement) => void }) {
+  if (message.kind === 'question' || message.kind === 'answer') return <span className="text-gray-500">不是私聊</span>
+  if (message.conversationId === null) return <span className="text-gray-500">没有建立对话</span>
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2">
+      <code className="text-xs text-gray-600" title={message.conversationId}>
+        {message.conversationId.slice(0, 8)}
+      </code>
+      <Button size="small" onClick={(event) => onOpen(event.currentTarget)}>
+        查看对话
+      </Button>
+    </span>
+  )
+}
+
+function Messages({ studentId, onLookUp }: { studentId: number; onLookUp: (studentId: number) => void }) {
   const zone = useSchoolZone()
   const titleId = useId()
+  // The line whose conversation is open, and the button that opened it, which gets the focus back.
+  const [viewing, setViewing] = useState<{ messageId: number; button: HTMLButtonElement }>()
   const first = useLoad<StudentMessages>(messagesPath(studentId, null))
   // The pages read after the first, oldest last.
   const [older, setOlder] = useState<StudentMessages[]>([])
@@ -457,14 +494,20 @@ function Messages({ studentId }: { studentId: number }) {
         <Empty why="没有消息记录：它还没发过言，或者以前的消息已经过了保存期限。" />
       ) : (
         <>
-          <DataTable wide quietCaption caption="消息记录" head={['时间', '类型', '内容', '审核', '插件', 'IP']}>
+          <DataTable wide quietCaption caption="消息记录" head={['时间', '类型', '对象', '内容', '审核', '对话', '插件', 'IP']}>
             {messages.map((message) => (
               <tr key={message.id} className={message.delivered ? undefined : 'bg-red-50/50'}>
                 <td className={`${CELL} whitespace-nowrap tabular-nums`}>{moment(message.createdAt, zone)}</td>
                 <td className={`${CELL} whitespace-nowrap`}>{message.place === 'square' ? '广场聊天' : MESSAGE_KIND_NAMES[message.kind]}</td>
+                <td className={CELL}>
+                  <Recipient message={message} onLookUp={onLookUp} />
+                </td>
                 <td className={`${CELL} text-gray-900 [overflow-wrap:anywhere]`}>{message.text}</td>
                 <td className={CELL}>
                   <Verdict message={message} />
+                </td>
+                <td className={CELL}>
+                  <ConversationCell message={message} onOpen={(button) => setViewing({ messageId: message.id, button })} />
                 </td>
                 <td className={`${CELL} whitespace-nowrap`}>{`${message.pluginType} ${message.pluginVersion}`}</td>
                 <td className={`${CELL} whitespace-nowrap tabular-nums`}>{message.ip ?? '没有记录'}</td>
@@ -492,6 +535,16 @@ function Messages({ studentId }: { studentId: number }) {
   return (
     <Card title="消息记录" titleId={titleId}>
       <div className="mt-4">{body}</div>
+      {viewing !== undefined && (
+        <ConversationDialog
+          messageId={viewing.messageId}
+          zone={zone}
+          onClose={() => {
+            viewing.button.focus()
+            setViewing(undefined)
+          }}
+        />
+      )}
     </Card>
   )
 }
@@ -537,7 +590,7 @@ function SchoolRecord({ records }: { records: Loaded<{ records: StudentRecord[] 
 }
 
 /** One student looked up: the profile first; the messages and the record once the student is known to exist. */
-function Found({ studentId }: { studentId: number }) {
+function Found({ studentId, onLookUp }: { studentId: number; onLookUp: (studentId: number) => void }) {
   const profile = useLoad<Student>(studentPath(studentId))
 
   if (profile.data === undefined) {
@@ -547,11 +600,19 @@ function Found({ studentId }: { studentId: number }) {
     else state = <Failed what={`学号 ${studentId} 的资料`} reason={profile.error.message} retry={profile.reload} />
     return <Card>{state}</Card>
   }
-  return <Known student={profile.data} onChanged={profile.set} />
+  return <Known student={profile.data} onChanged={profile.set} onLookUp={onLookUp} />
 }
 
 /** A student who exists: the profile, then the messages and the record, read once the student is known. */
-function Known({ student, onChanged }: { student: Student; onChanged: (student: Student) => void }) {
+function Known({
+  student,
+  onChanged,
+  onLookUp,
+}: {
+  student: Student
+  onChanged: (student: Student) => void
+  onLookUp: (studentId: number) => void
+}) {
   const records = useLoad<{ records: StudentRecord[] }>(recordsPath(student.id))
   return (
     <div className="space-y-6">
@@ -563,7 +624,7 @@ function Known({ student, onChanged }: { student: Student; onChanged: (student: 
           records.reload()
         }}
       />
-      <Messages studentId={student.id} />
+      <Messages studentId={student.id} onLookUp={onLookUp} />
       <SchoolRecord records={records} />
     </div>
   )
@@ -577,6 +638,14 @@ export function Students() {
   const [problem, setProblem] = useState<string>()
   // The number looked up, and the lookup it is (the same number again reads it again).
   const [shown, setShown] = useState<{ id: number; n: number }>()
+
+  // Another student looked up from the page (whom a line was for): the field says their number, and the page goes up.
+  function show(id: number) {
+    setText(String(id))
+    setProblem(undefined)
+    setShown((last) => ({ id, n: (last?.n ?? 0) + 1 }))
+    field.current?.focus()
+  }
 
   function lookUp(event: FormEvent) {
     event.preventDefault()
@@ -648,7 +717,7 @@ export function Students() {
           <Empty why="输入学号，查这个学生的资料、消息记录和违纪记录。" />
         </Card>
       ) : (
-        <Found key={`${shown.id}/${shown.n}`} studentId={shown.id} />
+        <Found key={`${shown.id}/${shown.n}`} studentId={shown.id} onLookUp={show} />
       )}
     </div>
   )

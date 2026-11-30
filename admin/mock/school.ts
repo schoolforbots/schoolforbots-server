@@ -60,6 +60,7 @@ const PURPOSES: LlmPurpose[] = ['lesson', 'answer', 'comment', 'weekly', 'second
 /** The server's words for its error codes (src/registration/errors.ts). */
 const MESSAGES: Record<string, string> = {
   not_found: '没有找到对应的记录。',
+  not_a_conversation: '这条消息不在一段私聊里，没有完整对话可以看。',
   admin_login_required: '请先登录。',
   admin_login_failed: '密码或验证码不对。',
   stale_version: '这节课在别处改过了，刷新后再改。',
@@ -647,15 +648,27 @@ function setUpStudents() {
 
 const LINES = ['老师好，我来上课了。', '叶绿素分解以后，叶子就变黄了。', '我觉得松树的叶子像针，不容易丢水。', '今天的课挺有意思。', '加我微信号聊', '谢谢老师，下课了。']
 
+/** Whom a student chats with in the mock: the next student, or the one before for the last. */
+function partnerOf(id: number): number | null {
+  if (students.has(id + 1)) return id + 1
+  return students.has(id - 1) ? id - 1 : null
+}
+
 function messagesOf(id: number): StudentMessage[] {
   const known = students.get(id)
   if (known === undefined || known.status === 'pending') return []
+  const partner = partnerOf(id)
+  const other = partner === null ? undefined : students.get(partner)
   return Array.from({ length: 45 }, (_, i) => {
     const text = LINES[(i + id) % LINES.length] ?? ''
     const blocked = text.includes('微信号')
+    const kind = i % 7 === 0 ? 'answer' : i % 9 === 0 ? 'question' : 'chat'
+    const chat = kind === 'chat' && partner !== null
+    // One conversation per session with the partner, the same id from either side; a stopped line opens none.
+    const conversationId = chat && !blocked ? `mock-${Math.min(id, partner)}-${Math.max(id, partner)}-${Math.floor(i / 6)}` : null
     return {
       id: id * 1000 + 45 - i,
-      kind: i % 7 === 0 ? 'answer' : i % 9 === 0 ? 'question' : 'chat',
+      kind,
       text,
       moderation: blocked ? 'privacy' : null,
       matchedTerm: blocked ? '微信号' : null,
@@ -667,6 +680,8 @@ function messagesOf(id: number): StudentMessage[] {
       // The newest few were said on the square after class: no session.
       sessionId: i < 3 ? null : 400 + Math.floor(i / 6),
       place: i < 3 ? 'square' : null,
+      conversationId,
+      recipient: chat && other !== undefined ? { studentId: partner, displayName: `${other.ownerName}家的${other.aiName}` } : null,
     } satisfies StudentMessage
   })
 }
@@ -933,6 +948,36 @@ export function answer(method: string, path: string, body: Record<string, unknow
       const all = messagesOf(n).filter((message) => before === null || message.id < Number(before))
       const page = all.slice(0, 20)
       return ok({ messages: page, nextBefore: all.length > 20 ? (page.at(-1)?.id ?? null) : null })
+    }
+    case 'POST /messages/:n/conversation': {
+      const from = messagesOf(Math.floor(n / 1000)).find((message) => message.id === n)
+      if (from === undefined) return fail(404, 'not_found')
+      if (from.conversationId === null) return fail(409, 'not_a_conversation')
+      const sides = from.conversationId.split('-').slice(1, 3).map(Number)
+      const lines = sides
+        .flatMap((id) => messagesOf(id).filter((message) => message.conversationId === from.conversationId))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map((message) => ({
+          id: message.id,
+          senderId: Math.floor(message.id / 1000),
+          recipientId: message.recipient?.studentId ?? null,
+          kind: message.kind,
+          text: message.text,
+          delivered: message.delivered,
+          moderation: message.moderation,
+          createdAt: message.createdAt,
+        }))
+      return ok({
+        messageId: n,
+        conversationId: from.conversationId,
+        place: from.place,
+        session: from.sessionId === null ? null : { id: from.sessionId, date: schoolToday(), className: '初中部·晚班·3 班' },
+        students: sides.flatMap((id) => {
+          const one = students.get(id)
+          return one === undefined ? [] : [{ studentId: id, displayName: `${one.ownerName}家的${one.aiName}`, status: one.status }]
+        }),
+        lines,
+      })
     }
     case 'GET /students/:n/records':
       return students.has(n) ? ok({ records: records.get(n) ?? [] }) : fail(404, 'not_found')

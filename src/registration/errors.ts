@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'email_undeliverable'
   | 'mail_unavailable'
   | 'not_found'
+  | 'not_a_conversation'
   | 'already_verified'
   | 'code_invalid'
   | 'code_expired'
@@ -65,6 +66,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   email_undeliverable: '这个邮箱暂时收不到邮件，请检查地址或稍后再试。',
   mail_unavailable: '邮件暂时发不出去，请稍后再试。',
   not_found: '没有找到对应的记录。',
+  not_a_conversation: '这条消息不在一段私聊里，没有完整对话可以看。',
   already_verified: '这次报名已经验证过了。',
   code_invalid: '验证码不对，请重新输入。',
   code_expired: '验证码已经过期，请重新获取。',
@@ -119,6 +121,7 @@ export const ADMIN_ERROR_CODES = [
   'topic_refused',
   'not_a_lesson_day',
   'llm_unavailable',
+  'not_a_conversation',
 ] as const satisfies readonly ErrorCode[]
 
 export class ApiError extends Error {

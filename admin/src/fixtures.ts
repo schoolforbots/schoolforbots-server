@@ -265,6 +265,8 @@ export function studentMessage(id: number, fields: Partial<StudentMessage> = {})
     createdAt: '2026-11-03T12:10:00.000Z',
     sessionId: 40,
     place: null,
+    conversationId: null,
+    recipient: null,
     ...fields,
   }
 }

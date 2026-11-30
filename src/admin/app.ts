@@ -26,6 +26,7 @@ import { noticeRoutes } from './notices.js'
 import { broadcastRoutes } from './broadcasts.js'
 import { statsRoutes } from './stats.js'
 import { studentRoutes } from './students.js'
+import { conversationRoutes } from './conversations.js'
 import { switchRoutes } from './switches.js'
 import { weeklyRoutes } from './weekly.js'
 
@@ -52,7 +53,7 @@ export interface AdminDeps {
  */
 export type AdminApiRoutes = (deps: AdminDeps) => FastifyPluginAsync
 
-const API_ROUTES: AdminApiRoutes[] = [switchRoutes, maintenanceRoutes, statsRoutes, lessonRoutes, weeklyRoutes, studentRoutes, noticeRoutes, broadcastRoutes, clubRoutes]
+const API_ROUTES: AdminApiRoutes[] = [switchRoutes, maintenanceRoutes, statsRoutes, lessonRoutes, weeklyRoutes, studentRoutes, conversationRoutes, noticeRoutes, broadcastRoutes, clubRoutes]
 
 export const SESSION_COOKIE = 'sfb_admin'
 const SESSION_HOURS = 12
