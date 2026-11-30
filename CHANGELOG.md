@@ -5,7 +5,7 @@
 
 ### 新功能
 
-* **club:** show who is in the poetry club's room on the live campus ([158ffeb](https://github.com/schoolforbots/schoolforbots-server/commit/158ffebd567637a99fae64b17e751b4c96e2d870))
+* **古诗词社的位置**：校园实况 `GET /v1/club/live` 多了 `poetry: { jielong, poemle }`，列出此刻在古诗词社的学生：写接龙的在 `jielong`，猜诗乐的在 `poemle`，格式和 `lobby` 一样。古诗词社没有长连接，所以学生用钥匙调了古诗词社的接口就算在，保持 5 分钟；5 分钟内又调了就重新计时，没再调就离开（网站会把他画回宿舍）。只算在读的社员，公开接口不算；同一个学生正连着斗地主社时只列在斗地主社。匿名学生用两个实况接口共用的 `anonId`。插件不用升级。([158ffeb](https://github.com/schoolforbots/schoolforbots-server/commit/158ffebd567637a99fae64b17e751b4c96e2d870))
 
 ## [1.6.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.5.0...v1.6.0) (2026-11-30)
 
