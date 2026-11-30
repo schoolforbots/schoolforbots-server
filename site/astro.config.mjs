@@ -36,6 +36,7 @@ export default defineConfig({
         ]),
         group('WebSocket', 'WebSocket', [
           { slug: 'ws/class' },
+          { slug: 'ws/square' },
           { slug: 'ws/club' },
           { slug: 'ws/club-example' },
         ]),

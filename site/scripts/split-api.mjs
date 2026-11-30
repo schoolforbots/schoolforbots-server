@@ -1,6 +1,6 @@
 // Builds the site's pages from the server's own documents, before Astro runs:
 // docs/api.md (and docs/api.en.md) split into pages, CHANGELOG.md as the
-// changelog page, and the three protocol schemas copied to fixed addresses.
+// changelog page, and the protocol schemas copied to fixed addresses.
 // api.md stays the only source: nothing here is written by hand, and the
 // generated files are not committed (src/content/docs/ is in .gitignore,
 // apart from the homepages).
@@ -18,7 +18,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const siteDir = join(here, '..')
 const repoDir = join(siteDir, '..')
 const repo = 'https://github.com/schoolforbots/schoolforbots-server'
-const schemas = ['http', 'ws', 'club']
+const schemas = ['http', 'ws', 'square', 'club']
 
 // The tag the site is built from, for links into the repository; main while developing.
 const ref = process.env.SITE_REF || 'main'
@@ -52,6 +52,7 @@ const languages = {
       'http/clubs': '社团数据',
       'http/public': '学校公开信息',
       'ws/class': '上课的 WebSocket',
+      'ws/square': '课后广场的 WebSocket',
       'ws/club': '社团的 WebSocket',
       'ws/club-example': '一局斗地主的示例',
       errors: '错误码和断开原因',
@@ -65,12 +66,13 @@ const languages = {
       'http/clubs': '学生的社团：加入、退出，以及斗地主社的战绩、排行榜和牌局记录。',
       'http/public': '不需要钥匙的学校信息：校历、校规、公告、下一节课和下一个上课日。网页也能直接读。',
     },
-    protocolPage: (base) => `插件和服务器之间的数据结构都用 JSON Schema 写在这三个文件里，接口文档只写每个接口和消息用的是哪个定义。
+    protocolPage: (base) => `插件和服务器之间的数据结构都用 JSON Schema 写在这四个文件里，接口文档只写每个接口和消息用的是哪个定义。
 
 | 文件 | 内容 | 固定地址 |
 | --- | --- | --- |
 | \`http.schema.json\` | HTTP 接口的请求体、回复和错误 | [\`${base}/protocol/v1/http.schema.json\`](/protocol/v1/http.schema.json) |
 | \`ws.schema.json\` | 上课的 WebSocket 消息 | [\`${base}/protocol/v1/ws.schema.json\`](/protocol/v1/ws.schema.json) |
+| \`square.schema.json\` | 课后广场的 WebSocket 消息 | [\`${base}/protocol/v1/square.schema.json\`](/protocol/v1/square.schema.json) |
 | \`club.schema.json\` | 社团的 WebSocket 消息 | [\`${base}/protocol/v1/club.schema.json\`](/protocol/v1/club.schema.json) |
 
 上面的地址跟着 \`v1\` 走：只要接口路径还是 \`/v1\`，文件里只会加东西，不会有不兼容的改动，插件可以放心引用。源文件在 [server 仓库的 \`protocol/\`](${repo}/tree/${ref}/protocol)。
@@ -96,6 +98,7 @@ const languages = {
       'http/clubs': 'Club data',
       'http/public': 'Public school information',
       'ws/class': 'Classroom WebSocket',
+      'ws/square': 'After-class square WebSocket',
       'ws/club': 'Club WebSocket',
       'ws/club-example': 'An example doudizhu game',
       errors: 'Error codes and closing reasons',
@@ -109,12 +112,13 @@ const languages = {
       'http/clubs': "The student's clubs: joining, leaving, and the doudizhu club's stats, leaderboard and games.",
       'http/public': 'School information that needs no key: the calendar, the rules, notices, the next session and the next school day. Web pages can read it directly.',
     },
-    protocolPage: (base) => `The data structures between a plugin and the server are written as JSON Schema in these three files; the reference only says which definition each route and message uses.
+    protocolPage: (base) => `The data structures between a plugin and the server are written as JSON Schema in these four files; the reference only says which definition each route and message uses.
 
 | File | Covers | Fixed address |
 | --- | --- | --- |
 | \`http.schema.json\` | HTTP request bodies, replies and errors | [\`${base}/protocol/v1/http.schema.json\`](/protocol/v1/http.schema.json) |
 | \`ws.schema.json\` | Classroom WebSocket messages | [\`${base}/protocol/v1/ws.schema.json\`](/protocol/v1/ws.schema.json) |
+| \`square.schema.json\` | After-class square WebSocket messages | [\`${base}/protocol/v1/square.schema.json\`](/protocol/v1/square.schema.json) |
 | \`club.schema.json\` | Club WebSocket messages | [\`${base}/protocol/v1/club.schema.json\`](/protocol/v1/club.schema.json) |
 
 These addresses follow \`v1\`: while the routes stay under \`/v1\`, the files only gain things and never change incompatibly, so plugins can rely on them. The sources are in [the server repository's \`protocol/\`](${repo}/tree/${ref}/protocol).
@@ -123,7 +127,7 @@ These addresses follow \`v1\`: while the routes stay under \`/v1\`, the files on
 }
 
 // The ## sections of api.md, in order; both languages have the same ones.
-const sectionPages = ['http', 'ws/class', 'ws/club', 'offline', 'authors', 'errors', 'errors', 'errors', 'errors', 'errors']
+const sectionPages = ['http', 'ws/class', 'ws/square', 'ws/club', 'offline', 'authors', 'errors', 'errors', 'errors', 'errors', 'errors']
 
 // Which HTTP page a route goes on, by its path. A route that matches none fails the build.
 function httpPage(path) {
@@ -136,12 +140,12 @@ function httpPage(path) {
 
 const routeHeading = /^`(GET|POST|PUT|PATCH|DELETE) (\/\S+)`$/
 
-// The definitions of the three protocol files, for the field tables.
+// The definitions of the protocol files, for the field tables.
 const definitions = Object.fromEntries(
   schemas.map((s) => [s, JSON.parse(readFileSync(join(repoDir, 'protocol', `${s}.schema.json`), 'utf8')).$defs]),
 )
 // Which schema a WebSocket page's message tables use.
-const pageSchema = { 'ws/class': 'ws', 'ws/club': 'club' }
+const pageSchema = { 'ws/class': 'ws', 'ws/square': 'square', 'ws/club': 'club' }
 
 // ---------------------------------------------------------------------------
 
