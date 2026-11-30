@@ -14,11 +14,17 @@ const Count = Type.Integer({ minimum: 0, maximum: MAX_PG_INTEGER })
 const PositiveInteger = Type.Integer({ minimum: 1, maximum: MAX_PG_INTEGER })
 
 /**
+ * A club one can join: the clubs played over the club WebSocket (`ClubId`), and the poetry club, played over HTTP
+ * (`src/protocol/poetry.ts`). A plugin skips a club it does not know.
+ */
+export const MemberClubId = Type.Union([ClubId, Type.Literal('poetry')])
+
+/**
  * `GET /v1/me/clubs/{club}`, `POST` to join and `DELETE` to leave: whether the student is a member of the club, and
  * since when; `joinedAt` is null when they are not.
  */
 export const ClubMembership = Type.Object({
-  club: ClubId,
+  club: MemberClubId,
   member: Type.Boolean(),
   joinedAt: Type.Union([DateTime, Type.Null()]),
 })

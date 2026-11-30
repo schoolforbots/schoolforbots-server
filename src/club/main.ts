@@ -1,10 +1,13 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { FastifyBaseLogger } from 'fastify'
+import { loadModerationData } from '../moderation/load.js'
+import { startLiveModerator } from '../moderation/rules.js'
 import { recordOpsEvent, recordStart } from '../ops/events.js'
 import { systemClock } from '../shared/clock.js'
 import { loadClubEnv, loadSchoolConfig } from '../shared/config.js'
 import { assertMigrationsUpToDate, createDb } from '../shared/db.js'
 import { startMaintenanceWatch } from '../shared/maintenance.js'
+import { loadPoetryBank } from '../shared/poetry-bank.js'
 import { createShutdown, SHUTDOWN_DEADLINE_MS } from '../shared/shutdown.js'
 import { doudizhuGame } from './doudizhu-game.js'
 import { createRecorder, nextGameId, storedDoudizhuOptions } from './recorder.js'
@@ -12,11 +15,12 @@ import { createClubService, startClubService } from './service.js'
 import { loadWordLists } from './word-lists.js'
 
 async function main(): Promise<void> {
-  // Only what this service uses: no mail, no model, no moderation.
+  // Only what this service uses: no mail and no model. The word lists check the poetry club's chain lines.
   const env = loadClubEnv(process.env)
   const config = loadSchoolConfig(env.configPath)
   // The word lists are read before anything starts: a missing or malformed list stops the start.
   const wordLists = loadWordLists(config.club.wordLists)
+  const poetry = loadPoetryBank(env.poetryDir)
 
   // The registration service migrates the database; this one only checks that it has, and does not start otherwise.
   const db = createDb(env.databaseUrl, env.databaseTimeouts)
@@ -32,6 +36,12 @@ async function main(): Promise<void> {
     info: (obj: unknown, msg?: string) => logger?.info(obj, msg),
     error: (obj: unknown, msg?: string) => logger?.error(obj, msg),
   }
+
+  // The moderation rules less the ones dropped in the admin, read again every few seconds, as in the other services.
+  const moderator = await startLiveModerator(
+    { db, data: loadModerationData(env.moderationDataDir), log },
+    { refreshMs: config.switchRefreshSeconds * 1000 },
+  )
 
   // Read before the first tick: a service started while it is on lets nobody in.
   const maintenance = await startMaintenanceWatch({ db, config, log })
@@ -55,6 +65,7 @@ async function main(): Promise<void> {
     }),
     wordLists,
     maintenance,
+    poetry: { poetry, moderator },
     trustProxy: env.trustProxy,
     logger: { level: process.env.LOG_LEVEL ?? 'info' },
     onInternalError: noteInternalError,
@@ -71,6 +82,7 @@ async function main(): Promise<void> {
     async (signal) => {
       app.log.info({ signal }, 'shutting down')
       maintenance.stop()
+      moderator.stop()
       await ticker.stop() // waits for a tick still running
       // A round of the students online still going gets half the usual time to stop; past it the stop goes on (a round
       // that ends after it sends nobody out).

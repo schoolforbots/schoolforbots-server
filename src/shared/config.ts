@@ -735,6 +735,8 @@ export interface Env {
   classTimelineSpeed: number
   /** Where the prompt files are, one per purpose. */
   promptsDir: string
+  /** Where the poetry club's lines and topics are (`src/shared/poetry-bank.ts`). Only the club service reads them. */
+  poetryDir: string
   /** Where the notice goes when the monthly budget is used up; null means it is only shown on the admin page. */
   operatorEmail: string | null
   /**
@@ -771,7 +773,8 @@ export type ClassEnv = Pick<
  * lists), whether it runs behind a trusted proxy, and its port. It sends no mail, calls no model and checks no text,
  * so it needs none of their settings.
  */
-export interface ClubEnv extends Pick<Env, 'databaseUrl' | 'databaseTimeouts' | 'configPath' | 'trustProxy'> {
+export interface ClubEnv
+  extends Pick<Env, 'databaseUrl' | 'databaseTimeouts' | 'configPath' | 'trustProxy' | 'moderationDataDir' | 'poetryDir'> {
   clubPort: number
 }
 
@@ -830,6 +833,7 @@ function parseTimelineSpeed(get: Get): number {
 }
 
 const moderationDataDirOf = (get: Get) => get('MODERATION_DATA_DIR') ?? 'data/moderation'
+const poetryDirOf = (get: Get) => get('POETRY_DIR') ?? 'data/poetry'
 const configPathOf = (get: Get) => get('SCHOOL_CONFIG') ?? 'config/school.json'
 const classPortOf = (get: Get) => parsePort('CLASS_PORT', get('CLASS_PORT'), 8081)
 const trustProxyOf = (get: Get) => get('TRUST_PROXY') === '1'
@@ -844,6 +848,8 @@ export function loadClubEnv(env: NodeJS.ProcessEnv): ClubEnv {
     configPath: configPathOf(get),
     trustProxy: trustProxyOf(get),
     clubPort: parsePort('CLUB_PORT', get('CLUB_PORT'), 8082),
+    moderationDataDir: moderationDataDirOf(get),
+    poetryDir: poetryDirOf(get),
   }
 }
 
@@ -1046,6 +1052,7 @@ export function loadEnv(env: NodeJS.ProcessEnv, warn: (message: string) => void 
     classPort,
     classTimelineSpeed,
     promptsDir: promptsDirOf(get),
+    poetryDir: poetryDirOf(get),
     operatorEmail: get('OPERATOR_EMAIL') ?? null,
     admin,
     llmFake,

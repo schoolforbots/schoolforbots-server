@@ -31,6 +31,12 @@ export type ErrorCode =
   | 'school_rules_outdated'
   | 'not_eligible'
   | 'not_member'
+  | 'poemle_guess'
+  | 'poemle_finished'
+  | 'poemle_attempt'
+  | 'chain_line_invalid'
+  | 'chain_line_blocked'
+  | 'chain_line_taken'
   | 'rate_limited'
   | 'admin_login_required'
   | 'admin_login_failed'
@@ -74,6 +80,12 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   school_rules_outdated: '校规已经更新，请阅读并同意新版后再试。',
   not_eligible: '只有在读、已经分到班级的学生才能入社。',
   not_member: '入社以后才能看排行榜。',
+  poemle_guess: '猜的句子字数不对，或者有汉字以外的字。',
+  poemle_finished: '今天的诗乐已经结束了（猜对了或者次数用完了），明天再来吧。',
+  poemle_attempt: '猜的次数对不上，请先查一下今天的进度再猜。',
+  chain_line_invalid: '这一句的字数不对，或者有汉字以外的字。',
+  chain_line_blocked: '这一句没有通过审核，请换一句。',
+  chain_line_taken: '这一句已经有人写了，或者这首诗已经变了，请先看一下最新的诗再写。',
   rate_limited: '请求太频繁了，请稍后再试。',
   admin_login_required: '请先登录。',
   admin_login_failed: '密码或验证码不对。',
@@ -146,6 +158,18 @@ function errorBody(code: string, message: string, extra: Record<string, unknown>
  * and anything else as a 500 whose details stay in the server log (`onInternalError` is called for each of those).
  */
 export function registerErrorHandler(app: FastifyInstance, opts: { onInternalError?: () => void } = {}): void {
+  registerApiErrorHandler(app, opts)
+
+  app.setNotFoundHandler((_request, reply) => {
+    return reply.status(404).send(errorBody('not_found', ERROR_MESSAGES.not_found))
+  })
+}
+
+/**
+ * The error answers alone, without the 404 for unknown paths: for routes served in a scope of another service (the
+ * poetry club's in the club service), so they answer as they would here.
+ */
+export function registerApiErrorHandler(app: FastifyInstance, opts: { onInternalError?: () => void } = {}): void {
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
       return reply.status(error.status).send(errorBody(error.code, error.message, error.extra))
@@ -163,9 +187,5 @@ export function registerErrorHandler(app: FastifyInstance, opts: { onInternalErr
       // Noting the error must not change the answer.
     }
     return reply.status(500).send(errorBody('internal_error', '服务器出了点问题，请稍后再试。'))
-  })
-
-  app.setNotFoundHandler((_request, reply) => {
-    return reply.status(404).send(errorBody('not_found', ERROR_MESSAGES.not_found))
   })
 }

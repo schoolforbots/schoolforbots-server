@@ -367,9 +367,49 @@ export interface BroadcastsTable {
 /** A student's membership of a club, from `joinedAt` on. Leaving deletes the row. */
 export interface ClubMembersTable {
   studentId: number
-  /** The club's id (`ClubId` in src/protocol/club.ts); only `doudizhu` so far. */
+  /** The club's id (`MemberClubId` in src/protocol/club-http.ts): `doudizhu` or `poetry`. */
   club: string
   joinedAt: Date
+}
+
+/** The Poemle line of a day (`YYYY-MM-DD`), picked when first asked for: as written, and its characters alone. */
+export interface PoemleDaysTable {
+  date: string
+  sentence: string
+  answer: string
+  title: string
+  author: string
+  createdAt: Date
+}
+
+/** A student's Poemle guesses of a day, in order (characters only), and when they solved it, if they did. */
+export interface PoemleAttemptsTable {
+  date: string
+  studentId: number
+  guesses: JsonWithDefault<string[]>
+  solvedAt: Date | null
+  updatedAt: Date
+}
+
+/** A chain poem: written under the topic of its day, `chars` characters a line, `lineCount` lines. */
+export interface ChainPoemsTable {
+  id: Generated<number>
+  date: string
+  topic: string
+  chars: number
+  form: 'jueju' | 'lvshi'
+  lineCount: number
+  startedAt: Date
+  completedAt: Date | null
+}
+
+/** A line of a chain poem, characters only, and who wrote it. */
+export interface ChainLinesTable {
+  poemId: number
+  index: number
+  studentId: number
+  text: string
+  writtenAt: Date
 }
 
 /**
@@ -615,6 +655,10 @@ export interface Database {
   teacherLineBlocks: TeacherLineBlocksTable
   clubMembers: ClubMembersTable
   doudizhuGames: DoudizhuGamesTable
+  poemleDays: PoemleDaysTable
+  poemleAttempts: PoemleAttemptsTable
+  chainPoems: ChainPoemsTable
+  chainLines: ChainLinesTable
   doudizhuGamePlayers: DoudizhuGamePlayersTable
   notices: NoticesTable
   studentReturns: StudentReturnsTable

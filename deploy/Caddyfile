@@ -46,6 +46,18 @@
 		reverse_proxy club:8082
 	}
 
+	# The poetry club, served by the club service over plain HTTP. Joining and leaving it (`/v1/me/clubs/poetry` itself)
+	# stay with the registration service, as for every club.
+	handle /v1/me/clubs/poetry/* {
+		reverse_proxy club:8082
+	}
+	handle /v1/clubs/poetry {
+		reverse_proxy club:8082
+	}
+	handle /v1/clubs/poetry/* {
+		reverse_proxy club:8082
+	}
+
 	# What an outside check asks the club service.
 	handle /healthz/club {
 		rewrite * /healthz

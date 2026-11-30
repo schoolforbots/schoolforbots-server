@@ -1,8 +1,7 @@
 import type { FastifyRequest, preHandlerHookHandler } from 'fastify'
-import type { Selectable } from 'kysely'
+import type { Kysely, Selectable } from 'kysely'
 import type { Database } from '../shared/db.js'
 import { hashSecret } from '../shared/secrets.js'
-import type { RegistrationDeps } from './app.js'
 import { ApiError } from './errors.js'
 
 export type StudentRow = Selectable<Database['students']>
@@ -22,7 +21,7 @@ const BEARER = /^Bearer\s+(\S+)$/i
  * key's hash (only hashes are stored) and sets `request.student`. A missing,
  * malformed or unknown key answers 401 `unauthorized`.
  */
-export function requireStudent(deps: RegistrationDeps): preHandlerHookHandler {
+export function requireStudent(deps: { db: Kysely<Database> }): preHandlerHookHandler {
   return async (request) => {
     const key = BEARER.exec(request.headers.authorization ?? '')?.[1]
     if (key === undefined) throw new ApiError(401, 'unauthorized')
