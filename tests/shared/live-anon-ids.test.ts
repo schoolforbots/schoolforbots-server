@@ -1,0 +1,61 @@
+import { afterEach, describe, expect, test } from 'vitest'
+import { ANON_ID_KEPT_MS, AnonIds } from '../../src/shared/live.js'
+import { createTestDb } from '../helpers/db.js'
+import { insertStudent } from '../helpers/factories.js'
+
+// The ids of anonymous students on the live campus, shared by the class and the club services through the database:
+// two `AnonIds` on one database stand for the two services.
+
+let t: Awaited<ReturnType<typeof createTestDb>> | undefined
+
+afterEach(async () => {
+  await t?.destroy()
+  t = undefined
+})
+
+const T0 = Date.parse('2026-11-30T12:00:00Z')
+
+describe('AnonIds', () => {
+  test('both services give a student the same id, kept while seen, a new one once gone a minute', async () => {
+    t = await createTestDb()
+    const a = await insertStudent(t.db, { status: 'active' })
+    const b = await insertStudent(t.db, { status: 'active' })
+    const classService = new AnonIds(t.db)
+    const clubService = new AnonIds(t.db)
+
+    const first = await classService.idsOf([a.id, b.id], T0)
+    expect(first.get(a.id)).toMatch(/^[A-Za-z0-9_-]{12}$/)
+    expect(first.get(a.id)).not.toBe(first.get(b.id))
+    // The club service, a little later, sees the same id.
+    expect((await clubService.idsOf([a.id], T0 + 3_000)).get(a.id)).toBe(first.get(a.id))
+
+    // Seen again within a minute of the last time, by either service: the same id.
+    expect((await classService.idsOf([a.id], T0 + 3_000 + ANON_ID_KEPT_MS - 1)).get(a.id)).toBe(first.get(a.id))
+
+    // Gone a whole minute: a new id, and the old one is never given again.
+    const later = T0 + 3_000 + 2 * ANON_ID_KEPT_MS
+    const fresh = (await clubService.idsOf([a.id], later)).get(a.id)
+    expect(fresh).not.toBe(first.get(a.id))
+    expect((await classService.idsOf([a.id], later + 1)).get(a.id)).toBe(fresh)
+  })
+
+  test('two services asking at once for a new student get one id', async () => {
+    t = await createTestDb()
+    const a = await insertStudent(t.db, { status: 'active' })
+    const [x, y] = await Promise.all([new AnonIds(t.db).idsOf([a.id], T0), new AnonIds(t.db).idsOf([a.id], T0)])
+    expect(x.get(a.id)).toBe(y.get(a.id))
+    expect(await t.db.selectFrom('liveAnonIds').selectAll().execute()).toHaveLength(1)
+  })
+
+  test('forgets the ids gone a minute, and none at all for nobody', async () => {
+    t = await createTestDb()
+    const a = await insertStudent(t.db, { status: 'active' })
+    const ids = new AnonIds(t.db)
+    expect((await ids.idsOf([], T0)).size).toBe(0)
+    await ids.idsOf([a.id], T0)
+    await ids.forgetGone(T0 + ANON_ID_KEPT_MS - 1)
+    expect(await t.db.selectFrom('liveAnonIds').selectAll().execute()).toHaveLength(1)
+    await ids.forgetGone(T0 + ANON_ID_KEPT_MS)
+    expect(await t.db.selectFrom('liveAnonIds').selectAll().execute()).toHaveLength(0)
+  })
+})

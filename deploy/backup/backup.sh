@@ -44,7 +44,8 @@ run() {
   esac
   name="$(date +%Y-%m-%dT%H%M).dump.age"
   echo "backup: dumping and encrypting"
-  pg_dump -Fc "$dump_url" | age -r "$BACKUP_AGE_RECIPIENT" > "$tmp/dump.age" || return 1
+  # Unlogged tables (the live campus's anonymous ids) are left out: their rows are not meant to outlast a minute.
+  pg_dump -Fc --no-unlogged-table-data "$dump_url" | age -r "$BACKUP_AGE_RECIPIENT" > "$tmp/dump.age" || return 1
   echo "backup: uploading to backups/$name"
   rclone copyto "$tmp/dump.age" "bk:$BACKUP_S3_BUCKET/backups/$name" || return 1
   echo "backup: deleting backups older than $keep_days days"

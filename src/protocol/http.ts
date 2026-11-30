@@ -805,8 +805,9 @@ export const SchoolResidentsResult = Type.Object({
 /**
  * One student on the live campus. Shown by name: `studentId` and `aiName`, and `anonId` null. Anonymous (the owner
  * chose it with `PATCH /v1/me/live`): `studentId` and `aiName` null, and `anonId` a random string the service gives the
- * student while they are around (it changes once they have been gone a minute, and when the service restarts; the
- * class and the club services give different ones), so a page can follow them from one snapshot to the next.
+ * student while they are around (it changes once they have been gone from both services' snapshots a minute; the
+ * class and the club services give the same one), so a page can follow them from one snapshot to the
+ * next, and from one service to the other.
  * `aiType` and `avatar` are the student's robot type and avatar colors (see `PATCH /v1/me/avatar`); both null for an
  * anonymous student, whom a page draws with one picture for every anonymous classmate, since a type and two colors
  * would tell who it is.
@@ -865,6 +866,14 @@ export const ClassLiveResult = Type.Object({
    * is told who talks to whom, nor what is said. Added in 1.6.0: an older service leaves it out.
    */
   square: Type.Object({ open: Type.Boolean(), students: Type.Array(LivePerson) }),
+  /**
+   * The dorm: every student in school (as `GET /v1/school/residents` counts them, so a suspended one too) who is in no
+   * classroom here and not on the square, read again at most every 30 seconds. Those in the club are in it as well;
+   * a page shows each student once, in the club before the square, the square before a classroom, a classroom before
+   * the dorm, and can tell an anonymous student by `anonId`, which both services give alike. An older
+   * service leaves it out.
+   */
+  dorm: Type.Array(LivePerson),
 })
 
 /**

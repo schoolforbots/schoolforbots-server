@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import rateLimit from '@fastify/rate-limit'
 import type { FastifyInstance } from 'fastify'
-import type { Kysely } from 'kysely'
+import { type Kysely, sql } from 'kysely'
 import type { Static } from 'typebox'
 import type { LivePerson } from '../protocol/http.js'
 import { LOOKS_COLUMNS, looksOf } from './avatar.js'
@@ -18,28 +18,48 @@ export const ANON_ID_KEPT_MS = 60_000
 type Person = Static<typeof LivePerson>
 
 /**
- * The `anonId` of each anonymous student, random and kept in memory only: from the first snapshot they are in until
- * they have been missing from the snapshots `ANON_ID_KEPT_MS`, so a short drop does not change it.
+ * The `anonId` of each anonymous student, random and shared by the class and the club services through the
+ * `live_anon_ids` table, so a page can tell it is the same student in both snapshots: from the first snapshot they are
+ * in, in either service, until they have been missing from the snapshots of both for `keptMs`, so a short drop does
+ * not change it. Losing the table (it is unlogged) only gives new ids.
  */
 export class AnonIds {
-  private readonly ids = new Map<number, { id: string; seenAt: number }>()
+  constructor(
+    private readonly db: Kysely<Database>,
+    private readonly keptMs = ANON_ID_KEPT_MS,
+  ) {}
 
-  constructor(private readonly keptMs = ANON_ID_KEPT_MS) {}
-
-  /** The student's id, given now if they have none. */
-  idOf(studentId: number, now: number): string {
-    let entry = this.ids.get(studentId)
-    if (entry === undefined) {
-      entry = { id: randomBytes(9).toString('base64url'), seenAt: now }
-      this.ids.set(studentId, entry)
-    }
-    entry.seenAt = now
-    return entry.id
+  /**
+   * The ids of `studentIds`, given now to those who have none, or whose id has been out of use `keptMs`; each is marked
+   * seen at `now`. Two services asking at once for the same student get the same id: the row is written once.
+   */
+  async idsOf(studentIds: readonly number[], now: number): Promise<Map<number, string>> {
+    const ids = new Map<number, string>()
+    if (studentIds.length === 0) return ids
+    const seenAt = new Date(now)
+    const cutoff = new Date(now - this.keptMs)
+    const rows = await this.db
+      .insertInto('liveAnonIds')
+      .values([...new Set(studentIds)].map((studentId) => ({ studentId, anonId: randomBytes(9).toString('base64url'), seenAt })))
+      .onConflict((oc) =>
+        oc.column('studentId').doUpdateSet({
+          // An id out of use `keptMs` is dropped and the new one taken; one in use is kept.
+          anonId: sql<string>`case when live_anon_ids.seen_at <= ${cutoff} then excluded.anon_id else live_anon_ids.anon_id end`,
+          seenAt: sql<Date>`greatest(live_anon_ids.seen_at, excluded.seen_at)`,
+        }),
+      )
+      .returning(['studentId', 'anonId'])
+      .execute()
+    for (const r of rows) ids.set(r.studentId, r.anonId)
+    return ids
   }
 
-  /** Forgets the ids of those not seen for `keptMs`. */
-  forgetGone(now: number): void {
-    for (const [studentId, entry] of this.ids) if (now - entry.seenAt >= this.keptMs) this.ids.delete(studentId)
+  /** Forgets the ids out of use `keptMs`. */
+  async forgetGone(now: number): Promise<void> {
+    await this.db
+      .deleteFrom('liveAnonIds')
+      .where('seenAt', '<=', new Date(now - this.keptMs))
+      .execute()
   }
 }
 
@@ -68,16 +88,21 @@ export async function livePeople(
       .select(['id', 'aiName', 'liveAnonymous', ...LOOKS_COLUMNS])
       .where('id', 'in', ids)
       .execute()
+    const anon = await anonIds.idsOf(
+      rows.filter((r) => r.liveAnonymous).map((r) => r.id),
+      now,
+    )
     for (const r of rows) {
+      const anonId = anon.get(r.id)
       people.set(
         r.id,
-        r.liveAnonymous
-          ? { anonymous: true, studentId: null, aiName: null, anonId: anonIds.idOf(r.id, now), aiType: null, avatar: null }
+        r.liveAnonymous && anonId !== undefined
+          ? { anonymous: true, studentId: null, aiName: null, anonId, aiType: null, avatar: null }
           : { anonymous: false, studentId: r.id, aiName: r.aiName, anonId: null, ...looksOf(r) },
       )
     }
   }
-  anonIds.forgetGone(now)
+  await anonIds.forgetGone(now)
   return people
 }
 
