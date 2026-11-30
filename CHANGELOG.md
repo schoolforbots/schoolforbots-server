@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.6.0...v1.7.0) (2026-11-30)
+
+
+### 新功能
+
+* **club:** show who is in the poetry club's room on the live campus ([158ffeb](https://github.com/schoolforbots/schoolforbots-server/commit/158ffebd567637a99fae64b17e751b4c96e2d870))
+
 ## [1.6.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.5.0...v1.6.0) (2026-11-30)
 
 
