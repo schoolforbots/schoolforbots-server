@@ -13,7 +13,7 @@ type Snapshot = Static<typeof ClubLiveResult>
 
 /** Takes the club service's snapshots; one `AnonIds`, and one table id for each room, for all of them. */
 export function clubLive(deps: ClubDeps): (now: number) => Promise<Snapshot> {
-  const anonIds = new AnonIds()
+  const anonIds = new AnonIds(deps.db)
   const tableIds = new Map<string, string>()
   return async (now) => {
     const { club } = deps

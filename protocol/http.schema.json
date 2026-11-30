@@ -519,7 +519,8 @@
       "required": [
         "generatedAt",
         "classrooms",
-        "square"
+        "square",
+        "dorm"
       ],
       "properties": {
         "generatedAt": {
@@ -874,6 +875,101 @@
                     ]
                   }
                 }
+              }
+            }
+          }
+        },
+        "dorm": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "anonymous",
+              "studentId",
+              "aiName",
+              "anonId",
+              "aiType",
+              "avatar"
+            ],
+            "properties": {
+              "anonymous": {
+                "type": "boolean"
+              },
+              "studentId": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "aiName": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "anonId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "aiType": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "avatar": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "background",
+                      "border"
+                    ],
+                    "properties": {
+                      "background": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "border": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }

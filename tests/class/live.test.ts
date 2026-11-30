@@ -51,7 +51,7 @@ describe('GET /v1/class/live', () => {
   test('with no class open, there is nobody, and any site may read it', async () => {
     s = await buildTestClassApp()
     const { body, headers } = await live(s)
-    expect(body).toEqual({ generatedAt: '2026-11-02T11:00:00.000Z', classrooms: [], square: { open: true, students: [] } })
+    expect(body).toEqual({ generatedAt: '2026-11-02T11:00:00.000Z', classrooms: [], square: { open: true, students: [] }, dorm: [] })
     expect(headers['access-control-allow-origin']).toBe('*')
     expect(headers['cache-control']).toBe('public, max-age=5')
   })
@@ -97,16 +97,53 @@ describe('GET /v1/class/live', () => {
     const anonId = room.students[1].anonId
     expect(JSON.stringify(first.body)).not.toContain('小虾')
     expect(JSON.stringify(first.body)).not.toContain(`"studentId":${hidden.id}`)
-    expect(JSON.stringify(first.body)).not.toContain('小蟹')
+    expect(JSON.stringify(first.body.classrooms)).not.toContain('小蟹')
     expect(JSON.stringify(first.body)).not.toContain('kimi')
     expect(JSON.stringify(first.body)).not.toContain('pink')
+    // The one not connected is in the dorm; the two in the classroom are not.
+    expect(first.body.dorm).toEqual([expect.objectContaining({ anonymous: false, aiName: '小蟹' })])
 
-    // Into the first segment: the anonymous student keeps the same id.
+    // Half a minute later: the anonymous student keeps the same id.
+    s.clock.set(at('19:50:30'))
+    expect((await live(s)).body.classrooms[0].students[1].anonId).toBe(anonId)
+
+    // Into the first segment.
     s.clock.set(at('20:06:00'))
     await s.runtime.tick()
     const later = await live(s)
     expect(later.body.classrooms[0].step).toEqual({ name: 'segment', segment: 1, segments: 5 })
-    expect(later.body.classrooms[0].students[1].anonId).toBe(anonId)
+  })
+
+  test('the dorm: every student in school who is not here, read again every 30 seconds, the anonymous with the same id as anywhere else', async () => {
+    s = await buildTestClassApp({ now: at('19:00:00') })
+    await insertLesson(s.db, { date: '2026-11-02', title: '课' })
+    const classId = await insertClass(s.db, { classNo: 1 })
+    const inClass = await insertStudent(s.db, { classId, status: 'active', aiName: '甲' })
+    const away = await insertStudent(s.db, { classId, status: 'active', aiName: '乙' })
+    const suspended = await insertStudent(s.db, { classId, status: 'suspended', aiName: '丙' })
+    const hidden = await insertStudent(s.db, { classId, status: 'active', aiName: '丁' })
+    await insertStudent(s.db, { classId: null, status: 'dropped', aiName: '戊' })
+    await insertStudent(s.db, { classId: null, status: 'pending', aiName: '己' })
+    await s.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', hidden.id).execute()
+    s.clock.set(at('19:50:00'))
+    await s.runtime.tick()
+    online(s, inClass.id, classId)
+
+    const first = (await live(s)).body
+    const named = first.dorm.filter((p: { anonymous: boolean }) => !p.anonymous).map((p: { studentId: number }) => p.studentId)
+    // Suspended students are in school, as GET /v1/school/residents counts them; dropped and pending ones are not.
+    expect(named).toEqual([away.id, suspended.id])
+    const anon = first.dorm.filter((p: { anonymous: boolean }) => p.anonymous)
+    expect(anon).toEqual([{ anonymous: true, studentId: null, aiName: null, anonId: expect.any(String), aiType: null, avatar: null }])
+    // The id is the one in the shared table, the one the club service gives the same student.
+    const row = await s.db.selectFrom('liveAnonIds').select('anonId').where('studentId', '=', hidden.id).executeTakeFirstOrThrow()
+    expect(anon[0].anonId).toBe(row.anonId)
+
+    // Someone who comes to class leaves the dorm at the next snapshot, before the dorm is read again.
+    online(s, away.id, classId)
+    s.clock.set(at('19:50:05'))
+    const second = (await live(s)).body
+    expect(second.dorm.map((p: { studentId: number | null }) => p.studentId)).not.toContain(away.id)
   })
 
   test('a snapshot is shared for five seconds', async () => {

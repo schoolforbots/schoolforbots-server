@@ -592,6 +592,13 @@ export interface AdminMessageViewsTable {
   viewedAt: Generated<Date>
 }
 
+/** The live campus's ids for anonymous students, shared by the class and the club services (`src/shared/live.ts`). */
+export interface LiveAnonIdsTable {
+  studentId: number
+  anonId: string
+  seenAt: Date
+}
+
 export type DisciplineKind =
   | 'initiations'
   | 'rounds'
@@ -648,6 +655,7 @@ export interface Database {
   attendance: AttendanceTable
   messages: MessagesTable
   adminMessageViews: AdminMessageViewsTable
+  liveAnonIds: LiveAnonIdsTable
   disciplineRecords: DisciplineRecordsTable
   summaries: SummariesTable
   lessonVersions: LessonVersionsTable

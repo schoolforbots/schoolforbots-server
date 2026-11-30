@@ -2,6 +2,7 @@ import type { Kysely } from 'kysely'
 import type { Static } from 'typebox'
 import type { ClassLiveResult, LiveStep } from '../protocol/http.js'
 import type { Clock } from '../shared/clock.js'
+import { MEMBER_STATUSES } from '../shared/db.js'
 import { AnonIds, byShownOrder, livePeople } from '../shared/live.js'
 import { type SchoolConfig, squareConfig } from '../shared/config.js'
 import type { Database } from '../shared/schema.js'
@@ -15,6 +16,10 @@ import type { StepName } from './timeline.js'
 
 type Snapshot = Static<typeof ClassLiveResult>
 type Step = Static<typeof LiveStep>
+type Person = Snapshot['dorm'][number]
+
+/** How long the dorm's list is kept before it is read again: it is every student in school, so not read each snapshot. */
+export const DORM_REFRESH_MS = 30_000
 
 const SLOT_ORDER = { morning: 0, afternoon: 1, evening: 2 } as const
 const DIVISION_ORDER = { primary: 0, junior: 1, senior: 2 } as const
@@ -37,7 +42,12 @@ export function liveStep(stepsRun: readonly StepName[], segments: number): Step 
   return step
 }
 
-/** Takes the class service's snapshots; one `AnonIds` for all of them. */
+/**
+ * Takes the class service's snapshots; one `AnonIds` for all of them. The dorm is every student in school (as
+ * `GET /v1/school/residents` counts them) who is in no classroom and not on the square here, read at most every
+ * `DORM_REFRESH_MS`; whoever is in a classroom or on the square now is taken out of it at each snapshot. Those in the
+ * club are in it too: the club service knows where they are, and a page shows them there.
+ */
 export function classLive(deps: {
   db: Kysely<Database>
   clock: Clock
@@ -48,7 +58,19 @@ export function classLive(deps: {
   /** Who is on the square; unset: nobody. */
   square?: Pick<Square, 'presentIds'>
 }): (now: number) => Promise<Snapshot> {
-  const anonIds = new AnonIds()
+  const anonIds = new AnonIds(deps.db)
+  let dorm: { until: number; people: Promise<Array<{ id: number; person: Person }>> } | null = null
+  const dormOf = (now: number) => {
+    if (dorm === null || now >= dorm.until) {
+      const people = readDorm(deps.db, anonIds, now)
+      const entry = { until: now + DORM_REFRESH_MS, people }
+      dorm = entry
+      people.catch(() => {
+        if (dorm === entry) dorm = null
+      })
+    }
+    return dorm.people
+  }
   return async (now) => {
     const open = deps.runtime.openSessions()
     const classIds = open.map((o) => o.session.classId)
@@ -90,6 +112,24 @@ export function classLive(deps: {
       open: squareConfig(deps.config).enabled,
       students: onSquare.flatMap((id) => people.get(id) ?? []).sort(byShownOrder),
     }
-    return { generatedAt: new Date(now).toISOString(), classrooms, square }
+    const here = new Set([...online.values()].flat().concat(onSquare))
+    const inDorm = (await dormOf(now)).filter((d) => !here.has(d.id)).map((d) => d.person)
+    return { generatedAt: new Date(now).toISOString(), classrooms, square, dorm: inDorm.sort(byShownOrder) }
   }
+}
+
+/** Every student in school, as each is shown on the live campus. */
+async function readDorm(
+  db: Kysely<Database>,
+  anonIds: AnonIds,
+  now: number,
+): Promise<Array<{ id: number; person: Person }>> {
+  const rows = await db.selectFrom('students').select('id').where('status', 'in', [...MEMBER_STATUSES]).execute()
+  const people = await livePeople(
+    db,
+    rows.map((r) => r.id),
+    anonIds,
+    now,
+  )
+  return [...people].map(([id, person]) => ({ id, person }))
 }
