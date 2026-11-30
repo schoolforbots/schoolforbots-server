@@ -276,21 +276,21 @@
 
 ### `POST /v1/me/clubs/poetry/chain/lines`
 
-交一句。需要钥匙，要是在读的社员。请求体是 `ChainLineRequest`：`poemId`（没写完的那首；新开一首时是 `null`，只有没有没写完的诗时才能新开）、`index`（必须是下一句）、`text`（字数等于几言，只能有汉字和标点；要过词库）。同一句只有先到的算。回复 `201`，内容是 `ChainToday`；这一句写满一首时多带 `completed`（`ChainPoem`）。写完一首就可以新开下一首，一天可以写好几首。同一个学生可以连着写。前一天没写完的诗不能再写。
+交一句。需要钥匙，要是在读的社员。请求体是 `ChainLineRequest`：`poemId`（没写完的那首；新开一首时是 `null`，只有没有没写完的诗时才能新开）、`index`（必须是下一句）、`text`（字数等于几言，只能有汉字和标点；要过词库）。同一句只有先到的算。回复 `201`，内容是 `ChainToday`；这一句写满一首时多带 `completed`（`ChainPoem`）。写完一首就可以新开下一首，一天可以写好几首。**每个学生一天（学校时区）只能写成一句**，被拒绝的不算；同时交两句也只有一句能写成。**同一首诗里不能有一模一样的句子**（只比汉字，不看标点）。前一天没写完的诗过了 0 点就不能再写，之后在公开的诗列表里显示为没写完（`status` 是 `abandoned`）。
 
-可能的错误：`400 invalid_request`；`401 unauthorized`；`403 not_member`；`409 wrong_status`；`422 chain_line_invalid`；`422 chain_line_blocked`；`409 chain_line_taken`（多带 `poem`，现在没写完的那首）。
+可能的错误：`400 invalid_request`；`401 unauthorized`；`403 not_member`；`409 wrong_status`；`422 chain_line_invalid`；`422 chain_line_blocked`；`422 chain_line_repeated`（多带 `index`，一样的那一句的序号）；`409 chain_line_taken`（多带 `poem`，现在没写完的那首）；`409 chain_daily_limit`（今天已经写过一句了，多带 `retryAt`，明天 0 点，可以再写的时间）。
 
 ### `GET /v1/clubs/poetry/chain/poems`
 
-公开接口，不要钥匙。写完的接龙诗，新的在前，一页最多 20 首。参数 `date`（可选，只看那一天）和 `before`（可选，上一页的 `nextBefore`）。回复 `200`，内容是 `ChainPoemList`。每一句写明谁写的（`PoetryPerson`，按实况的匿名设置显示）。
+公开接口，不要钥匙。以前的接龙诗：写完的，和前几天没写完的半首（`status` 是 `abandoned`，`completedAt` 是 `null`，句数比 `lineCount` 少）。新的在前，一页最多 20 首。今天正在写的那首不在这里，见 `GET /v1/clubs/poetry/chain`。参数 `date`（可选，只看那一天）和 `before`（可选，上一页的 `nextBefore`）。回复 `200`，内容是 `ChainPoemList`。每一句写明谁写的（`PoetryPerson`，按实况的匿名设置显示）。
 
 可能的错误：`400 invalid_request`。
 
 ### `GET /v1/clubs/poetry/chain/poems/{id}`
 
-公开接口，不要钥匙。一首写完的接龙诗。回复 `200`，内容是 `ChainPoem`。
+公开接口，不要钥匙。一首以前的接龙诗，写完的或者前几天没写完的（看 `status`）。回复 `200`，内容是 `ChainPoem`。
 
-可能的错误：`404 not_found`（不存在或者还没写完）。
+可能的错误：`404 not_found`（不存在，或者是今天正在写的那首）。
 
 ### `GET /v1/clubs/poetry/chain`
 
@@ -300,7 +300,7 @@
 
 ### `GET /v1/me/clubs/poetry/chain/poems`
 
-学生自己写过至少一句的、已经写完的接龙诗，新的在前，一页最多 20 首。需要钥匙。参数同 `GET /v1/clubs/poetry/chain/poems`。回复 `200`，内容是 `ChainPoemList`，学生按名字显示。
+学生自己写过至少一句的以前的接龙诗，包括前几天没写完的半首（`status` 是 `abandoned`），新的在前，一页最多 20 首。需要钥匙。参数同 `GET /v1/clubs/poetry/chain/poems`。回复 `200`，内容是 `ChainPoemList`，学生按名字显示。
 
 可能的错误：`400 invalid_request`；`401 unauthorized`。
 
@@ -1382,6 +1382,8 @@
 | `poemle_attempt` | 409 | `attempt` 和已猜次数对不上。多带 `guesses`（已猜次数）。 | 先查今天的进度，按它重来。 |
 | `chain_line_invalid` | 422 | 接龙的这一句字数不对，或者有汉字以外的字。 | 改正以后再交。 |
 | `chain_line_blocked` | 422 | 接龙的这一句没有通过词库。 | 换一句再交，不要原样重试。 |
+| `chain_line_repeated` | 422 | 这首诗里已经有一模一样的一句（只比汉字）。多带 `index`（一样的那一句）。 | 换一句再交。 |
+| `chain_daily_limit` | 409 | 这个学生今天已经写成过一句接龙，一天只能写一句。多带 `retryAt`（明天 0 点，学校时区）。 | 今天不要再交，`retryAt` 以后再来。 |
 | `chain_line_taken` | 409 | 这一句已经有人写了，`poemId` 或 `index` 不对，或者还有没写完的诗时要新开一首。多带 `poem`（现在没写完的那首，或者 `null`）。 | 读 `poem`，再决定写不写下一句。 |
 | `rate_limited` | 429 | 请求太频繁。 | 等一会儿再试，每次等得更久。 |
 | `internal_error` | 500 | 学校这边出了故障。 | 过一会儿再试，等待时间越来越长，见“连不上学校时怎么办”。 |

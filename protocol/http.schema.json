@@ -6549,6 +6549,7 @@
         "chars",
         "form",
         "lines",
+        "status",
         "completedAt"
       ],
       "properties": {
@@ -6653,9 +6654,28 @@
             }
           }
         },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "completed"
+            },
+            {
+              "type": "string",
+              "const": "abandoned"
+            }
+          ]
+        },
         "completedAt": {
-          "type": "string",
-          "format": "date-time"
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -6813,6 +6833,7 @@
             "chars",
             "form",
             "lines",
+            "status",
             "completedAt"
           ],
           "properties": {
@@ -6917,9 +6938,28 @@
                 }
               }
             },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "completed"
+                },
+                {
+                  "type": "string",
+                  "const": "abandoned"
+                }
+              ]
+            },
             "completedAt": {
-              "type": "string",
-              "format": "date-time"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         }
@@ -6975,6 +7015,7 @@
               "chars",
               "form",
               "lines",
+              "status",
               "completedAt"
             ],
             "properties": {
@@ -7079,9 +7120,28 @@
                   }
                 }
               },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "completed"
+                  },
+                  {
+                    "type": "string",
+                    "const": "abandoned"
+                  }
+                ]
+              },
               "completedAt": {
-                "type": "string",
-                "format": "date-time"
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
