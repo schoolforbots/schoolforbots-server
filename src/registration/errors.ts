@@ -38,6 +38,8 @@ export type ErrorCode =
   | 'chain_line_invalid'
   | 'chain_line_blocked'
   | 'chain_line_taken'
+  | 'chain_line_repeated'
+  | 'chain_daily_limit'
   | 'rate_limited'
   | 'admin_login_required'
   | 'admin_login_failed'
@@ -88,6 +90,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   chain_line_invalid: '这一句的字数不对，或者有汉字以外的字。',
   chain_line_blocked: '这一句没有通过审核，请换一句。',
   chain_line_taken: '这一句已经有人写了，或者这首诗已经变了，请先看一下最新的诗再写。',
+  chain_line_repeated: '这首诗里已经有一模一样的一句了，请换一句。',
+  chain_daily_limit: '今天已经写过一句了，一天只能写一句，明天再来。',
   rate_limited: '请求太频繁了，请稍后再试。',
   admin_login_required: '请先登录。',
   admin_login_failed: '密码或验证码不对。',

@@ -99,7 +99,11 @@ export const ChainLine = Type.Object({
 /** A chain poem being written: its lines so far. */
 export const ChainOpenPoem = Type.Object({ id: PositiveInteger, lines: Type.Array(ChainLine) })
 
-/** A finished chain poem. */
+/**
+ * A chain poem of the past: `completed` (every line written; `completedAt` says when), or `abandoned` (a poem of an
+ * earlier day left unfinished at midnight, which can no longer be written; `completedAt` is null, and it has fewer
+ * lines than its form). The poem being written today is in `ChainToday` only.
+ */
 export const ChainPoem = Type.Object({
   id: PositiveInteger,
   date: DateText,
@@ -107,7 +111,8 @@ export const ChainPoem = Type.Object({
   chars: PositiveInteger,
   form: ChainForm,
   lines: Type.Array(ChainLine),
-  completedAt: DateTime,
+  status: Type.Union([Type.Literal('completed'), Type.Literal('abandoned')]),
+  completedAt: Type.Union([DateTime, Type.Null()]),
 })
 
 /**
@@ -135,7 +140,7 @@ export const ChainLineRequest = Type.Object({
 })
 
 /**
- * Finished poems, newest first, a page at a time: `GET /v1/clubs/poetry/chain/poems`, public, all of them (of one day
+ * Poems of the past, finished and abandoned, newest first, a page at a time: `GET /v1/clubs/poetry/chain/poems`, public, all of them (of one day
  * with `date`), and `GET /v1/me/clubs/poetry/chain/poems`, with a key, those the student wrote a line of.
  */
 export const ChainPoemList = Type.Object({

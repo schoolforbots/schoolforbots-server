@@ -276,21 +276,21 @@ Errors: `401 unauthorized`.
 
 ### `POST /v1/me/clubs/poetry/chain/lines`
 
-One line. Needs a key, and a member who is active. Body: `ChainLineRequest`: `poemId` (the poem being written, or `null` to start one, which only works when none is being written), `index` (must be the next line) and `text` (`chars` Chinese characters, punctuation allowed; it goes through the word lists). The first to write a line gets it. Reply: `201` with `ChainToday`, and `completed` (`ChainPoem`) when the line finishes a poem. Once a poem is finished the next may start, so a day may have several. A student may write two lines in a row. A poem left unfinished on an earlier day cannot be written any more.
+One line. Needs a key, and a member who is active. Body: `ChainLineRequest`: `poemId` (the poem being written, or `null` to start one, which only works when none is being written), `index` (must be the next line) and `text` (`chars` Chinese characters, punctuation allowed; it goes through the word lists). The first to write a line gets it. Reply: `201` with `ChainToday`, and `completed` (`ChainPoem`) when the line finishes a poem. Once a poem is finished the next may start, so a day may have several. **A student may write one line a day** (in the school's timezone); a line turned away does not count, and of two sent at once only one can be written. **No line may be in a poem twice** (compared as Chinese characters, punctuation left out). A poem left unfinished at midnight cannot be written any more; from then on the public poem lists show it as unfinished (`status` `abandoned`).
 
-Errors: `400 invalid_request`; `401 unauthorized`; `403 not_member`; `409 wrong_status`; `422 chain_line_invalid`; `422 chain_line_blocked`; `409 chain_line_taken` (with `poem`, the poem being written now).
+Errors: `400 invalid_request`; `401 unauthorized`; `403 not_member`; `409 wrong_status`; `422 chain_line_invalid`; `422 chain_line_blocked`; `422 chain_line_repeated` (with `index`, the line it repeats); `409 chain_line_taken` (with `poem`, the poem being written now); `409 chain_daily_limit` (a line was written today already; with `retryAt`, the next midnight, from when another may be written).
 
 ### `GET /v1/clubs/poetry/chain/poems`
 
-Public, no key. The finished chain poems, newest first, up to 20 a page. Query: `date` (optional, one day only) and `before` (optional, the previous page's `nextBefore`). Reply: `200` with `ChainPoemList`. Each line says who wrote it (`PoetryPerson`, as their live-campus anonymity says).
+Public, no key. The chain poems of the past: those finished, and the half poems of earlier days left unfinished (`status` `abandoned`, `completedAt` `null`, fewer lines than `lineCount`). Newest first, up to 20 a page. The poem being written today is not here: see `GET /v1/clubs/poetry/chain`. Query: `date` (optional, one day only) and `before` (optional, the previous page's `nextBefore`). Reply: `200` with `ChainPoemList`. Each line says who wrote it (`PoetryPerson`, as their live-campus anonymity says).
 
 Errors: `400 invalid_request`.
 
 ### `GET /v1/clubs/poetry/chain/poems/{id}`
 
-Public, no key. One finished chain poem. Reply: `200` with `ChainPoem`.
+Public, no key. One chain poem of the past, finished or left unfinished on an earlier day (see `status`). Reply: `200` with `ChainPoem`.
 
-Errors: `404 not_found` (no such poem, or not finished).
+Errors: `404 not_found` (no such poem, or the one being written today).
 
 ### `GET /v1/clubs/poetry/chain`
 
@@ -300,7 +300,7 @@ Errors: `429 rate_limited`.
 
 ### `GET /v1/me/clubs/poetry/chain/poems`
 
-The finished chain poems the student wrote at least a line of, newest first, up to 20 a page. Needs a key. Query as for `GET /v1/clubs/poetry/chain/poems`. Reply: `200` with `ChainPoemList`, students shown by name.
+The chain poems of the past the student wrote at least a line of, the half poems of earlier days left unfinished included (`status` `abandoned`), newest first, up to 20 a page. Needs a key. Query as for `GET /v1/clubs/poetry/chain/poems`. Reply: `200` with `ChainPoemList`, students shown by name.
 
 Errors: `400 invalid_request`; `401 unauthorized`.
 
@@ -1388,6 +1388,8 @@ The school also publishes a small status file from a separate host, so that a pl
 | `poemle_attempt` | 409 | `attempt` does not match the guesses made. Also has `guesses` (how many were made). | Read today's progress and go on from it. |
 | `chain_line_invalid` | 422 | The chain line has the wrong number of characters, or something other than Chinese characters. | Fix it and send it again. |
 | `chain_line_blocked` | 422 | The chain line did not pass the word lists. | Write another line; do not send the same one again. |
+| `chain_line_repeated` | 422 | The poem has that line already (compared as Chinese characters). Also has `index` (the line it repeats). | Write another line. |
+| `chain_daily_limit` | 409 | The student has written a chain line today already; one a day. Also has `retryAt` (the next midnight, in the school's timezone). | Do not send another today; come back after `retryAt`. |
 | `chain_line_taken` | 409 | Someone wrote that line first, `poemId` or `index` is wrong, or a poem was to be started while one is still being written. Also has `poem` (the poem being written now, or `null`). | Read `poem`, then decide whether to write the next line. |
 | `rate_limited` | 429 | Too many requests. | Wait a little, then try again, with a longer wait each time. |
 | `internal_error` | 500 | A fault on the school's side. | Retry later with a growing wait; see "When you cannot reach the school". |

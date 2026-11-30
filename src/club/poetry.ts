@@ -17,7 +17,7 @@ import {
   type PoetryPerson,
 } from '../protocol/poetry.js'
 import type { Database } from '../shared/db.js'
-import { isDateText, localDate, startOfLocalDay } from '../shared/local-time.js'
+import { addDaysToDate, atLocalTime, isDateText, localDate, startOfLocalDay } from '../shared/local-time.js'
 import { hanOnly, POETRY_PUNCTUATION, type ChainTopic, type PoetryBank } from '../shared/poetry-bank.js'
 import { requireStudent, studentOf, type StudentRow } from '../registration/auth.js'
 import { ApiError, registerApiErrorHandler } from '../registration/errors.js'
@@ -37,6 +37,8 @@ export const POEMLE_MAX_GUESSES = 50
 const POEMLE_TOP = 10
 /** Finished poems a page. */
 const CHAIN_PAGE = 20
+/** The first key of the advisory lock that lets one line of a student be written at a time (the second is the student). */
+const CHAIN_STUDENT_LOCK = 2026_1130
 /** How many characters the common-character table has, as in Poemle. */
 const COMMON_CHARS = 40
 /**
@@ -335,7 +337,9 @@ async function poemsOut(
     chars: p.chars,
     form: p.form,
     lines: lines.filter((l) => l.poemId === p.id).map((l) => lineOut(l, forPublic)),
-    completedAt: p.completedAt!.toISOString(),
+    // Only poems of the past come here: one not completed was left unfinished at the midnight that ended its day.
+    status: p.completedAt === null ? ('abandoned' as const) : ('completed' as const),
+    completedAt: p.completedAt?.toISOString() ?? null,
   }))
 }
 
@@ -390,9 +394,24 @@ async function writeLine(
   if (deps.moderator.check(text).verdict === 'blocked') throw new ApiError(422, 'chain_line_blocked')
 
   const taken = async () => new ApiError(409, 'chain_line_taken', { poem: (await chainToday(deps, deps.db, date)).poem })
+  // One line a day for each student, counted by the day of the poem (the school's day the line was written in).
+  const dailyLimit = () =>
+    new ApiError(409, 'chain_daily_limit', { retryAt: atLocalTime(addDaysToDate(date, 1), '00:00', deps.config.timezone).toISOString() })
+  const wroteToday = async (db: Db) =>
+    (await db
+      .selectFrom('chainLines as l')
+      .innerJoin('chainPoems as p', 'p.id', 'l.poemId')
+      .select('l.poemId')
+      .where('l.studentId', '=', student.id)
+      .where('p.date', '=', date)
+      .executeTakeFirst()) !== undefined
+  if (await wroteToday(deps.db)) throw dailyLimit()
 
   try {
     return await deps.db.transaction().execute(async (trx) => {
+      // Two lines of one student at once: the second waits here for the first to be written (or not), then counts it.
+      await sql`select pg_advisory_xact_lock(${CHAIN_STUDENT_LOCK}, ${student.id})`.execute(trx)
+      if (await wroteToday(trx)) throw dailyLimit()
       const open = await trx
         .selectFrom('chainPoems')
         .select(['id', 'lineCount'])
@@ -422,6 +441,14 @@ async function writeLine(
           .where('poemId', '=', open.id)
           .executeTakeFirstOrThrow()
         if (body.index !== Number(written.n) + 1) throw await taken()
+        // No line twice in one poem: the texts are kept as Han characters only, so punctuation never tells two apart.
+        const same = await trx
+          .selectFrom('chainLines')
+          .select('index')
+          .where('poemId', '=', open.id)
+          .where('text', '=', text)
+          .executeTakeFirst()
+        if (same !== undefined) throw new ApiError(422, 'chain_line_repeated', { index: same.index })
         poemId = open.id
         lineCount = open.lineCount
       }
@@ -446,7 +473,7 @@ async function writeLine(
   }
 }
 
-async function finishedPoems(
+async function pastPoems(
   deps: PoetryDeps,
   query: { date?: string; before?: string },
   studentId: number | null,
@@ -455,10 +482,12 @@ async function finishedPoems(
   const before = query.before === undefined ? null : /^[0-9]{1,10}$/.test(query.before) ? Number(query.before) : NaN
   if (Number.isNaN(before) || (before !== null && (before < 1 || before > 2_147_483_647))) throw new ApiError(400, 'invalid_request')
 
+  // The finished poems, and those of earlier days left unfinished; not the one being written today.
+  const today = localDate(deps.clock.now(), deps.config.timezone)
   let q = deps.db
     .selectFrom('chainPoems')
     .select(['id', 'date', 'topic', 'chars', 'form', 'completedAt'])
-    .where('completedAt', 'is not', null)
+    .where((eb) => eb.or([eb('completedAt', 'is not', null), eb('date', '<', today)]))
   if (query.date !== undefined) q = q.where('date', '=', query.date)
   if (before !== null) q = q.where('id', '<', before)
   if (studentId !== null) {
@@ -476,14 +505,16 @@ async function finishedPoems(
   }
 }
 
-async function finishedPoem(deps: PoetryDeps, idText: string): Promise<Static<typeof ChainPoem>> {
+async function pastPoem(deps: PoetryDeps, idText: string): Promise<Static<typeof ChainPoem>> {
   const id = /^[0-9]{1,10}$/.test(idText) ? Number(idText) : NaN
   if (!(id >= 1 && id <= 2_147_483_647)) throw new ApiError(404, 'not_found')
   const poem = await deps.db
     .selectFrom('chainPoems')
     .select(['id', 'date', 'topic', 'chars', 'form', 'completedAt'])
     .where('id', '=', id)
-    .where('completedAt', 'is not', null)
+    .where((eb) =>
+      eb.or([eb('completedAt', 'is not', null), eb('date', '<', localDate(deps.clock.now(), deps.config.timezone))]),
+    )
     .executeTakeFirst()
   if (poem === undefined) throw new ApiError(404, 'not_found')
   return (await poemsOut(deps.db, [poem], true))[0]!
@@ -560,15 +591,15 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
     app.get(
       '/v1/me/clubs/poetry/chain/poems',
       { ...student, schema: { querystring: PoemsQuery, response: { 200: ChainPoemList } } },
-      async (request) => finishedPoems(deps, request.query, studentOf(request).id),
+      async (request) => pastPoems(deps, request.query, studentOf(request).id),
     )
 
     app.get('/v1/clubs/poetry/chain/poems', { config: publicRoute, schema: { querystring: PoemsQuery, response: { 200: ChainPoemList } } }, async (request) =>
-      finishedPoems(deps, request.query, null),
+      pastPoems(deps, request.query, null),
     )
 
     app.get('/v1/clubs/poetry/chain/poems/:id', { config: publicRoute, schema: { params: PoemParams, response: { 200: ChainPoem } } }, async (request) =>
-      finishedPoem(deps, request.params.id),
+      pastPoem(deps, request.params.id),
     )
   }
 }
