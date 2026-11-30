@@ -521,6 +521,65 @@ describe('the short deadline', () => {
   })
 })
 
+describe('a bot thinks before its step', () => {
+  /** A random that always picks `k` (clamped to the range it is asked for), and the ranges it was asked for. */
+  const fixed = (k: number) => {
+    const asked: number[] = []
+    const random: RandomInt = (n) => {
+      asked.push(n)
+      return Math.min(k, n - 1)
+    }
+    return { random, asked }
+  }
+
+  test('each bid and play of a bot waits the time picked from the range, then the next call makes it', () => {
+    const think = fixed(2000)
+    const t = new Table(withBots, { firstBidder: 1, decks: [STRONG_BOT], botThinkMillis: { min: 3000, max: 7000 }, thinkRandom: think.random })
+    // Seat 1 is to bid first: nothing yet, and nobody is asked.
+    expect(steps(t.start())).toEqual([])
+    expect(think.asked).toEqual([4001])
+    expect(t.s.table().deadline).toBeNull()
+    expect(t.tick(4.999)).toEqual({ emits: [], over: false })
+    // 3000 + 2000 ms after the start: the bid, and the next bot starts thinking.
+    const bid = t.tick(5)
+    expect(gameEvents(bid).filter((e) => e.kind === 'bid')).toMatchObject([{ seat: 1, bid: 3, auto: 'bot' }])
+    // A student's step while a bot thinks is not theirs to make.
+    expect(t.s.state.toAct).not.toBe(0)
+  })
+
+  test('the thinking never runs past the step\'s own limit, and a bot never times out or goes into trusteeship', () => {
+    const think = fixed(60_000)
+    const t = new Table(withBots, { firstBidder: 1, decks: [WEAK_BOTS], botThinkMillis: { min: 30_000, max: 90_000 }, thinkRandom: think.random })
+    t.start()
+    // Bids have 10 seconds here: the bot bids at 10, not at 90.
+    expect(t.tick(9.999)).toEqual({ emits: [], over: false })
+    expect(steps(t.tick(10))).toEqual(['1:bot'])
+    expect(steps(t.tick(20))).toEqual(['2:bot'])
+    expect(t.s.seatCounts[1]).toEqual({ timeouts: 0, trusteeMoves: 0, illegalMoves: 0 })
+    expect(t.s.trustee(1)).toBe(false)
+  })
+
+  test('the trustee playing for a student does not wait, nor does the game played out as the club closes', () => {
+    const think = fixed(4000)
+    const t = new Table(withBots, { firstBidder: 1, decks: [WEAK_BOTS], botThinkMillis: { min: 3000, max: 7000 }, thinkRandom: think.random })
+    t.start()
+    t.tick(7) // seat 1 bids
+    t.tick(14) // seat 2 bids; seat 0 is asked
+    t.expectAsked(0, 3, 24, 30)
+    // The club closes while seat 0 is asked: everything left is played out in this one call.
+    const out = t.take(t.s.finish(at(15)))
+    expect(out.over).toBe(true)
+    expect(steps(out)[0]).toBe('0:closing')
+    expect(steps(out)).toContain('1:bot')
+  })
+
+  test('without a range, or without the clock, bots play at once as before', () => {
+    expect(steps(new Table(withBots, { firstBidder: 1, decks: [WEAK_BOTS] }).start())).toEqual(['1:bot', '2:bot'])
+    const unclocked = new Table(withBots, { clock: false, firstBidder: 1, decks: [WEAK_BOTS], botThinkMillis: { min: 3000, max: 7000 } })
+    expect(steps(unclocked.start())).toEqual(['1:bot', '2:bot'])
+  })
+})
+
 describe('without the clock', () => {
   test('a fixed deadline, no bank, and nothing ever times out', () => {
     const t = new Table(students, { clock: false, turnSeconds: 60 })

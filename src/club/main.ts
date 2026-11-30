@@ -61,6 +61,7 @@ async function main(): Promise<void> {
     game: doudizhuGame({
       timeBankSeconds: config.club.timeBankSeconds,
       trusteeDelaySeconds: config.club.trusteeDelaySeconds,
+      botThinkMillis: config.club.botThinkMillis,
       ...storedDoudizhuOptions({ db, clock: systemClock, timeZone: config.timezone, recorder, firstGameId, log }),
     }),
     wordLists,

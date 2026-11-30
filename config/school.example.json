@@ -130,6 +130,7 @@
     "reactsPerGame": 20,
     "timeBankSeconds": 120,
     "trusteeDelaySeconds": 2,
+    "botThinkMillis": { "min": 3000, "max": 7000 },
     "recordDrainSeconds": 10,
     "roomEventBuffer": 1000,
     "lobbyMaxRooms": 50,

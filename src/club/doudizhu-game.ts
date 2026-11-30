@@ -113,6 +113,14 @@ export interface DoudizhuGameOptions {
   readonly trusteeDelaySeconds?: number
   /** Without the clock: how long after a `your_turn` its deadline is; 60 seconds by default. */
   readonly turnSeconds?: number
+  /**
+   * How long a bot thinks before each of its steps, bids and plays alike, in milliseconds: a whole number picked
+   * evenly from `min` to `max` (both included) for each step, never more than the step's own limit. Only with the
+   * clock, and never when the club closes (the game is played out at once). Absent: bots play at once.
+   */
+  readonly botThinkMillis?: { readonly min: number; readonly max: number }
+  /** Picks a bot's thinking time; `crypto.randomInt` when absent. Kept apart from `random`, which deals. */
+  readonly thinkRandom?: RandomInt
   /** `welcome.stats`; all 0 by default. */
   readonly stats?: (studentId: number) => StatsSummary | Promise<StatsSummary>
   /**
@@ -260,6 +268,10 @@ export class DoudizhuSession implements GameSession {
   private askedAt = 0
   /** Whether the step out now was asked of a seat in trusteeship (the short deadline, the bank not spent). */
   private askedInTrusteeship = false
+  private readonly botThink: { min: number; max: number } | null
+  private readonly thinkRandom: RandomInt
+  /** Whether the bot to act is thinking: its step is made at `due`. */
+  private botThinking = false
 
   constructor(start: SessionStart, options: DoudizhuSessionOptions, gameId: number) {
     if (start.players.length !== 3) throw new Error(`doudizhu has 3 seats, not ${start.players.length}`)
@@ -274,6 +286,9 @@ export class DoudizhuSession implements GameSession {
     this.onGameOverError = options.onGameOverError
     this.turnMillis = (options.turnSeconds ?? 60) * 1000
     this.trusteeDelayMillis = (options.trusteeDelaySeconds ?? 2) * 1000
+    const think = options.botThinkMillis
+    this.botThink = this.clocked && think !== undefined && think.max > 0 ? think : null
+    this.thinkRandom = options.thinkRandom ?? cryptoRandomInt
     const bank = this.clocked ? (options.timeBankSeconds ?? 120) * 1000 : 0
     this.banks = [bank, bank, bank]
     this.trustees = [false, false, false]
@@ -533,6 +548,18 @@ export class DoudizhuSession implements GameSession {
       let auto: Exclude<Auto, null> | null = this.players[seat]!.bot
         ? 'bot'
         : closing ?? (!this.clocked && this.trustees[seat] ? 'trustee' : null)
+      // A bot thinks a moment before its step, unless the game is being played out (`closing`). It is never asked, so
+      // it never times out nor goes into trusteeship; its step is made by the call that finds it due.
+      if (auto === 'bot' && closing === null && this.botThink !== null) {
+        if (!this.botThinking) {
+          this.botThinking = true
+          this.due = now.getTime() + this.thinkMillis()
+          break
+        }
+        if (this.due !== null && this.due > now.getTime()) break
+        this.botThinking = false
+        this.due = null
+      }
       if (auto === null) {
         if (this.deadline === null) {
           if (!ask) break
@@ -576,6 +603,15 @@ export class DoudizhuSession implements GameSession {
     this.deadline = null
     this.due = null
     this.askedInTrusteeship = false
+    this.botThinking = false
+  }
+
+  /** How long the bot to act thinks: from `min` to `max`, and no longer than the step's own limit. */
+  private thinkMillis(): number {
+    const { min, max } = this.botThink!
+    const low = Math.min(min, max)
+    const picked = low + this.thinkRandom(Math.max(min, max) - low + 1)
+    return Math.min(picked, stepLimitMs(this.rules, this.phaseNow()))
   }
 
   /** The bank of the seat asked to act, at `now`: not spent in trusteeship, nor before the deadline. */
