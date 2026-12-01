@@ -16,6 +16,7 @@ import { startMaintenanceWatch } from '../shared/maintenance.js'
 import { startSwitches } from '../shared/switches.js'
 import { runWeeklyReview } from '../weekly/review.js'
 import { buildRegistrationApp } from './app.js'
+import { loadCipaiTable, loadPoetryBank } from '../shared/poetry-bank.js'
 import { runDailyJob, runHourlyAssignment } from './daily-job.js'
 import { reportSends, startMailHealth } from './mail-health.js'
 import { ConsoleMailer, createSmtpMailer, withMailFailures, type Mailer } from './mailer.js'
@@ -28,6 +29,9 @@ async function main(): Promise<void> {
   const schoolRules = loadSchoolRules(env.schoolRulesDir)
   // The model's prompts and providers are read before anything starts: a missing prompt file or key stops the start.
   const prompts = loadPrompts(env.promptsDir)
+  // The poetry club's files, read for the admin to plan the days ahead; a wrong one stops the start, as in the club.
+  const cipai = loadCipaiTable(env.poetryDir)
+  const poetry = { bank: loadPoetryBank(env.poetryDir, cipai), cipai }
   const providers = env.llmFake ? {} : buildProviders(config, process.env)
   if (env.devAssignOnVerify) console.warn('[registration] DEV_ASSIGN_ON_VERIFY=1：验证通过、重新入学的学生马上分班，不等夜里（仅限本地开发和自动化测试使用）')
   if (env.llmFake) console.warn('[registration] LLM_FAKE=1：大模型的每次调用都只拿写死的回复，不联网也不花钱（仅限本地开发使用）')
@@ -109,7 +113,7 @@ async function main(): Promise<void> {
     onInternalError: () => noteEvent('internal_error'),
     mailHealth,
     logger: { level: process.env.LOG_LEVEL ?? 'info' },
-    admin: { db, config, clock: systemClock, env, llm, prompts, moderator, switches, maintenance, mailer },
+    admin: { db, config, clock: systemClock, env, llm, prompts, moderator, switches, maintenance, mailer, poetry },
   })
   logger = app.log
   const lessons: GeneratorDeps = { db, config, clock: systemClock, moderator, llm, prompts, log: app.log }

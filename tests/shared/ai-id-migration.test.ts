@@ -33,6 +33,7 @@ import * as m0029 from '../../src/shared/migrations/0029_chain_cipai.js'
 import * as m0030 from '../../src/shared/migrations/0030_parent_login.js'
 import * as m0031 from '../../src/shared/migrations/0031_plugin_seen.js'
 import * as m0032 from '../../src/shared/migrations/0032_chain_days.js'
+import * as m0033 from '../../src/shared/migrations/0033_poetry_plans.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertStudent } from '../helpers/factories.js'
 
@@ -70,6 +71,7 @@ const provider: MigrationProvider = {
       '0030_parent_login': m0030,
       '0031_plugin_seen': m0031,
       '0032_chain_days': m0032,
+      '0033_poetry_plans': m0033,
     }
   },
 }

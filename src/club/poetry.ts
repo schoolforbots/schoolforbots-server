@@ -354,6 +354,8 @@ async function poemleResults(deps: PoetryDeps, date: string): Promise<Static<typ
     ])
     .where('date', '=', date)
     .executeTakeFirstOrThrow()
+  // A line set in the admin ahead of a day no one played is not given away: the day is as if it had none.
+  if (day.setByAdmin && Number(counts.players) === 0) throw new ApiError(404, 'not_found')
   const best = await deps.db
     .selectFrom('poemleAttempts as a')
     .leftJoin('students as s', 's.id', 'a.studentId')

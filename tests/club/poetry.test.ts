@@ -434,3 +434,65 @@ describe('the chain', () => {
     expect([third.statusCode, codeOf(third)]).toEqual([422, 'chain_line_repeated'])
   })
 })
+
+describe('days set ahead in the admin', () => {
+  const NOW = new Date('2026-11-02T12:00:00+08:00')
+  const presetPoemle = (date: string, sentence: string) =>
+    t.db
+      .insertInto('poemleDays')
+      .values({ date, sentence, answer: hanOnly(sentence)!, title: '自拟', author: '老师', setByAdmin: true, createdAt: NOW })
+      .execute()
+  const presetChain = (date: string) =>
+    t.db
+      .insertInto('chainDays')
+      .values({ date, topic: '后台定的题', chars: 7, form: 'jueju', cipai: null, lineChars: [7, 7, 7, 7], position: null, setByAdmin: true, createdAt: NOW })
+      .execute()
+
+  test('a Poemle line set ahead, outside the bank, is played on its day and never told before it is over', async () => {
+    const s = await member()
+    await presetPoemle('2026-11-03', '山中无甲子，寒尽不知年')
+    await presetPoemle('2026-11-04', '一二三四五，上山打老虎')
+
+    // Today is the bank's; tomorrow's line is nowhere: not in today's game, not as a day's results.
+    const today = await call('GET', '/v1/me/clubs/poetry/poemle', s.key)
+    expect(today.json()).toMatchObject({ date: '2026-11-02', length: 10 })
+    for (const date of ['2026-11-02', '2026-11-03', '2026-11-04']) {
+      const res = await call('GET', `/v1/clubs/poetry/poemle/days/${date}`)
+      expect(res.statusCode).toBe(404)
+      expect(res.body).not.toContain('甲子')
+    }
+
+    t.clock.advance(24 * 3_600_000)
+    const tomorrow = await call('GET', '/v1/me/clubs/poetry/poemle', s.key)
+    expect(tomorrow.json()).toMatchObject({ date: '2026-11-03', length: 10, mask: '□□□□□，□□□□□' })
+    expect(tomorrow.body).not.toContain('甲子')
+    const solved = await call('POST', '/v1/me/clubs/poetry/poemle/guesses', s.key, { guess: '山中无甲子寒尽不知年', attempt: 1 })
+    expect(solved.json()).toMatchObject({ solved: true })
+
+    // Over: the day played is public; the day set ahead that no one played stays as if it had no line.
+    t.clock.advance(2 * 24 * 3_600_000)
+    const played = await call('GET', '/v1/clubs/poetry/poemle/days/2026-11-03')
+    expect(played.json()).toMatchObject({ sentence: '山中无甲子，寒尽不知年', players: 1 })
+    const unplayed = await call('GET', '/v1/clubs/poetry/poemle/days/2026-11-04')
+    expect(unplayed.statusCode).toBe(404)
+    expect(unplayed.body).not.toContain('老虎')
+  })
+
+  test('a chain topic set ahead is the topic of its day only, and the days around it keep the topics in turn', async () => {
+    const s = await member()
+    const today = await call('GET', '/v1/me/clubs/poetry/chain', s.key)
+    expect(today.json()).toMatchObject({ topic: '冬夜' })
+    await presetChain('2026-11-03')
+    // Nothing of tomorrow's topic reaches a student or the public today.
+    expect(today.body).not.toContain('后台定的题')
+    expect((await call('GET', '/v1/clubs/poetry/chain')).body).not.toContain('后台定的题')
+
+    t.clock.advance(24 * 3_600_000)
+    expect((await call('GET', '/v1/me/clubs/poetry/chain', s.key)).json()).toMatchObject({ topic: '后台定的题', chars: 7, form: 'jueju' })
+    const line = await call('POST', '/v1/me/clubs/poetry/chain/lines', s.key, { poemId: null, index: 1, text: '寒灯照雪夜深沉' })
+    expect(line.statusCode, line.body).toBe(201)
+
+    t.clock.advance(24 * 3_600_000)
+    expect((await call('GET', '/v1/me/clubs/poetry/chain', s.key)).json()).toMatchObject({ topic: '冬夜', chars: 5 })
+  })
+})

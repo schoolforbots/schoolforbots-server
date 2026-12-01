@@ -126,12 +126,17 @@ function readOrExample(dir: string, name: string, example: string): { file: stri
   return { file: fallback, text: readFileSync(fallback, 'utf8') }
 }
 
-/** Reads the bank; a file that is there but wrong stops the start, as an empty one does. */
-export function loadPoetryBank(dir: string): PoetryBank {
-  const p = readOrExample(dir, 'poemle.json', 'poemle.example.json')
+/** Reads the tunes alone, as the admin does to set a day's ci. */
+export function loadCipaiTable(dir: string): CipaiTable {
   const c = readOrExample(dir, 'cipai.txt', 'cipai.example.txt')
+  return parseCipai(c.text, c.file)
+}
+
+/** Reads the bank (with the tunes given, when already read); a file that is there but wrong stops the start, as an empty one does. */
+export function loadPoetryBank(dir: string, cipai: CipaiTable = loadCipaiTable(dir)): PoetryBank {
+  const p = readOrExample(dir, 'poemle.json', 'poemle.example.json')
   const t = readOrExample(dir, 'chain-topics.txt', 'chain-topics.example.txt')
-  const bank = { poemle: parsePoemleLines(p.text, p.file), topics: parseChainTopics(t.text, t.file, parseCipai(c.text, c.file)) }
+  const bank = { poemle: parsePoemleLines(p.text, p.file), topics: parseChainTopics(t.text, t.file, cipai) }
   if (bank.poemle.length === 0) throw new Error(`${p.file}：诗乐的句库是空的`)
   if (bank.topics.length === 0) throw new Error(`${t.file}：接龙的题目是空的`)
   return bank
