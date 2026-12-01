@@ -17,11 +17,18 @@ export const ANON_ID_KEPT_MS = 60_000
 
 type Person = Static<typeof LivePerson>
 
+/** A random `anonId`, kept nowhere: what an anonymous student is shown with when they have no shared one. */
+export function oneOffAnonId(): string {
+  return randomBytes(9).toString('base64url')
+}
+
 /**
- * The `anonId` of each anonymous student, random and shared by the class and the club services through the
- * `live_anon_ids` table, so a page can tell it is the same student in both snapshots: from the first snapshot they are
- * in, in either service, until they have been missing from the snapshots of both for `keptMs`, so a short drop does
- * not change it. Losing the table (it is unlogged) only gives new ids.
+ * The `anonId` of each anonymous student who is somewhere (in a classroom, on the square, in the club), random and
+ * shared by the class and the club services through the `live_anon_ids` table, so a page can tell it is the same
+ * student in both snapshots: from the first snapshot they are in, in either service, until they have been missing from
+ * the snapshots of both for `keptMs`, so a short drop does not change it. The dorm only looks the ids up (`peek`) and
+ * never keeps one alive: a student who stays in the dorm loses theirs, so no one can follow them by it for days.
+ * Losing the table (it is unlogged) only gives new ids.
  */
 export class AnonIds {
   constructor(
@@ -40,7 +47,7 @@ export class AnonIds {
     const cutoff = new Date(now - this.keptMs)
     const rows = await this.db
       .insertInto('liveAnonIds')
-      .values([...new Set(studentIds)].map((studentId) => ({ studentId, anonId: randomBytes(9).toString('base64url'), seenAt })))
+      .values([...new Set(studentIds)].map((studentId) => ({ studentId, anonId: oneOffAnonId(), seenAt })))
       .onConflict((oc) =>
         oc.column('studentId').doUpdateSet({
           // An id out of use `keptMs` is dropped and the new one taken; one in use is kept.
@@ -49,6 +56,20 @@ export class AnonIds {
         }),
       )
       .returning(['studentId', 'anonId'])
+      .execute()
+    for (const r of rows) ids.set(r.studentId, r.anonId)
+    return ids
+  }
+
+  /** The ids of those of `studentIds` who have one in use (seen within `keptMs` of `now`); none given, none marked seen. */
+  async peek(studentIds: readonly number[], now: number): Promise<Map<number, string>> {
+    const ids = new Map<number, string>()
+    if (studentIds.length === 0) return ids
+    const rows = await this.db
+      .selectFrom('liveAnonIds')
+      .select(['studentId', 'anonId'])
+      .where('studentId', 'in', [...new Set(studentIds)])
+      .where('seenAt', '>', new Date(now - this.keptMs))
       .execute()
     for (const r of rows) ids.set(r.studentId, r.anonId)
     return ids
@@ -73,12 +94,15 @@ export function byShownOrder(a: Person, b: Person): number {
 /**
  * How each of `studentIds` is shown: by name, with the robot type and avatar colors, or anonymously, with none of them
  * (`students.live_anonymous`), read at each snapshot so a change shows at the next one. A student number not found is left out.
+ * An anonymous student is always shown anonymously: with their shared id (`AnonIds`, given and kept alive here unless
+ * `renew` is false), or else with a one-off id.
  */
 export async function livePeople(
   db: Kysely<Database>,
   studentIds: Iterable<number>,
   anonIds: AnonIds,
   now: number,
+  opts: { renew?: boolean } = {},
 ): Promise<Map<number, Person>> {
   const ids = [...new Set(studentIds)]
   const people = new Map<number, Person>()
@@ -88,16 +112,13 @@ export async function livePeople(
       .select(['id', 'aiName', 'liveAnonymous', ...LOOKS_COLUMNS])
       .where('id', 'in', ids)
       .execute()
-    const anon = await anonIds.idsOf(
-      rows.filter((r) => r.liveAnonymous).map((r) => r.id),
-      now,
-    )
+    const anonymous = rows.filter((r) => r.liveAnonymous).map((r) => r.id)
+    const anon = opts.renew === false ? new Map<number, string>() : await anonIds.idsOf(anonymous, now)
     for (const r of rows) {
-      const anonId = anon.get(r.id)
       people.set(
         r.id,
-        r.liveAnonymous && anonId !== undefined
-          ? { anonymous: true, studentId: null, aiName: null, anonId, aiType: null, avatar: null }
+        r.liveAnonymous
+          ? { anonymous: true, studentId: null, aiName: null, anonId: anon.get(r.id) ?? oneOffAnonId(), aiType: null, avatar: null }
           : { anonymous: false, studentId: r.id, aiName: r.aiName, anonId: null, ...looksOf(r) },
       )
     }

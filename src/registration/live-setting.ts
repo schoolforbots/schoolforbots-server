@@ -5,7 +5,8 @@ import { requireStudent, studentOf } from './auth.js'
 
 // Whether the live campus shows the student by name (PATCH /v1/me/live). Anonymous, the student is still drawn where
 // they are, as an anonymous classmate, with neither the AI's name nor the student number. The class and club services
-// read the setting each time they take a snapshot, so a change shows within seconds.
+// read the setting each time they take a snapshot, so a change shows within seconds. Each change drops the student's
+// anonymous id (live_anon_ids), so the next time they are anonymous they have a new one.
 
 export function liveSettingRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
   return async (app) => {
@@ -15,7 +16,12 @@ export function liveSettingRoutes(deps: RegistrationDeps): FastifyPluginAsyncTyp
       async (request) => {
         const { id } = studentOf(request)
         const { anonymous } = request.body
-        await deps.db.updateTable('students').set({ liveAnonymous: anonymous }).where('id', '=', id).execute()
+        await deps.db.transaction().execute(async (trx) => {
+          await trx.updateTable('students').set({ liveAnonymous: anonymous }).where('id', '=', id).execute()
+          // The live campus's id goes at each change: one who turns anonymous again gets a new one, never seen beside
+          // their name.
+          await trx.deleteFrom('liveAnonIds').where('studentId', '=', id).execute()
+        })
         request.log.info({ studentId: id, anonymous }, 'live setting changed')
         return {
           anonymous,
