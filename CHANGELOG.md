@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.1](https://github.com/schoolforbots/schoolforbots-server/compare/v1.7.0...v1.7.1) (2026-12-01)
+
+
+### 修复
+
+* **admin:** let the weekly review show this week so far, counted again every 30 minutes ([f6326c2](https://github.com/schoolforbots/schoolforbots-server/commit/f6326c2b3af7f18e05547d14a6262e0e7db379a6))
+* **admin:** record the plugin version students use now, not the one they registered with ([66ef4d6](https://github.com/schoolforbots/schoolforbots-server/commit/66ef4d66d3db341b8f0f8b5074bb569fab0669d4))
+* **club:** fix each day's chain topic once, so adding or removing a topic line no longer shifts the days ([#122](https://github.com/schoolforbots/schoolforbots-server/issues/122)) ([9517348](https://github.com/schoolforbots/schoolforbots-server/commit/95173480c7cbe8f903f10c826e7ac9c1b7532412))
+* fix the small problems the 1.6.0 review found in the live campus, the square and the poetry club ([70ecea6](https://github.com/schoolforbots/schoolforbots-server/commit/70ecea621f81cc53668c5ff9d3b2144149475b1f))
+* **live:** stop the dorm from keeping anonymous ids alive, so an anonymous student cannot be followed by their id ([28f697a](https://github.com/schoolforbots/schoolforbots-server/commit/28f697a968bcebd452cd6e2c93b708b8b603f317))
+* **registration:** stop anyone who knows a parent's email from keeping them out of the website ([4ec7ca2](https://github.com/schoolforbots/schoolforbots-server/commit/4ec7ca2883c6fdad82d512ce304b5cf7a97a7de3))
+
 ## [1.7.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.6.0...v1.7.0) (2026-11-30)
 
 
