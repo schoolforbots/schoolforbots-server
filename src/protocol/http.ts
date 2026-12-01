@@ -831,9 +831,10 @@ export const SchoolResidentsResult = Type.Object({
 /**
  * One student on the live campus. Shown by name: `studentId` and `aiName`, and `anonId` null. Anonymous (the owner
  * chose it with `PATCH /v1/me/live`): `studentId` and `aiName` null, and `anonId` a random string the service gives the
- * student while they are around (it changes once they have been gone from both services' snapshots a minute; the
- * class and the club services give the same one), so a page can follow them from one snapshot to the
- * next, and from one service to the other.
+ * student while they are in a classroom, on the square or in the club (it changes once they have been in none of these
+ * a minute, and at each change of the setting; the class and the club services give the same one), so a page can
+ * follow them from one snapshot to the next, and from one service to the other. One who only stays in the dorm has
+ * no lasting one.
  * `aiType` and `avatar` are the student's robot type and avatar colors (see `PATCH /v1/me/avatar`); both null for an
  * anonymous student, whom a page draws with one picture for every anonymous classmate, since a type and two colors
  * would tell who it is.
@@ -896,8 +897,8 @@ export const ClassLiveResult = Type.Object({
    * The dorm: every student in school (as `GET /v1/school/residents` counts them, so a suspended one too) who is in no
    * classroom here and not on the square, read again at most every 30 seconds. Those in the club are in it as well;
    * a page shows each student once, in the club before the square, the square before a classroom, a classroom before
-   * the dorm, and can tell an anonymous student by `anonId`, which both services give alike. An older
-   * service leaves it out.
+   * the dorm, and can tell an anonymous student by `anonId`, which both services give alike. An anonymous student
+   * with no `anonId` in use elsewhere has a new one each time the list is read again. An older service leaves it out.
    */
   dorm: Type.Array(LivePerson),
 })

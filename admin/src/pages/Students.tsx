@@ -8,6 +8,7 @@ import {
   resetIntroAttempts,
   messagesPath,
   recordsPath,
+  searchPath,
   studentPath,
   suspend,
   useLoad,
@@ -15,6 +16,7 @@ import {
   type ApiError,
   type Loaded,
   type Student,
+  type StudentSearch,
   type StudentMessage,
   type StudentMessages,
   type StudentRecord,
@@ -27,7 +29,11 @@ import { useFocusOnMount } from '../focus.js'
 import { BLOCK_NAMES, count, MESSAGE_KIND_NAMES, moment, STATUS_NAMES } from '../labels.js'
 import { useSchoolZone } from '../zone.js'
 
-// 查学生: one student by number, in three parts: the profile (with what can be done to the student by hand), the
+// 查学生: a search by number, by address or by a part of the owner's or the AI's name lists the students it finds,
+// those of one address together, and the registrations whose code was never entered; a student of the list opens under
+// it. A number is the student number, opened at once.
+//
+// One student, in three parts: the profile (with what can be done to the student by hand), the
 // messages, newest first, a page at a time, and the school record, revoked entries included. Suspending, withdrawing
 // and lifting a penalty each ask first, saying what they do. Drawn as HyperUI's cards: a search bar, the profile as a
 // details list under the student's name and status badge, a red-edged card for the actions that change the student,
@@ -589,6 +595,80 @@ function SchoolRecord({ records }: { records: Loaded<{ records: StudentRecord[] 
   )
 }
 
+/** What a search found: the students, then the registrations that never became one. */
+function Results({ q, onOpen }: { q: string; onOpen: (studentId: number) => void }) {
+  const zone = useSchoolZone()
+  const titleId = useId()
+  const found = useLoad<StudentSearch>(searchPath(q))
+  let body
+  if (found.data === undefined) {
+    body =
+      found.error === undefined ? (
+        <Loading what="查找结果" />
+      ) : (
+        <Failed what="查找结果" reason={found.error.message} retry={found.reload} />
+      )
+  } else {
+    const { students, registrations, truncated } = found.data
+    body = (
+      <div className="space-y-6">
+        {students.length === 0 ? (
+          <Empty why={`没有找到“${q}”的学生。`} />
+        ) : (
+          <DataTable
+            caption={`学生，共 ${count(students.length)} 个${truncated ? '（只列出前面的，写得更具体些）' : ''}`}
+            head={['学号', '显示名', '邮箱', '状态', '班级', '报名时间', '']}
+            wide
+          >
+            {students.map((student, i) => {
+              // The students of one address come together; the address is written once.
+              const sameEmail = i > 0 && students[i - 1]?.email === student.email
+              return (
+                <tr key={student.id}>
+                  <td className={`${CELL} tabular-nums`}>{student.id}</td>
+                  <td className={CELL}>{student.displayName}</td>
+                  <td className={`${CELL} break-all`}>
+                    {sameEmail ? <span className="text-gray-400">同一个邮箱</span> : student.email}
+                  </td>
+                  <td className={`${CELL} whitespace-nowrap`}>
+                    <Badge tone={STATUS_TONES[student.status]}>{STATUS_NAMES[student.status]}</Badge>
+                  </td>
+                  <td className={CELL}>{student.className ?? '还没分班'}</td>
+                  <td className={`${CELL} whitespace-nowrap`}>{moment(student.registeredAt, zone)}</td>
+                  <td className={`${CELL} text-right`}>
+                    <Button size="small" onClick={() => onOpen(student.id)} aria-label={`查看学号 ${student.id}`}>
+                      查看
+                    </Button>
+                  </td>
+                </tr>
+              )
+            })}
+          </DataTable>
+        )}
+        {registrations.length > 0 && (
+          <DataTable caption="没验证完的报名（没输验证码，还不是学生）" head={['显示名', '邮箱', '申请时间', '验证码']} wide>
+            {registrations.map((r, i) => (
+              <tr key={`${r.email}/${r.createdAt}/${i}`}>
+                <td className={CELL}>{r.displayName}</td>
+                <td className={`${CELL} break-all`}>{r.email}</td>
+                <td className={`${CELL} whitespace-nowrap`}>{moment(r.createdAt, zone)}</td>
+                <td className={`${CELL} whitespace-nowrap`}>
+                  <Badge tone={r.expired ? 'gray' : 'yellow'}>{r.expired ? '已过期' : '还在有效期'}</Badge>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </div>
+    )
+  }
+  return (
+    <Card title="查找结果" titleId={titleId}>
+      <div className="mt-4">{body}</div>
+    </Card>
+  )
+}
+
 /** One student looked up: the profile first; the messages and the record once the student is known to exist. */
 function Found({ studentId, onLookUp }: { studentId: number; onLookUp: (studentId: number) => void }) {
   const profile = useLoad<Student>(studentPath(studentId))
@@ -636,27 +716,41 @@ export function Students() {
   const field = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
   const [problem, setProblem] = useState<string>()
-  // The number looked up, and the lookup it is (the same number again reads it again).
+  // The text searched for, and the student opened; each with the lookup it is (the same again reads it again).
+  const [searched, setSearched] = useState<{ q: string; n: number }>()
   const [shown, setShown] = useState<{ id: number; n: number }>()
+
+  /** Opens a student under the results. */
+  function open(id: number) {
+    setShown((last) => ({ id, n: (last?.n ?? 0) + 1 }))
+  }
 
   // Another student looked up from the page (whom a line was for): the field says their number, and the page goes up.
   function show(id: number) {
     setText(String(id))
     setProblem(undefined)
-    setShown((last) => ({ id, n: (last?.n ?? 0) + 1 }))
+    setSearched(undefined)
+    open(id)
     field.current?.focus()
   }
 
   function lookUp(event: FormEvent) {
     event.preventDefault()
     const value = text.trim()
-    const wrong = value === '' ? '先输入学号。' : /^[0-9]{1,9}$/.test(value) ? undefined : '学号只有数字，例如 12。'
+    const wrong = value === '' ? '先输入学号、名字或邮箱。' : value.length > 100 ? '最多 100 个字。' : undefined
     setProblem(wrong)
     if (wrong !== undefined) {
       field.current?.focus()
       return
     }
-    setShown((last) => ({ id: Number(value), n: (last?.n ?? 0) + 1 }))
+    // A number is a student number, opened at once; anything else is searched for.
+    if (/^[0-9]{1,9}$/.test(value)) {
+      setSearched(undefined)
+      open(Number(value))
+    } else {
+      setSearched((last) => ({ q: value, n: (last?.n ?? 0) + 1 }))
+      setShown(undefined)
+    }
   }
 
   return (
@@ -672,18 +766,19 @@ export function Students() {
           <div>
             <div className="mb-1 flex items-center gap-2">
               <label className="block text-sm font-medium text-gray-700" htmlFor={fieldId}>
-                学号
+                学号、名字或邮箱
               </label>
-              <Tip about="学号">学生报名时拿到的数字编号。</Tip>
+              <Tip about="怎么查">
+                学号和邮箱要写完整，邮箱不分大小写；家长名和 AI 名写其中几个字就行。同一个邮箱的几个 AI 列在一起，没验证完的报名单独列出。
+              </Tip>
             </div>
             <div className="relative">
               <Input
                 id={fieldId}
                 ref={field}
-                className="w-64 pr-9"
-                inputMode="numeric"
+                className="w-80 max-w-full pr-9"
                 autoComplete="off"
-                placeholder="例如 12"
+                placeholder="例如 12、小鱼、owner@example.com"
                 value={text}
                 aria-describedby={problem !== undefined ? hintId : undefined}
                 onChange={(event) => {
@@ -703,7 +798,7 @@ export function Students() {
             </div>
           </div>
           <Button type="primary" htmlType="submit">
-            查这个学号
+            查找
           </Button>
         </div>
         {problem !== undefined && (
@@ -712,13 +807,13 @@ export function Students() {
           </p>
         )}
       </form>
-      {shown === undefined ? (
+      {searched === undefined && shown === undefined && (
         <Card>
-          <Empty why="输入学号，查这个学生的资料、消息记录和违纪记录。" />
+          <Empty why="输入学号、家长名、AI 名或邮箱，找到学生后查看资料、消息记录和违纪记录。" />
         </Card>
-      ) : (
-        <Found key={`${shown.id}/${shown.n}`} studentId={shown.id} onLookUp={show} />
       )}
+      {searched !== undefined && <Results key={`${searched.q}/${searched.n}`} q={searched.q} onOpen={open} />}
+      {shown !== undefined && <Found key={`${shown.id}/${shown.n}`} studentId={shown.id} onLookUp={show} />}
     </div>
   )
 }

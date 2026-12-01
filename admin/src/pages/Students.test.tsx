@@ -28,30 +28,28 @@ afterEach(() => {
 
 async function lookUp(id: string) {
   const user = userEvent.setup()
-  await user.type(screen.getByRole('textbox', { name: '学号' }), `${id}{Enter}`)
+  await user.type(screen.getByRole('textbox', { name: '学号、名字或邮箱' }), `${id}{Enter}`)
   return user
 }
 
 describe('looking up a student', () => {
-  it('has a labelled field for the student number, and says what it is for', () => {
+  it('has a labelled field for the number, a name or an address, and says how it searches', () => {
     fakeServer({})
     show(<Students />)
 
-    expect(screen.getByRole('textbox', { name: '学号' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '学号的说明' })).toHaveAccessibleDescription('学生报名时拿到的数字编号。')
-    expect(screen.getByText('输入学号，查这个学生的资料、消息记录和违纪记录。')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: '学号、名字或邮箱' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '怎么查的说明' })).toHaveAccessibleDescription(/家长名和 AI 名写其中几个字就行/)
+    expect(screen.getByText('输入学号、家长名、AI 名或邮箱，找到学生后查看资料、消息记录和违纪记录。')).toBeInTheDocument()
   })
 
-  it('asks for a number before it looks anything up', async () => {
+  it('asks for something before it looks anything up', async () => {
     const server = fakeServer({})
     const user = userEvent.setup()
     show(<Students />)
 
-    await user.click(screen.getByRole('button', { name: '查这个学号' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('先输入学号。')
-    expect(screen.getByRole('textbox', { name: '学号' })).toHaveFocus()
-    await user.type(screen.getByRole('textbox', { name: '学号' }), '十二{Enter}')
-    expect(screen.getByRole('alert')).toHaveTextContent('学号只有数字，例如 12。')
+    await user.click(screen.getByRole('button', { name: '查找' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('先输入学号、名字或邮箱。')
+    expect(screen.getByRole('textbox', { name: '学号、名字或邮箱' })).toHaveFocus()
     expect(server.calls).toHaveLength(0)
   })
 
@@ -211,7 +209,7 @@ describe('looking up a student', () => {
     await lookUp('12')
     await user.click(await section('消息记录').findByRole('button', { name: '查 小明家的大黄（学号 13）' }))
     await waitFor(() => expect(server.calls.some((call) => call.path === 'api/students/13')).toBe(true))
-    expect(screen.getByRole('textbox', { name: '学号' })).toHaveValue('13')
+    expect(screen.getByRole('textbox', { name: '学号、名字或邮箱' })).toHaveValue('13')
   })
 
   it('says when a suspension has run out but the nightly job has not cleared it yet', async () => {
@@ -422,5 +420,85 @@ describe('the avatar', () => {
     expect(server.calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual([
       'POST api/students/12/avatar-changes',
     ])
+  })
+})
+
+describe('searching for students', () => {
+  const found = (q: string) => `GET api/students?q=${encodeURIComponent(q)}`
+
+  it('lists the students of a name, those of one address together, and opens one', async () => {
+    const server = fakeServer({
+      [found('小鱼')]: ok({
+        by: 'name',
+        students: [
+          { id: 12, displayName: '王老师家的小鱼', ownerName: '王老师', aiName: '小鱼', email: 'owner@example.com', status: 'active', className: '初中部晚班 3 班', registeredAt: '2026-10-20T12:00:00.000Z' },
+          { id: 40, displayName: '王老师家的小鱼二', ownerName: '王老师', aiName: '小鱼二', email: 'owner@example.com', status: 'pending', className: null, registeredAt: '2026-11-01T12:00:00.000Z' },
+          { id: 15, displayName: '李同学家的小鱼', ownerName: '李同学', aiName: '小鱼', email: 'li@example.com', status: 'expelled', className: '初中部晚班 1 班', registeredAt: '2026-10-21T12:00:00.000Z' },
+        ],
+        registrations: [],
+        truncated: false,
+      }),
+      [PROFILE]: ok(student()),
+      [MESSAGES]: ok({ messages: [], nextBefore: null }),
+      [RECORDS]: ok({ records: [] }),
+    })
+    show(<Students />)
+    const user = await lookUp('小鱼')
+
+    const table = within(await screen.findByRole('table', { name: '学生，共 3 个' }))
+    expect(table.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
+      '12王老师家的小鱼owner@example.com在读初中部晚班 3 班2026 年 10 月 20 日 20:00查看',
+      '40王老师家的小鱼二同一个邮箱等分班还没分班2026 年 11 月 1 日 20:00查看',
+      '15李同学家的小鱼li@example.com已开除初中部晚班 1 班2026 年 10 月 21 日 20:00查看',
+    ])
+    expect(screen.queryByRole('region', { name: '资料' })).not.toBeInTheDocument()
+    await user.click(table.getByRole('button', { name: '查看学号 12' }))
+    expect(await screen.findByRole('region', { name: '资料' })).toBeInTheDocument()
+    expect(server.calls.map((call) => call.path)).toContain('api/students/12')
+  })
+
+  it('searches an address as written, and lists the registrations never finished', async () => {
+    fakeServer({
+      [found('New@Example.com')]: ok({
+        by: 'email',
+        students: [],
+        registrations: [
+          { displayName: '吴女士家的可乐', ownerName: '吴女士', aiName: '可乐', email: 'new@example.com', createdAt: '2026-11-04T01:00:00.000Z', expired: false },
+          { displayName: '吴女士家的可乐', ownerName: '吴女士', aiName: '可乐', email: 'new@example.com', createdAt: '2026-11-03T01:00:00.000Z', expired: true },
+        ],
+        truncated: false,
+      }),
+    })
+    show(<Students />)
+    await lookUp(' New@Example.com ')
+
+    expect(await screen.findByText('没有找到“New@Example.com”的学生。')).toBeInTheDocument()
+    const table = within(screen.getByRole('table', { name: '没验证完的报名（没输验证码，还不是学生）' }))
+    expect(table.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
+      '吴女士家的可乐new@example.com2026 年 11 月 4 日 09:00还在有效期',
+      '吴女士家的可乐new@example.com2026 年 11 月 3 日 09:00已过期',
+    ])
+  })
+
+  it('says when it listed only some, and what failed', async () => {
+    let up = false
+    fakeServer({
+      [found('阿')]: () =>
+        up
+          ? ok({
+              by: 'name',
+              students: [{ id: 3, displayName: '陈阿姨家的小满', ownerName: '陈阿姨', aiName: '小满', email: 'c@example.com', status: 'active', className: null, registeredAt: '2026-10-20T12:00:00.000Z' }],
+              registrations: [],
+              truncated: true,
+            })
+          : { networkError: true },
+    })
+    show(<Students />)
+    const user = await lookUp('阿')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('没能读取查找结果。')
+    up = true
+    await user.click(screen.getByRole('button', { name: '重新读取' }))
+    expect(await screen.findByRole('table', { name: '学生，共 1 个（只列出前面的，写得更具体些）' })).toBeInTheDocument()
   })
 })

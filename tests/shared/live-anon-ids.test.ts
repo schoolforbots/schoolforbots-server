@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest'
-import { ANON_ID_KEPT_MS, AnonIds } from '../../src/shared/live.js'
+import { ANON_ID_KEPT_MS, AnonIds, livePeople } from '../../src/shared/live.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertStudent } from '../helpers/factories.js'
 
@@ -45,6 +45,35 @@ describe('AnonIds', () => {
     const [x, y] = await Promise.all([new AnonIds(t.db).idsOf([a.id], T0), new AnonIds(t.db).idsOf([a.id], T0)])
     expect(x.get(a.id)).toBe(y.get(a.id))
     expect(await t.db.selectFrom('liveAnonIds').selectAll().execute()).toHaveLength(1)
+  })
+
+  test('peek gives the ids in use, none new, and marks none seen', async () => {
+    t = await createTestDb()
+    const a = await insertStudent(t.db, { status: 'active' })
+    const b = await insertStudent(t.db, { status: 'active' })
+    const ids = new AnonIds(t.db)
+    const given = (await ids.idsOf([a.id], T0)).get(a.id)
+    expect(await ids.peek([], T0)).toEqual(new Map())
+    expect(await ids.peek([a.id, b.id], T0 + ANON_ID_KEPT_MS - 1)).toEqual(new Map([[a.id, given]]))
+    // Peeking did not keep it alive.
+    expect(await ids.peek([a.id], T0 + ANON_ID_KEPT_MS)).toEqual(new Map())
+    expect(await t.db.selectFrom('liveAnonIds').select('studentId').execute()).toEqual([{ studentId: a.id }])
+  })
+
+  test('an anonymous student is shown anonymously even with no shared id, and not kept alive when renew is off', async () => {
+    t = await createTestDb()
+    const a = await insertStudent(t.db, { status: 'active', aiName: '甲' })
+    await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', a.id).execute()
+    const anonymousOnly = { anonymous: true, studentId: null, aiName: null, anonId: expect.stringMatching(/^[A-Za-z0-9_-]{12}$/), aiType: null, avatar: null }
+
+    // The table gave nothing back (say, it was being emptied): still anonymous, with a one-off id.
+    const broken = new AnonIds(t.db)
+    broken.idsOf = async () => new Map()
+    expect((await livePeople(t.db, [a.id], broken, T0)).get(a.id)).toEqual(anonymousOnly)
+
+    // Not renewing: a one-off id, and nothing written.
+    expect((await livePeople(t.db, [a.id], new AnonIds(t.db), T0, { renew: false })).get(a.id)).toEqual(anonymousOnly)
+    expect(await t.db.selectFrom('liveAnonIds').selectAll().execute()).toEqual([])
   })
 
   test('forgets the ids gone a minute, and none at all for nobody', async () => {
