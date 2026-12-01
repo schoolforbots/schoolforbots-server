@@ -5,6 +5,7 @@ import { CELL, DataTable } from '../components/Tables.js'
 import { moment } from '../labels.js'
 import { Badge, Button, Card, Input, Tip, type Tone } from '../ui.js'
 import { useSchoolZone } from '../zone.js'
+import { StudentLink } from '../components/StudentLink.js'
 
 // 操作记录, the admin's alone: what the accounts did that touches a person, newest first, 50 at a time. Showing an
 // email or an address in full, opening a private conversation, penalties, the day's tries given back, the accounts.
@@ -74,7 +75,18 @@ export function Actions() {
               <td className={CELL}>
                 <Badge tone={toneOf(record.action)}>{record.text}</Badge>
               </td>
-              <td className={`${CELL} whitespace-nowrap`}>{target(record)}</td>
+              <td className={`${CELL} whitespace-nowrap`}>
+                {record.target.kind === 'student' ? (
+                  <StudentLink studentId={Number(record.target.id)}>{target(record)}</StudentLink>
+                ) : typeof record.detail.studentId === 'number' ? (
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    {`消息 ${record.target.id}`}
+                    <StudentLink studentId={record.detail.studentId}>学号 {record.detail.studentId}</StudentLink>
+                  </span>
+                ) : (
+                  target(record)
+                )}
+              </td>
             </tr>
           ))}
         </DataTable>

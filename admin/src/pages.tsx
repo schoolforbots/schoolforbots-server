@@ -88,7 +88,7 @@ export const PAGES: AdminPage[] = [
   { key: 'switches', name: '开关和维护', group: 'upkeep', editing: true, render: () => <Switches /> },
   { key: 'schedule', name: '排课', group: 'teaching', editing: true, render: ({ queue }) => <Schedule queue={queue} /> },
   { key: 'review', name: '审课', group: 'teaching', editing: true, render: ({ queue }) => <Review queue={queue} /> },
-  { key: 'students', name: '查学生', group: 'students', editing: false, render: () => <Students /> },
+  { key: 'students', name: '查学生', group: 'students', editing: false, render: ({ rest }) => <Students studentId={rest[0]} /> },
   { key: 'notices', name: '公告', group: 'publishing', editing: true, render: () => <Notices /> },
   { key: 'broadcasts', name: '广播', group: 'publishing', editing: true, render: () => <Broadcasts /> },
   { key: 'accounts', name: '账号管理', group: 'system', editing: true, render: () => <Accounts /> },

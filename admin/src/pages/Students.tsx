@@ -24,6 +24,7 @@ import {
   type StudentRecord,
 } from '../api.js'
 import { useMay } from '../account.js'
+import { navigate } from '../route.js'
 import { DESKTOP, useMedia } from '../media.js'
 import { Confirm } from '../components/Confirm.js'
 import { Masked } from '../components/Masked.js'
@@ -752,7 +753,7 @@ function Known({
   )
 }
 
-export function Students() {
+export function Students({ studentId }: { studentId?: string } = {}) {
   const fieldId = useId()
   const hintId = useId()
   const field = useRef<HTMLInputElement>(null)
@@ -762,10 +763,20 @@ export function Students() {
   const [searched, setSearched] = useState<{ q: string; n: number }>()
   const [shown, setShown] = useState<{ id: number; n: number }>()
 
-  /** Opens a student under the results. */
+  /** Opens a student under the results; the address says which, so the back button comes back to it. */
   function open(id: number) {
     setShown((last) => ({ id, n: (last?.n ?? 0) + 1 }))
+    if (studentId !== String(id)) navigate('students', [id])
   }
+
+  // A student named in the address (a link from another page, the back button): opened, the field saying the number.
+  useEffect(() => {
+    if (studentId === undefined || !/^[0-9]{1,9}$/.test(studentId) || shown?.id === Number(studentId)) return
+    setText(studentId)
+    setProblem(undefined)
+    setSearched(undefined)
+    setShown((last) => ({ id: Number(studentId), n: (last?.n ?? 0) + 1 }))
+  }, [studentId])
 
   // Another student looked up from the page (whom a line was for): the field says their number, and the page goes up.
   function show(id: number) {

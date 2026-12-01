@@ -123,7 +123,7 @@ test('a stored review is shown as it was stored, with the lines of its examples'
     ...counted,
     moderation: {
       ...counted.moderation,
-      secondLayerChat: [{ messageId: kept, text: '第二层拦下的一句', at: at('2026-10-27').toISOString() }],
+      secondLayerChat: [{ messageId: kept, senderId: expect.any(Number), text: '第二层拦下的一句', at: at('2026-10-27').toISOString() }],
     },
   })
   expect(body.suggestions).toEqual({
@@ -132,8 +132,8 @@ test('a stored review is shown as it was stored, with the lines of its examples'
         kind: 'word',
         value: WORD,
         examples: [
-          { messageId: first, text: '今天学正常的话', at: at('2026-10-27').toISOString() },
-          { messageId: second, text: '另一句正常的话', at: at('2026-10-27').toISOString() },
+          { messageId: first, senderId: expect.any(Number), text: '今天学正常的话', at: at('2026-10-27').toISOString() },
+          { messageId: second, senderId: expect.any(Number), text: '另一句正常的话', at: at('2026-10-27').toISOString() },
         ],
       },
     ],

@@ -633,6 +633,8 @@ export type RuleKind = 'word' | 'pattern'
 /** A student's line, as the weekly review shows it. */
 export interface ShownLine {
   messageId: number
+  /** Who said it. */
+  senderId: number
   text: string
   at: string
 }
