@@ -180,27 +180,6 @@ describe('the layout', () => {
     expect(server.calls.filter((call) => call.path === 'api/lessons/queue')).toHaveLength(1)
   })
 
-  it('goes to 审课 from the reminder', async () => {
-    serve(
-      lessonQueue(),
-      dailyStats(7, {
-        yesterday: dayNumbers(YESTERDAY),
-        reminders: {
-          unreviewed: [{ date: '2026-11-05', division: 'primary', deadline: '2026-11-05T01:45:00.000Z' }],
-          generationFailed: [],
-        },
-      }),
-    )
-    const user = userEvent.setup()
-    window.history.replaceState(null, '', '/#/today')
-    show(<Layout onLoggedOut={vi.fn()} />)
-
-    await user.click(await screen.findByRole('button', { name: '去审课' }))
-
-    expect(await screen.findByRole('link', { name: '审课' })).toHaveAttribute('aria-current', 'page')
-    expect(window.location.hash).toBe('#/review')
-  })
-
   it('opens the page named in the address', async () => {
     fakeServer({
       'GET api/stats/daily?days=7': ok(dailyStats(7)),
@@ -240,8 +219,6 @@ describe('the layout', () => {
     expect(sidebar()).toEqual([['运维', ['今天', '每周复盘', '审核', '花费和插件', '社团数据', '开关和维护']]])
     expect(await screen.findByRole('heading', { level: 1, name: '今天' })).toBeInTheDocument()
     expect(window.location.hash).toBe('#/today')
-    // 审课 is not this account's: 今天 offers no way there.
-    expect(screen.queryByRole('button', { name: '去审课' })).not.toBeInTheDocument()
   })
 })
 

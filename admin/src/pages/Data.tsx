@@ -406,69 +406,16 @@ function Yesterday({ stats }: { stats: DailyStats }) {
   )
 }
 
-function Reminders({ stats, onGoReview }: { stats: DailyStats; onGoReview?: () => void }) {
-  const { unreviewed, generationFailed } = stats.reminders
+/**
+ * What the upkeep team has to deal with today: the month's spend over budget. The lessons to review or that failed to
+ * be made are the operations team's, on 审课 (its count in the sidebar, each slot's state in its list).
+ */
+function Reminders({ stats }: { stats: DailyStats }) {
   const { month } = stats
-  // One line per day: the doors of a day open once, whatever the division.
-  const days = new Map<string, { deadline: string; divisions: string[] }>()
-  for (const slot of unreviewed) {
-    const day = days.get(slot.date) ?? { deadline: slot.deadline, divisions: [] }
-    day.divisions.push(DIVISION_NAMES[slot.division])
-    days.set(slot.date, day)
-  }
-  const nothing = unreviewed.length === 0 && generationFailed.length === 0 && !month.overBudget
-
   return (
-    <Card
-      title="要处理的事"
-      label="要处理的事"
-      description="开门前要审完的课、一直生成不出来的课（只列过了一夜还没好的）、本月花费超预算，都列在这里。"
-    >
-      {/* Only failures that lasted into a new day are listed: a fresh one is still being retried. */}
-      {nothing && (
-        <p className="mt-4 text-sm text-gray-600">
-          现在没有要处理的事。
-        </p>
-      )}
-      <ul className="mt-4 divide-y divide-gray-200">
-        {unreviewed.length > 0 && (
-          <li className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 py-4 first:pt-0 last:pb-0">
-            <div className="flex items-start gap-3">
-              <Badge tone="yellow">待审</Badge>
-              <div>
-                <p className="text-sm font-medium text-gray-900">{unreviewed.length} 节课要在开门前审完，不然那一天改上自习：</p>
-                <ul className="mt-1 space-y-0.5 text-sm text-gray-600">
-                  {[...days].map(([date, day]) => (
-                    <li key={date}>
-                      {dayName(date)}
-                      {clockTime(day.deadline, stats.timeZone)} 开门：{day.divisions.join('、')}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-            {onGoReview !== undefined && (
-              <Button type="primary" onClick={onGoReview}>
-                去审课
-              </Button>
-            )}
-          </li>
-        )}
-        {generationFailed.map((failure) => (
-          <li key={`${failure.date}-${failure.division}`} className="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
-            <Badge tone="red">生成失败</Badge>
-            <p className="text-sm text-gray-700">
-              {`${dayName(failure.date)}${DIVISION_NAMES[failure.division]}的课没生成出来，试了 ${failure.attempts} 次，`}
-              {`最后一次的原因：${sentence(failure.lastError)}`}
-            </p>
-            <Tip about="生成失败">
-              {failure.date === stats.today
-                ? '今天的课系统不会再生成了：要今天上这节课，到审课页手动粘贴，赶在开门前审过。'
-                : '系统会接着重试；等不及的话，到审课页手动粘贴。'}
-            </Tip>
-          </li>
-        ))}
-        {month.overBudget && (
+    <Card title="要处理的事" label="要处理的事" description="本月大模型花费超了预算，会列在这里。">
+      {month.overBudget ? (
+        <ul className="mt-4 divide-y divide-gray-200">
           <li className="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
             <Badge tone="red">超预算</Badge>
             <p className="reminder-alarm text-sm">
@@ -476,8 +423,10 @@ function Reminders({ stats, onGoReview }: { stats: DailyStats; onGoReview?: () =
             </p>
             <Tip about="超预算">大模型照常在用，不会自动停；要少花钱，到开关页关掉暂时不用的功能。</Tip>
           </li>
-        )}
-      </ul>
+        </ul>
+      ) : (
+        <p className="mt-4 text-sm text-gray-600">现在没有要处理的事。</p>
+      )}
     </Card>
   )
 }
@@ -573,11 +522,11 @@ function blank(series: SeriesDay[]): boolean {
 /**
  * What `api/stats/daily` shows, as three pages: today's (what to deal with, today and yesterday next to a week before,
  * who comes to class, the curves), the school's milestones (how far it has come, the seats, who came back, the curves)
- * and the plugins in use. `onGoReview` is there only for an account that may open 审课.
+ * and the plugins in use.
  */
 export type DataView = 'today' | 'milestones' | 'plugins'
 
-export function Data({ view, onGoReview }: { view: DataView; onGoReview?: () => void }) {
+export function Data({ view }: { view: DataView }) {
   const [days, setDays] = useState<StatsDays>(7)
   const stats = useLoad<DailyStats>(dailyStatsPath(days))
   const rangeId = useId()
@@ -607,7 +556,7 @@ export function Data({ view, onGoReview }: { view: DataView; onGoReview?: () => 
         </>
       ) : (
         <>
-          <Reminders stats={data} onGoReview={onGoReview} />
+          <Reminders stats={data} />
           <Today stats={data} reading={stats.loading} onUpdate={stats.reload} />
           <Yesterday stats={data} />
           <Attendance stats={data} />

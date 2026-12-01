@@ -59,14 +59,14 @@ function busyWeek() {
 describe('the school data page', () => {
   it('says what it is reading while it waits', () => {
     fakeServer({ 'GET api/stats/daily?days=7': { pending: true } })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     expect(screen.getByRole('status')).toHaveTextContent('正在读取今天的数据')
   })
 
   it('says why there are no curves yet, and when they come', async () => {
     fakeServer({ 'GET api/stats/daily?days=7': ok(dailyStats(7)) })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     expect(
       await screen.findByText('最近 7 天还没有数据。学校开学后，第二天这里会出现第一组数字。'),
@@ -81,7 +81,7 @@ describe('the school data page', () => {
         up ? ok(dailyStats(7, { yesterday: dayNumbers(YESTERDAY, { dau: 42 }) })) : { networkError: true },
     })
     const user = userEvent.setup()
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('没能读取今天的数据。连不上服务器，检查网络后再试。')
     up = true
@@ -93,7 +93,7 @@ describe('the school data page', () => {
 
   it('shows the server’s reason when it refuses', async () => {
     fakeServer({ 'GET api/stats/daily?days=7': fail(503, 'llm_unavailable', '服务器正忙。') })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('没能读取今天的数据。服务器正忙。')
   })
@@ -126,7 +126,7 @@ describe('the school data page', () => {
         }),
       ),
     })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     expect(await screen.findByRole('heading', { name: YESTERDAY_TITLE })).toBeInTheDocument()
     const expected: [string, string, string][] = [
@@ -176,7 +176,7 @@ describe('the school data page', () => {
         }),
       ),
     })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     expect(await screen.findByRole('heading', { name: TODAY_TITLE })).toBeInTheDocument()
     // What they are set against is said once, in the tip beside the heading.
@@ -209,7 +209,7 @@ describe('the school data page', () => {
   it('reads the time up to which today is counted on the school’s clock', async () => {
     // 16:00 in Shanghai is 09:00 in London.
     fakeServer({ 'GET api/stats/daily?days=7': ok(dailyStats(7, { timeZone: 'Europe/London' })) })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     expect(await screen.findByRole('heading', { name: '今天（截至 08:00），11 月 4 日（周三）' })).toBeInTheDocument()
   })
@@ -218,7 +218,7 @@ describe('the school data page', () => {
     fakeServer({
       'GET api/stats/daily?days=7': ok(dailyStats(7, { sameDayLastWeek: null, sameTimeLastWeek: null })),
     })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     await screen.findByRole('heading', { name: TODAY_TITLE })
     expect(panel(YESTERDAY_TITLE).getAllByText('上周二学校还没开学')).toHaveLength(8)
@@ -243,7 +243,7 @@ describe('the school data page', () => {
           dailyStats(7, { todayStatus, todaySoFar: dayNumbers(TODAY, { registrations: 12 }) }),
         ),
       })
-      const { unmount } = show(<Data view="today" onGoReview={vi.fn()} />)
+      const { unmount } = show(<Data view="today" />)
 
       await screen.findByRole('heading', { name: TODAY_TITLE })
       expect(panel(TODAY_TITLE).getByText(why)).toBeInTheDocument()
@@ -254,7 +254,7 @@ describe('the school data page', () => {
 
   it('says nothing above today’s numbers on a school day', async () => {
     fakeServer({ 'GET api/stats/daily?days=7': ok(dailyStats(7)) })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     expect(await screen.findByRole('heading', { name: TODAY_TITLE })).toBeInTheDocument()
     expect(panel(TODAY_TITLE).queryByText(/不上课/)).not.toBeInTheDocument()
@@ -264,7 +264,7 @@ describe('the school data page', () => {
     let answer: Reply = ok(dailyStats(7, { todaySoFar: dayNumbers(TODAY, { chat: 10 }) }))
     const { calls } = fakeServer({ 'GET api/stats/daily?days=7': () => answer })
     const user = userEvent.setup()
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     expect(await screen.findByRole('heading', { name: TODAY_TITLE })).toBeInTheDocument()
     expect(tile('聊天消息', TODAY_TITLE).getByText('10')).toBeInTheDocument()
@@ -288,18 +288,13 @@ describe('the school data page', () => {
     expect(tile('聊天消息', later).getByText('250')).toBeInTheDocument()
   })
 
-  it('reminds of the lessons to review, the failed ones and the spend over budget', async () => {
-    const goReview = vi.fn()
+  it('reminds of the spend over budget, and leaves the lessons to 审课', async () => {
     fakeServer({
       'GET api/stats/daily?days=7': ok(
         dailyStats(7, {
           month: { costYuan: 312.4, budgetYuan: 300, overBudget: true },
           reminders: {
-            unreviewed: [
-              { date: '2026-11-05', division: 'primary', deadline: '2026-11-05T01:45:00.000Z' },
-              { date: '2026-11-05', division: 'junior', deadline: '2026-11-05T01:45:00.000Z' },
-              { date: '2026-11-06', division: 'senior', deadline: '2026-11-06T01:45:00.000Z' },
-            ],
+            unreviewed: [{ date: '2026-11-05', division: 'primary', deadline: '2026-11-05T01:45:00.000Z' }],
             generationFailed: [
               { date: '2026-11-06', division: 'senior', attempts: 3, lastError: '大模型暂时不可用（超时、网络出错或服务繁忙）' },
             ],
@@ -307,50 +302,24 @@ describe('the school data page', () => {
         }),
       ),
     })
-    const user = userEvent.setup()
-    show(<Data view="today" onGoReview={goReview} />)
+    show(<Data view="today" />)
 
     const reminders = within(await screen.findByRole('region', { name: '要处理的事' }))
-    expect(reminders.getByText('3 节课要在开门前审完，不然那一天改上自习：')).toBeInTheDocument()
-    expect(reminders.getByText('11 月 5 日（周四）09:45 开门：小学部、初中部')).toBeInTheDocument()
-    expect(reminders.getByText('11 月 6 日（周五）09:45 开门：高中部')).toBeInTheDocument()
-    expect(
-      reminders.getByText(
-        '11 月 6 日（周五）高中部的课没生成出来，试了 3 次，最后一次的原因：大模型暂时不可用（超时、网络出错或服务繁忙）。',
-      ),
-    ).toBeInTheDocument()
-    expect(reminders.getByRole('button', { name: '生成失败的说明' })).toHaveAccessibleDescription(
-      '系统会接着重试；等不及的话，到审课页手动粘贴。',
-    )
     expect(reminders.getByText('本月大模型花费 ¥312.40，超过了预算 ¥300.00。')).toBeInTheDocument()
     expect(reminders.getByRole('button', { name: '超预算的说明' })).toHaveAccessibleDescription(
       '大模型照常在用，不会自动停；要少花钱，到开关页关掉暂时不用的功能。',
     )
-
-    await user.click(reminders.getByRole('button', { name: '去审课' }))
-    expect(goReview).toHaveBeenCalledTimes(1)
+    // The lessons are the operations team's: not here.
+    expect(reminders.queryByText(/要在开门前审完/)).not.toBeInTheDocument()
+    expect(reminders.queryByText(/没生成出来/)).not.toBeInTheDocument()
+    expect(reminders.queryByRole('button', { name: '去审课' })).not.toBeInTheDocument()
   })
 
-  it('says a failed lesson of today will not be made again, only pasted in', async () => {
-    fakeServer({
-      'GET api/stats/daily?days=7': ok(
-        dailyStats(7, {
-          reminders: {
-            unreviewed: [],
-            generationFailed: [{ date: '2026-11-04', division: 'junior', attempts: 5, lastError: '大模型的回复里没有找到 JSON' }],
-          },
-        }),
-      ),
-    })
-    show(<Data view="today" onGoReview={vi.fn()} />)
-
+  it('says there is nothing to deal with when the spend is within budget', async () => {
+    fakeServer({ 'GET api/stats/daily?days=7': ok(dailyStats(7)) })
+    show(<Data view="today" />)
     const reminders = within(await screen.findByRole('region', { name: '要处理的事' }))
-    expect(
-      reminders.getByText('11 月 4 日（周三）初中部的课没生成出来，试了 5 次，最后一次的原因：大模型的回复里没有找到 JSON。'),
-    ).toBeInTheDocument()
-    expect(reminders.getByRole('button', { name: '生成失败的说明' })).toHaveAccessibleDescription(
-      '今天的课系统不会再生成了：要今天上这节课，到审课页手动粘贴，赶在开门前审过。',
-    )
+    expect(reminders.getByText('现在没有要处理的事。')).toBeInTheDocument()
   })
 
   it('draws the lines the second layer stopped, and says when the model cost nothing', async () => {
@@ -361,7 +330,7 @@ describe('the school data page', () => {
         }),
       ),
     })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     // Only the second layer stopped anything: the chart is drawn, not said to be empty.
     const blocked = within(await screen.findByRole('figure', { name: '每天拦下了多少条消息，各是因为什么？' }))
@@ -373,7 +342,7 @@ describe('the school data page', () => {
 
   it('says when there is nothing to do', async () => {
     fakeServer({ 'GET api/stats/daily?days=7': ok(dailyStats(7)) })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     const reminders = within(await screen.findByRole('region', { name: '要处理的事' }))
     expect(reminders.getByText('现在没有要处理的事。')).toBeInTheDocument()
@@ -389,7 +358,7 @@ describe('the school data page', () => {
       ),
     })
     const user = userEvent.setup()
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     expect(await screen.findByRole('heading', { name: '最近 7 天' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: '30 天' })).not.toBeChecked()
@@ -402,7 +371,7 @@ describe('the school data page', () => {
 
   it('draws the four curves, each titled with the question it answers', async () => {
     fakeServer({ 'GET api/stats/daily?days=7': ok(busyWeek()) })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     const titles = (await screen.findAllByRole('figure')).map(
       (figure) => within(figure).getByRole('heading', { level: 3 }).textContent,
@@ -454,7 +423,7 @@ describe('the school data page', () => {
   it('shows one day’s numbers on the keyboard, the switch changes of that day included', async () => {
     fakeServer({ 'GET api/stats/daily?days=7': ok(busyWeek()) })
     const user = userEvent.setup()
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     const students = within(await screen.findByRole('figure', { name: '每天有多少学生来上课？' }))
     students.getByRole('group', { name: /用左右方向键/ }).focus()
@@ -471,7 +440,7 @@ describe('the school data page', () => {
   it('shows every day’s numbers as a table', async () => {
     fakeServer({ 'GET api/stats/daily?days=7': ok(busyWeek()) })
     const user = userEvent.setup()
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     const cost = within(await screen.findByRole('figure', { name: '每天在大模型上花了多少钱，花在哪些用途上？' }))
     await user.click(cost.getByRole('button', { name: '用表格看' }))
@@ -484,25 +453,19 @@ describe('the school data page', () => {
     expect(cost.getByRole('button', { name: '用折线图看' })).toBeInTheDocument()
   })
 
-  it('reads the doors times and the switch days on the school’s clock, the zone the answer names', async () => {
+  it('reads the switch days on the school’s clock, the zone the answer names', async () => {
     fakeServer({
       'GET api/stats/daily?days=7': ok({
         ...busyWeek(),
         timeZone: 'Asia/Tokyo',
         // 23:30 on 11-01 in UTC+8 is 00:30 on 11-02 in Tokyo.
         switchChanges: [{ name: 'teacherLlm', on: false, at: '2026-11-01T15:30:00.000Z' }],
-        reminders: {
-          unreviewed: [{ date: '2026-11-05', division: 'primary', deadline: '2026-11-05T01:45:00.000Z' }],
-          generationFailed: [],
-        },
       }),
     })
     const user = userEvent.setup()
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
-    const reminders = within(await screen.findByRole('region', { name: '要处理的事' }))
-    expect(reminders.getByText('11 月 5 日（周四）10:45 开门：小学部')).toBeInTheDocument()
-    const students = within(screen.getByRole('figure', { name: '每天有多少学生来上课？' }))
+    const students = within(await screen.findByRole('figure', { name: '每天有多少学生来上课？' }))
     students.getByRole('group', { name: /用左右方向键/ }).focus()
     await user.keyboard('{ArrowLeft}')
     expect(students.getByRole('status')).toHaveTextContent('11 月 2 日（周一）')
@@ -512,7 +475,7 @@ describe('the school data page', () => {
   it('keeps the day the keyboard picked when the pointer leaves the chart', async () => {
     fakeServer({ 'GET api/stats/daily?days=7': ok(busyWeek()) })
     const user = userEvent.setup()
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     const students = within(await screen.findByRole('figure', { name: '每天有多少学生来上课？' }))
     const plot = students.getByRole('group', { name: /用左右方向键/ })
@@ -527,7 +490,7 @@ describe('the school data page', () => {
 
   it('keeps the readout in the page while it shows nothing, so the day read out later is announced', async () => {
     fakeServer({ 'GET api/stats/daily?days=7': ok(busyWeek()) })
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     const students = within(await screen.findByRole('figure', { name: '每天有多少学生来上课？' }))
     const readout = students.getByRole('status')
@@ -539,7 +502,7 @@ describe('the school data page', () => {
   it('says it is reading another range, while the curves before stay', async () => {
     fakeServer({ 'GET api/stats/daily?days=7': ok(busyWeek()), 'GET api/stats/daily?days=30': { pending: true } })
     const user = userEvent.setup()
-    show(<Data view="today" onGoReview={vi.fn()} />)
+    show(<Data view="today" />)
 
     await screen.findByRole('heading', { name: '最近 7 天' })
     await user.click(screen.getByText('30 天'))
