@@ -224,7 +224,7 @@ function MaintenanceRow({ read }: { read: Loaded<{ maintenance: MaintenanceState
         </p>
       )}
       {current !== null && (
-        <div className="mt-4 grid grid-cols-3 gap-4 rounded-md border border-yellow-200 bg-white p-4 text-sm">
+        <div className="mt-4 grid grid-cols-1 gap-4 rounded-md sm:grid-cols-3 border border-yellow-200 bg-white p-4 text-sm">
           <p className="text-gray-900">说明：{current.message}</p>
           <p className="text-gray-700">开始时间：{moment(current.since, zone)}</p>
           <p className="text-gray-700">

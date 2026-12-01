@@ -1,4 +1,4 @@
-import { Badge, Button, Card, PageActions, Segmented, Sparkline, Tip, type Tone } from '../ui.js'
+import { Badge, Button, Card, PageActions, Segmented, Sparkline, Tip, TILE_LABEL, tileClass, type Hue, type Tone } from '../ui.js'
 import { useId, useState } from 'react'
 import {
   dailyStatsPath,
@@ -105,8 +105,8 @@ function Tiles(props: {
   const { labelId, day, before, month, series } = props
   const weekday = weekdayOf(day.date)
   return (
-    <div className="mt-4 grid grid-cols-4 gap-4">
-      {TILES.map((tile) => {
+    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {TILES.map((tile, i) => {
         const now = day[tile.key]
         const then = before?.[tile.key]
         const diff = then === undefined ? 0 : now - then
@@ -116,12 +116,12 @@ function Tiles(props: {
         return (
           <article
             key={tile.key}
-            className="flex flex-col gap-3 lift rounded-lg border border-gray-200 bg-white p-5"
+            className={`flex flex-col gap-3 ${tileClass(i)}`}
             role="group"
             aria-labelledby={`${labelId}-${tile.key}`}
           >
             <div className="flex items-start justify-between gap-2">
-              <strong id={`${labelId}-${tile.key}`} className="block text-sm font-medium text-gray-600">
+              <strong id={`${labelId}-${tile.key}`} className={TILE_LABEL}>
                 {tile.label}
               </strong>
               <Badge tone={tone} className="gap-1 rounded-sm px-1.5">
@@ -142,7 +142,9 @@ function Tiles(props: {
                 本月 {yuan(month.costYuan)}，预算 {yuan(month.budgetYuan)}
               </p>
             )}
-            {line !== undefined && <Sparkline values={line} tone={tile.rises === 'good' ? 'indigo' : 'gray'} />}
+            {line !== undefined && series !== undefined && (
+              <Sparkline values={line} dates={series.map((one) => one.date)} format={tile.format} tone={tile.rises === 'good' ? 'indigo' : 'red'} />
+            )}
           </article>
         )
       })}
@@ -151,12 +153,12 @@ function Tiles(props: {
 }
 
 /** A number of the overview: what it counts (and how, in a tip), the number, and a line under it. */
-function Stat({ label, value, note, tip }: { label: string; value: string; note?: string; tip?: string }) {
+function Stat({ label, value, note, tip, hue }: { label: string; value: string; note?: string; tip?: string; hue: Hue }) {
   const id = useId()
   return (
-    <article className="flex flex-col gap-2 lift rounded-lg border border-gray-200 bg-white p-5" role="group" aria-labelledby={id}>
+    <article className={`flex flex-col gap-2 ${tileClass(hue)}`} role="group" aria-labelledby={id}>
       <div className="flex items-center gap-2">
-        <strong id={id} className="block text-sm font-medium text-gray-600">
+        <strong id={id} className={TILE_LABEL}>
           {label}
         </strong>
         {tip !== undefined && <Tip about={label}>{tip}</Tip>}
@@ -229,26 +231,29 @@ function Overview({ stats }: { stats: DailyStats }) {
       <h2 id={titleId} className="text-xl font-bold text-gray-900">
         学校概况（截至 {clockTime(stats.asOf, stats.timeZone)}）
       </h2>
-      <div className="grid grid-cols-4 gap-4">
-        <Stat label="在校学生" value={count(inSchool)} note={`在读 ${count(students.active)}，停课 ${count(students.suspended)}`} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat hue="teal" label="在校学生" value={count(inSchool)} note={`在读 ${count(students.active)}，停课 ${count(students.suspended)}`} />
         <Stat
+          hue="sky"
           label="在校学生的家长"
           value={count(owners.inSchool)}
           note={`平均每位 ${perOwner} 个学生，报过名的家长一共 ${count(owners.all)} 位`}
           tip="按邮箱数家长：一个邮箱算一位，不分大小写。"
         />
         <Stat
+          hue="violet"
           label="等着进班"
           value={count(students.pending + students.waitlisted)}
           note={`等分班 ${count(students.pending)}，名额满了在候补 ${count(students.waitlisted)}`}
         />
         <Stat
+          hue="amber"
           label="报过名的学生"
           value={count(students.total)}
           note={`已经离校 ${count(students.dropped + students.expelled)}（退学 ${count(students.dropped)}，开除 ${count(students.expelled)}）`}
         />
       </div>
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
         <Card title="今天的报名" description="发出去的验证码比报上名的多很多，可能是验证码邮件没收到或进了垃圾箱。">
           <div className="mt-2">
             <NumberTable
@@ -404,7 +409,7 @@ function Reminders({ stats, onGoReview }: { stats: DailyStats; onGoReview: () =>
       )}
       <ul className="mt-4 divide-y divide-gray-200">
         {unreviewed.length > 0 && (
-          <li className="flex items-start justify-between gap-6 py-4 first:pt-0 last:pb-0">
+          <li className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 py-4 first:pt-0 last:pb-0">
             <div className="flex items-start gap-3">
               <Badge tone="yellow">待审</Badge>
               <div>
@@ -566,7 +571,7 @@ export function Data({ onGoReview }: { onGoReview: () => void }) {
       <Today stats={data} reading={stats.loading} onUpdate={stats.reload} />
       <Yesterday stats={data} />
       <section aria-labelledby={rangeId}>
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 id={rangeId} className="text-xl font-bold text-gray-900">
             最近 {shown} 天
           </h2>

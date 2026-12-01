@@ -426,6 +426,17 @@ function ModalOpen({
 export function Tip({ about, children, className }: { about: string; children: ReactNode; className?: string }) {
   const tipId = useId()
   const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  // Open, the box is moved back inside the window when it would stick out at a side (a 「?」 near a phone's edge).
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!open || element === null) return
+    element.style.marginLeft = '0px'
+    const rect = element.getBoundingClientRect()
+    const room = document.documentElement.clientWidth - 8
+    const shift = rect.left < 8 ? 8 - rect.left : rect.right > room ? room - rect.right : 0
+    element.style.marginLeft = `${shift}px`
+  }, [open])
   return (
     <span
       className={cx('relative inline-flex align-middle', className)}
@@ -445,13 +456,16 @@ export function Tip({ about, children, className }: { about: string; children: R
       >
         ?
       </button>
+      {/* Closed, the words are only read out: hidden boxes would make a narrow page wider than the window. */}
       <span
+        ref={box}
         id={tipId}
         role="tooltip"
-        className={cx(
-          'absolute top-full left-1/2 z-30 mt-2 w-72 -translate-x-1/2 rounded-lg border border-gray-200 bg-white p-3 text-left text-xs leading-relaxed font-normal text-gray-600 shadow-lg shadow-gray-900/15',
-          !open && 'invisible',
-        )}
+        className={
+          open
+            ? 'absolute top-full left-1/2 z-30 mt-2 w-72 max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-lg border border-gray-200 bg-white p-3 text-left text-xs leading-relaxed font-normal text-gray-600 shadow-lg shadow-gray-900/15'
+            : 'visually-hidden'
+        }
       >
         {children}
       </span>
@@ -540,31 +554,61 @@ export const TH = 'px-3 py-2 text-left font-medium whitespace-nowrap text-gray-9
 export const TBODY = 'divide-y divide-gray-200'
 export const TD = 'px-3 py-2 text-gray-700'
 
+/** The hues of the stat tiles, in turn; each has `.tile-<hue>` in styles.css. */
+export const HUES = ['teal', 'sky', 'violet', 'amber', 'rose', 'emerald'] as const
+export type Hue = (typeof HUES)[number]
+
+/** The classes of a stat tile of `hue` (the `i`-th tile takes the `i`-th hue, round again). */
+export function tileClass(hue: Hue | number): string {
+  const name = typeof hue === 'number' ? HUES[hue % HUES.length] : hue
+  return `tile tile-${name} lift rounded-lg border border-gray-200 p-5`
+}
+
+/** The name of a stat tile, in its hue. */
+export const TILE_LABEL = 'tile-label block text-sm font-medium'
+
 /** A line of label and value (HyperUI's details list), inside a `<dl className="divide-y divide-gray-200">`. */
 export function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-3 gap-4 py-3">
+    <div className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-3 sm:gap-4">
       <dt className="font-medium text-gray-900">{label}</dt>
-      <dd className="col-span-2 text-gray-700">{children}</dd>
+      <dd className="text-gray-700 sm:col-span-2">{children}</dd>
     </div>
   )
 }
 
 const SPARK = { indigo: '#167d8d', green: '#059669', red: '#e11d48', gray: '#6b7280' }
 
-/** A small line of a series under a number (the template's sparkline). It only repeats the numbers: hidden. */
-export function Sparkline({ values, tone = 'indigo' }: { values: number[]; tone?: keyof typeof SPARK }) {
-  if (values.length < 2) return <div className="h-10" aria-hidden="true" />
+/**
+ * A small daily line under a number, with its axes: the highest and lowest value on the left, the first and last day
+ * below, and the last day's point marked. It repeats the numbers of the charts further down the page, so a reader of
+ * the page is not read it again.
+ */
+export function Sparkline({
+  values,
+  dates,
+  format,
+  tone = 'indigo',
+}: {
+  values: number[]
+  /** `YYYY-MM-DD` of each value; with `format`, the axes are labelled. */
+  dates?: string[]
+  format?: (value: number) => string
+  tone?: keyof typeof SPARK
+}) {
+  if (values.length < 2) return <div className="h-14" aria-hidden="true" />
   const width = 120
-  const height = 40
+  const height = 48
   const high = Math.max(...values)
   const low = Math.min(...values)
   const span = high - low || 1
-  const line = values
-    .map((value, i) => `${((i / (values.length - 1)) * width).toFixed(1)},${(height - 3 - ((value - low) / span) * (height - 6)).toFixed(1)}`)
-    .join(' ')
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="block h-10 w-full" aria-hidden="true">
+  const x = (i: number) => (i / (values.length - 1)) * width
+  const y = (value: number) => height - 4 - ((value - low) / span) * (height - 8)
+  const line = values.map((value, i) => `${x(i).toFixed(1)},${y(value).toFixed(1)}`).join(' ')
+  const last = values[values.length - 1]!
+  const svg = (
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="block h-12 w-full overflow-visible">
+      <line x1="0" x2={width} y1={height / 2} y2={height / 2} stroke="#e1e5e8" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
       <polyline
         points={line}
         fill="none"
@@ -574,7 +618,29 @@ export function Sparkline({ values, tone = 'indigo' }: { values: number[]; tone?
         strokeLinecap="round"
         vectorEffect="non-scaling-stroke"
       />
+      <circle cx={x(values.length - 1)} cy={y(last)} r="2.5" fill={SPARK[tone]} />
     </svg>
+  )
+  if (dates === undefined || format === undefined) return <div aria-hidden="true">{svg}</div>
+  const short = (date: string) => {
+    const [, month, day] = date.split('-').map(Number)
+    return `${month}/${day}`
+  }
+  return (
+    <figure aria-hidden="true" className="text-[11px] leading-4 text-gray-500 tabular-nums">
+      <div className="flex gap-1.5">
+        <div className="flex flex-col justify-between text-right">
+          <span>{format(high)}</span>
+          <span>{format(low)}</span>
+        </div>
+        <div className="min-w-0 flex-1 border-b border-l border-gray-300">{svg}</div>
+      </div>
+      <div className="mt-0.5 flex justify-between pl-8">
+        <span>{short(dates[0] ?? '')}</span>
+        <span>最近 {values.length} 天</span>
+        <span>{short(dates[dates.length - 1] ?? '')}</span>
+      </div>
+    </figure>
   )
 }
 

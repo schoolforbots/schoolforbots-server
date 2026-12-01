@@ -127,7 +127,7 @@ function seriesFor(date: string): SeriesDay {
   const weekend = !isSchoolDay(date)
   const k = weekend ? 0.35 : 1
   const day = seriesDay(date, {
-    dauBySlot: { morning: between(18, 36) * k, afternoon: between(28, 52) * k, evening: between(60, 105) * k },
+    dauBySlot: { morning: Math.round(between(18, 36) * k), afternoon: Math.round(between(28, 52) * k), evening: Math.round(between(60, 105) * k) },
     chat: Math.round(between(800, 1500) * k),
     blockedByCategory: { sensitive: between(2, 11), injection: between(0, 6), privacy: between(0, 3) },
     blockedBySecondLayer: between(0, 4),
