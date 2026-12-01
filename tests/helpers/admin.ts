@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs'
 import { parseChainTopics, parseCipai, parsePoemleLines } from '../../src/shared/poetry-bank.js'
 
 /** The poetry club's example files, read as the admin reads the real ones. */
-export function examplePoetry(): AdminDeps['poetry'] {
+export function examplePoetry(): NonNullable<AdminDeps['poetry']> {
   const read = (name: string) => readFileSync(fileURLToPath(new URL(`../../data/poetry/${name}`, import.meta.url)), 'utf8')
   const cipai = parseCipai(read('cipai.example.txt'), 'cipai.example.txt')
   const bank = {
@@ -91,7 +91,7 @@ export async function buildAdminTestApp(
             env,
             llm: opts.llm ?? null,
             prompts: examplePrompts(),
-            poetry: opts.poetry ?? examplePoetry(),
+            poetry: opts.poetry === undefined ? examplePoetry() : opts.poetry,
             moderator,
             switches,
             maintenance,

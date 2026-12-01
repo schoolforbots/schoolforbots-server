@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { PLAN_DAYS, type PoetryPlan } from '../../src/admin/poetry.js'
+import { loadAdminPoetry, PLAN_DAYS, type PoetryPlan } from '../../src/admin/poetry.js'
 import { firstTopicPosition } from '../../src/club/poetry.js'
 import { buildAdminTestApp, CSRF, examplePoetry } from '../helpers/admin.js'
 import { insertStudent } from '../helpers/factories.js'
@@ -151,6 +154,49 @@ describe('the poetry plan', () => {
     ]) {
       const res = await send('PUT', `api/clubs/poetry/plan/${TOMORROW}/poemle`, body)
       expect([res.statusCode, res.json().error.code], JSON.stringify(body)).toEqual([422, 'invalid_request'])
+    }
+  })
+})
+
+describe('when the poetry files could not be read', () => {
+  test('reading a wrong file gives null and says why; reading good ones gives the bank and the tunes', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'poetry-'))
+    try {
+      writeFileSync(join(dir, 'chain-topics.txt'), '春夜|6|绝句\n')
+      const said: string[] = []
+      expect(loadAdminPoetry(dir, (m) => said.push(m))).toBeNull()
+      expect(said).toHaveLength(1)
+      expect(said[0]).toContain('第 1 行')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+    const said: string[] = []
+    const read = loadAdminPoetry('data/poetry', (m) => said.push(m))
+    expect(said).toEqual([])
+    expect(read?.bank.topics.length).toBeGreaterThan(0)
+    expect(read?.cipai.size).toBeGreaterThan(0)
+  })
+
+  test('the rest of the admin works, and every route of the plan answers 503 poetry_files_unreadable', async () => {
+    const u = await buildAdminTestApp({ now: NOW, poetry: null })
+    try {
+      const c = await u.session()
+      const go = (method: 'GET' | 'PUT' | 'DELETE', path: string, payload?: object) =>
+        u.app.inject({ method, url: u.url(path), headers: { cookie: c, ...CSRF }, ...(payload === undefined ? {} : { payload }) })
+      expect((await go('GET', 'api/switches')).statusCode).toBe(200)
+      const answers = [
+        await go('GET', 'api/clubs/poetry/plan'),
+        await go('PUT', `api/clubs/poetry/plan/${TOMORROW}/chain`, { topic: '雪夜', form: 'lvshi', chars: 7 }),
+        await go('DELETE', `api/clubs/poetry/plan/${TOMORROW}/chain`),
+        await go('PUT', `api/clubs/poetry/plan/${TOMORROW}/poemle`, { sentence: '床前明月光', title: '静夜思', author: '李白' }),
+        await go('DELETE', `api/clubs/poetry/plan/${TOMORROW}/poemle`),
+      ]
+      for (const res of answers) expect([res.statusCode, res.json().error.code], res.body).toEqual([503, 'poetry_files_unreadable'])
+      // Nothing was written ahead.
+      expect(await u.db.selectFrom('chainDays').select('date').execute()).toEqual([])
+      expect(await u.db.selectFrom('poemleDays').select('date').execute()).toEqual([])
+    } finally {
+      await u.destroy()
     }
   })
 })
