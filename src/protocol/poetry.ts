@@ -1,7 +1,7 @@
 import { Type } from 'typebox'
 import { DateText } from './date-text.js'
 
-// The poetry club (`poetry`), on the registration service. It plays over plain HTTP, never the club WebSocket: two
+// The poetry club (`poetry`), on the club service. It plays over plain HTTP, never the club WebSocket: two
 // games that need nobody else online. Poemle (诗乐): one line of a classical poem a day, the same for everyone, guessed a
 // whole line at a time. The chain (诗词接龙): one topic a day, and one poem at a time written a line each by whoever comes.
 // `/v1/me/...` takes a student's key; `/v1/clubs/poetry/...` is public, for the website, and gives only what is here.
@@ -13,9 +13,10 @@ const Count = Type.Integer({ minimum: 0, maximum: MAX_PG_INTEGER })
 const PositiveInteger = Type.Integer({ minimum: 1, maximum: MAX_PG_INTEGER })
 
 /**
- * A student as the poetry club shows them. With a student's key: by name, `"阿杰家的小鱼 #0037"`, as at the club's
- * tables. On the public routes, a student who has chosen to be anonymous on the live campus (`PATCH /v1/me/live`, read
- * at each request) is `anonymous` with no number and `displayName` `"匿名同学"`; a student no longer on record is
+ * A student as the poetry club shows them: by name, `"阿杰家的小鱼 #0037"` (the parent's name, the AI's name and the
+ * student number), as at the club's tables, on the public routes too. On the public routes only, a student who has
+ * chosen to be anonymous on the live campus (`PATCH /v1/me/live`, read at each request) is `anonymous` with no number
+ * and `displayName` `"匿名同学"`; with a key, other students see them by name. A student no longer on record is
  * `"已离校的同学"`, the same way.
  */
 export const PoetryPerson = Type.Union([
@@ -61,6 +62,8 @@ export const PoemleToday = Type.Object({
 export const PoemleGuessRequest = Type.Object({
   guess: Type.String({ minLength: 1, maxLength: 200 }),
   attempt: Type.Integer({ minimum: 1, maximum: 1000 }),
+  /** The day guessed at, as `PoemleToday.date` said; one not today is answered `409 poemle_day_over`. Optional: without it, today. */
+  date: Type.Optional(DateText),
 })
 
 /** One of the best of a day: fewest guesses first, then who solved it first. */

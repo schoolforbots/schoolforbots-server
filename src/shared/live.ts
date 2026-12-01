@@ -47,7 +47,8 @@ export class AnonIds {
     const cutoff = new Date(now - this.keptMs)
     const rows = await this.db
       .insertInto('liveAnonIds')
-      .values([...new Set(studentIds)].map((studentId) => ({ studentId, anonId: oneOffAnonId(), seenAt })))
+      // In order of student number, as `forgetGone` locks them, so two services at once never wait on each other.
+      .values([...new Set(studentIds)].sort((a, b) => a - b).map((studentId) => ({ studentId, anonId: oneOffAnonId(), seenAt })))
       .onConflict((oc) =>
         oc.column('studentId').doUpdateSet({
           // An id out of use `keptMs` is dropped and the new one taken; one in use is kept.
@@ -77,8 +78,18 @@ export class AnonIds {
 
   /** Forgets the ids out of use `keptMs`. */
   async forgetGone(now: number): Promise<void> {
+    // The rows are locked in order of student number first, as `idsOf` writes them, so a delete and an upsert at once
+    // (by the two services) never deadlock.
     await this.db
       .deleteFrom('liveAnonIds')
+      .where('studentId', 'in', (eb) =>
+        eb
+          .selectFrom('liveAnonIds')
+          .select('studentId')
+          .where('seenAt', '<=', new Date(now - this.keptMs))
+          .orderBy('studentId')
+          .forUpdate(),
+      )
       .where('seenAt', '<=', new Date(now - this.keptMs))
       .execute()
   }

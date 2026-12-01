@@ -76,6 +76,24 @@ describe('AnonIds', () => {
     expect(await t.db.selectFrom('liveAnonIds').selectAll().execute()).toEqual([])
   })
 
+  test('two services writing and forgetting many ids at once, in any order, never deadlock', async () => {
+    t = await createTestDb()
+    const ids: number[] = []
+    for (let i = 0; i < 30; i++) ids.push((await insertStudent(t.db, { status: 'active' })).id)
+    const [classService, clubService] = [new AnonIds(t.db), new AnonIds(t.db)]
+    for (let round = 0; round < 10; round++) {
+      const now = T0 + round * ANON_ID_KEPT_MS
+      // One gives the ids in one order, the other in the opposite, while both forget the old ones.
+      await Promise.all([
+        classService.idsOf([...ids].reverse(), now),
+        clubService.idsOf(ids, now),
+        classService.forgetGone(now),
+        clubService.forgetGone(now),
+      ])
+    }
+    expect(await t.db.selectFrom('liveAnonIds').selectAll().execute()).toHaveLength(30)
+  })
+
   test('forgets the ids gone a minute, and none at all for nobody', async () => {
     t = await createTestDb()
     const a = await insertStudent(t.db, { status: 'active' })

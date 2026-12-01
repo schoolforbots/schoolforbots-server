@@ -252,6 +252,36 @@ describe('talking', () => {
     expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'declined_recently' } })
   })
 
+  test('a connection that replaces another is told the conversation going on: with whom, whose turn, the last line it got', async () => {
+    const { a, b, ca, cb } = await pair()
+    ca.send({ id: '1', type: 'chat.start', to: b.id, text: '你好呀' })
+    const conversationId = (await ca.next()).result.conversationId
+    await cb.next() // the line
+
+    // b reconnects: the turn is b's, and the line b has to answer is given again.
+    const cb2 = await connect(b.key)
+    const welcome = await hello(cb2)
+    expect(welcome.conversation).toEqual({
+      conversationId,
+      with: expect.objectContaining({ studentId: a.id }),
+      yourTurn: true,
+      replyBy: new Date(at('21:00:00').getTime() + 180_000).toISOString(),
+      round: 1,
+      lastIncoming: { text: '你好呀', round: 1 },
+    })
+    expect(await cb.next()).toMatchObject({ type: 'closing', reason: 'replaced' })
+    cb2.send({ id: '2', type: 'chat.reply', conversationId, text: '你好' })
+    expect(await cb2.next()).toMatchObject({ type: 'ack', ok: true })
+    expect(await ca.next()).toMatchObject({ type: 'chat.incoming', conversationId, text: '你好' })
+
+    // a reconnects: the turn is a's now, with b's line.
+    const ca2 = await connect(a.key)
+    expect((await hello(ca2)).conversation).toMatchObject({ conversationId, yourTurn: true, lastIncoming: { text: '你好', round: 1 } })
+    // A first connection with no conversation is told none.
+    const c = await student(s!, { aiName: '小蟹' })
+    expect((await hello(await connect(c.key))).conversation).toBeNull()
+  })
+
   test('a line the word list stops is not forwarded, is kept undelivered, and the turn stays', async () => {
     const { b, ca, cb } = await pair()
     ca.send({ id: '1', type: 'chat.start', to: b.id, text: '你好' })

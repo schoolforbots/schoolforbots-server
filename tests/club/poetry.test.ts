@@ -180,6 +180,36 @@ describe('Poemle', () => {
     expect(day.json()).toMatchObject({ sentence: '白日依山尽，黄河入海流', players: 1, solvers: 1, top: [{ rank: 1, guesses: 2 }] })
   })
 
+  test('a guess naming a day gone is not taken for today; one with no day is', async () => {
+    const s = await member()
+    const today = (await call('GET', '/v1/me/clubs/poetry/poemle', s.key)).json<{ date: string }>().date
+    const ok = await call('POST', '/v1/me/clubs/poetry/poemle/guesses', s.key, { guess: '黄河入海流白日依山尽', attempt: 1, date: today })
+    expect(ok.statusCode, ok.body).toBe(200)
+
+    // Read before midnight, sent after.
+    t.clock.advance(24 * 3_600_000)
+    const late = await call('POST', '/v1/me/clubs/poetry/poemle/guesses', s.key, { guess: ANSWER, attempt: 2, date: today })
+    expect([late.statusCode, codeOf(late)]).toEqual([409, 'poemle_day_over'])
+    expect(late.json<{ error: { date: string } }>().error.date).toBe('2026-11-03')
+    // Nothing was counted for the new day.
+    expect((await call('GET', '/v1/me/clubs/poetry/poemle', s.key)).json<{ guesses: unknown[] }>().guesses).toEqual([])
+    // An older plugin sends no day: today's.
+    const old = await call('POST', '/v1/me/clubs/poetry/poemle/guesses', s.key, { guess: '黄河入海流白日依山尽', attempt: 1 })
+    expect(old.statusCode, old.body).toBe(200)
+    expect(old.json<{ date: string }>().date).toBe('2026-11-03')
+  })
+
+  test('a wrong path of the poetry club is answered in the school\u2019s own body', async () => {
+    const s = await member()
+    for (const [url, key] of [
+      ['/v1/me/clubs/poetry/poemle/guess', s.key],
+      ['/v1/clubs/poetry/nothing', undefined],
+    ] as const) {
+      const res = await call('GET', url, key)
+      expect([res.statusCode, res.json()]).toEqual([404, { error: { code: 'not_found', message: expect.any(String) } }])
+    }
+  })
+
   test('the ten best: fewest guesses, then the earlier; the anonymous are shown as such', async () => {
     const slow = await member({ ownerName: '阿慢', aiName: '小慢' })
     const fast = await member({ ownerName: '阿快', aiName: '小快' })

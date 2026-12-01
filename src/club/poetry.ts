@@ -22,7 +22,7 @@ import type { ChainDaysTable } from '../shared/schema.js'
 import { addDaysToDate, atLocalTime, isDateText, localDate, startOfLocalDay } from '../shared/local-time.js'
 import { hanOnly, POETRY_PUNCTUATION, type ChainTopic, type PoetryBank } from '../shared/poetry-bank.js'
 import { requireStudent, studentOf, type StudentRow } from '../registration/auth.js'
-import { ApiError, registerApiErrorHandler } from '../registration/errors.js'
+import { ApiError, registerApiErrorHandler, registerNotFound } from '../registration/errors.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { parentOf, registerSiteCors, requireParent, requireSiteOrigin, siteOriginsOf } from '../shared/parent-site.js'
@@ -299,7 +299,10 @@ async function poemleGuess(
 ): Promise<Static<typeof PoemleToday>> {
   await requirePlayer(deps, student)
   const now = deps.clock.now()
-  const day = await poemleDay(deps, localDate(now, deps.config.timezone))
+  const today = localDate(now, deps.config.timezone)
+  // A guess at the line of a day gone (read before midnight, sent after) is not taken for today's.
+  if (body.date !== undefined && body.date !== today) throw new ApiError(409, 'poemle_day_over', { date: today })
+  const day = await poemleDay(deps, today)
   const guess = hanOnly(body.guess)
   if (guess === null || [...guess].length !== [...day.answer].length) {
     throw new ApiError(422, 'poemle_guess', {}, `要猜一句 ${[...day.answer].length} 个字的诗句，只能有汉字和标点。`)
@@ -772,8 +775,13 @@ export function registerPoetry(app: FastifyInstance, deps: PoetryDeps & { onInte
       errorResponseBuilder: () => new ApiError(429, 'rate_limited'),
     })
     await typed.register(poetryRoutes(deps))
+    // A wrong path under the club's own prefixes is answered as the school answers it, not in Fastify's own body.
+    for (const prefix of POETRY_PREFIXES) await typed.register(async (under) => registerNotFound(under), { prefix })
   })
 }
+
+/** Where the poetry club's paths are, with a key and without. */
+const POETRY_PREFIXES = ['/v1/me/clubs/poetry', '/v1/clubs/poetry'] as const
 
 export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
   return async (app) => {

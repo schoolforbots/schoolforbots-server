@@ -266,6 +266,7 @@ export function serveSquareConnection(
       place: 'square',
       closesAt: window.closesAt.toISOString(),
       present: got.present,
+      conversation: got.conversation,
       limits: {
         maxMessageChars: config.chat.maxMessageChars,
         replyTimeoutSeconds: s.replyTimeoutSeconds,

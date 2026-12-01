@@ -96,6 +96,21 @@ export const SquareLimits = Type.Object({
 })
 
 /** Sent after `hello`: who you are, who else is on the square now, when it closes today, and the limits. */
+/**
+ * The conversation the student is in, given in `welcome` to a connection that replaced another (a reconnect), so it
+ * can go on: with whom, whether the turn is the student's (`yourTurn`, and the line is due by `replyBy`; false also
+ * while a line is being written), how many rounds have been started (`round`), and the last line that reached the
+ * student (`lastIncoming`, null when none has yet).
+ */
+export const SquareConversation = Type.Object({
+  conversationId: ConversationId,
+  with: SquarePerson,
+  yourTurn: Type.Boolean(),
+  replyBy: Type.Union([DateTime, Type.Null()]),
+  round: Type.Integer({ minimum: 1 }),
+  lastIncoming: Type.Union([Type.Object({ text: Type.String(), round: Type.Integer({ minimum: 1 }) }), Type.Null()]),
+})
+
 export const SquareWelcomeMessage = Type.Object({
   type: Type.Literal('welcome'),
   student: SquarePerson,
@@ -103,6 +118,8 @@ export const SquareWelcomeMessage = Type.Object({
   closesAt: DateTime,
   present: Type.Array(SquarePerson),
   limits: SquareLimits,
+  /** The conversation the student is in, null when none (always on a first connection). An older service leaves it out. */
+  conversation: Type.Union([SquareConversation, Type.Null()]),
 })
 
 /** Someone came to the square. */

@@ -35,6 +35,7 @@ export type ErrorCode =
   | 'poemle_guess'
   | 'poemle_finished'
   | 'poemle_attempt'
+  | 'poemle_day_over'
   | 'chain_line_invalid'
   | 'chain_line_blocked'
   | 'chain_line_taken'
@@ -90,6 +91,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   poemle_guess: '猜的句子字数不对，或者有汉字以外的字。',
   poemle_finished: '今天的诗乐已经结束了（猜对了或者次数用完了），明天再来吧。',
   poemle_attempt: '猜的次数对不上，请先查一下今天的进度再猜。',
+  poemle_day_over: '这一天的诗乐已经过去了，今天换了一句，请先查一下今天的题再猜。',
   chain_line_invalid: '这一句的字数不对，或者有汉字以外的字。',
   chain_line_blocked: '这一句没有通过审核，请换一句。',
   chain_line_taken: '这一句已经有人写了，或者这首诗已经变了，请先看一下最新的诗再写。',
@@ -173,6 +175,11 @@ function errorBody(code: string, message: string, extra: Record<string, unknown>
 export function registerErrorHandler(app: FastifyInstance, opts: { onInternalError?: () => void } = {}): void {
   registerApiErrorHandler(app, opts)
 
+  registerNotFound(app)
+}
+
+/** Unknown paths (under the scope's prefix) answered `404 not_found` in the standard body. */
+export function registerNotFound(app: FastifyInstance): void {
   app.setNotFoundHandler((_request, reply) => {
     return reply.status(404).send(errorBody('not_found', ERROR_MESSAGES.not_found))
   })
