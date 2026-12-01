@@ -1,6 +1,9 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join as joinPath } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import WebSocket from 'ws'
 import { doudizhuGame } from '../../src/club/doudizhu-game.js'
@@ -243,6 +246,22 @@ describe('the entry point', () => {
     )
     const starts = await t.db.selectFrom('serviceStarts').select('service').execute()
     expect(starts).toEqual([{ service: 'club' }])
+  }, 40_000)
+
+  test('does not start on a poetry file that is wrong', async () => {
+    const t = await createTestDb()
+    destroyDb = t.destroy
+    const dir = mkdtempSync(joinPath(tmpdir(), 'poetry-'))
+    try {
+      writeFileSync(joinPath(dir, 'chain-topics.txt'), '春夜|6|绝句\n')
+      const port = await freePort()
+      const { output, child: c } = run({ DATABASE_URL: t.url, SCHOOL_CONFIG: 'config/school.example.json', CLUB_PORT: String(port), POETRY_DIR: dir })
+      const [code] = (await once(c, 'exit')) as [number]
+      expect(code).toBe(1)
+      expect(output.join('')).toContain('第 1 行')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   }, 40_000)
 
   test('does not start on a database not migrated to the latest version, and migrates nothing', async () => {
