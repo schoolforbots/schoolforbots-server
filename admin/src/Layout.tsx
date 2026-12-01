@@ -214,20 +214,23 @@ export function Layout({ onLoggedOut, account = ADMIN }: { onLoggedOut: () => vo
         )
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        {!wide && (
-          <div className="flex items-center gap-3 bg-gray-900 px-4 py-2">
-            <Button size="small" aria-expanded={menuOpen} aria-controls="menu" onClick={() => setMenuOpen((open) => !open)}>
-              {menuOpen ? '关闭菜单' : '菜单'}
-            </Button>
-            <span className="text-sm font-semibold text-white">机器人网校 · 后台</span>
-          </div>
-        )}
-        <header className="flex min-h-[60px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-4 py-3 md:px-6">
-          <h1 id={titleId} className="text-xl font-bold text-gray-900 md:text-2xl">
-            {shown?.name ?? '没有可以打开的页面'}
-          </h1>
-          <div id={PAGE_ACTIONS_ID} className="flex flex-wrap items-center justify-end gap-2" />
-        </header>
+        {/* Narrower than the sidebar needs, the menu bar and the page's header stay at the top as the page scrolls. */}
+        <div className={wide ? undefined : 'sticky top-0 z-30 shadow-sm'}>
+          {!wide && (
+            <div className="flex items-center gap-3 bg-gray-900 px-4 py-2">
+              <Button size="small" aria-expanded={menuOpen} aria-controls="menu" onClick={() => setMenuOpen((open) => !open)}>
+                {menuOpen ? '关闭菜单' : '菜单'}
+              </Button>
+              <span className="text-sm font-semibold text-white">机器人网校 · 后台</span>
+            </div>
+          )}
+          <header className="flex min-h-[60px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-4 py-3 md:px-6">
+            <h1 id={titleId} className="text-xl font-bold text-gray-900 md:text-2xl">
+              {shown?.name ?? '没有可以打开的页面'}
+            </h1>
+            <div id={PAGE_ACTIONS_ID} className="flex flex-wrap items-center justify-end gap-2" />
+          </header>
+        </div>
         <main aria-labelledby={titleId} className="w-full min-w-0 flex-1 px-4 py-5 md:px-6">
           {content}
         </main>
