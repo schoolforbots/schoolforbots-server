@@ -5,6 +5,7 @@ import type { ModerationCategory, Moderator } from '../moderation/moderator.js'
 import type {
   SquareChatEndedMessage,
   SquareClosingMessage,
+  SquareConversation,
   SquarePerson,
   SquareServerMessage,
 } from '../protocol/square.js'
@@ -80,6 +81,8 @@ interface Conversation {
   /** When the awaited line is overdue (ms). */
   dueAt: number
   ended: boolean
+  /** The last line each side got, by student number, for a connection that replaces theirs. */
+  lastIncoming: Map<number, { text: string; round: number }>
 }
 
 export interface SquareDeps {
@@ -124,7 +127,7 @@ export class Square {
     person: Person,
     visit: Visit,
     replacedClosing: SquareClosing,
-  ): { present: Person[] } | null {
+  ): { present: Person[]; conversation: Static<typeof SquareConversation> | null } | null {
     const previous = this.here.get(connection.studentId)
     if (previous === undefined && this.here.size >= this.deps.config().capacity) return null
     this.here.set(connection.studentId, {
@@ -145,7 +148,25 @@ export class Square {
       .filter((h) => h.connection !== connection)
       .map((h) => h.person)
       .sort((a, b) => a.studentId - b.studentId)
-    return { present }
+    return { present, conversation: this.conversationOf(connection.studentId) }
+  }
+
+  /** The conversation the student is in, as `welcome` tells it; null when none, or before its first line got through. */
+  private conversationOf(studentId: number): Static<typeof SquareConversation> | null {
+    const id = this.here.get(studentId)?.conversationId
+    const conversation = id === null || id === undefined ? undefined : this.conversations.get(id)
+    if (conversation === undefined || conversation.ended || conversation.lines === 0) return null
+    const other = this.here.get(conversation.opener === studentId ? conversation.responder : conversation.opener)
+    if (other === undefined) return null
+    const yourTurn = conversation.turn === studentId
+    return {
+      conversationId: conversation.id,
+      with: other.person,
+      yourTurn,
+      replyBy: yourTurn ? new Date(conversation.dueAt).toISOString() : null,
+      round: Math.ceil(conversation.lines / 2),
+      lastIncoming: conversation.lastIncoming.get(studentId) ?? null,
+    }
   }
 
   /**
@@ -206,6 +227,7 @@ export class Square {
       turn: null,
       dueAt: now + config.replyTimeoutSeconds * 1000,
       ended: false,
+      lastIncoming: new Map(),
     }
     const verdict = this.deps.moderator.check(text)
     if (verdict.verdict === 'blocked') {
@@ -298,6 +320,7 @@ export class Square {
     conversation.lines++
     const round = Math.ceil(conversation.lines / 2)
     peer.connection.send({ type: 'chat.incoming', conversationId: conversation.id, from: from.person, text, round })
+    conversation.lastIncoming.set(to, { text, round })
     const config = this.deps.config()
     conversation.turn = to
     conversation.dueAt = now + config.replyTimeoutSeconds * 1000

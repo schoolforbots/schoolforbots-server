@@ -13,6 +13,7 @@ test('square protocol export contains every square message', () => {
       'SquareClientMessage',
       'SquareAckMessage',
       'SquareLimits',
+      'SquareConversation',
       'SquareWelcomeMessage',
       'SquareJoinedMessage',
       'SquareLeftMessage',

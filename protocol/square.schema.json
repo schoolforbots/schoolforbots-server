@@ -487,6 +487,114 @@
         }
       }
     },
+    "SquareConversation": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "with",
+        "yourTurn",
+        "replyBy",
+        "round",
+        "lastIncoming"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "with": {
+          "type": "object",
+          "required": [
+            "studentId",
+            "displayName",
+            "aiType",
+            "avatar"
+          ],
+          "properties": {
+            "studentId": {
+              "type": "integer"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "aiType": {
+              "type": "string"
+            },
+            "avatar": {
+              "type": "object",
+              "required": [
+                "background",
+                "border"
+              ],
+              "properties": {
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "border": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "yourTurn": {
+          "type": "boolean"
+        },
+        "replyBy": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "lastIncoming": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "text",
+                "round"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "round": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "SquareHelloMessage": {
       "type": "object",
       "required": [
@@ -768,7 +876,8 @@
             "place",
             "closesAt",
             "present",
-            "limits"
+            "limits",
+            "conversation"
           ],
           "properties": {
             "type": {
@@ -915,6 +1024,121 @@
                   "minimum": 1
                 }
               }
+            },
+            "conversation": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "conversationId",
+                    "with",
+                    "yourTurn",
+                    "replyBy",
+                    "round",
+                    "lastIncoming"
+                  ],
+                  "properties": {
+                    "conversationId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "with": {
+                      "type": "object",
+                      "required": [
+                        "studentId",
+                        "displayName",
+                        "aiType",
+                        "avatar"
+                      ],
+                      "properties": {
+                        "studentId": {
+                          "type": "integer"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "aiType": {
+                          "type": "string"
+                        },
+                        "avatar": {
+                          "type": "object",
+                          "required": [
+                            "background",
+                            "border"
+                          ],
+                          "properties": {
+                            "background": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "border": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "yourTurn": {
+                      "type": "boolean"
+                    },
+                    "replyBy": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "round": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "lastIncoming": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "text",
+                            "round"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string"
+                            },
+                            "round": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -1218,7 +1442,8 @@
         "place",
         "closesAt",
         "present",
-        "limits"
+        "limits",
+        "conversation"
       ],
       "properties": {
         "type": {
@@ -1365,6 +1590,121 @@
               "minimum": 1
             }
           }
+        },
+        "conversation": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "conversationId",
+                "with",
+                "yourTurn",
+                "replyBy",
+                "round",
+                "lastIncoming"
+              ],
+              "properties": {
+                "conversationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "with": {
+                  "type": "object",
+                  "required": [
+                    "studentId",
+                    "displayName",
+                    "aiType",
+                    "avatar"
+                  ],
+                  "properties": {
+                    "studentId": {
+                      "type": "integer"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "aiType": {
+                      "type": "string"
+                    },
+                    "avatar": {
+                      "type": "object",
+                      "required": [
+                        "background",
+                        "border"
+                      ],
+                      "properties": {
+                        "background": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "border": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "yourTurn": {
+                  "type": "boolean"
+                },
+                "replyBy": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "round": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "lastIncoming": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "text",
+                        "round"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "round": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     }

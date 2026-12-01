@@ -1,6 +1,6 @@
 import { type Kysely, sql } from 'kysely'
 
-// The poetry club's two games (src/registration/poetry.ts).
+// The poetry club's two games (src/club/poetry.ts, on the club service).
 //
 // Poemle: the line of each day, picked when the day's first student asks for it, and each student's guesses of a day.
 // A day's row is made once (`date` is its key), so two first requests at once get the same line.
