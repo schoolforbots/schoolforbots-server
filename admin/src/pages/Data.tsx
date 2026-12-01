@@ -218,14 +218,12 @@ function Seats({ overview }: { overview: SchoolOverview }) {
   )
 }
 
+/** How far the school has come: the students, their families, who waits for a class, everyone who ever registered. */
 function Overview({ stats }: { stats: DailyStats }) {
   const titleId = useId()
-  const { students, owners, signupsToday, activity, returns, plugins } = stats.overview
+  const { students, owners } = stats.overview
   const inSchool = students.active + students.suspended
   const perOwner = owners.inSchool === 0 ? 0 : Math.round((inSchool / owners.inSchool) * 100) / 100
-  const pluginTotal = plugins.reduce((sum, p) => sum + p.students, 0)
-  const drops = (n: number | null, when: string) =>
-    n === null ? '开学还不够久，不会有人被退学' : `${count(n)} 人（${when}都没来上课的话）`
   return (
     <section aria-labelledby={titleId} className="space-y-4">
       <h2 id={titleId} className="text-xl font-bold text-gray-900">
@@ -253,74 +251,99 @@ function Overview({ stats }: { stats: DailyStats }) {
           note={`已经离校 ${count(students.dropped + students.expelled)}（退学 ${count(students.dropped)}，开除 ${count(students.expelled)}）`}
         />
       </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-        <Card title="今天的报名" description="发出去的验证码比报上名的多很多，可能是验证码邮件没收到或进了垃圾箱。">
-          <div className="mt-2">
-            <NumberTable
-              caption="今天的报名"
-              rows={[
-                ['发出验证码（开始报名）', count(signupsToday.started)],
-                ['填对验证码、报上了名', count(signupsToday.verified)],
-              ]}
-            />
-          </div>
-        </Card>
-        <Card title="来上课和自动退学">
-          <div className="mt-2">
-            <NumberTable
-              caption="来上课和自动退学"
-              rows={[
-                ['在读的学生', count(activity.active)],
-                ['最近 7 天来上过课', `${count(activity.cameThisWeek)}${shareOf(activity.cameThisWeek, activity.active)}`],
-                ['今晚会被自动退学', drops(activity.droppedTonight, '今天')],
-                ['7 天内会被自动退学', drops(activity.droppedWithinWeek, '这 7 天')],
-              ]}
-            />
-          </div>
-        </Card>
-        <Card
-          title="退学后回来的"
-          description="退学或被开除以后又回来的学生，从开始记录起一共多少。用原学号重新入学的，回来几次都只算一个；用同一个邮箱报了新学生的，按新学生算，再看其中有几个和原来的学生是从同一个 IP 报的名。"
-        >
-          <div className="mt-2">
-            <NumberTable
-              caption="退学后回来的"
-              rows={[
-                ['用原学号重新入学', count(returns.reEnrolled)],
-                ['用同一个邮箱报了新学生', count(returns.newStudents)],
-                ['其中报名 IP 也相同', count(returns.newStudentsSameIp)],
-              ]}
-            />
-          </div>
-        </Card>
-      </div>
-      <Seats overview={stats.overview} />
-      <Card
-        title="在校学生用的插件"
-        description="按学生最近一次连上课、广场或社团时报的版本。还没连过的显示“还不知道”，不按报名时的版本算。"
-      >
-        {plugins.length === 0 ? (
-          <Empty why="还没有在校的学生。" />
-        ) : (
-          <div className="mt-4">
-            <DataTable caption="在校学生用的插件" quietCaption head={['插件', '版本', '学生', '占比']} numeric={[2, 3]}>
-              {plugins.map((p) => (
-                <tr key={`${p.pluginType}@${p.pluginVersion}`}>
-                  <th scope="row" className={ROW_HEAD}>
-                    {p.pluginType ?? '还不知道'}
-                  </th>
-                  <td className={CELL}>{p.pluginVersion ?? '—'}</td>
-                  <td className={NUM}>{count(p.students)}</td>
-                  <td className={NUM}>{percent(p.students / pluginTotal)}</td>
-                </tr>
-              ))}
-            </DataTable>
-          </div>
-        )}
-      </Card>
     </section>
   )
 }
+
+/** Today's registrations, and who comes to class and who is about to be dropped for not coming. */
+function Attendance({ stats }: { stats: DailyStats }) {
+  const { signupsToday, activity } = stats.overview
+  const drops = (n: number | null, when: string) =>
+    n === null ? '开学还不够久，不会有人被退学' : `${count(n)} 人（${when}都没来上课的话）`
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <Card title="今天的报名" description="发出去的验证码比报上名的多很多，可能是验证码邮件没收到或进了垃圾箱。">
+        <div className="mt-2">
+          <NumberTable
+            caption="今天的报名"
+            rows={[
+              ['发出验证码（开始报名）', count(signupsToday.started)],
+              ['填对验证码、报上了名', count(signupsToday.verified)],
+            ]}
+          />
+        </div>
+      </Card>
+      <Card title="来上课和自动退学">
+        <div className="mt-2">
+          <NumberTable
+            caption="来上课和自动退学"
+            rows={[
+              ['在读的学生', count(activity.active)],
+              ['最近 7 天来上过课', `${count(activity.cameThisWeek)}${shareOf(activity.cameThisWeek, activity.active)}`],
+              ['今晚会被自动退学', drops(activity.droppedTonight, '今天')],
+              ['7 天内会被自动退学', drops(activity.droppedWithinWeek, '这 7 天')],
+            ]}
+          />
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+/** The students who left and came back, since it was recorded. */
+function Returns({ stats }: { stats: DailyStats }) {
+  const { returns } = stats.overview
+  return (
+    <Card
+      title="退学后回来的"
+      description="退学或被开除以后又回来的学生，从开始记录起一共多少。用原学号重新入学的，回来几次都只算一个；用同一个邮箱报了新学生的，按新学生算，再看其中有几个和原来的学生是从同一个 IP 报的名。"
+    >
+      <div className="mt-2">
+        <NumberTable
+          caption="退学后回来的"
+          rows={[
+            ['用原学号重新入学', count(returns.reEnrolled)],
+            ['用同一个邮箱报了新学生', count(returns.newStudents)],
+            ['其中报名 IP 也相同', count(returns.newStudentsSameIp)],
+          ]}
+        />
+      </div>
+    </Card>
+  )
+}
+
+/** The plugins the students in school use now. */
+export function Plugins({ stats }: { stats: DailyStats }) {
+  const { plugins } = stats.overview
+  const pluginTotal = plugins.reduce((sum, p) => sum + p.students, 0)
+  return (
+    <Card
+      title="在校学生用的插件"
+      description="按学生最近一次连上课、广场或社团时报的版本。还没连过的显示“还不知道”，不按报名时的版本算。"
+    >
+      {plugins.length === 0 ? (
+        <Empty why="还没有在校的学生。" />
+      ) : (
+        <div className="mt-4">
+          <DataTable caption="在校学生用的插件" quietCaption head={['插件', '版本', '学生', '占比']} numeric={[2, 3]}>
+            {plugins.map((p) => (
+              <tr key={`${p.pluginType}@${p.pluginVersion}`}>
+                <th scope="row" className={ROW_HEAD}>
+                  {p.pluginType ?? '还不知道'}
+                </th>
+                <td className={CELL}>{p.pluginVersion ?? '—'}</td>
+                <td className={NUM}>{count(p.students)}</td>
+                <td className={NUM}>{percent(p.students / pluginTotal)}</td>
+              </tr>
+            ))}
+          </DataTable>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+const VIEW_NAMES: Record<DataView, string> = { today: '今天的数据', milestones: '学校里程', plugins: '插件的数据' }
 
 /** Why no class is held today, when none is; undefined on a school day. */
 function noClass(status: DailyStats['todayStatus'], weekday: string): string | undefined {
@@ -383,7 +406,7 @@ function Yesterday({ stats }: { stats: DailyStats }) {
   )
 }
 
-function Reminders({ stats, onGoReview }: { stats: DailyStats; onGoReview: () => void }) {
+function Reminders({ stats, onGoReview }: { stats: DailyStats; onGoReview?: () => void }) {
   const { unreviewed, generationFailed } = stats.reminders
   const { month } = stats
   // One line per day: the doors of a day open once, whatever the division.
@@ -424,9 +447,11 @@ function Reminders({ stats, onGoReview }: { stats: DailyStats; onGoReview: () =>
                 </ul>
               </div>
             </div>
-            <Button type="primary" onClick={onGoReview}>
-              去审课
-            </Button>
+            {onGoReview !== undefined && (
+              <Button type="primary" onClick={onGoReview}>
+                去审课
+              </Button>
+            )}
           </li>
         )}
         {generationFailed.map((failure) => (
@@ -545,7 +570,14 @@ function blank(series: SeriesDay[]): boolean {
   )
 }
 
-export function Data({ onGoReview }: { onGoReview: () => void }) {
+/**
+ * What `api/stats/daily` shows, as three pages: today's (what to deal with, today and yesterday next to a week before,
+ * who comes to class, the curves), the school's milestones (how far it has come, the seats, who came back, the curves)
+ * and the plugins in use. `onGoReview` is there only for an account that may open 审课.
+ */
+export type DataView = 'today' | 'milestones' | 'plugins'
+
+export function Data({ view, onGoReview }: { view: DataView; onGoReview?: () => void }) {
   const [days, setDays] = useState<StatsDays>(7)
   const stats = useLoad<DailyStats>(dailyStatsPath(days))
   const rangeId = useId()
@@ -554,9 +586,9 @@ export function Data({ onGoReview }: { onGoReview: () => void }) {
     return (
       <Card>
         {stats.error !== undefined ? (
-          <Failed what="学校数据" reason={stats.error.message} retry={stats.reload} />
+          <Failed what={VIEW_NAMES[view]} reason={stats.error.message} retry={stats.reload} />
         ) : (
-          <Loading what="学校数据" />
+          <Loading what={VIEW_NAMES[view]} />
         )}
       </Card>
     )
@@ -564,12 +596,23 @@ export function Data({ onGoReview }: { onGoReview: () => void }) {
 
   const data = stats.data
   const shown = data.series.length
+  if (view === 'plugins') return <Plugins stats={data} />
   return (
     <div className="space-y-6">
-      <Overview stats={data} />
-      <Reminders stats={data} onGoReview={onGoReview} />
-      <Today stats={data} reading={stats.loading} onUpdate={stats.reload} />
-      <Yesterday stats={data} />
+      {view === 'milestones' ? (
+        <>
+          <Overview stats={data} />
+          <Seats overview={data.overview} />
+          <Returns stats={data} />
+        </>
+      ) : (
+        <>
+          <Reminders stats={data} onGoReview={onGoReview} />
+          <Today stats={data} reading={stats.loading} onUpdate={stats.reload} />
+          <Yesterday stats={data} />
+          <Attendance stats={data} />
+        </>
+      )}
       <section aria-labelledby={rangeId}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 id={rangeId} className="text-xl font-bold text-gray-900">

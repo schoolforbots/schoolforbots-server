@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { LESSON_QUEUE_PATH, lessonsToReview, logout, useLoad, type ApiError, type LessonQueue } from './api.js'
 import { DESKTOP, useMedia, WIDE } from './media.js'
-import { GROUPS, pagesFor, type AdminPage, type Role } from './pages.js'
+import { GROUPS, MOVED, pagesFor, type AdminPage, type Role } from './pages.js'
 import { navigate, routePath, useRoute } from './route.js'
 import { Button, PAGE_ACTIONS_ID, Tip } from './ui.js'
 
@@ -117,10 +117,14 @@ export function Layout({ onLoggedOut, roles = ['admin'] }: { onLoggedOut: () => 
   const [leaving, setLeaving] = useState(false)
   const [leaveFailure, setLeaveFailure] = useState<string>()
 
-  // An address with no page, or one this account may not open, goes to the first page it may.
+  // An address with no page, or one this account may not open, goes to the first page it may; an old page's address
+  // goes to where it is now.
   useEffect(() => {
-    if (page === undefined && shown !== undefined) navigate(shown.key, [], true)
-  }, [page, shown])
+    if (page !== undefined) return
+    const moved = pages.find((one) => one.key === MOVED[route.page])
+    const to = moved ?? shown
+    if (to !== undefined) navigate(to.key, [], true)
+  }, [page, shown, pages, route.page])
 
   useEffect(() => {
     if (shown !== undefined) document.title = `${shown.name} · 机器人网校后台`
@@ -174,7 +178,10 @@ export function Layout({ onLoggedOut, roles = ['admin'] }: { onLoggedOut: () => 
   let content: ReactNode
   if (shown === undefined) content = <p className="text-sm text-gray-700">这个账号还没有能打开的页面，请找管理员。</p>
   else if (shown.editing && !desktop) content = <OnComputer page={shown} />
-  else content = <div key={shown.key}>{shown.render({ queue, rest: page === undefined ? [] : route.rest })}</div>
+  else {
+    const may = (key: string) => pages.some((one) => one.key === key)
+    content = <div key={shown.key}>{shown.render({ queue, rest: page === undefined ? [] : route.rest, may })}</div>
+  }
 
   return (
     <div className="flex min-h-screen bg-gray-50">

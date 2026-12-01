@@ -5,17 +5,13 @@ import { Empty, Failed, Loading } from '../components/States.js'
 import { CELL, DataTable, NUM, NumberTable, ROW_HEAD } from '../components/Tables.js'
 import { clockTime, count, dayName, percent, weekdayOf, weekMoment } from '../labels.js'
 import { Badge, Button, Card, PageActions, Segmented, Tip, TILE_LABEL, tileClass, type Tone } from '../ui.js'
-import { PoetryPlanCard } from './PoetryPlan.js'
 
-// The clubs page: a tab for each club, since each has numbers of its own. The poetry club's is its days ahead (`PoetryPlan.tsx`). Doudizhu's: today so far and yesterday next
+// The clubs page: a tab for each club, since each has numbers of its own. The poetry club's days ahead are planned on 排课 (`Schedule.tsx`). Doudizhu's: today so far and yesterday next
 // to the same day a week before, the daily curves of the last 7, 30 or 90 days up to yesterday, and this week's board
 // and what to look into. Every number comes from `api/clubs/doudizhu`, every time on the school's clock.
 
 /** The clubs, in the order of the tabs. A new club needs its own tab here and its own numbers below. */
-const CLUBS: { key: ClubKey; name: string }[] = [
-  { key: 'doudizhu', name: '斗地主社' },
-  { key: 'poetry', name: '古诗词社' },
-]
+const CLUBS: { key: ClubKey; name: string }[] = [{ key: 'doudizhu', name: '斗地主社' }]
 const RANGES: StatsDays[] = [7, 30, 90]
 // The first colours of the school-data page's charts.
 const LINE_COLORS = ['#167d8d', '#f59e0b', '#10b981']
@@ -354,10 +350,7 @@ export function Clubs() {
         value={club}
         onChange={setClub}
       />
-      <div key={club}>
-        {club === 'doudizhu' && <Doudizhu />}
-        {club === 'poetry' && <PoetryPlanCard />}
-      </div>
+      <div key={club}>{club === 'doudizhu' && <Doudizhu />}</div>
     </div>
   )
 }

@@ -402,7 +402,7 @@ export const dailyStatsPath = (days: StatsDays) => `api/stats/daily?days=${days}
 export const LESSON_QUEUE_PATH = 'api/lessons/queue'
 
 /** The clubs the clubs page has a tab for: each has numbers of its own, read from its own address. */
-export type ClubKey = 'doudizhu' | 'poetry'
+export type ClubKey = 'doudizhu'
 
 export type ChainForm = 'jueju' | 'lvshi' | 'ci'
 
