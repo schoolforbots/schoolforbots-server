@@ -1,6 +1,7 @@
 import { Value } from 'typebox/value'
 import { afterEach, describe, expect, test } from 'vitest'
 import { liveStep } from '../../src/class/live.js'
+import { AnonIds } from '../../src/shared/live.js'
 import { ClassLiveResult } from '../../src/protocol/http.js'
 import { buildTestClassApp } from '../helpers/class-app.js'
 import { insertClass, insertLesson, insertStudent } from '../helpers/factories.js'
@@ -114,7 +115,7 @@ describe('GET /v1/class/live', () => {
     expect(later.body.classrooms[0].step).toEqual({ name: 'segment', segment: 1, segments: 5 })
   })
 
-  test('the dorm: every student in school who is not here, read again every 30 seconds, the anonymous with the same id as anywhere else', async () => {
+  test('the dorm: every student in school who is not here, read again every 30 seconds, the anonymous with no lasting id', async () => {
     s = await buildTestClassApp({ now: at('19:00:00') })
     await insertLesson(s.db, { date: '2026-11-02', title: '课' })
     const classId = await insertClass(s.db, { classNo: 1 })
@@ -134,16 +135,45 @@ describe('GET /v1/class/live', () => {
     // Suspended students are in school, as GET /v1/school/residents counts them; dropped and pending ones are not.
     expect(named).toEqual([away.id, suspended.id])
     const anon = first.dorm.filter((p: { anonymous: boolean }) => p.anonymous)
-    expect(anon).toEqual([{ anonymous: true, studentId: null, aiName: null, anonId: expect.any(String), aiType: null, avatar: null }])
-    // The id is the one in the shared table, the one the club service gives the same student.
-    const row = await s.db.selectFrom('liveAnonIds').select('anonId').where('studentId', '=', hidden.id).executeTakeFirstOrThrow()
-    expect(anon[0].anonId).toBe(row.anonId)
+    expect(anon).toEqual([{ anonymous: true, studentId: null, aiName: null, anonId: expect.stringMatching(/^[A-Za-z0-9_-]{12}$/), aiType: null, avatar: null }])
+    // The dorm gives no shared id and keeps none alive.
+    expect(await s.db.selectFrom('liveAnonIds').selectAll().execute()).toEqual([])
 
     // Someone who comes to class leaves the dorm at the next snapshot, before the dorm is read again.
     online(s, away.id, classId)
     s.clock.set(at('19:50:05'))
     const second = (await live(s)).body
     expect(second.dorm.map((p: { studentId: number | null }) => p.studentId)).not.toContain(away.id)
+
+    // The dorm read again: the anonymous student who stayed there has a new id, so no one can follow them by it.
+    s.clock.set(at('19:50:30'))
+    const third = (await live(s)).body
+    const again = third.dorm.filter((p: { anonymous: boolean }) => p.anonymous)
+    expect(again).toHaveLength(1)
+    expect(again[0].anonId).not.toBe(anon[0].anonId)
+  })
+
+  test('an anonymous student in the dorm has the id they have in use elsewhere, at each snapshot, without keeping it alive', async () => {
+    s = await buildTestClassApp({ now: at('19:00:00') })
+    const hidden = await insertStudent(s.db, { status: 'active', aiName: '丁' })
+    await s.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', hidden.id).execute()
+    s.clock.set(at('19:50:00'))
+    const before = (await live(s)).body.dorm[0].anonId
+
+    // They go to the club, which gives them a shared id: the dorm, not read again yet, shows them with it.
+    const club = new AnonIds(s.db)
+    const shared = (await club.idsOf([hidden.id], at('19:50:04').getTime())).get(hidden.id)
+    expect(shared).not.toBe(before)
+    s.clock.set(at('19:50:05'))
+    expect((await live(s)).body.dorm).toEqual([expect.objectContaining({ anonymous: true, anonId: shared })])
+
+    // The club last saw them at 19:50:04; the dorm does not keep the id alive, so a minute on (and past the 5-second snapshot) it is gone from there too.
+    s.clock.set(at('19:51:03'))
+    expect((await live(s)).body.dorm[0].anonId).toBe(shared)
+    s.clock.set(at('19:51:08'))
+    expect((await live(s)).body.dorm[0].anonId).not.toBe(shared)
+    const row = await s.db.selectFrom('liveAnonIds').select('seenAt').where('studentId', '=', hidden.id).executeTakeFirst()
+    expect(row === undefined || row.seenAt.getTime() === at('19:50:04').getTime()).toBe(true)
   })
 
   test('a snapshot is shared for five seconds', async () => {

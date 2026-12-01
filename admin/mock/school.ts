@@ -31,6 +31,7 @@ import type {
   Student,
   StudentMessage,
   StudentRecord,
+  StudentSearch,
   SwitchName,
   SwitchState,
   WeeklyPage,
@@ -654,6 +655,36 @@ function partnerOf(id: number): number | null {
   return students.has(id - 1) ? id - 1 : null
 }
 
+/** The search of the 查学生 page, as the server reads the text. A pretend registration of `owner99@example.com` never got its code entered. */
+function searchStudents(q: string): MockReply {
+  if (q === '' || q.length > 100) return fail(422, 'invalid_request', '要查的内容不能为空，也不能超过 100 个字。')
+  const by: StudentSearch['by'] = /^[0-9]{1,9}$/.test(q) ? 'number' : q.includes('@') ? 'email' : 'name'
+  const email = q.toLowerCase()
+  const matches = (owner: string, ai: string, mail: string) =>
+    by === 'email' ? mail === email : owner.includes(q) || ai.includes(q)
+  const found = [...students.values()].filter(
+    (s) => (by === 'number' && s.id === Number(q)) || matches(s.ownerName, s.aiName, s.email),
+  )
+  const pending = [{ ownerName: '吴女士', aiName: '雪碧', email: 'owner99@example.com', createdAt: hoursAgo(3), expired: true }]
+  return ok({
+    by,
+    students: found.slice(0, 50).map((s) => ({
+      id: s.id,
+      displayName: `${s.ownerName}家的${s.aiName}`,
+      ownerName: s.ownerName,
+      aiName: s.aiName,
+      email: s.email,
+      status: s.status,
+      className: s.className,
+      registeredAt: s.registeredAt,
+    })),
+    registrations: pending
+      .filter((r) => matches(r.ownerName, r.aiName, r.email))
+      .map((r) => ({ ...r, displayName: `${r.ownerName}家的${r.aiName}` })),
+    truncated: found.length > 50,
+  } satisfies StudentSearch)
+}
+
 function messagesOf(id: number): StudentMessage[] {
   const known = students.get(id)
   if (known === undefined || known.status === 'pending') return []
@@ -938,6 +969,8 @@ export function answer(method: string, path: string, body: Record<string, unknow
       exclusions.unshift({ kind: body.kind as RuleKind, value: String(body.value), createdAt: new Date().toISOString() })
       return ok({ revoked: 2, lifted: [7] })
 
+    case 'GET /students':
+      return searchStudents((url.searchParams.get('q') ?? '').trim())
     case 'GET /students/:n': {
       const one = students.get(n)
       return one === undefined ? fail(404, 'not_found') : ok(one)

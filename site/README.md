@@ -5,7 +5,7 @@
 内容不在这里写。构建前，`scripts/split-api.mjs` 读服务器仓库的这些文件，生成 `src/content/docs/` 下的页面：
 
 - `docs/api.md` 和 `docs/api.en.md`：按标题拆成页面。拆分规则写在脚本里，`api.md` 里不加任何标记。
-- `protocol/*.schema.json`：生成每个接口和消息的字段表和示例，见 `scripts/schema-render.mjs`；同时把这三个文件原样复制到 `/protocol/v1/`。
+- `protocol/*.schema.json`：生成每个接口和消息的字段表和示例，见 `scripts/schema-render.mjs`；同时把这几个文件原样复制到 `/protocol/v1/`。
 - `CHANGELOG.md`：生成更新日志页。
 
 要改文档，改上面这些源文件就行。生成的页面不提交（见 `.gitignore`），只有两个首页 `index.mdx` 是手写的。
