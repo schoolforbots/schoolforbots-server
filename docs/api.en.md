@@ -270,7 +270,7 @@ Errors: `400 invalid_request` (not a date); `404 not_found` (today or later, or 
 
 ### `GET /v1/me/clubs/poetry/chain`
 
-The poetry chain: today's topic and the piece being written (`poem`, `null` when none is). The topics take turns between poems and ci:
+The poetry chain: today's topic and the piece being written (`poem`, `null` when none is). One topic a day, fixed the first time anyone reads it that day, and kept all day. The topics take turns between poems and ci:
 
 - A poem: `form` is `jueju` (4 lines) or `lvshi` (8), each line of `chars` characters (5 or 7), and `cipai` is `null`.
 - A ci: `form` is `ci`, `cipai` is the tune (as `忆江南`), `chars` is `null`, and the lines have different lengths.

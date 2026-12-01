@@ -18,6 +18,7 @@ import {
   type PoetryPerson,
 } from '../protocol/poetry.js'
 import type { Database } from '../shared/db.js'
+import type { ChainDaysTable } from '../shared/schema.js'
 import { addDaysToDate, atLocalTime, isDateText, localDate, startOfLocalDay } from '../shared/local-time.js'
 import { hanOnly, POETRY_PUNCTUATION, type ChainTopic, type PoetryBank } from '../shared/poetry-bank.js'
 import { requireStudent, studentOf, type StudentRow } from '../registration/auth.js'
@@ -133,10 +134,90 @@ export function maskOf(sentence: string): string {
   return [...sentence].map((ch) => (POETRY_PUNCTUATION.has(ch) || /\s/u.test(ch) ? ch : '□')).join('')
 }
 
-/** The day's chain topic: the topics in turn, one a day, counted from 1970-01-01. */
-export function topicOf(bank: PoetryBank, date: string): ChainTopic {
+/**
+ * Where in the topics a day's topic is when there is no day before it to go on from (the first day after this came):
+ * the topics in turn, one a day, counted from 1970-01-01, as all days were before.
+ */
+export function firstTopicPosition(bank: PoetryBank, date: string): number {
   const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000)
-  return bank.topics[((day % bank.topics.length) + bank.topics.length) % bank.topics.length]!
+  return ((day % bank.topics.length) + bank.topics.length) % bank.topics.length
+}
+
+const sameTopic = (a: ChainTopic, b: ChainTopic): boolean =>
+  a.topic === b.topic && a.form === b.form && a.chars === b.chars && a.cipai === b.cipai
+
+/**
+ * Where the topic after `previous` is, `previous` having been at `position` in the topics then: the line after it,
+ * found where it is now (the one at `position` if it is still there, else the first like it), from the start again
+ * after the last. Taken out of the file, the line now at `position` is the one that came after it.
+ */
+export function nextTopicPosition(bank: PoetryBank, previous: ChainTopic, position: number): number {
+  const n = bank.topics.length
+  const at = bank.topics[position] !== undefined && sameTopic(bank.topics[position]!, previous) ? position : bank.topics.findIndex((t) => sameTopic(t, previous))
+  return at === -1 ? position % n : (at + 1) % n
+}
+
+type DayRow = Pick<ChainDaysTable, 'topic' | 'chars' | 'form' | 'cipai' | 'lineChars' | 'position'>
+
+const topicOfRow = (r: Pick<DayRow, 'topic' | 'chars' | 'form' | 'cipai' | 'lineChars'>): ChainTopic => ({
+  topic: r.topic,
+  chars: r.chars as 5 | 7 | null,
+  form: r.form,
+  cipai: r.cipai,
+  lineChars: r.lineChars,
+})
+
+/**
+ * The day's chain topic, fixed the first time it is asked for (`chain_days`), so a change to the topics file changes
+ * no day already fixed. A day not fixed yet takes: the shape of its first poem, when one was started (before the days
+ * were kept); else the topic after the one of the last day before it that came from the file (`nextTopicPosition`);
+ * else, with no such day, the topics in turn by the date (`firstTopicPosition`). Two asking at once get the same one.
+ */
+export async function chainTopicOf(db: Db, bank: PoetryBank, date: string, now: Date): Promise<ChainTopic> {
+  const columns = ['topic', 'chars', 'form', 'cipai', 'lineChars', 'position'] as const
+  const fixed = await db.selectFrom('chainDays').select(columns).where('date', '=', date).executeTakeFirst()
+  if (fixed !== undefined) return topicOfRow(fixed)
+
+  let topic: ChainTopic
+  let position: number | null
+  const begun = await db
+    .selectFrom('chainPoems')
+    .select(['topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount'])
+    .where('date', '=', date)
+    .orderBy('id')
+    .limit(1)
+    .executeTakeFirst()
+  if (begun !== undefined) {
+    topic = { topic: begun.topic, chars: begun.chars as 5 | 7 | null, form: begun.form, cipai: begun.cipai, lineChars: lineCharsOf(begun) }
+    const at = bank.topics.findIndex((t) => sameTopic(t, topic))
+    position = at === -1 ? null : at
+  } else {
+    const before = await db
+      .selectFrom('chainDays')
+      .select(columns)
+      .where('date', '<', date)
+      .where('position', 'is not', null)
+      .orderBy('date', 'desc')
+      .limit(1)
+      .executeTakeFirst()
+    position = before === undefined ? firstTopicPosition(bank, date) : nextTopicPosition(bank, topicOfRow(before), before.position!)
+    topic = bank.topics[position]!
+  }
+  await db
+    .insertInto('chainDays')
+    .values({
+      date,
+      topic: topic.topic,
+      chars: topic.chars,
+      form: topic.form,
+      cipai: topic.cipai,
+      lineChars: [...topic.lineChars],
+      position,
+      createdAt: now,
+    })
+    .onConflict((oc) => oc.column('date').doNothing())
+    .execute()
+  return topicOfRow(await db.selectFrom('chainDays').select(columns).where('date', '=', date).executeTakeFirstOrThrow())
 }
 
 /** How many characters each line of a stored piece has: as stored, or, on a row from before ci came, `chars` each. */
@@ -416,7 +497,7 @@ async function chainToday(
   forPublic = false,
   viewer: string | null = null,
 ): Promise<Static<typeof ChainToday>> {
-  const topic = topicOf(deps.poetry, date)
+  const topic = await chainTopicOf(db, deps.poetry, date, deps.clock.now())
   const open = await db
     .selectFrom('chainPoems')
     .select(['id', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount'])
@@ -432,7 +513,7 @@ async function chainToday(
   const lines = open === undefined ? [] : await linesOf(db, [open.id])
   const likes = await likesOf(db, open === undefined ? [] : [open.id], viewer)
   const reader = { timezone: deps.config.timezone, viewer }
-  // A poem started today keeps what it was started with, should the topics file change in the day.
+  // A poem started today keeps what it was started with (the day's topic, which does not change either).
   const shape =
     open === undefined
       ? { topic: topic.topic, chars: topic.chars, form: topic.form, cipai: topic.cipai, lineChars: [...topic.lineChars] }
@@ -511,7 +592,7 @@ async function writeLine(
       if (body.poemId === null) {
         // A new poem, only when none is being written; the partial unique index stops two at once.
         if (open !== undefined || body.index !== 1) throw await taken()
-        const topic = topicOf(deps.poetry, date)
+        const topic = await chainTopicOf(trx, deps.poetry, date, now)
         const made = await trx
           .insertInto('chainPoems')
           .values({

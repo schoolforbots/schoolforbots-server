@@ -417,6 +417,19 @@ export interface ChainPoemsTable {
   completedAt: Date | null
 }
 
+/** The chain topic of a day, fixed the first time the day is asked for (migration 0032). */
+export interface ChainDaysTable {
+  date: string
+  topic: string
+  chars: number | null
+  form: 'jueju' | 'lvshi' | 'ci'
+  cipai: string | null
+  lineChars: number[]
+  /** Where in the topics file it was then, from 0; null when it did not come from the file. */
+  position: number | null
+  createdAt: Date
+}
+
 /** A line of a chain poem, characters only, and who wrote it. */
 export interface ChainLinesTable {
   poemId: number
@@ -726,6 +739,7 @@ export interface Database {
   poemleDays: PoemleDaysTable
   poemleAttempts: PoemleAttemptsTable
   chainPoems: ChainPoemsTable
+  chainDays: ChainDaysTable
   chainLines: ChainLinesTable
   doudizhuGamePlayers: DoudizhuGamePlayersTable
   notices: NoticesTable
