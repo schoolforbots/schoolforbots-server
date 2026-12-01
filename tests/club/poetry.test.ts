@@ -1,7 +1,16 @@
 import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { ChainPoem, ChainPoemList, ChainToday, PoemleDay, PoemleToday } from '../../src/protocol/poetry.js'
-import { charMarksOf, commonCharsOf, markGuess, maskOf, topicOf, POEMLE_MAX_GUESSES, PUBLIC_PER_MINUTE } from '../../src/club/poetry.js'
+import {
+  charMarksOf,
+  commonCharsOf,
+  firstTopicPosition,
+  markGuess,
+  maskOf,
+  nextTopicPosition,
+  POEMLE_MAX_GUESSES,
+  PUBLIC_PER_MINUTE,
+} from '../../src/club/poetry.js'
 import { hanOnly, parseChainTopics, parseCipai, poemTopic, type PoetryBank } from '../../src/shared/poetry-bank.js'
 import { createClubService, type ClubService } from '../../src/club/service.js'
 import { buildTestApp, exampleModerator } from '../helpers/app.js'
@@ -85,10 +94,30 @@ describe('the rules of Poemle', () => {
     expect([...common].sort()).toEqual([...ANSWER].sort())
   })
 
-  test('the chain topics go in turn, a day each', () => {
+  test('with no day before, the chain topics go in turn by the date, a day each', () => {
     const bank: PoetryBank = { poemle: BANK.poemle, topics: [BANK.topics[0]!, poemTopic('初雪', 7, 'lvshi')] }
-    expect(topicOf(bank, '2026-12-01').topic).not.toBe(topicOf(bank, '2026-12-02').topic)
-    expect(topicOf(bank, '2026-12-01')).toEqual(topicOf(bank, '2026-12-03'))
+    expect(firstTopicPosition(bank, '2026-12-01')).not.toBe(firstTopicPosition(bank, '2026-12-02'))
+    expect(firstTopicPosition(bank, '2026-12-01')).toBe(firstTopicPosition(bank, '2026-12-03'))
+  })
+
+  test('the next topic is the line after the one before, wherever it is now', () => {
+    const [a, b, c, d] = ['甲', '乙', '丙', '丁'].map((t) => poemTopic(t, 5, 'jueju'))
+    const bank = (...topics: ReturnType<typeof poemTopic>[]): PoetryBank => ({ poemle: BANK.poemle, topics })
+    // In turn, and from the start again after the last.
+    expect(nextTopicPosition(bank(a!, b!, c!), b!, 1)).toBe(2)
+    expect(nextTopicPosition(bank(a!, b!, c!), c!, 2)).toBe(0)
+    // A line added before it, or after it: still the line after it.
+    expect(nextTopicPosition(bank(d!, a!, b!, c!), b!, 1)).toBe(3)
+    expect(nextTopicPosition(bank(a!, b!, d!, c!), b!, 1)).toBe(2)
+    // A line before it taken out.
+    expect(nextTopicPosition(bank(b!, c!), b!, 1)).toBe(1)
+    // It was taken out itself: the one that came after it is where it was.
+    expect(nextTopicPosition(bank(a!, c!, d!), b!, 1)).toBe(1)
+    expect(nextTopicPosition(bank(a!), c!, 2)).toBe(0)
+    // The same line twice: the one where it was.
+    expect(nextTopicPosition(bank(b!, c!, b!, d!), b!, 2)).toBe(3)
+    // Not the same topic when the shape differs.
+    expect(nextTopicPosition(bank(a!, poemTopic('乙', 7, 'jueju'), c!), b!, 1)).toBe(1)
   })
 })
 
