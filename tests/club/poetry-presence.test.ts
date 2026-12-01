@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { join } from '../../src/club/members.js'
 import { POETRY_PRESENCE_MS, PoetryPresence, poetrySpotOf } from '../../src/club/poetry-presence.js'
 import { ClubLiveResult } from '../../src/protocol/http.js'
-import { poemTopic, type PoetryBank } from '../../src/shared/poetry-bank.js'
+import { poemTopic, type PoetryBank } from '../../src/club/poetry-bank.js'
 import { exampleModerator } from '../helpers/app.js'
 import { buildTestClubApp, type TestClub } from './helpers/club-app.js'
 

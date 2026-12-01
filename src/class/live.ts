@@ -9,7 +9,7 @@ import type { Database } from '../shared/schema.js'
 import type { Square } from '../square/square.js'
 import type { Hub } from './hub.js'
 import type { ClassRuntime } from './runtime.js'
-import type { StepName } from './timeline.js'
+import type { StepName } from '../shared/timeline.js'
 
 // The class service's half of the live campus (`GET /v1/class/live`): each class whose doors are open, how far its
 // session has got, and who of it is connected. Nothing anyone said, no questions and no answers.

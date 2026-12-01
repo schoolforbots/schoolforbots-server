@@ -61,7 +61,7 @@ const DIVISIONS: Division[] = ['primary', 'junior', 'senior']
 const DIVISION_NAMES: Record<Division, string> = { primary: '小学部', junior: '初中部', senior: '高中部' }
 const PURPOSES: LlmPurpose[] = ['lesson', 'answer', 'comment', 'weekly', 'secondLayerTeacher', 'secondLayerChat', 'wordList']
 
-/** The server's words for its error codes (src/registration/errors.ts). */
+/** The server's words for its error codes (src/shared/errors.ts). */
 const MESSAGES: Record<string, string> = {
   not_found: '没有找到对应的记录。',
   not_a_conversation: '这条消息不在一段私聊里，没有完整对话可以看。',

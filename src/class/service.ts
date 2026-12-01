@@ -21,7 +21,7 @@ import { createClassRuntime, LIVE_TOLERANCE_MS, onlyClassStepsFailed, type Class
 import { createSecondLayerCap } from './second-layer-cap.js'
 import { GONE_STANDING, standingRefusal, standingsOf } from './standing.js'
 import { createTeacherAi, type TeacherAi } from './teacher-ai.js'
-import { startTicker, type Ticker } from './ticker.js'
+import { startTicker, type Ticker } from '../shared/ticker.js'
 import { squareConfig } from '../shared/config.js'
 import { SQUARE_STOPPING, squareMaintenanceClosing, squareRefusal, squareStandings } from '../square/connection.js'
 import { Square } from '../square/square.js'

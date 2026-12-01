@@ -2,7 +2,7 @@ import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from '@fastify/typ
 import type { FastifyPluginAsync } from 'fastify'
 import { type Kysely, type Selectable, sql } from 'kysely'
 import { Type, type Static } from 'typebox'
-import { ApiError } from '../registration/errors.js'
+import { ApiError } from '../shared/errors.js'
 import type { BroadcastImportance, Database, NoticeKind, NoticeStatus } from '../shared/schema.js'
 import type { AdminDeps } from './app.js'
 import { broadcastNotice } from './broadcasts.js'

@@ -7,7 +7,7 @@ import { KeyResetAccepted, KeyResetRequest, KeyResetResult, KeyResetVerifyReques
 import { lock, type Database } from '../shared/db.js'
 import { generateCode, generateStudentKey, hashSecret } from '../shared/secrets.js'
 import type { RegistrationDeps } from './app.js'
-import { ApiError, DAILY_MAIL_CAP_MESSAGE } from './errors.js'
+import { ApiError, DAILY_MAIL_CAP_MESSAGE } from '../shared/errors.js'
 import { isMailServiceFault, mailErrorKind } from './mail-errors.js'
 import { codeMatches, codeRouteConfig, fail, normalizeEmail, type Outcome } from './verification.js'
 

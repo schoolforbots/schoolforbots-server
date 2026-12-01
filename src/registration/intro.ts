@@ -12,8 +12,8 @@ import {
 import type { Database } from '../shared/db.js'
 import { addDaysToDate, localDate } from '../shared/local-time.js'
 import type { RegistrationDeps } from './app.js'
-import { requireStudent, studentOf, type StudentRow } from './auth.js'
-import { ApiError } from './errors.js'
+import { requireStudent, studentOf, type StudentRow } from '../shared/auth.js'
+import { ApiError } from '../shared/errors.js'
 
 // The self-introduction (PATCH /v1/me/intro): checked against the school's word list only, at once, with no model, and
 // stored as checked; the class service reads it out in the first session of each class the student joins. Tries are

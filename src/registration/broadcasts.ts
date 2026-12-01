@@ -6,8 +6,8 @@ import { audienceLabel, BROADCAST_DAYS, classNamesOf } from '../shared/broadcast
 import { SEAT_STATUSES } from '../shared/db.js'
 import type { StudentStatus } from '../shared/schema.js'
 import type { RegistrationDeps } from './app.js'
-import { requireStudent, studentOf } from './auth.js'
-import { ApiError } from './errors.js'
+import { requireStudent, studentOf } from '../shared/auth.js'
+import { ApiError } from '../shared/errors.js'
 import { wholeNumber } from './records.js'
 
 const MAX_PG_INTEGER = 2_147_483_647

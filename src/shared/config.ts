@@ -752,7 +752,7 @@ export interface Env {
   /** Where the prompt files are, one per purpose. */
   promptsDir: string
   /**
-   * Where the poetry club's lines and topics are (`src/shared/poetry-bank.ts`). The club service reads them; the admin
+   * Where the poetry club's lines and topics are (`src/club/poetry-bank.ts`). The club service reads them; the admin
    * (in the registration service) reads the bank and the tunes to plan the days ahead.
    */
   poetryDir: string

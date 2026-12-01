@@ -20,7 +20,7 @@ import {
 } from '../lessons/store.js'
 import type { Llm } from '../llm/client.js'
 import { LlmContentRefused, LlmTruncated, LlmUnavailable } from '../llm/provider.js'
-import { ApiError } from '../registration/errors.js'
+import { ApiError } from '../shared/errors.js'
 import { isLessonDay } from '../shared/calendar.js'
 import type { Division, SchoolConfig } from '../shared/config.js'
 import { addDaysToDate, isDateText, localDate } from '../shared/local-time.js'

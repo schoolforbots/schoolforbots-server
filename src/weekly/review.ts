@@ -11,6 +11,7 @@ import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { addDaysToDate, atLocalTime } from '../shared/local-time.js'
 import type { Database } from '../shared/schema.js'
+import type { StoredSuggestions, WeeklySuggestions } from '../shared/weekly-types.js'
 import { lastCompletedWeek, RULE_KIND, storedStats, weeklyStats } from './stats.js'
 
 // The weekly review: after the midnight job of a Monday, the numbers of the week that has just ended, and what the
@@ -27,16 +28,7 @@ import { lastCompletedWeek, RULE_KIND, storedStats, weeklyStats } from './stats.
 // as null with the reason, and the numbers are stored all the same. Nothing waits on the model inside a transaction.
 // A week is reviewed once: a run finds its review and stops, and two runs at once store one.
 
-export interface WeeklySuggestions {
-  removeRules: { kind: 'word' | 'pattern'; value: string; examples: number[] }[]
-  directions: string[]
-}
-
-/** The suggestions as stored with a review: an item is null when its model task failed. */
-export type StoredSuggestions = { [K in keyof WeeklySuggestions]: WeeklySuggestions[K] | null } & {
-  /** Why an item is null, as the page says it; null for an item that was made. */
-  failures: Record<keyof WeeklySuggestions, string | null>
-}
+export type { StoredSuggestions, WeeklySuggestions }
 
 export interface WeeklyReviewDeps {
   db: Kysely<Database>

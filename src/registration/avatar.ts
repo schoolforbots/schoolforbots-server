@@ -4,8 +4,8 @@ import { AVATAR_CHANGES_PER_DAY, AvatarRequest, AvatarResult } from '../protocol
 import { looksOf } from '../shared/avatar.js'
 import { addDaysToDate, localDate } from '../shared/local-time.js'
 import type { RegistrationDeps } from './app.js'
-import { requireStudent, studentOf } from './auth.js'
-import { ApiError } from './errors.js'
+import { requireStudent, studentOf } from '../shared/auth.js'
+import { ApiError } from '../shared/errors.js'
 import { FEEDBACK_GROUP } from './intro.js'
 
 // The robot type and the avatar colors (PATCH /v1/me/avatar): what the owner says the AI is and the colors its picture

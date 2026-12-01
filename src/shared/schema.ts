@@ -1,8 +1,7 @@
 import type { ColumnType, Generated } from 'kysely'
 import type { ModerationCategory } from '../moderation/moderator.js'
-import type { StoredSuggestions } from '../weekly/review.js'
-import type { StoredStats } from '../weekly/stats.js'
 import type { Division, Slot } from './config.js'
+import type { StoredStats, StoredSuggestions } from './weekly-types.js'
 
 export type StudentStatus = 'pending' | 'waitlisted' | 'active' | 'suspended' | 'dropped' | 'expelled'
 

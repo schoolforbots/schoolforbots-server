@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import { LiveRequest, LiveResult } from '../protocol/http.js'
 import type { RegistrationDeps } from './app.js'
-import { requireStudent, studentOf } from './auth.js'
+import { requireStudent, studentOf } from '../shared/auth.js'
 
 // Whether the live campus shows the student by name (PATCH /v1/me/live). Anonymous, the student is still drawn where
 // they are, as an anonymous classmate, with neither the AI's name nor the student number. The class and club services

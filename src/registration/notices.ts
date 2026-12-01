@@ -4,7 +4,7 @@ import { Type, type Static } from 'typebox'
 import { Notice, NoticeResult, NoticesResult } from '../protocol/http.js'
 import type { Database } from '../shared/schema.js'
 import type { RegistrationDeps } from './app.js'
-import { ApiError } from './errors.js'
+import { ApiError } from '../shared/errors.js'
 import { wholeNumber } from './records.js'
 
 const MAX_PG_INTEGER = 2_147_483_647

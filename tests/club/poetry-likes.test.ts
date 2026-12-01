@@ -1,7 +1,7 @@
 import type { LightMyRequestResponse } from 'fastify'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { createClubService, type ClubService } from '../../src/club/service.js'
-import { poemTopic, type PoetryBank } from '../../src/shared/poetry-bank.js'
+import { poemTopic, type PoetryBank } from '../../src/club/poetry-bank.js'
 import { buildTestApp, exampleModerator } from '../helpers/app.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
 import { fakeGame } from './helpers/fake-game.js'

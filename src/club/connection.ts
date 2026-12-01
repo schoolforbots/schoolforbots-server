@@ -48,9 +48,7 @@ type Hello = Static<typeof ClubHelloMessage>
 type Welcome = Static<typeof ClubWelcomeMessage>
 
 // The transport's numbers are the class's (src/class/connection.ts), written again here rather than imported: the
-// class connection's module would bring the class service's code with it. (The club service does import two modules
-// of the class service that depend on nothing of it: src/class/ticker.ts, and src/class/timeline.ts through the
-// maintenance switch.)
+// class connection's module would bring the class service's code with it.
 
 /** The most a frame may carry, in bytes; a bigger one is answered `invalid_message` and the connection stays open. */
 export const MAX_FRAME_BYTES = 16 * 1024
