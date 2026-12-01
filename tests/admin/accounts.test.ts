@@ -190,3 +190,24 @@ describe('roles', () => {
     expect(await reminders(both)).toHaveProperty('unreviewed')
   })
 })
+
+describe('what the login and the accounts give away', () => {
+  test('a name that is no account is locked out after ten tries as an account is', async () => {
+    await app()
+    for (let i = 0; i < 10; i++) await t!.login({ account: 'nobody', password: 'wrong', remoteAddress: `10.0.2.${i}` })
+    const locked = await t!.login({ account: 'nobody', remoteAddress: '10.0.3.1' })
+    expect([locked.statusCode, locked.json().error.code]).toEqual([429, 'admin_locked'])
+  })
+
+  test('a change with nothing asked records nothing; roles and disabling asked at once are both recorded', async () => {
+    await app()
+    const admin = await t!.session()
+    const { account } = (await send(admin, 'POST', 'api/accounts', { name: 'ops1', roles: ['ops'] })).json()
+    const records = async () => (await t!.db.selectFrom('adminActions').select('action').orderBy('id').execute()).map((r) => r.action)
+    expect(await records()).toEqual(['create_account'])
+    expect((await send(admin, 'PUT', `api/accounts/${account.id}`, {})).statusCode).toBe(200)
+    expect(await records()).toEqual(['create_account'])
+    await send(admin, 'PUT', `api/accounts/${account.id}`, { roles: ['cs'], disabled: true })
+    expect(await records()).toEqual(['create_account', 'change_roles', 'disable_account'])
+  })
+})

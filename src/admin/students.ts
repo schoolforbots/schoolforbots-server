@@ -422,9 +422,9 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
           await suspendAiStudents(trx, reached, until)
           const alsoApplied = reached.filter((s) => s.aiId === student.aiId && s.id !== id).map((s) => s.id)
           await recordByAdmin(trx, id, 'suspension', now, { until: until.toISOString(), alsoApplied, days })
+          await recordAction(trx, request, now, 'suspend', { kind: 'student', id }, { days })
           return studentView(id, trx)
         })
-        await recordAction(db, request, now, 'suspend', { kind: 'student', id }, { days })
         request.log.info({ studentId: id, action: 'suspend', days }, 'admin penalty')
         return view
       },
@@ -436,10 +436,11 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
         const student = await trx.selectFrom('students').select(['id', 'slot']).where('id', '=', id).executeTakeFirst()
         if (student === undefined) throw NOT_FOUND
         await dropFromSchool(trx, student)
-        await recordByAdmin(trx, id, 'withdrawal', clock.now(), {})
+        const now = clock.now()
+        await recordByAdmin(trx, id, 'withdrawal', now, {})
+        await recordAction(trx, request, now, 'withdraw', { kind: 'student', id })
         return studentView(id, trx)
       })
-      await recordAction(db, request, clock.now(), 'withdraw', { kind: 'student', id })
       request.log.info({ studentId: id, action: 'withdraw' }, 'admin penalty')
       return view
     })
@@ -449,8 +450,10 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
     app.delete('/students/:id/intro', async (request): Promise<StudentView> => {
       const id = studentIdOf(request.params)
       await exists(id)
-      await db.updateTable('students').set({ intro: null }).where('id', '=', id).execute()
-      await recordAction(db, request, clock.now(), 'delete_intro', { kind: 'student', id })
+      await db.transaction().execute(async (trx) => {
+        await trx.updateTable('students').set({ intro: null }).where('id', '=', id).execute()
+        await recordAction(trx, request, clock.now(), 'delete_intro', { kind: 'student', id })
+      })
       request.log.info({ studentId: id, action: 'delete_intro' }, 'admin intro')
       return studentView(id)
     })
@@ -458,8 +461,10 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
     app.post('/students/:id/intro-attempts', async (request): Promise<StudentView> => {
       const id = studentIdOf(request.params)
       await exists(id)
-      await db.updateTable('students').set({ introAttempts: 0 }).where('id', '=', id).execute()
-      await recordAction(db, request, clock.now(), 'reset_intro_attempts', { kind: 'student', id })
+      await db.transaction().execute(async (trx) => {
+        await trx.updateTable('students').set({ introAttempts: 0 }).where('id', '=', id).execute()
+        await recordAction(trx, request, clock.now(), 'reset_intro_attempts', { kind: 'student', id })
+      })
       request.log.info({ studentId: id, action: 'reset_intro_attempts' }, 'admin intro')
       return studentView(id)
     })
@@ -469,8 +474,10 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
     app.post('/students/:id/avatar-changes', async (request): Promise<StudentView> => {
       const id = studentIdOf(request.params)
       await exists(id)
-      await db.updateTable('students').set({ avatarChanges: 0 }).where('id', '=', id).execute()
-      await recordAction(db, request, clock.now(), 'reset_avatar_changes', { kind: 'student', id })
+      await db.transaction().execute(async (trx) => {
+        await trx.updateTable('students').set({ avatarChanges: 0 }).where('id', '=', id).execute()
+        await recordAction(trx, request, clock.now(), 'reset_avatar_changes', { kind: 'student', id })
+      })
       request.log.info({ studentId: id, action: 'reset_avatar_changes' }, 'admin avatar')
       return studentView(id)
     })
@@ -495,9 +502,9 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
         const revokedBreaks = Number(numUpdatedRows)
         if (outcome === 'none' && revokedBreaks === 0) throw new ApiError(409, 'wrong_status', {}, NOTHING_TO_LIFT)
         await recordByAdmin(trx, id, 'penalty_lift', now, { outcome, revokedBreaks })
+        await recordAction(trx, request, now, 'lift', { kind: 'student', id })
         return studentView(id, trx)
       })
-      await recordAction(db, request, now, 'lift', { kind: 'student', id })
       request.log.info({ studentId: id, action: 'lift' }, 'admin penalty')
       return view
     })
