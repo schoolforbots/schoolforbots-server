@@ -56,6 +56,9 @@ export const ROUTE_ROLES: Record<string, readonly AdminRole[] | typeof ANY> = {
   'POST /students/:id/intro-attempts': ['cs'],
   'POST /students/:id/avatar-changes': ['cs'],
   'POST /messages/:id/conversation': ['cs'],
+  // The whole of an email or an address: the admin's, recorded.
+  'POST /students/:id/reveal': [],
+  'POST /messages/:id/ip': [],
   'POST /students/:id/suspend': [],
   'POST /students/:id/withdraw': [],
   'POST /students/:id/lift': [],
@@ -84,6 +87,7 @@ export const ROUTE_ROLES: Record<string, readonly AdminRole[] | typeof ANY> = {
   'POST /accounts': [],
   'PUT /accounts/:id': [],
   'POST /accounts/:id/credentials': [],
+  'GET /actions': [],
 }
 
 /** The roles of a route, by its method and path under `api/`; throws for a route not listed, so it cannot be missed. */

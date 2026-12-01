@@ -1,0 +1,71 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { AccountProvider } from '../account.js'
+import type { ActionRecord } from '../api.js'
+import { Masked } from '../components/Masked.js'
+import { fakeServer, ok, show } from '../test-api.js'
+import { Actions } from './Actions.js'
+
+const record = (id: number, more: Partial<ActionRecord> = {}): ActionRecord => ({
+  id: String(id),
+  at: '2026-12-02T02:00:00.000Z',
+  account: 'admin',
+  action: 'reveal_email',
+  text: '看了学生的完整邮箱',
+  target: { kind: 'student', id: '12' },
+  detail: {},
+  ...more,
+})
+
+describe('the masked email and address', () => {
+  it('shows the admin a button for the whole, saying it is recorded once shown', async () => {
+    const user = userEvent.setup()
+    show(<Masked masked="ow***@example.com" what="邮箱" reveal={async () => 'owner12@example.com'} />)
+    expect(screen.getByText('ow***@example.com')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '显示完整的邮箱' }))
+    expect(await screen.findByText('owner12@example.com')).toBeInTheDocument()
+    expect(screen.getByText('已记入操作记录')).toBeInTheDocument()
+  })
+
+  it('shows another account the mask alone', () => {
+    show(
+      <AccountProvider value={{ name: 'cs1', roles: ['cs'] }}>
+        <Masked masked="ow***@example.com" what="邮箱" reveal={async () => 'owner12@example.com'} />
+      </AccountProvider>,
+    )
+    expect(screen.getByText('ow***@example.com')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+})
+
+describe('操作记录', () => {
+  it('lists what the accounts did, newest first, reads older ones, and keeps to one account on asking', async () => {
+    const server = fakeServer({
+      'GET api/actions': ok({
+        actions: [
+          record(3, { account: 'cs1', action: 'reset_intro_attempts', text: '恢复了交介绍的次数' }),
+          record(2, { action: 'view_conversation', text: '查看了完整私聊', target: { kind: 'message', id: '12030' }, detail: { studentId: 12 } }),
+        ],
+        nextBefore: '2',
+      }),
+      'GET api/actions?before=2': ok({ actions: [record(1, { action: 'create_account', text: '新建了账号', target: { kind: 'account', id: '1' }, detail: { name: 'cs1' } })], nextBefore: null }),
+      'GET api/actions?account=cs1': ok({ actions: [record(3, { account: 'cs1', text: '恢复了交介绍的次数' })], nextBefore: null }),
+    })
+    const user = userEvent.setup()
+    show(<Actions />)
+
+    const rows = async () => within(await screen.findByRole('table', { name: '操作记录' })).getAllByRole('row').slice(1).map((row) => row.textContent)
+    expect(await rows()).toEqual([
+      '2026 年 12 月 2 日 10:00cs1恢复了交介绍的次数学号 12',
+      '2026 年 12 月 2 日 10:00admin查看了完整私聊消息 12030（学号 12）',
+    ])
+    await user.click(screen.getByRole('button', { name: '再读更早的记录' }))
+    expect((await rows()).at(-1)).toBe('2026 年 12 月 2 日 10:00admin新建了账号账号 cs1')
+    expect(screen.getByText('没有更早的记录了。')).toBeInTheDocument()
+
+    await user.type(screen.getByRole('textbox', { name: '只看这个账号' }), 'CS1{Enter}')
+    expect(await rows()).toEqual(['2026 年 12 月 2 日 10:00cs1恢复了交介绍的次数学号 12'])
+    expect(server.calls.at(-1)?.path).toBe('api/actions?account=cs1')
+  })
+})

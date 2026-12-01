@@ -20,6 +20,7 @@ import type { AdminRole, Database } from '../shared/schema.js'
 import type { MaintenanceWatch } from '../shared/maintenance.js'
 import type { Switches } from '../shared/switches.js'
 import { accountRoutes } from './accounts.js'
+import { actionRoutes } from './actions.js'
 import { hashPassword, hashSessionToken, newSessionToken, verifyPassword, verifyTotp } from './auth.js'
 import { mayUse, rolesOfRoute } from './roles.js'
 import { clubRoutes } from './clubs.js'
@@ -59,7 +60,7 @@ export interface AdminDeps {
  */
 export type AdminApiRoutes = (deps: AdminDeps) => FastifyPluginAsync
 
-const API_ROUTES: AdminApiRoutes[] = [switchRoutes, maintenanceRoutes, statsRoutes, lessonRoutes, weeklyRoutes, studentRoutes, conversationRoutes, noticeRoutes, broadcastRoutes, clubRoutes, poetryPlanRoutes, accountRoutes]
+const API_ROUTES: AdminApiRoutes[] = [switchRoutes, maintenanceRoutes, statsRoutes, lessonRoutes, weeklyRoutes, studentRoutes, conversationRoutes, noticeRoutes, broadcastRoutes, clubRoutes, poetryPlanRoutes, accountRoutes, actionRoutes]
 
 export const SESSION_COOKIE = 'sfb_admin'
 const SESSION_HOURS = 12

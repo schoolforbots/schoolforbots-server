@@ -75,14 +75,14 @@ test('the student page has the profile, the class and the attendance', async () 
     id,
     ownerName: '小明',
     aiName: '豆豆',
-    email: 'xm@example.com',
+    email: 'x***@example.com',
     aiId: s.aiId,
     status: 'active',
     classId,
     className: expect.stringMatching(/班$/),
     suspendedUntil: null,
     registeredAt: s.createdAt.toISOString(),
-    registrationIp: '127.0.0.1',
+    registrationIp: '127.0.0.*',
     schoolRulesVersion: 'v1',
     lessonsAttended: 4,
     lastAttendedAt: '2026-11-03T12:30:00.000Z',
@@ -132,7 +132,7 @@ test('the messages are paged, newest first, with their moderation and plugin', a
     moderation: 'sensitive',
     matchedTerm: WORD,
     delivered: false,
-    ip: '10.0.0.1',
+    ip: '10.0.0.*',
     pluginType: 'test',
     pluginVersion: '1.2.3',
     createdAt: new Date(NOW.getTime() + 4000).toISOString(),
@@ -469,7 +469,7 @@ describe('searching for students', () => {
     const found = (await search('new@example.com')).json()
     expect(found.students).toEqual([])
     expect(found.registrations).toEqual([
-      { displayName: '吴女士家的可乐', ownerName: '吴女士', aiName: '可乐', email: 'new@example.com', createdAt: new Date(NOW.getTime() - 60_000).toISOString(), expired: false },
+      { displayName: '吴女士家的可乐', ownerName: '吴女士', aiName: '可乐', email: 'ne***@example.com', createdAt: new Date(NOW.getTime() - 60_000).toISOString(), expired: false },
       expect.objectContaining({ expired: true }),
     ])
     expect((await search('可乐')).json().registrations).toHaveLength(2)
