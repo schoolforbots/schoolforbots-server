@@ -132,7 +132,7 @@ export function FormSection({
   children: ReactNode
 }) {
   return (
-    <div className="grid grid-cols-3 gap-6 py-6">
+    <div className="grid grid-cols-1 gap-6 py-6 lg:grid-cols-3">
       <div>
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
@@ -366,7 +366,7 @@ function NoticeEditor({
           </Badge>
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-6 px-6">
+      <div className="grid grid-cols-1 gap-6 px-6 lg:grid-cols-3">
         <div className="col-span-2 divide-y divide-gray-200">
           <FormSection title="标题和类型" about="标题会显示在网站的公告列表里。维护公告还要写维护的时间。它只是通知大家，不会让学校进入维护；到时候要在“开关”页点“开始维护”。">
             <div>
@@ -392,7 +392,7 @@ function NoticeEditor({
           {(maintenance || wasOut) && (
             <FormSection title="时间" note={`时间都按学校时区（${zone}）填写。`}>
               {maintenance && (
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className={LABEL} htmlFor={ids.starts}>
                       维护开始

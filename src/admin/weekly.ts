@@ -18,6 +18,8 @@ import type { AdminDeps } from './app.js'
 /** A line of a student's, as the page shows it. */
 export interface ShownLine {
   messageId: number
+  /** Who said it: the page links the line to the student. */
+  senderId: number
   text: string
   at: string
 }
@@ -57,9 +59,9 @@ async function shown(
   const rows =
     ids.length === 0
       ? []
-      : await db.selectFrom('messages').select(['id', 'text', 'createdAt']).where('id', 'in', ids).execute()
+      : await db.selectFrom('messages').select(['id', 'senderId', 'text', 'createdAt']).where('id', 'in', ids).execute()
   const byId = new Map<number, ShownLine>()
-  for (const l of rows) byId.set(l.id, { messageId: l.id, text: l.text, at: l.createdAt.toISOString() })
+  for (const l of rows) byId.set(l.id, { messageId: l.id, senderId: l.senderId, text: l.text, at: l.createdAt.toISOString() })
   const lines = (of: number[]) => of.flatMap((id) => byId.get(id) ?? [])
   return {
     stats: { ...stats, moderation: { ...stats.moderation, secondLayerChat: lines(stats.moderation.secondLayerChat) } },

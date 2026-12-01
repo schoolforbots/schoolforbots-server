@@ -15,6 +15,7 @@ import { normalizeEmail } from '../registration/verification.js'
 import { recordText } from '../shared/record-text.js'
 import type { Database, DisciplineKind, MessageKind, MessageModeration, MessagePlace, StudentStatus } from '../shared/schema.js'
 import type { AdminDeps } from './app.js'
+import { maskEmail, maskIp, recordAction } from './actions.js'
 
 // Looking up a student, and the penalties the admin gives by hand: suspend, withdraw, lift. Every one is written as a
 // discipline record with `detail.by = 'admin'`, which the owner reads in the school record ("老师手动...") and which
@@ -40,6 +41,7 @@ export interface StudentView {
   id: number
   ownerName: string
   aiName: string
+  /** Masked (`ow***@example.com`): the whole of it is asked for by the admin, and recorded. */
   email: string
   aiId: string
   status: StudentStatus
@@ -49,6 +51,7 @@ export interface StudentView {
   /** The end of the suspension the student row holds, as stored; it may be past (the nightly job clears it). */
   suspendedUntil: string | null
   registeredAt: string
+  /** Masked (`203.0.113.*`), as the email. */
   registrationIp: string
   schoolRulesVersion: string | null
   lessonsAttended: number
@@ -113,6 +116,8 @@ export interface FoundStudent {
   ownerName: string
   aiName: string
   email: string
+  /** The same for the students of one address (the address itself is masked): 0, 1, 2… in the order listed. */
+  emailGroup: number
   status: StudentStatus
   className: string | null
   registeredAt: string
@@ -186,14 +191,14 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
       id: s.id,
       ownerName: s.ownerName,
       aiName: s.aiName,
-      email: s.email,
+      email: maskEmail(s.email),
       aiId: s.aiId,
       status: s.status,
       classId: s.classId,
       className: name,
       suspendedUntil: s.suspendedUntil?.toISOString() ?? null,
       registeredAt: s.createdAt.toISOString(),
-      registrationIp: s.registrationIp,
+      registrationIp: maskIp(s.registrationIp),
       schoolRulesVersion: s.schoolRulesVersion,
       lessonsAttended: s.lessonsAttended,
       lastAttendedAt: s.lastAttendedAt?.toISOString() ?? null,
@@ -256,12 +261,13 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
         const now = clock.now().getTime()
         return {
           by,
-          students: groupByEmail(rows.slice(0, MAX_SEARCH_RESULTS)).map((s) => ({
+          students: groupByEmail(rows.slice(0, MAX_SEARCH_RESULTS)).map((s, i, all) => ({
             id: s.id,
             displayName: displayName(s.ownerName, s.aiName),
             ownerName: s.ownerName,
             aiName: s.aiName,
-            email: s.email,
+            email: maskEmail(s.email),
+            emailGroup: new Set(all.slice(0, i + 1).map((one) => one.email)).size - 1,
             status: s.status,
             className:
               s.division === null || s.slot === null || s.classNo === null ? null : className(s.division, s.slot, s.classNo, config),
@@ -271,7 +277,7 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
             displayName: displayName(r.ownerName, r.aiName),
             ownerName: r.ownerName,
             aiName: r.aiName,
-            email: r.email,
+            email: maskEmail(r.email),
             createdAt: r.createdAt.toISOString(),
             expired: r.expiresAt.getTime() <= now,
           })),
@@ -279,6 +285,31 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
         }
       },
     )
+
+    // The whole of a student's email or registration address: recorded first, so what cannot be recorded is not shown.
+    app.post(
+      '/students/:id/reveal',
+      { schema: { body: Type.Object({ field: Type.Union([Type.Literal('email'), Type.Literal('registrationIp')]) }, { additionalProperties: false }) } },
+      async (request, reply): Promise<{ value: string }> => {
+        const id = studentIdOf(request.params)
+        const { field } = request.body
+        const row = await db.selectFrom('students').select(['email', 'registrationIp']).where('id', '=', id).executeTakeFirst()
+        if (row === undefined) throw NOT_FOUND
+        await recordAction(db, request, clock.now(), field === 'email' ? 'reveal_email' : 'reveal_registration_ip', { kind: 'student', id })
+        reply.header('cache-control', 'no-store')
+        return { value: field === 'email' ? row.email : row.registrationIp }
+      },
+    )
+
+    // The whole address a message was sent from, as the student's own.
+    app.post('/messages/:id/ip', async (request, reply): Promise<{ ip: string | null }> => {
+      const id = studentIdOf(request.params)
+      const row = await db.selectFrom('messages').select(['ip', 'senderId']).where('id', '=', id).executeTakeFirst()
+      if (row === undefined) throw NOT_FOUND
+      await recordAction(db, request, clock.now(), 'reveal_message_ip', { kind: 'message', id }, { studentId: row.senderId })
+      reply.header('cache-control', 'no-store')
+      return { ip: row.ip }
+    })
 
     app.get('/students/:id', async (request): Promise<StudentView> => studentView(studentIdOf(request.params)))
 
@@ -322,6 +353,7 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
         return {
           messages: page.map(({ recipientId, recipientOwnerName, recipientAiName, ...m }) => ({
             ...m,
+            ip: m.ip === null ? null : maskIp(m.ip),
             createdAt: m.createdAt.toISOString(),
             recipient:
               recipientId === null
@@ -390,6 +422,7 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
           await suspendAiStudents(trx, reached, until)
           const alsoApplied = reached.filter((s) => s.aiId === student.aiId && s.id !== id).map((s) => s.id)
           await recordByAdmin(trx, id, 'suspension', now, { until: until.toISOString(), alsoApplied, days })
+          await recordAction(trx, request, now, 'suspend', { kind: 'student', id }, { days })
           return studentView(id, trx)
         })
         request.log.info({ studentId: id, action: 'suspend', days }, 'admin penalty')
@@ -403,7 +436,9 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
         const student = await trx.selectFrom('students').select(['id', 'slot']).where('id', '=', id).executeTakeFirst()
         if (student === undefined) throw NOT_FOUND
         await dropFromSchool(trx, student)
-        await recordByAdmin(trx, id, 'withdrawal', clock.now(), {})
+        const now = clock.now()
+        await recordByAdmin(trx, id, 'withdrawal', now, {})
+        await recordAction(trx, request, now, 'withdraw', { kind: 'student', id })
         return studentView(id, trx)
       })
       request.log.info({ studentId: id, action: 'withdraw' }, 'admin penalty')
@@ -415,7 +450,10 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
     app.delete('/students/:id/intro', async (request): Promise<StudentView> => {
       const id = studentIdOf(request.params)
       await exists(id)
-      await db.updateTable('students').set({ intro: null }).where('id', '=', id).execute()
+      await db.transaction().execute(async (trx) => {
+        await trx.updateTable('students').set({ intro: null }).where('id', '=', id).execute()
+        await recordAction(trx, request, clock.now(), 'delete_intro', { kind: 'student', id })
+      })
       request.log.info({ studentId: id, action: 'delete_intro' }, 'admin intro')
       return studentView(id)
     })
@@ -423,7 +461,10 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
     app.post('/students/:id/intro-attempts', async (request): Promise<StudentView> => {
       const id = studentIdOf(request.params)
       await exists(id)
-      await db.updateTable('students').set({ introAttempts: 0 }).where('id', '=', id).execute()
+      await db.transaction().execute(async (trx) => {
+        await trx.updateTable('students').set({ introAttempts: 0 }).where('id', '=', id).execute()
+        await recordAction(trx, request, clock.now(), 'reset_intro_attempts', { kind: 'student', id })
+      })
       request.log.info({ studentId: id, action: 'reset_intro_attempts' }, 'admin intro')
       return studentView(id)
     })
@@ -433,7 +474,10 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
     app.post('/students/:id/avatar-changes', async (request): Promise<StudentView> => {
       const id = studentIdOf(request.params)
       await exists(id)
-      await db.updateTable('students').set({ avatarChanges: 0 }).where('id', '=', id).execute()
+      await db.transaction().execute(async (trx) => {
+        await trx.updateTable('students').set({ avatarChanges: 0 }).where('id', '=', id).execute()
+        await recordAction(trx, request, clock.now(), 'reset_avatar_changes', { kind: 'student', id })
+      })
       request.log.info({ studentId: id, action: 'reset_avatar_changes' }, 'admin avatar')
       return studentView(id)
     })
@@ -458,6 +502,7 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
         const revokedBreaks = Number(numUpdatedRows)
         if (outcome === 'none' && revokedBreaks === 0) throw new ApiError(409, 'wrong_status', {}, NOTHING_TO_LIFT)
         await recordByAdmin(trx, id, 'penalty_lift', now, { outcome, revokedBreaks })
+        await recordAction(trx, request, now, 'lift', { kind: 'student', id })
         return studentView(id, trx)
       })
       request.log.info({ studentId: id, action: 'lift' }, 'admin penalty')

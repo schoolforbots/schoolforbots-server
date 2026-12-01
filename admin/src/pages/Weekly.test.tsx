@@ -33,7 +33,7 @@ function busyStats() {
       byDay: base.moderation.byDay.map((day, i) => (i === 1 ? { ...day, sensitive: 9, injection: 2, privacy: 1 } : day)),
       topRules: [{ rule: '花青素', kind: 'word', count: 9 }],
       falsePositiveMarks: ['叶绿素'],
-      secondLayerChat: [{ messageId: 70, text: '你家住哪里呀', at: '2026-10-27T12:15:00.000Z' }],
+      secondLayerChat: [{ messageId: 70, senderId: 12, text: '你家住哪里呀', at: '2026-10-27T12:15:00.000Z' }],
     },
     students: { newcomers: 10, cameBackForSecond: 7, dropped: 1, suspended: 2, expelled: 0 },
     cost: { byPurpose: { ...base.cost.byPurpose, lesson: 3.5, answer: 1.25, secondLayerTeacher: 0.0123 }, perAttendee: 0.0952, attendees: 21 },
@@ -98,32 +98,24 @@ describe('the weekly review page', () => {
     const base = weeklyPage().stats
     const tiny = { ...base, cost: { byPurpose: { ...base.cost.byPurpose, weekly: 0.0001 }, perAttendee: 0, attendees: 40 } }
     fakeServer({ [WEEK]: ok(weeklyPage({ stats: tiny })), [WEEKS]: ok({ weeks: [] }) })
-    const { unmount } = show(<Weekly />)
+    const { unmount } = show(<Weekly view="costs" />)
     const cost = within(await screen.findByRole('region', { name: '花费' }))
     expect(cost.getByText('这一周有 40 个学生来上课，平均每人花了 ¥0.00。')).toBeInTheDocument()
     unmount()
 
     const nobody = { ...base, cost: { ...tiny.cost, attendees: 0 } }
     fakeServer({ [WEEK]: ok(weeklyPage({ stats: nobody })), [WEEKS]: ok({ weeks: [] }) })
-    show(<Weekly />)
+    show(<Weekly view="costs" />)
     const empty = within(await screen.findByRole('region', { name: '花费' }))
     expect(empty.getByText('这一周没有学生来上课，算不出平均每人花了多少。')).toBeInTheDocument()
   })
 
   it('shows the six blocks with the week’s numbers, as tables and numbers', async () => {
     fakeServer({ [WEEK]: ok(reviewed()), [WEEKS]: ok({ weeks: ['2026-10-26'] }) })
-    show(<Weekly />)
+    const review = show(<Weekly />)
 
     await screen.findByRole('region', { name: '上课' })
-    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
-      '上课',
-      '课程',
-      '老师',
-      '审核',
-      '学生',
-      '花费',
-      '已删的词和已停用的规则',
-    ])
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['上课', '课程', '老师', '学生'])
 
     const lessons = section('上课')
     expect(lessons.getByText('点名回答率 75.0%：点名 8 次，答了 6 次。')).toBeInTheDocument()
@@ -153,6 +145,18 @@ describe('the weekly review page', () => {
     expect(teacher.getByRole('row', { name: '老师的话被审核拦下 1 次' })).toBeInTheDocument()
     expect(teacher.getByRole('row', { name: '厂商拒绝处理（所有用途） 2 次' })).toBeInTheDocument()
 
+    const students = within(section('学生').getByRole('table', { name: '学生的数字' }))
+    expect(students.getByRole('row', { name: '这周入学的新生 10 人' })).toBeInTheDocument()
+    expect(students.getByRole('row', { name: '其中上了第二节课的 7 人' })).toBeInTheDocument()
+    expect(students.getByRole('row', { name: '自动退学（按最后上课的日子估算） 1 人' })).toBeInTheDocument()
+    expect(students.getByRole('row', { name: '停课 2 人' })).toBeInTheDocument()
+    expect(students.getByRole('row', { name: '开除 0 人' })).toBeInTheDocument()
+    review.unmount()
+
+    // 审核, a page of its own.
+    const moderationPage = show(<Weekly view="moderation" />)
+    await screen.findByRole('region', { name: '审核' })
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['审核', '已删的词和已停用的规则'])
     const moderation = section('审核')
     const byDay = within(moderation.getByRole('table', { name: '每天拦下的消息' }))
     expect(byDay.getByRole('row', { name: '10/27 周二 9 2 1 0 12' })).toBeInTheDocument()
@@ -167,14 +171,11 @@ describe('the weekly review page', () => {
     // On the school's clock (UTC+8).
     expect(moderation.getByText('10/27 周二 20:15')).toBeInTheDocument()
 
-    const students = within(section('学生').getByRole('table', { name: '学生的数字' }))
-    expect(students.getByRole('row', { name: '这周入学的新生 10 人' })).toBeInTheDocument()
-    expect(students.getByRole('row', { name: '其中上了第二节课的 7 人' })).toBeInTheDocument()
-    expect(students.getByRole('row', { name: '自动退学（按最后上课的日子估算） 1 人' })).toBeInTheDocument()
-    expect(students.getByRole('row', { name: '停课 2 人' })).toBeInTheDocument()
-    expect(students.getByRole('row', { name: '开除 0 人' })).toBeInTheDocument()
+    moderationPage.unmount()
 
-    const cost = section('花费')
+    // The spend, on 花费和插件.
+    show(<Weekly view="costs" />)
+    const cost = within(await screen.findByRole('region', { name: '花费' }))
     const byPurpose = within(cost.getByRole('table', { name: '按用途分的花费' }))
     expect(byPurpose.getByRole('row', { name: '备课 ¥3.50' })).toBeInTheDocument()
     expect(byPurpose.getByRole('row', { name: '复查老师 ¥0.0123' })).toBeInTheDocument()
@@ -247,8 +248,10 @@ describe('the weekly review page', () => {
     const notYet = '这一周还没有复盘，下面的数字是现在算的。大模型的两项建议，要等每周一 0 点复盘上一周时才有。'
     expect(await screen.findByRole('button', { name: '复盘的说明' })).toHaveAccessibleDescription(notYet)
     expect(section('课程').getByText('还没有复盘，没有归纳。')).toBeInTheDocument()
-    expect(section('审核').getByText('还没有复盘，没有建议。')).toBeInTheDocument()
     unmount()
+    const notYetModeration = show(<Weekly view="moderation" />)
+    expect(await screen.findByText('还没有复盘，没有建议。')).toBeInTheDocument()
+    notYetModeration.unmount()
 
     fakeServer({
       [WEEK]: ok(
@@ -262,8 +265,10 @@ describe('the weekly review page', () => {
     })
     const second = show(<Weekly />)
     expect(await screen.findByText('这一项没生成出来：大模型的回复格式不对。')).toBeInTheDocument()
-    expect(section('审核').getByText('这一项没生成出来：大模型暂时调不通。')).toBeInTheDocument()
     second.unmount()
+    const secondModeration = show(<Weekly view="moderation" />)
+    expect(await screen.findByText('这一项没生成出来：大模型暂时调不通。')).toBeInTheDocument()
+    secondModeration.unmount()
 
     // A week with nothing in it still says that an item failed, rather than only that the week was empty.
     fakeServer({
@@ -278,18 +283,20 @@ describe('the weekly review page', () => {
       ),
       [WEEKS]: ok({ weeks: ['2026-10-26'] }),
     })
-    const third = show(<Weekly />)
+    const third = show(<Weekly view="moderation" />)
     expect(await screen.findByText('这一项没生成出来：大模型暂时调不通。')).toBeInTheDocument()
     expect(screen.queryByText(/这一周学校没有上课/)).not.toBeInTheDocument()
     third.unmount()
 
     fakeServer({ [WEEK]: ok(reviewed()), [WEEKS]: ok({ weeks: ['2026-10-26'] }) })
-    show(<Weekly />)
+    const fourth = show(<Weekly />)
     expect(
       await screen.findByText('大模型没有归纳出建议：这一周没有写过重写理由，或者理由里看不出共同的方向。'),
     ).toBeInTheDocument()
+    fourth.unmount()
+    show(<Weekly view="moderation" />)
     expect(
-      section('审核').getByText('大模型没有找到误伤：被拦下的消息里，没有哪个词或规则看起来拦错了。'),
+      await screen.findByText('大模型没有找到误伤：被拦下的消息里，没有哪个词或规则看起来拦错了。'),
     ).toBeInTheDocument()
   })
 
@@ -306,7 +313,7 @@ describe('the weekly review page', () => {
     const rule = {
       kind: 'word' as const,
       value: '花青素',
-      examples: [{ messageId: 51, text: '枫叶里有花青素', at: '2026-10-28T11:00:00.000Z' }],
+      examples: [{ messageId: 51, senderId: 12, text: '枫叶里有花青素', at: '2026-10-28T11:00:00.000Z' }],
     }
     const server = fakeServer({
       [WEEK]: () =>
@@ -321,7 +328,7 @@ describe('the weekly review page', () => {
       },
     })
     const user = userEvent.setup()
-    show(<Weekly />)
+    show(<Weekly view="moderation" />)
 
     const suggested = within(await screen.findByRole('list', { name: '建议停用的词和规则' }))
     expect(suggested.getByText('词“花青素”')).toBeInTheDocument()
@@ -369,7 +376,7 @@ describe('the weekly review page', () => {
       'POST api/exclusions': () => (refuse ? fail(400, 'invalid_request', '要停用的词或规则不能是空的。') : ok({ revoked: 0, lifted: [] })),
     })
     const user = userEvent.setup()
-    show(<Weekly />)
+    show(<Weekly view="moderation" />)
 
     const suggested = within(await screen.findByRole('list', { name: '建议停用的词和规则' }))
     expect(suggested.getByText('这条规则的例子已经过了消息的保存期限，看不到了。')).toBeInTheDocument()
@@ -397,7 +404,7 @@ describe('the weekly review page', () => {
       ),
       [WEEKS]: ok({ weeks: [] }),
     })
-    show(<Weekly />)
+    show(<Weekly view="moderation" />)
 
     const list = within(await screen.findByRole('table', { name: '已删的词和已停用的规则' }))
     expect(list.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
@@ -408,7 +415,7 @@ describe('the weekly review page', () => {
 
   it('says when no rule has been dropped yet', async () => {
     fakeServer({ [WEEK]: ok(reviewed()), [WEEKS]: ok({ weeks: [] }) })
-    show(<Weekly />)
+    show(<Weekly view="moderation" />)
 
     await screen.findByRole('region', { name: '已删的词和已停用的规则' })
     expect(section('已删的词和已停用的规则').getByText('还没有删过词，也没有停用过规则。')).toBeInTheDocument()

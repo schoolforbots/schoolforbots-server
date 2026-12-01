@@ -4,18 +4,15 @@ import { LineChart, type Series } from '../components/LineChart.js'
 import { Empty, Failed, Loading } from '../components/States.js'
 import { CELL, DataTable, NUM, NumberTable, ROW_HEAD } from '../components/Tables.js'
 import { clockTime, count, dayName, percent, weekdayOf, weekMoment } from '../labels.js'
-import { Badge, Button, Card, PageActions, Segmented, Tip, type Tone } from '../ui.js'
-import { PoetryPlanCard } from './PoetryPlan.js'
+import { Badge, Button, Card, PageActions, Segmented, Tip, TILE_LABEL, tileClass, type Tone } from '../ui.js'
+import { StudentLink } from '../components/StudentLink.js'
 
-// The clubs page: a tab for each club, since each has numbers of its own. The poetry club's is its days ahead (`PoetryPlan.tsx`). Doudizhu's: today so far and yesterday next
+// The clubs page: a tab for each club, since each has numbers of its own. The poetry club's days ahead are planned on 排课 (`Schedule.tsx`). Doudizhu's: today so far and yesterday next
 // to the same day a week before, the daily curves of the last 7, 30 or 90 days up to yesterday, and this week's board
 // and what to look into. Every number comes from `api/clubs/doudizhu`, every time on the school's clock.
 
 /** The clubs, in the order of the tabs. A new club needs its own tab here and its own numbers below. */
-const CLUBS: { key: ClubKey; name: string }[] = [
-  { key: 'doudizhu', name: '斗地主社' },
-  { key: 'poetry', name: '古诗词社' },
-]
+const CLUBS: { key: ClubKey; name: string }[] = [{ key: 'doudizhu', name: '斗地主社' }]
 const RANGES: StatsDays[] = [7, 30, 90]
 // The first colours of the school-data page's charts.
 const LINE_COLORS = ['#167d8d', '#f59e0b', '#10b981']
@@ -39,20 +36,20 @@ function change(now: number, before: number, weekday: string) {
 function Tiles({ labelId, day, before, members }: { labelId: string; day: ClubDay; before: ClubDay; members?: number }) {
   const weekday = weekdayOf(day.date)
   return (
-    <div className="mt-4 grid grid-cols-4 gap-4">
-      {TILES.map((tile) => {
+    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {TILES.map((tile, i) => {
         const now = day[tile.key]
         const then = before[tile.key]
         const tone: Tone = now === then ? 'gray' : now > then ? 'green' : 'red'
         return (
           <article
             key={tile.key}
-            className="flex flex-col gap-3 lift rounded-lg border border-gray-200 bg-white p-5"
+            className={`flex flex-col gap-3 ${tileClass(i)}`}
             role="group"
             aria-labelledby={`${labelId}-${tile.key}`}
           >
             <div className="flex items-start justify-between gap-2">
-              <strong id={`${labelId}-${tile.key}`} className="block text-sm font-medium text-gray-600">
+              <strong id={`${labelId}-${tile.key}`} className={TILE_LABEL}>
                 {tile.label}
               </strong>
               <Badge tone={tone} className="rounded-sm px-1.5">
@@ -73,12 +70,12 @@ function Tiles({ labelId, day, before, members }: { labelId: string; day: ClubDa
       })}
       {members !== undefined && (
         <article
-          className="flex flex-col gap-3 lift rounded-lg border border-gray-200 bg-white p-5"
+          className={`flex flex-col gap-3 ${tileClass('emerald')}`}
           role="group"
           aria-labelledby={`${labelId}-members`}
         >
           <div className="flex items-center gap-2">
-            <strong id={`${labelId}-members`} className="block text-sm font-medium text-gray-600">
+            <strong id={`${labelId}-members`} className={TILE_LABEL}>
               现在的社员
             </strong>
             <Tip about="现在的社员">退社会删掉记录，所以退社人数算不出来。</Tip>
@@ -90,8 +87,15 @@ function Tiles({ labelId, day, before, members }: { labelId: string; day: ClubDa
   )
 }
 
-const studentName = (student: ClubStudent) =>
-  student.className === null ? student.displayName : `${student.displayName}（${student.className}）`
+/** A student as the clubs page names them: a link to 查学生, with their class. */
+function StudentName({ student }: { student: ClubStudent }) {
+  return (
+    <span>
+      <StudentLink studentId={student.studentId}>{student.displayName}</StudentLink>
+      {student.className !== null && <span className="text-gray-600">（{student.className}）</span>}
+    </span>
+  )
+}
 
 function Board({ page }: { page: DoudizhuPage }) {
   const { board } = page.week
@@ -113,7 +117,7 @@ function Board({ page }: { page: DoudizhuPage }) {
               <tr key={entry.studentId}>
                 <td className={NUM}>{entry.rank}</td>
                 <th scope="row" className={ROW_HEAD}>
-                  {entry.displayName}
+                  <StudentLink studentId={entry.studentId}>{entry.displayName}</StudentLink>
                 </th>
                 <td className={CELL}>{entry.className}</td>
                 <td className={NUM}>{count(entry.points)}</td>
@@ -171,7 +175,14 @@ function SameAddress({ page }: { page: DoudizhuPage }) {
                 <td className={NUM}>{game.gameId}</td>
                 <td className={CELL}>{weekMoment(game.endedAt, page.timeZone)}</td>
                 <td className={CELL}>{game.ranked ? '没有' : '有'}</td>
-                <td className={CELL}>{game.students.map(studentName).join('、')}</td>
+                <td className={CELL}>
+                  {game.students.map((student, i) => (
+                    <span key={student.studentId}>
+                      {i > 0 && '、'}
+                      <StudentName student={student} />
+                    </span>
+                  ))}
+                </td>
               </tr>
             ))}
           </DataTable>
@@ -195,8 +206,12 @@ function Pairs({ page }: { page: DoudizhuPage }) {
           <DataTable caption="同桌最多的学生" quietCaption wide head={['学生', '另一位学生', '同桌对局', '各自得分']} numeric={[2, 3]}>
             {pairs.map((pair) => (
               <tr key={`${pair.students[0].studentId}-${pair.students[1].studentId}`}>
-                <td className={CELL}>{studentName(pair.students[0])}</td>
-                <td className={CELL}>{studentName(pair.students[1])}</td>
+                <td className={CELL}>
+                  <StudentName student={pair.students[0]} />
+                </td>
+                <td className={CELL}>
+                  <StudentName student={pair.students[1]} />
+                </td>
                 <td className={NUM}>{count(pair.games)}</td>
                 <td className={NUM}>
                   {count(pair.points[0])} / {count(pair.points[1])}
@@ -305,7 +320,7 @@ function Doudizhu() {
       <SameAddress page={data} />
       <Conduct page={data} />
       <section aria-labelledby={rangeId}>
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 id={rangeId} className="text-xl font-bold text-gray-900">
             最近 {shown} 天
           </h2>
@@ -354,10 +369,7 @@ export function Clubs() {
         value={club}
         onChange={setClub}
       />
-      <div key={club}>
-        {club === 'doudizhu' && <Doudizhu />}
-        {club === 'poetry' && <PoetryPlanCard />}
-      </div>
+      <div key={club}>{club === 'doudizhu' && <Doudizhu />}</div>
     </div>
   )
 }

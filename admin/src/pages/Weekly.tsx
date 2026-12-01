@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Tip } from '../ui.js'
+import { Badge, Button, Card, Tip, TILE_LABEL, tileClass, type Hue } from '../ui.js'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import {
   dropRule,
@@ -33,6 +33,7 @@ import {
   weekMoment,
 } from '../labels.js'
 import { useSchoolZone } from '../zone.js'
+import { StudentLink } from '../components/StudentLink.js'
 
 // 每周复盘: one week, Monday to Sunday, in the six parts of the review (上课, 课程, 老师, 审核, 学生, 花费), as tables
 // and numbers, then every rule dropped so far. A week is reviewed on the Monday after it; until then its numbers are
@@ -92,7 +93,7 @@ function Listed({ title, hint, children }: { title: string; hint?: string; child
   return (
     <div className="border-t border-gray-200 pt-4 first:border-t-0 first:pt-0">
       <div className="flex items-center gap-2">
-        <h3 id={titleId} className="text-sm font-medium text-gray-900">
+        <h3 id={titleId} className="table-caption text-sm font-semibold text-accent-dark">
           {title}
         </h3>
         {hint !== undefined && <Tip about={title}>{hint}</Tip>}
@@ -103,11 +104,11 @@ function Listed({ title, hint, children }: { title: string; hint?: string; child
 }
 
 /** A headline number of the week, as the template's stat cards. */
-function Stat({ label, value, note }: { label: string; value: string; note: string }) {
+function Stat({ label, value, note, hue }: { label: string; value: string; note: string; hue: Hue }) {
   const labelId = useId()
   return (
-    <article className="flex flex-col gap-1 lift rounded-lg border border-gray-200 bg-white p-5" role="group" aria-labelledby={labelId}>
-      <strong id={labelId} className="block text-sm font-medium text-gray-600">
+    <article className={`flex flex-col gap-1 ${tileClass(hue)}`} role="group" aria-labelledby={labelId}>
+      <strong id={labelId} className={TILE_LABEL}>
         {label}
       </strong>
       <span className="text-2xl font-medium text-gray-900 tabular-nums">{value}</span>
@@ -120,23 +121,27 @@ function Headline({ stats }: { stats: WeeklyStats }) {
   const called = Object.values(stats.callOn.byDivision).reduce((sum, d) => sum + d.called, 0)
   const total = Object.values(stats.cost.byPurpose).reduce((sum, value) => sum + value, 0)
   return (
-    <div className="grid grid-cols-4 gap-4" role="region" aria-label="这一周的几个数">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" role="region" aria-label="这一周的几个数">
       <Stat
+          hue="teal"
         label="点名回答率"
         value={called === 0 ? '没有点名' : percent(stats.callOn.rate)}
         note={`点名 ${count(called)} 次`}
       />
       <Stat
+          hue="sky"
         label="收到的问题"
         value={`${count(stats.questions.total)} 个`}
         note={`老师答了 ${count(stats.questions.segmentsWithAnswer)} 段`}
       />
       <Stat
+          hue="emerald"
         label="这周入学的新生"
         value={`${count(stats.students.newcomers)} 人`}
         note={`其中 ${count(stats.students.cameBackForSecond)} 人上了第二节课`}
       />
       <Stat
+          hue="amber"
         label="大模型花费"
         value={preciseYuan(total)}
         note={stats.cost.attendees === 0 ? '这一周没有学生来上课' : `${count(stats.cost.attendees)} 个学生来上课`}
@@ -160,7 +165,7 @@ function Lessons({ stats }: { stats: WeeklyStats }) {
           ? '这一周没有点名。'
           : `点名回答率 ${percent(callOn.rate)}：点名 ${count(called)} 次，答了 ${count(answers)} 次。`}
       </p>
-      <div className="grid grid-cols-3 items-start gap-6">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
         <DataTable caption="点名，按学部" head={['学部', '点名', '答了', '回答率']} numeric={[1, 2, 3]}>
           {divisions.map(([division, d]) => (
             <tr key={division}>
@@ -294,12 +299,15 @@ function droppedText(rule: SuggestedRule, outcome: { revoked: number; lifted: nu
 }
 
 /** A student's line with when it was said: a grid of two columns. */
-function Line({ at, text }: { at: string; text: string }) {
+function Line({ at, text, senderId }: { at: string; text: string; senderId: number }) {
   const zone = useSchoolZone()
   return (
-    <li className="grid grid-cols-[120px_minmax(0,1fr)] gap-3 py-2">
+    <li className="grid grid-cols-1 gap-1 py-2 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-baseline sm:gap-3">
       <span className="text-xs whitespace-nowrap text-gray-600 tabular-nums">{weekMoment(at, zone)}</span>
       <span className="text-gray-900 [overflow-wrap:anywhere]">{text}</span>
+      <span className="justify-self-start whitespace-nowrap sm:justify-self-end">
+        <StudentLink studentId={senderId}>学号 {senderId}</StudentLink>
+      </span>
     </li>
   )
 }
@@ -332,7 +340,7 @@ function Suggestion({ rule, gone, onDropped }: { rule: SuggestedRule; gone: bool
       ) : (
         <ul className="mt-2 divide-y divide-gray-100" aria-label={`${name}拦下的例子`}>
           {rule.examples.map((example) => (
-            <Line key={example.messageId} at={example.at} text={example.text} />
+            <Line key={example.messageId} at={example.at} text={example.text} senderId={example.senderId} />
           ))}
         </ul>
       )}
@@ -391,7 +399,7 @@ function Moderation({ page, onDropped }: { page: WeeklyPage; onDropped: () => vo
           )
         }
       </Listed>
-      <div className="grid grid-cols-2 items-start gap-6 border-t border-gray-200 pt-4">
+      <div className="grid grid-cols-1 items-start gap-6 border-t border-gray-200 pt-4 2xl:grid-cols-2">
         <DataTable
           wide
           caption="每天拦下的消息"
@@ -460,7 +468,7 @@ function Moderation({ page, onDropped }: { page: WeeklyPage; onDropped: () => vo
             >
               <ul className="divide-y divide-gray-100">
                 {moderation.secondLayerChat.map((line) => (
-                  <Line key={line.messageId} at={line.at} text={line.text} />
+                  <Line key={line.messageId} at={line.at} text={line.text} senderId={line.senderId} />
                 ))}
               </ul>
             </div>
@@ -572,15 +580,15 @@ function WeekPicker({
   const asOf = page?.countedAt == null ? null : clockTime(page.countedAt, zone)
 
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 lift rounded-lg border border-gray-200 bg-white px-6 py-4">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 lift rounded-lg border border-gray-200 bg-white px-4 py-4 md:px-6">
       {options.length > 0 && (
-        <div className="flex items-center gap-3">
-          <label className="text-sm font-medium text-gray-700" htmlFor={pickerId}>
+        <div className="flex w-full items-center gap-3 sm:w-auto">
+          <label className="shrink-0 text-sm font-medium whitespace-nowrap text-gray-700" htmlFor={pickerId}>
             看哪一周
           </label>
           <select
             id={pickerId}
-            className="w-80 rounded-md border border-edge bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent"
+            className="min-w-0 flex-1 rounded-md border sm:w-80 sm:flex-none border-edge bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent"
             value={shown}
             onChange={(event) => onPick(event.target.value)}
           >
@@ -617,7 +625,16 @@ function WeekPicker({
   )
 }
 
-export function Weekly() {
+/**
+ * What `api/weekly` shows, as three pages, each with the week to look at: the review of the week (its numbers, the
+ * lessons, the course, the teacher, the students), the moderation (the rules to drop, what was blocked, the rules
+ * dropped) and the spend.
+ */
+export type WeeklyView = 'review' | 'moderation' | 'costs'
+
+const VIEW_NAMES: Record<WeeklyView, string> = { review: '这一周的复盘', moderation: '这一周的审核', costs: '这一周的花费' }
+
+export function Weekly({ view = 'review' }: { view?: WeeklyView }) {
   // Undefined: the last week that has ended, which the server picks.
   const [week, setWeek] = useState<string>()
   const page = useLoad<WeeklyPage>(weeklyPath(week))
@@ -631,9 +648,9 @@ export function Weekly() {
     body = (
       <Card>
         {page.error !== undefined && !page.loading ? (
-          <Failed what="这一周的复盘" reason={page.error.message} retry={page.reload} />
+          <Failed what={VIEW_NAMES[view]} reason={page.error.message} retry={page.reload} />
         ) : (
-          <Loading what="这一周的复盘" />
+          <Loading what={VIEW_NAMES[view]} />
         )}
       </Card>
     )
@@ -646,29 +663,29 @@ export function Weekly() {
       <>
         {page.error !== undefined && (
           <Card>
-            <Failed what="这一周的最新复盘（下面是上次读到的）" reason={page.error.message} retry={page.reload} />
+            <Failed what={`${VIEW_NAMES[view]}的最新数据（下面是上次读到的）`} reason={page.error.message} retry={page.reload} />
           </Card>
         )}
         {quiet(data) ? (
           <Card>
             <Empty why="这一周学校没有上课，也没有花钱：可能还没开学，或者正在放假。换一周看看。" />
           </Card>
-        ) : (
+        ) : view === 'review' ? (
           <>
             <Headline stats={data.stats} />
             <Lessons stats={data.stats} />
-            <div className="grid grid-cols-2 items-start gap-6">
+            <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
               <Course page={data} />
               <Teacher stats={data.stats} />
             </div>
-            <Moderation page={data} onDropped={reload} />
-            <div className="grid grid-cols-2 items-start gap-6">
-              <Students stats={data.stats} />
-              <Cost stats={data.stats} />
-            </div>
+            <Students stats={data.stats} />
           </>
+        ) : view === 'moderation' ? (
+          <Moderation page={data} onDropped={reload} />
+        ) : (
+          <Cost stats={data.stats} />
         )}
-        <Exclusions page={data} />
+        {view === 'moderation' && <Exclusions page={data} />}
       </>
     )
   }

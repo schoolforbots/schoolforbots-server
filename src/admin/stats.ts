@@ -12,6 +12,7 @@ import { readMaintenance } from '../shared/maintenance.js'
 import type { Database } from '../shared/schema.js'
 import { switchChanges, type SwitchName } from '../shared/switches.js'
 import type { AdminDeps } from './app.js'
+import { mayUse } from './roles.js'
 import { reviewQueue } from './lessons.js'
 import { schoolOverview, type SchoolOverview } from './overview.js'
 
@@ -383,8 +384,12 @@ export function statsRoutes(deps: AdminDeps): FastifyPluginAsync {
     const app = instance.withTypeProvider<TypeBoxTypeProvider>()
     app.setValidatorCompiler(TypeBoxValidatorCompiler)
 
-    app.get('/stats/daily', { schema: { querystring: DailyQuery } }, async (request) =>
-      dailyStats(deps, Number(request.query.days)),
-    )
+    // The lessons to review and the ones that failed are the teaching team's: an account that may not review them gets
+    // the numbers without them.
+    app.get('/stats/daily', { schema: { querystring: DailyQuery } }, async (request) => {
+      const stats = await dailyStats(deps, Number(request.query.days))
+      if (mayUse(request.adminSession?.roles ?? [], ['teach'])) return stats
+      return { ...stats, reminders: { ...stats.reminders, unreviewed: [], generationFailed: [] } }
+    })
   }
 }

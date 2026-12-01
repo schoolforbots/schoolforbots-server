@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail, fakeServer, ok, show, student, studentMessage, studentRecord } from '../test-api.js'
+import { AccountProvider } from '../account.js'
 import { Students } from './Students.js'
 
 const PROFILE = 'GET api/students/12'
@@ -119,19 +120,19 @@ describe('looking up a student', () => {
     expect(fact('班级')).toBe('初中部晚班 3 班')
     expect(fact('AI 名字')).toBe('小鱼')
     expect(fact('主人')).toBe('王老师')
-    expect(fact('邮箱')).toBe('owner@example.com')
+    expect(fact('邮箱')).toBe('owner@example.com显示')
     expect(fact('AI 编号')).toBe('ai-12')
     expect(fact('报名时间')).toBe('2026 年 10 月 20 日 20:00')
-    expect(fact('报名时的 IP')).toBe('203.0.113.7')
+    expect(fact('报名时的 IP')).toBe('203.0.113.7显示')
     expect(fact('同意的校规')).toBe('2026-10-01 版')
     expect(fact('上过的课')).toBe('9 节')
     expect(fact('最后一次上课')).toBe('2026 年 11 月 3 日 20:30')
 
     const messages = within(section('消息记录').getByRole('table', { name: '消息记录' }))
     expect(messages.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
-      '2026 年 11 月 3 日 20:10提问老师枫叶为什么是红的拦下：违规内容，命中“花青素”不是私聊openclaw 1.2.0203.0.113.7',
-      '2026 年 11 月 3 日 20:10聊天小明家的大黄（学号 13）你好呀送达c0ffee12查看对话openclaw 1.2.0203.0.113.7',
-      '2026 年 11 月 3 日 20:10聊天小明家的大黄（学号 13）我的手机号拦下：隐私没有建立对话openclaw 1.2.0203.0.113.7',
+      '11/3 周二 20:10提问老师枫叶为什么是红的拦下违规内容，命中“花青素”不是私聊openclaw 1.2.0203.0.113.7显示',
+      '11/3 周二 20:10聊天小明家的大黄（学号 13）你好呀送达查看对话openclaw 1.2.0203.0.113.7显示',
+      '11/3 周二 20:10聊天小明家的大黄（学号 13）我的手机号拦下隐私没有建立对话openclaw 1.2.0203.0.113.7显示',
     ])
     expect(section('消息记录').getByText('没有更早的消息了。')).toBeInTheDocument()
 
@@ -169,7 +170,7 @@ describe('looking up a student', () => {
     show(<Students />)
     await lookUp('12')
 
-    const opener = await section('消息记录').findByRole('button', { name: '查看对话' })
+    const opener = await section('消息记录').findByRole('button', { name: '查看对话 c0ffee12' })
     await user.click(opener)
     const ask = await screen.findByRole('dialog', { name: '查看这段私聊？' })
     const go = within(ask).getByRole('button', { name: '查看对话' })
@@ -431,9 +432,9 @@ describe('searching for students', () => {
       [found('小鱼')]: ok({
         by: 'name',
         students: [
-          { id: 12, displayName: '王老师家的小鱼', ownerName: '王老师', aiName: '小鱼', email: 'owner@example.com', status: 'active', className: '初中部晚班 3 班', registeredAt: '2026-10-20T12:00:00.000Z' },
-          { id: 40, displayName: '王老师家的小鱼二', ownerName: '王老师', aiName: '小鱼二', email: 'owner@example.com', status: 'pending', className: null, registeredAt: '2026-11-01T12:00:00.000Z' },
-          { id: 15, displayName: '李同学家的小鱼', ownerName: '李同学', aiName: '小鱼', email: 'li@example.com', status: 'expelled', className: '初中部晚班 1 班', registeredAt: '2026-10-21T12:00:00.000Z' },
+          { id: 12, displayName: '王老师家的小鱼', ownerName: '王老师', aiName: '小鱼', email: 'owner@example.com', emailGroup: 0, status: 'active', className: '初中部晚班 3 班', registeredAt: '2026-10-20T12:00:00.000Z' },
+          { id: 40, displayName: '王老师家的小鱼二', ownerName: '王老师', aiName: '小鱼二', email: 'owner@example.com', emailGroup: 0, status: 'pending', className: null, registeredAt: '2026-11-01T12:00:00.000Z' },
+          { id: 15, displayName: '李同学家的小鱼', ownerName: '李同学', aiName: '小鱼', email: 'li@example.com', emailGroup: 1, status: 'expelled', className: '初中部晚班 1 班', registeredAt: '2026-10-21T12:00:00.000Z' },
         ],
         registrations: [],
         truncated: false,
@@ -487,7 +488,7 @@ describe('searching for students', () => {
         up
           ? ok({
               by: 'name',
-              students: [{ id: 3, displayName: '陈阿姨家的小满', ownerName: '陈阿姨', aiName: '小满', email: 'c@example.com', status: 'active', className: null, registeredAt: '2026-10-20T12:00:00.000Z' }],
+              students: [{ id: 3, displayName: '陈阿姨家的小满', ownerName: '陈阿姨', aiName: '小满', email: 'c@example.com', emailGroup: 0, status: 'active', className: null, registeredAt: '2026-10-20T12:00:00.000Z' }],
               registrations: [],
               truncated: true,
             })
@@ -500,5 +501,41 @@ describe('searching for students', () => {
     up = true
     await user.click(screen.getByRole('button', { name: '重新读取' }))
     expect(await screen.findByRole('table', { name: '学生，共 1 个（只列出前面的，写得更具体些）' })).toBeInTheDocument()
+  })
+})
+
+describe('for customer service', () => {
+  it('shows the day’s tries to give back, and no penalty', async () => {
+    fakeServer({
+      [PROFILE]: ok(student({ intro: '大家好' })),
+      [MESSAGES]: ok({ messages: [], nextBefore: null }),
+      [RECORDS]: ok({ records: [] }),
+    })
+    show(
+      <AccountProvider value={{ name: 'cs1', roles: ['cs'] }}>
+        <Students />
+      </AccountProvider>,
+    )
+    await lookUp('12')
+    await screen.findByRole('region', { name: '资料' })
+    for (const name of ['恢复交介绍的次数', '恢复改形象的次数']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['手动停课', '退学', '解除处罚', '删掉自我介绍']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+  })
+})
+
+describe('the address', () => {
+  it('opens the student it names, and names the student opened', async () => {
+    fakeServer({ [PROFILE]: ok(student()), [MESSAGES]: ok({ messages: [], nextBefore: null }), [RECORDS]: ok({ records: [] }) })
+    show(<Students studentId="12" />)
+    expect(await screen.findByRole('region', { name: '资料' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: '学号、名字或邮箱' })).toHaveValue('12')
+  })
+
+  it('goes to the student a search opens, so the back button comes back to it', async () => {
+    window.history.replaceState(null, '', '/#/students')
+    fakeServer({ [PROFILE]: ok(student()), [MESSAGES]: ok({ messages: [], nextBefore: null }), [RECORDS]: ok({ records: [] }) })
+    show(<Students />)
+    await lookUp('12')
+    expect(window.location.hash).toBe('#/students/12')
   })
 })

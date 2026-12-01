@@ -499,6 +499,40 @@ export interface AdminSessionsTable {
   tokenHash: string
   expiresAt: Date
   createdAt: Date
+  /** Whose session it is (migration 0034); null for `admin`'s, whose credentials are in the environment. */
+  accountId: Generated<number | null>
+}
+
+/** A role of an admin account besides `admin` (who may do everything): which part of the admin it may use. */
+export type AdminRole = 'board' | 'ops' | 'teach' | 'cs' | 'maintain'
+
+/** What an admin account did that touches a person (migration 0035); never the email, address or words. */
+export interface AdminActionsTable {
+  id: Generated<string>
+  at: Date
+  /** Null for `admin`, and for an account since deleted. */
+  accountId: number | null
+  accountName: string
+  action: string
+  /** What it was done to: 'student', 'message', 'account'. */
+  targetKind: string
+  targetId: string
+  detail: Generated<Record<string, unknown>>
+}
+
+/** An admin account besides `admin` (migration 0034). Disabled rather than deleted. */
+export interface AdminAccountsTable {
+  id: Generated<number>
+  /** Lower-case letters and digits, starting with a letter: ops1, cs2. Never `admin`. */
+  name: string
+  roles: AdminRole[]
+  passwordHash: string
+  totpSecret: string
+  createdAt: Date
+  /** When the password and the code were last given out: on creation, and on every reset. */
+  credentialsSetAt: Date
+  lastLoginAt: Date | null
+  disabledAt: Date | null
 }
 
 /** A line the teacher would have said that failed the word list or the second layer. It never holds the text. */
@@ -736,6 +770,8 @@ export interface Database {
   moderationExclusions: ModerationExclusionsTable
   weeklyReviews: WeeklyReviewsTable
   adminSessions: AdminSessionsTable
+  adminAccounts: AdminAccountsTable
+  adminActions: AdminActionsTable
   teacherLineBlocks: TeacherLineBlocksTable
   clubMembers: ClubMembersTable
   doudizhuGames: DoudizhuGamesTable

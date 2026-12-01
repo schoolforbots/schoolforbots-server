@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { PlannedChain, PlannedPoemle, PoetryPlan } from '../api.js'
 import { fail, fakeServer, ok, show } from '../test-api.js'
-import { Clubs } from './Clubs.js'
+import { PoetryPlanCard } from './PoetryPlan.js'
 
 const PLAN = 'GET api/clubs/poetry/plan'
 
@@ -33,8 +33,7 @@ function plan(days: { chain?: Partial<PlannedChain>; poemle?: Partial<PlannedPoe
 
 async function openPoetry() {
   const user = userEvent.setup()
-  show(<Clubs />)
-  await user.click(screen.getByRole('radio', { name: '古诗词社' }))
+  show(<PoetryPlanCard />)
   return user
 }
 

@@ -1,6 +1,7 @@
 import type { FastifyServerOptions, RouteOptions } from 'fastify'
 import { base32Encode, hashPassword, totpNow } from '../../src/admin/auth.js'
 import type { AdminDeps } from '../../src/admin/app.js'
+import type { AdminRole } from '../../src/shared/schema.js'
 import type { Llm } from '../../src/llm/client.js'
 import { buildRegistrationApp } from '../../src/registration/app.js'
 import { MemoryMailer } from '../../src/registration/mailer.js'
@@ -122,19 +123,41 @@ export async function buildAdminTestApp(
     lastStep = step
     return totpNow(TEST_TOTP_SECRET, new Date(step * 30_000))
   }
-  async function login(over: { password?: string; code?: string; remoteAddress?: string; headers?: Record<string, string> } = {}) {
+  async function login(
+    over: { account?: string; password?: string; code?: string; remoteAddress?: string; headers?: Record<string, string> } = {},
+  ) {
     return app.inject({
       method: 'POST',
       url: url('api/login'),
       headers: over.headers ?? CSRF,
       remoteAddress: over.remoteAddress,
-      payload: { password: over.password ?? TEST_PASSWORD, code: over.code ?? freshCode() },
+      payload: {
+        ...(over.account === undefined ? {} : { account: over.account }),
+        password: over.password ?? TEST_PASSWORD,
+        code: over.code ?? freshCode(),
+      },
     })
   }
   /** Logs in and returns the Cookie header value for the following requests. */
   async function session(): Promise<string> {
     const res = await login()
     if (res.statusCode !== 200) throw new Error(`login failed: ${res.statusCode}`)
+    return `sfb_admin=${res.cookies[0]?.value}`
+  }
+
+  /**
+   * An account with `roles`, named `name`, with the test password and code (as `admin`'s), logged in: the Cookie header
+   * value for the following requests.
+   */
+  async function sessionAs(roles: AdminRole[], name = `${roles[0] ?? 'x'}${roles.length}`): Promise<string> {
+    const now = clock.now()
+    await db
+      .insertInto('adminAccounts')
+      .values({ name, roles, passwordHash: PASSWORD_HASH, totpSecret: TEST_TOTP_SECRET, createdAt: now, credentialsSetAt: now, lastLoginAt: null, disabledAt: null })
+      .onConflict((oc) => oc.column('name').doUpdateSet({ roles }))
+      .execute()
+    const res = await login({ account: name })
+    if (res.statusCode !== 200) throw new Error(`login as ${name} failed: ${res.statusCode}`)
     return `sfb_admin=${res.cookies[0]?.value}`
   }
 
@@ -147,6 +170,8 @@ export async function buildAdminTestApp(
     url,
     login,
     session,
+    sessionAs,
+    freshCode,
     async destroy() {
       maintenance.stop()
       await app.close()

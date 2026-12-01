@@ -7,7 +7,7 @@ import { dailyStats, fail, fakeServer, lessonQueue, ok, SESSION, show, switches 
 const loginRequired = fail(401, 'admin_login_required', '请先登录。')
 
 describe('the admin app', () => {
-  it('shows the login page without a session, then the school data once logged in', async () => {
+  it('shows the login page without a session, then the milestones once logged in', async () => {
     let loggedIn = false
     fakeServer({
       'GET api/session': () => (loggedIn ? ok(SESSION) : loginRequired),
@@ -22,11 +22,12 @@ describe('the admin app', () => {
     show(<App />)
 
     expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
+    await user.type(screen.getByLabelText('账号'), 'admin')
     await user.type(screen.getByLabelText('密码'), 'a long password')
     await user.type(screen.getByLabelText('动态验证码'), '123456{Enter}')
 
-    expect(await screen.findByRole('link', { name: '学校数据', current: 'page' })).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: /^昨天/ })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '学校里程', current: 'page' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^学校概况/ })).toBeInTheDocument()
   })
 
   it('goes back to the login page when a request finds the session gone', async () => {

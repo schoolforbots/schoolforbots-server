@@ -75,7 +75,7 @@ function PartView({
       aria-labelledby={labelId}
     >
       <div className="min-w-0">
-        <p id={labelId} className="text-xs font-medium text-gray-500">
+        <p id={labelId} className="inline-flex rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-700">
           {label}
         </p>
         {editing ? (
@@ -98,7 +98,7 @@ function PartView({
                 ref={opener}
                 type="text"
                 size="small"
-                className="mt-1 -ml-3"
+                className="mt-2"
                 disabled={writing}
                 onClick={() => open({ what: 'edit', part })}
               >

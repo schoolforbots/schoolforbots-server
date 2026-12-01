@@ -183,8 +183,9 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
   const y = (value: number) => bottom - (value / top) * plotHeight
   const crisp = (v: number) => Math.round(v) + 0.5
 
-  // A date label every few days, counted back from yesterday so the last day always has one.
-  const every = Math.ceil(n / 7)
+  // A date label every few days, counted back from yesterday so the last day always has one; fewer on a narrow plot,
+  // so the labels (about 44px each) never run into each other.
+  const every = Math.max(Math.ceil(n / 7), Math.ceil(n / Math.max(Math.floor(plotWidth / 44), 1)))
   const dateTicks = dates.map((_, i) => i).filter((i) => (n - 1 - i) % every === 0)
 
   const last = n - 1
