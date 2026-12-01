@@ -28,8 +28,7 @@ import { statsRoutes } from './stats.js'
 import { studentRoutes } from './students.js'
 import { conversationRoutes } from './conversations.js'
 import { switchRoutes } from './switches.js'
-import { poetryPlanRoutes } from './poetry.js'
-import type { CipaiTable, PoetryBank } from '../club/poetry-bank.js'
+import { type AdminPoetry, poetryPlanRoutes } from './poetry.js'
 import { weeklyRoutes } from './weekly.js'
 
 export interface AdminDeps {
@@ -45,8 +44,8 @@ export interface AdminDeps {
   switches: Switches
   maintenance: MaintenanceWatch
   mailer: Mailer
-  /** The poetry club's bank and tunes, for the days set ahead. */
-  poetry: { bank: PoetryBank; cipai: CipaiTable }
+  /** The poetry club's bank and tunes, for the days set ahead; null when they could not be read at the start. */
+  poetry: AdminPoetry
   /** Where the built front end is; defaults to `admin/dist` in the repository. */
   distDir?: string
 }

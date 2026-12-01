@@ -54,20 +54,61 @@ describe('classBusy', () => {
 })
 
 describe('runClassBusy', () => {
-  const run = (hhmm: string) => {
+  /** A live campus with `n` students on the square, as the class service answers it. */
+  const live = (n: number): typeof fetch => async () =>
+    new Response(JSON.stringify({ generatedAt: '', classrooms: [], square: { open: true, students: Array.from({ length: n }, (_, i) => ({ name: `学生${i}` })) }, dorm: [] }), { status: 200 })
+  const asked: string[] = []
+  const run = async (hhmm: string, fetchFn: typeof fetch = live(0), env: Record<string, string> = {}) => {
     const lines: string[] = []
-    const code = runClassBusy({ SCHOOL_CONFIG: 'config/school.example.json' }, { now: () => at(hhmm) }, { log: (m) => lines.push(m), error: (m) => lines.push(m) })
+    const spy: typeof fetch = async (input, init) => {
+      asked.push(String(input))
+      return fetchFn(input, init)
+    }
+    const code = await runClassBusy({ SCHOOL_CONFIG: 'config/school.example.json', ...env }, { now: () => at(hhmm) }, { log: (m) => lines.push(m), error: (m) => lines.push(m) }, spy)
     return { code, lines }
   }
-  test('exits 0 when free and 3 with the earliest free time when busy', () => {
-    expect(run('12:00').code).toBe(0)
-    const busy = run('10:05')
+  test('exits 0 when free and 3 with the earliest free time when busy', async () => {
+    expect((await run('12:00')).code).toBe(0)
+    const busy = await run('10:05')
     expect(busy.code).toBe(3)
     expect(busy.lines.join('\n')).toContain('11月10日 10:31')
   })
-  test('exits 1 when the config cannot be read', () => {
+  test('with no class, is busy while anyone is on the square, and says how many but not who', async () => {
+    asked.length = 0
+    const r = await run('21:30', live(2))
+    expect(r.code).toBe(3)
+    expect(r.lines).toEqual(['现在没有课，但广场上还有 2 人，等广场空了再重启上课服务'])
+    expect(r.lines.join('\n')).not.toContain('学生')
+    expect(asked).toEqual(['http://class:8081/v1/class/live'])
+  })
+  test('with no class and nobody on the square, exits 0', async () => {
+    const r = await run('21:30', live(0))
+    expect(r.code).toBe(0)
+    expect(r.lines).toEqual(['现在没有课，广场上也没人，可以重启上课服务'])
+  })
+  test('takes the square for empty when the class service cannot be asked, or answers something else', async () => {
+    const down: typeof fetch = async () => {
+      throw new TypeError('fetch failed')
+    }
+    const failing: typeof fetch = async () => new Response('{}', { status: 503 })
+    const odd: typeof fetch = async () => new Response('{"square":{}}', { status: 200 })
+    for (const f of [down, failing, odd]) {
+      const r = await run('21:30', f)
+      expect(r.code).toBe(0)
+      expect(r.lines.join('\n')).toContain('当成没人')
+    }
+  })
+  test('asks the address CLASS_SERVICE_URL gives, and does not ask during a class', async () => {
+    asked.length = 0
+    await run('21:30', live(0), { CLASS_SERVICE_URL: 'http://127.0.0.1:9999' })
+    expect(asked).toEqual(['http://127.0.0.1:9999/v1/class/live'])
+    asked.length = 0
+    expect((await run('10:05', live(5))).code).toBe(3)
+    expect(asked).toEqual([])
+  })
+  test('exits 1 when the config cannot be read', async () => {
     const lines: string[] = []
-    const code = runClassBusy({ SCHOOL_CONFIG: 'nope.json' }, { now: () => at('10:00') }, { log: () => {}, error: (m) => lines.push(m) })
+    const code = await runClassBusy({ SCHOOL_CONFIG: 'nope.json' }, { now: () => at('10:00') }, { log: () => {}, error: (m) => lines.push(m) })
     expect(code).toBe(1)
   })
 })

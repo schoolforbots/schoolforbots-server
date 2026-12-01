@@ -5,7 +5,7 @@ import { Type } from 'typebox'
 import { firstTopicPosition, nextTopicPosition } from '../club/poetry.js'
 import { ApiError } from '../shared/errors.js'
 import { addDaysToDate, isDateText, localDate } from '../shared/local-time.js'
-import { hanOnly, poemTopic, type ChainTopic } from '../club/poetry-bank.js'
+import { type CipaiTable, hanOnly, loadCipaiTable, loadPoetryBank, poemTopic, type ChainTopic, type PoetryBank } from '../club/poetry-bank.js'
 import type { Database } from '../shared/schema.js'
 import type { AdminDeps } from './app.js'
 
@@ -33,6 +33,25 @@ const MAX_POEMLE_CHARS = 30
 const MAX_SOURCE_CHARS = 40
 
 const STARTED = new ApiError(409, 'poetry_day_started')
+const UNREADABLE = new ApiError(503, 'poetry_files_unreadable')
+
+/** The poetry club's bank and tunes as the admin reads them; null when they could not be read. */
+export type AdminPoetry = { bank: PoetryBank; cipai: CipaiTable } | null
+
+/**
+ * Reads the poetry club's files for the plan. A file that is wrong does not stop the registration service, which only
+ * plans with them: it is logged, and the plan's routes answer 503 `poetry_files_unreadable` until a start reads them.
+ * The club service, which plays with them, still stops at the start on the same file.
+ */
+export function loadAdminPoetry(dir: string, log: (message: string) => void): AdminPoetry {
+  try {
+    const cipai = loadCipaiTable(dir)
+    return { bank: loadPoetryBank(dir, cipai), cipai }
+  } catch (err) {
+    log(`读不了古诗词社的题库，后台排不了题目：${err instanceof Error ? err.message : '未知错误'}`)
+    return null
+  }
+}
 const bad = (message: string) => new ApiError(422, 'invalid_request', {}, message)
 
 export interface PlannedChain {
@@ -82,7 +101,11 @@ const shapeOf = (t: ChainTopic) => ({
 
 export function poetryPlanRoutes(deps: AdminDeps): FastifyPluginAsync {
   const { db, config, clock } = deps
-  const { bank, cipai } = deps.poetry
+  /** The files, or the 503 when they could not be read: every route of the plan needs them. */
+  function files(): { bank: PoetryBank; cipai: CipaiTable } {
+    if (deps.poetry === null) throw UNREADABLE
+    return deps.poetry
+  }
   const todayOf = () => localDate(clock.now(), config.timezone)
 
   /** The date in the path, if it is one of the days planned; else a 404 or a 422 saying why. */
@@ -96,6 +119,7 @@ export function poetryPlanRoutes(deps: AdminDeps): FastifyPluginAsync {
   }
 
   async function plan(from: Kysely<Database> = db): Promise<PoetryPlan> {
+    const { bank, cipai } = files()
     const today = todayOf()
     const end = addDaysToDate(today, PLAN_DAYS - 1)
     const chainRows = await from.selectFrom('chainDays').selectAll().where('date', '>=', today).where('date', '<=', end).execute()
@@ -155,6 +179,7 @@ export function poetryPlanRoutes(deps: AdminDeps): FastifyPluginAsync {
 
   /** The topic asked for, checked as the topics file is. */
   function chainTopicOf(body: { topic?: unknown; form?: unknown; chars?: unknown; cipai?: unknown }): ChainTopic {
+    const { cipai } = files()
     const topic = typeof body.topic === 'string' ? body.topic.trim() : ''
     if (topic === '' || [...topic].length > MAX_TOPIC_CHARS || /[|\r\n]/.test(topic)) {
       throw bad(`题目要写 1 到 ${MAX_TOPIC_CHARS} 个字，不能有“|”和换行。`)
