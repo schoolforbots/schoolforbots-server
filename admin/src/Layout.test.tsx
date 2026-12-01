@@ -43,19 +43,19 @@ describe('the layout', () => {
     expect(screen.getByText('机器人网校')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '退出登录' })).toBeInTheDocument()
     expect(sidebar()).toEqual([
-      ['里程', ['学校数据']],
-      ['运维', ['每周复盘', '社团', '开关和维护']],
-      ['教学', ['审课']],
+      ['里程', ['学校里程']],
+      ['运维', ['今天', '每周复盘', '审核', '花费和插件', '社团数据', '开关和维护']],
+      ['教学', ['排课', '审课']],
       ['学生', ['查学生']],
       ['发布', ['公告', '广播']],
     ])
     const nav = within(screen.getByRole('navigation', { name: '后台页面' }))
-    expect(nav.getByRole('link', { name: '学校数据' })).toHaveAttribute('aria-current', 'page')
+    expect(nav.getByRole('link', { name: '学校里程' })).toHaveAttribute('aria-current', 'page')
     // The address names the page, so a reload comes back to it.
-    expect(window.location.hash).toBe('#/data')
+    expect(window.location.hash).toBe('#/milestones')
     // The open page is named by the one h1, and the page itself is the main region of that name.
-    expect(screen.getByRole('heading', { level: 1, name: '学校数据' })).toBeInTheDocument()
-    expect(screen.getByRole('main', { name: '学校数据' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: '学校里程' })).toBeInTheDocument()
+    expect(screen.getByRole('main', { name: '学校里程' })).toBeInTheDocument()
   })
 
   it('says it is logging out while it does', async () => {
@@ -145,8 +145,8 @@ describe('the layout', () => {
     await user.click(screen.getByRole('link', { name: '查学生' }))
     expect(within(screen.getByRole('main', { name: '查学生' })).getByRole('textbox', { name: '学号、名字或邮箱' }))
       .toBeInTheDocument()
-    await user.click(screen.getByRole('link', { name: '社团' }))
-    expect(await within(screen.getByRole('main', { name: '社团' })).findByRole('region', { name: /本周积分榜/ }))
+    await user.click(screen.getByRole('link', { name: '社团数据' }))
+    expect(await within(screen.getByRole('main', { name: '社团数据' })).findByRole('region', { name: /本周积分榜/ }))
       .toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: '开关和维护' }))
     expect(await within(screen.getByRole('main', { name: '开关和维护' })).findByRole('region', { name: '老师用大模型' }))
@@ -192,6 +192,7 @@ describe('the layout', () => {
       }),
     )
     const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#/today')
     show(<Layout onLoggedOut={vi.fn()} />)
 
     await user.click(await screen.findByRole('button', { name: '去审课' }))
@@ -212,6 +213,14 @@ describe('the layout', () => {
     expect(screen.getByRole('link', { name: '开关和维护' })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('sends the address of the old school data page to 今天', async () => {
+    fakeServer({ 'GET api/stats/daily?days=7': { pending: true }, 'GET api/lessons/queue': ok(lessonQueue()) })
+    window.history.replaceState(null, '', '/#data')
+    show(<Layout onLoggedOut={vi.fn()} />)
+    expect(await screen.findByRole('heading', { level: 1, name: '今天' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/today')
+  })
+
   it('reads an address from before the paths, and follows the back button', async () => {
     fakeServer({ 'GET api/lessons/queue': ok(lessonQueue()), 'GET api/switches': { pending: true }, 'GET api/notices': { pending: true } })
     window.history.replaceState(null, '', '/#switches')
@@ -228,9 +237,11 @@ describe('the layout', () => {
     window.history.replaceState(null, '', '/#/notices')
     show(<Layout onLoggedOut={vi.fn()} roles={['maintain']} />)
 
-    expect(sidebar()).toEqual([['运维', ['每周复盘', '社团', '开关和维护']]])
-    expect(await screen.findByRole('heading', { level: 1, name: '每周复盘' })).toBeInTheDocument()
-    expect(window.location.hash).toBe('#/weekly')
+    expect(sidebar()).toEqual([['运维', ['今天', '每周复盘', '审核', '花费和插件', '社团数据', '开关和维护']]])
+    expect(await screen.findByRole('heading', { level: 1, name: '今天' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/today')
+    // 审课 is not this account's: 今天 offers no way there.
+    expect(screen.queryByRole('button', { name: '去审课' })).not.toBeInTheDocument()
   })
 })
 

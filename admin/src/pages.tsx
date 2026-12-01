@@ -6,6 +6,7 @@ import { Clubs } from './pages/Clubs.js'
 import { Data } from './pages/Data.js'
 import { Notices } from './pages/Notices.js'
 import { Review } from './pages/Review.js'
+import { Schedule } from './pages/Schedule.js'
 import { Students } from './pages/Students.js'
 import { Switches } from './pages/Switches.js'
 import { Weekly } from './pages/Weekly.js'
@@ -43,10 +44,14 @@ export const GROUPS: { key: GroupKey; name: string; roles: Role[] }[] = [
   { key: 'system', name: '系统', roles: [] },
 ]
 
-/** What a page is given: the lesson queue the sidebar counts (审课 shows it too), and the rest of its address. */
+/**
+ * What a page is given: the lesson queue the sidebar counts (审课 and 排课 show it too), the rest of its address, and
+ * whether this account may open another page (a page offers a way there only if it may).
+ */
 export interface PageContext {
   queue: Loaded<LessonQueue>
   rest: string[]
+  may: (key: string) => boolean
 }
 
 export interface AdminPage {
@@ -59,21 +64,39 @@ export interface AdminPage {
 }
 
 export const PAGES: AdminPage[] = [
+  { key: 'milestones', name: '学校里程', group: 'milestones', editing: false, render: () => <Data view="milestones" /> },
   {
-    key: 'data',
-    name: '学校数据',
-    group: 'milestones',
+    key: 'today',
+    name: '今天',
+    group: 'upkeep',
     editing: false,
-    render: () => <Data onGoReview={() => navigate('review')} />,
+    render: ({ may }) => <Data view="today" onGoReview={may('review') ? () => navigate('review') : undefined} />,
   },
-  { key: 'weekly', name: '每周复盘', group: 'upkeep', editing: false, render: () => <Weekly /> },
-  { key: 'clubs', name: '社团', group: 'upkeep', editing: false, render: () => <Clubs /> },
+  { key: 'weekly', name: '每周复盘', group: 'upkeep', editing: false, render: () => <Weekly view="review" /> },
+  { key: 'moderation', name: '审核', group: 'upkeep', editing: true, render: () => <Weekly view="moderation" /> },
+  {
+    key: 'costs',
+    name: '花费和插件',
+    group: 'upkeep',
+    editing: false,
+    render: () => (
+      <div className="space-y-6">
+        <Weekly view="costs" />
+        <Data view="plugins" />
+      </div>
+    ),
+  },
+  { key: 'clubs', name: '社团数据', group: 'upkeep', editing: false, render: () => <Clubs /> },
   { key: 'switches', name: '开关和维护', group: 'upkeep', editing: true, render: () => <Switches /> },
+  { key: 'schedule', name: '排课', group: 'teaching', editing: true, render: ({ queue }) => <Schedule queue={queue} /> },
   { key: 'review', name: '审课', group: 'teaching', editing: true, render: ({ queue }) => <Review queue={queue} /> },
   { key: 'students', name: '查学生', group: 'students', editing: false, render: () => <Students /> },
   { key: 'notices', name: '公告', group: 'publishing', editing: true, render: () => <Notices /> },
   { key: 'broadcasts', name: '广播', group: 'publishing', editing: true, render: () => <Broadcasts /> },
 ]
+
+/** The pages of old addresses, gone to where their parts are now. */
+export const MOVED: Record<string, string> = { data: 'today' }
 
 /** The roles that may open a page: its group's, and the admin's. */
 export function rolesOf(page: AdminPage): Role[] {

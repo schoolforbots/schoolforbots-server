@@ -1,0 +1,70 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import type { LessonQueue, Loaded } from '../api.js'
+import { fakeServer, lessonQueue, ok, queueSlot, show } from '../test-api.js'
+import { Schedule } from './Schedule.js'
+
+const QUEUE = lessonQueue([
+  { date: '2026-11-04', divisions: [queueSlot('primary', { locked: true }), queueSlot('junior'), queueSlot('senior')] },
+  {
+    date: '2026-11-05',
+    divisions: [queueSlot('primary', { topic: '秋天的树叶' }), queueSlot('junior', { status: 'pending' }), queueSlot('senior', { locked: true })],
+  },
+])
+
+const loaded = (data: LessonQueue | undefined, more: Partial<Loaded<LessonQueue>> = {}): Loaded<LessonQueue> => ({
+  data,
+  error: undefined,
+  loading: false,
+  reload: vi.fn(),
+  set: vi.fn(),
+  ...more,
+})
+
+const poetryPlan = { today: '2026-11-04', days: [], cipai: [] }
+
+describe('排课', () => {
+  it('lists the lesson days after today with their topics, and the poetry club’s days', async () => {
+    fakeServer({ 'GET api/clubs/poetry/plan': ok(poetryPlan), 'GET api/topics': ok({ topics: [] }) })
+    show(<Schedule queue={loaded(QUEUE)} />)
+
+    const table = within(screen.getByRole('table', { name: '课程题目' }))
+    expect(table.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
+      '11 月 5 日（周四）秋天的树叶改大模型自己出题指定大模型自己出题',
+    ])
+    expect(screen.getByRole('button', { name: '给 11 月 5 日（周四） 初中部 指定题目' })).toBeInTheDocument()
+    // A lesson begun cannot be changed.
+    expect(screen.queryByRole('button', { name: '给 11 月 5 日（周四） 高中部 指定题目' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('table', { name: '古诗词社排期' })).toBeInTheDocument()
+  })
+
+  it('opens the topic dialog on the day and division chosen, and reads the queue again once a topic is given', async () => {
+    const queue = loaded(QUEUE)
+    const server = fakeServer({
+      'GET api/clubs/poetry/plan': ok(poetryPlan),
+      'GET api/topics': ok({ topics: [] }),
+      'PUT api/topics/2026-11-05/junior': ok({ result: 'saved' }),
+    })
+    const user = userEvent.setup()
+    show(<Schedule queue={queue} />)
+
+    await user.click(screen.getByRole('button', { name: '给 11 月 5 日（周四） 初中部 指定题目' }))
+    const dialog = within(screen.getByRole('dialog'))
+    await user.type(dialog.getByRole('textbox', { name: /题目/ }), '桥')
+    await user.click(dialog.getByRole('button', { name: '指定这个题目' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('已给')
+    expect(server.calls.find((call) => call.method === 'PUT')).toMatchObject({
+      path: 'api/topics/2026-11-05/junior',
+      body: { topic: '桥' },
+    })
+    expect(queue.reload).toHaveBeenCalled()
+  })
+
+  it('says what failed when the queue could not be read', () => {
+    fakeServer({ 'GET api/clubs/poetry/plan': ok(poetryPlan) })
+    show(<Schedule queue={loaded(undefined, { error: { status: 0, code: 'network', message: '连不上服务器，检查网络后再试。' } as never })} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('没能读取课表。')
+  })
+})

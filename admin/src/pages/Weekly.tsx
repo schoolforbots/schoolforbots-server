@@ -621,7 +621,16 @@ function WeekPicker({
   )
 }
 
-export function Weekly() {
+/**
+ * What `api/weekly` shows, as three pages, each with the week to look at: the review of the week (its numbers, the
+ * lessons, the course, the teacher, the students), the moderation (the rules to drop, what was blocked, the rules
+ * dropped) and the spend.
+ */
+export type WeeklyView = 'review' | 'moderation' | 'costs'
+
+const VIEW_NAMES: Record<WeeklyView, string> = { review: '这一周的复盘', moderation: '这一周的审核', costs: '这一周的花费' }
+
+export function Weekly({ view = 'review' }: { view?: WeeklyView }) {
   // Undefined: the last week that has ended, which the server picks.
   const [week, setWeek] = useState<string>()
   const page = useLoad<WeeklyPage>(weeklyPath(week))
@@ -635,9 +644,9 @@ export function Weekly() {
     body = (
       <Card>
         {page.error !== undefined && !page.loading ? (
-          <Failed what="这一周的复盘" reason={page.error.message} retry={page.reload} />
+          <Failed what={VIEW_NAMES[view]} reason={page.error.message} retry={page.reload} />
         ) : (
-          <Loading what="这一周的复盘" />
+          <Loading what={VIEW_NAMES[view]} />
         )}
       </Card>
     )
@@ -650,14 +659,14 @@ export function Weekly() {
       <>
         {page.error !== undefined && (
           <Card>
-            <Failed what="这一周的最新复盘（下面是上次读到的）" reason={page.error.message} retry={page.reload} />
+            <Failed what={`${VIEW_NAMES[view]}的最新数据（下面是上次读到的）`} reason={page.error.message} retry={page.reload} />
           </Card>
         )}
         {quiet(data) ? (
           <Card>
             <Empty why="这一周学校没有上课，也没有花钱：可能还没开学，或者正在放假。换一周看看。" />
           </Card>
-        ) : (
+        ) : view === 'review' ? (
           <>
             <Headline stats={data.stats} />
             <Lessons stats={data.stats} />
@@ -665,14 +674,14 @@ export function Weekly() {
               <Course page={data} />
               <Teacher stats={data.stats} />
             </div>
-            <Moderation page={data} onDropped={reload} />
-            <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
-              <Students stats={data.stats} />
-              <Cost stats={data.stats} />
-            </div>
+            <Students stats={data.stats} />
           </>
+        ) : view === 'moderation' ? (
+          <Moderation page={data} onDropped={reload} />
+        ) : (
+          <Cost stats={data.stats} />
         )}
-        <Exclusions page={data} />
+        {view === 'moderation' && <Exclusions page={data} />}
       </>
     )
   }
