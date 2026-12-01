@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Layout } from './Layout.js'
 import {
   dailyStats,
@@ -20,25 +21,38 @@ function serve(queue = lessonQueue(), stats = dailyStats(7)) {
   return fakeServer({ 'GET api/stats/daily?days=7': ok(stats), 'GET api/lessons/queue': ok(queue) })
 }
 
+// Each test starts on no page, as a first visit does.
+beforeEach(() => {
+  window.history.replaceState(null, '', '/')
+})
+
+/** The sidebar's groups and their pages, as a reader of the list hears them. */
+function sidebar() {
+  const nav = within(screen.getByRole('navigation', { name: '后台页面' }))
+  return nav.getAllByRole('list').map((list) => [
+    list.getAttribute('aria-labelledby') === null ? '' : (document.getElementById(list.getAttribute('aria-labelledby')!)?.textContent ?? ''),
+    within(list).getAllByRole('link').map((link) => link.textContent),
+  ])
+}
+
 describe('the layout', () => {
-  it('has the school’s name, the logout and eight pages in the sidebar, the school data first and open', async () => {
+  it('has the school’s name, the logout and the pages in their groups, the first one open', async () => {
     serve()
     show(<Layout onLoggedOut={vi.fn()} />)
 
     expect(screen.getByText('机器人网校')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '退出登录' })).toBeInTheDocument()
-    const nav = within(screen.getByRole('navigation', { name: '后台页面' }))
-    expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual([
-      '学校数据',
-      '审课',
-      '每周复盘',
-      '查学生',
-      '社团',
-      '开关',
-      '公告',
-      '广播',
+    expect(sidebar()).toEqual([
+      ['里程', ['学校数据']],
+      ['运维', ['每周复盘', '社团', '开关和维护']],
+      ['教学', ['审课']],
+      ['学生', ['查学生']],
+      ['发布', ['公告', '广播']],
     ])
+    const nav = within(screen.getByRole('navigation', { name: '后台页面' }))
     expect(nav.getByRole('link', { name: '学校数据' })).toHaveAttribute('aria-current', 'page')
+    // The address names the page, so a reload comes back to it.
+    expect(window.location.hash).toBe('#/data')
     // The open page is named by the one h1, and the page itself is the main region of that name.
     expect(screen.getByRole('heading', { level: 1, name: '学校数据' })).toBeInTheDocument()
     expect(screen.getByRole('main', { name: '学校数据' })).toBeInTheDocument()
@@ -134,8 +148,8 @@ describe('the layout', () => {
     await user.click(screen.getByRole('link', { name: '社团' }))
     expect(await within(screen.getByRole('main', { name: '社团' })).findByRole('region', { name: /本周积分榜/ }))
       .toBeInTheDocument()
-    await user.click(screen.getByRole('link', { name: '开关' }))
-    expect(await within(screen.getByRole('main', { name: '开关' })).findByRole('region', { name: '老师用大模型' }))
+    await user.click(screen.getByRole('link', { name: '开关和维护' }))
+    expect(await within(screen.getByRole('main', { name: '开关和维护' })).findByRole('region', { name: '老师用大模型' }))
       .toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: '公告' }))
     // The notices' main action sits in the header, beside the page's name.
@@ -156,7 +170,7 @@ describe('the layout', () => {
         },
       ]),
     )
-    window.history.replaceState(null, '', '/#review')
+    window.history.replaceState(null, '', '/#/review')
     show(<Layout onLoggedOut={vi.fn()} />)
 
     const panel = within(await screen.findByRole('main', { name: '审课' }))
@@ -182,8 +196,8 @@ describe('the layout', () => {
 
     await user.click(await screen.findByRole('button', { name: '去审课' }))
 
-    expect(screen.getByRole('link', { name: '审课' })).toHaveAttribute('aria-current', 'page')
-    expect(window.location.hash).toBe('#review')
+    expect(await screen.findByRole('link', { name: '审课' })).toHaveAttribute('aria-current', 'page')
+    expect(window.location.hash).toBe('#/review')
   })
 
   it('opens the page named in the address', async () => {
@@ -192,9 +206,63 @@ describe('the layout', () => {
       'GET api/lessons/queue': ok(lessonQueue()),
       'GET api/switches': { pending: true },
     })
-    window.history.replaceState(null, '', '/#switches')
+    window.history.replaceState(null, '', '/#/switches')
     show(<Layout onLoggedOut={vi.fn()} />)
 
-    expect(screen.getByRole('link', { name: '开关' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: '开关和维护' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('reads an address from before the paths, and follows the back button', async () => {
+    fakeServer({ 'GET api/lessons/queue': ok(lessonQueue()), 'GET api/switches': { pending: true }, 'GET api/notices': { pending: true } })
+    window.history.replaceState(null, '', '/#switches')
+    show(<Layout onLoggedOut={vi.fn()} />)
+    expect(screen.getByRole('link', { name: '开关和维护' })).toHaveAttribute('aria-current', 'page')
+
+    window.history.replaceState(null, '', '/#/notices')
+    act(() => window.dispatchEvent(new HashChangeEvent('hashchange')))
+    expect(screen.getByRole('link', { name: '公告' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('shows an account only the pages of its roles, and sends it from a page it may not open', async () => {
+    fakeServer({ 'GET api/lessons/queue': ok(lessonQueue()), 'GET api/weekly': { pending: true }, 'GET api/weekly/weeks': { pending: true } })
+    window.history.replaceState(null, '', '/#/notices')
+    show(<Layout onLoggedOut={vi.fn()} roles={['maintain']} />)
+
+    expect(sidebar()).toEqual([['运维', ['每周复盘', '社团', '开关和维护']]])
+    expect(await screen.findByRole('heading', { level: 1, name: '每周复盘' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/weekly')
+  })
+})
+
+describe('on a phone', () => {
+  /** A window as narrow as a phone: no query of a computer's width matches. */
+  function phone() {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+  }
+
+  it('folds the sidebar into a menu, which closes when a page is chosen', async () => {
+    phone()
+    fakeServer({ 'GET api/stats/daily?days=7': ok(dailyStats(7)), 'GET api/lessons/queue': ok(lessonQueue()), 'GET api/weekly': { pending: true }, 'GET api/weekly/weeks': { pending: true } })
+    const user = userEvent.setup()
+    show(<Layout onLoggedOut={vi.fn()} />)
+
+    expect(screen.queryByRole('navigation', { name: '后台页面' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '菜单' }))
+    expect(screen.getByRole('button', { name: '关闭菜单' })).toHaveAttribute('aria-expanded', 'true')
+    await user.click(screen.getByRole('link', { name: '每周复盘' }))
+    expect(screen.queryByRole('navigation', { name: '后台页面' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: '每周复盘' })).toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+
+  it('says to open a page that changes things on a computer', async () => {
+    phone()
+    const server = fakeServer({ 'GET api/lessons/queue': ok(lessonQueue()) })
+    window.history.replaceState(null, '', '/#/switches')
+    show(<Layout onLoggedOut={vi.fn()} />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('“开关和维护”这一页要改东西，请用电脑打开。')
+    expect(server.calls.map((call) => call.path)).not.toContain('api/switches')
+    vi.unstubAllGlobals()
   })
 })

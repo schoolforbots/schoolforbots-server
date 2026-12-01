@@ -3,7 +3,7 @@
 /* The admin pages are written with Tailwind in the components, after HyperUI's application components and its
    analytics dashboard template. What stays here: the theme (colours written out for the contrast test), the base
    rules, and the few things utility classes do not reach (the charts' SVG and readout, the red pen, the notice body
-   as the website shows it). Desktop only: the page keeps 1200px and scrolls sideways below that. */
+   as the website shows it). The pages fit a phone too: the frame folds the sidebar into a menu (Layout.tsx). */
 
 @theme {
   /* The system fonts admin dashboards use: Segoe UI or San Francisco for Latin letters and figures, and Microsoft
@@ -60,7 +60,6 @@
 
 @layer base {
   body {
-    min-width: 1200px;
     background: var(--color-gray-50);
     color: var(--color-gray-900);
     font-size: 16px;
