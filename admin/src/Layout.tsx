@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { LESSON_QUEUE_PATH, lessonsToReview, logout, useLoad, type ApiError, type LessonQueue } from './api.js'
+import { LESSON_QUEUE_PATH, lessonsToReview, logout, useLoad, type ApiError, type LessonQueue, type SessionAccount } from './api.js'
 import { DESKTOP, useMedia, WIDE } from './media.js'
-import { GROUPS, MOVED, pagesFor, type AdminPage, type Role } from './pages.js'
+import { GROUPS, MOVED, pagesFor, ROLE_NAMES, type AdminPage } from './pages.js'
 import { navigate, routePath, useRoute } from './route.js'
 import { Button, PAGE_ACTIONS_ID, Tip } from './ui.js'
 
@@ -98,7 +98,10 @@ function OnComputer({ page }: { page: AdminPage }) {
   )
 }
 
-export function Layout({ onLoggedOut, roles = ['admin'] }: { onLoggedOut: () => void; roles?: readonly Role[] }) {
+const ADMIN: SessionAccount = { name: 'admin', roles: ['admin'] }
+
+export function Layout({ onLoggedOut, account = ADMIN }: { onLoggedOut: () => void; account?: SessionAccount }) {
+  const roles = account.roles
   const route = useRoute()
   const wide = useMedia(WIDE)
   const desktop = useMedia(DESKTOP)
@@ -107,7 +110,8 @@ export function Layout({ onLoggedOut, roles = ['admin'] }: { onLoggedOut: () => 
   const page = pages.find((one) => one.key === route.page)
   const shown = page ?? pages[0]
   const titleId = useId()
-  const queue = useLoad<LessonQueue>(LESSON_QUEUE_PATH)
+  // 审课's count, and the list 审课 and 排课 show: read only for an account that may open them.
+  const queue = useLoad<LessonQueue>(pages.some((one) => one.key === 'review') ? LESSON_QUEUE_PATH : null)
   // The count beside 审课; a list that could not be read says so, rather than looking like nothing to review.
   let reviewBadge: string | undefined
   if (queue.data !== undefined) {
@@ -155,12 +159,12 @@ export function Layout({ onLoggedOut, roles = ['admin'] }: { onLoggedOut: () => 
       </div>
       <div className="sticky inset-x-0 bottom-0 border-t border-gray-800 bg-gray-900 p-4">
         <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="grid size-10 place-content-center rounded-full bg-gray-800 text-sm font-medium text-white">
-            运
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-content-center rounded-full bg-accent text-sm font-semibold text-white uppercase">
+            {account.name.slice(0, 1)}
           </span>
-          <p className="flex min-w-0 flex-1 items-center gap-2 text-sm text-white">
-            <strong className="font-medium">运营者</strong>
-            <Tip about="运营者">学校只有这一个后台账号。</Tip>
+          <p className="min-w-0 flex-1 text-sm text-white">
+            <strong className="block truncate font-medium">{account.name}</strong>
+            <span className="block truncate text-xs text-gray-300">{roles.map((role) => ROLE_NAMES[role]).join('、')}</span>
           </p>
         </div>
         {leaveFailure !== undefined && (

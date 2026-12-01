@@ -112,11 +112,11 @@ describe('login', () => {
     })
     const expiresAt = new Date(t.clock.now().getTime() + 12 * 3600_000).toISOString()
     // The school's time zone comes with the session: the pages show every time on the school's clock.
-    expect(res.json()).toEqual({ expiresAt, timeZone: 'Asia/Shanghai' })
+    expect(res.json()).toEqual({ expiresAt, timeZone: 'Asia/Shanghai', account: { name: 'admin', roles: ['admin'] } })
 
     const session = await t.app.inject({ method: 'GET', url: t.url('api/session'), headers: { cookie: `sfb_admin=${cookie.value}` } })
     expect(session.statusCode).toBe(200)
-    expect(session.json()).toEqual({ expiresAt, timeZone: 'Asia/Shanghai' })
+    expect(session.json()).toEqual({ expiresAt, timeZone: 'Asia/Shanghai', account: { name: 'admin', roles: ['admin'] } })
   })
 
   test('only the hash of the token is stored', async () => {

@@ -1,37 +1,50 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { login, type ApiError } from '../api.js'
+import { login, type ApiError, type Session } from '../api.js'
 import { Brand } from '../Layout.js'
 import { Button, Input, Tip } from '../ui.js'
 
+/** Where the name logged in with last is kept, so the next login on this browser starts with it. */
+const LAST_ACCOUNT = 'sfb-admin-account'
+
+function lastAccount(): string {
+  try {
+    return window.localStorage.getItem(LAST_ACCOUNT) ?? ''
+  } catch {
+    return ''
+  }
+}
+
 /**
- * The password and the one-time code from the authenticator app. `notice` says why the page is back, if it is.
- * `onLoggedIn` is given the school's time zone, which comes with the session.
+ * The account's name, its password and the one-time code from the authenticator app. `notice` says why the page is
+ * back, if it is. `onLoggedIn` is given the session: the school's time zone and who logged in.
  */
-export function Login({ onLoggedIn, notice }: { onLoggedIn: (timeZone: string) => void; notice?: string }) {
-  const ids = { password: useId(), passwordProblem: useId(), code: useId(), codeProblem: useId() }
+export function Login({ onLoggedIn, notice }: { onLoggedIn: (session: Session) => void; notice?: string }) {
+  const ids = { account: useId(), accountProblem: useId(), password: useId(), passwordProblem: useId(), code: useId(), codeProblem: useId() }
   const codeField = useRef<HTMLInputElement>(null)
   const passwordField = useRef<HTMLInputElement>(null)
+  const accountField = useRef<HTMLInputElement>(null)
+  const [account, setAccount] = useState(lastAccount)
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   // Which empty fields were sent: each says so under itself, in words (the red stays with the review marks).
-  const [missing, setMissing] = useState({ password: false, code: false })
+  const [missing, setMissing] = useState({ account: false, password: false, code: false })
   const [sending, setSending] = useState(false)
   const [refusal, setRefusal] = useState<ApiError>()
 
   async function send(event: FormEvent) {
     event.preventDefault()
     if (sending) return
-    const empty = { password: password === '', code: code.trim() === '' }
+    const empty = { account: account.trim() === '', password: password === '', code: code.trim() === '' }
     setMissing(empty)
-    if (empty.password || empty.code) {
-      ;(empty.password ? passwordField : codeField).current?.focus()
+    if (empty.account || empty.password || empty.code) {
+      ;(empty.account ? accountField : empty.password ? passwordField : codeField).current?.focus()
       return
     }
     setSending(true)
     setRefusal(undefined)
     let session
     try {
-      session = await login(password, code.trim())
+      session = await login(account.trim(), password, code.trim())
     } catch (error) {
       setRefusal(error as ApiError)
       setSending(false)
@@ -41,7 +54,12 @@ export function Login({ onLoggedIn, notice }: { onLoggedIn: (timeZone: string) =
       codeField.current?.focus()
       return
     }
-    onLoggedIn(session.timeZone)
+    try {
+      window.localStorage.setItem(LAST_ACCOUNT, session.account.name)
+    } catch {
+      // A browser that keeps nothing asks for the name every time.
+    }
+    onLoggedIn(session)
   }
 
   return (
@@ -56,12 +74,39 @@ export function Login({ onLoggedIn, notice }: { onLoggedIn: (timeZone: string) =
             <h1 id="login-title" className="text-xl font-semibold text-gray-900">
               登录
             </h1>
-            <Tip about="登录">用后台密码和验证器 App 上的数字登录。</Tip>
+            <Tip about="登录">用账号名、密码和验证器 App 上的数字登录。</Tip>
           </div>
           {notice !== undefined && (
             <p className="mt-4 rounded-md bg-gray-100 px-3 py-2 text-sm text-gray-900">{notice}</p>
           )}
           <form className="mt-6 flex flex-col gap-4" onSubmit={send} noValidate>
+            <div>
+              <label htmlFor={ids.account} className="block text-sm font-medium text-gray-700">
+                账号
+              </label>
+              <Input
+                id={ids.account}
+                ref={accountField}
+                className="mt-1 aria-invalid:border-red-400"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="例如 ops1"
+                autoFocus={account === ''}
+                value={account}
+                aria-describedby={missing.account ? ids.accountProblem : undefined}
+                aria-invalid={missing.account || undefined}
+                onChange={(event) => {
+                  setAccount(event.target.value)
+                  setMissing((now) => ({ ...now, account: false }))
+                }}
+              />
+              {missing.account && (
+                <p id={ids.accountProblem} className="mt-1.5 text-xs text-red-700">
+                  请输入账号名
+                </p>
+              )}
+            </div>
             <div>
               <label htmlFor={ids.password} className="block text-sm font-medium text-gray-700">
                 密码
@@ -72,7 +117,7 @@ export function Login({ onLoggedIn, notice }: { onLoggedIn: (timeZone: string) =
                 type="password"
                 className="mt-1 aria-invalid:border-red-400"
                 autoComplete="current-password"
-                autoFocus
+                autoFocus={account !== ''}
                 value={password}
                 aria-describedby={missing.password ? ids.passwordProblem : undefined}
                 aria-invalid={missing.password || undefined}

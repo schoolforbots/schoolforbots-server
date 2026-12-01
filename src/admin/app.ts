@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -15,10 +16,12 @@ import { ApiError } from '../registration/errors.js'
 import type { Mailer } from '../registration/mailer.js'
 import type { Clock } from '../shared/clock.js'
 import type { Env, SchoolConfig } from '../shared/config.js'
-import type { Database } from '../shared/schema.js'
+import type { AdminRole, Database } from '../shared/schema.js'
 import type { MaintenanceWatch } from '../shared/maintenance.js'
 import type { Switches } from '../shared/switches.js'
-import { hashSessionToken, newSessionToken, verifyPassword, verifyTotp } from './auth.js'
+import { accountRoutes } from './accounts.js'
+import { hashPassword, hashSessionToken, newSessionToken, verifyPassword, verifyTotp } from './auth.js'
+import { mayUse, rolesOfRoute } from './roles.js'
 import { clubRoutes } from './clubs.js'
 import { lessonRoutes } from './lessons.js'
 import { maintenanceRoutes } from './maintenance.js'
@@ -56,7 +59,7 @@ export interface AdminDeps {
  */
 export type AdminApiRoutes = (deps: AdminDeps) => FastifyPluginAsync
 
-const API_ROUTES: AdminApiRoutes[] = [switchRoutes, maintenanceRoutes, statsRoutes, lessonRoutes, weeklyRoutes, studentRoutes, conversationRoutes, noticeRoutes, broadcastRoutes, clubRoutes, poetryPlanRoutes]
+const API_ROUTES: AdminApiRoutes[] = [switchRoutes, maintenanceRoutes, statsRoutes, lessonRoutes, weeklyRoutes, studentRoutes, conversationRoutes, noticeRoutes, broadcastRoutes, clubRoutes, poetryPlanRoutes, accountRoutes]
 
 export const SESSION_COOKIE = 'sfb_admin'
 const SESSION_HOURS = 12
@@ -66,14 +69,23 @@ const API_PER_IP_PER_MINUTE = 600
 const LOCK_AFTER_FAILURES = 10
 const LOCK_MINUTES = 15
 
+/** Whose a session is: `admin` (no account row; may do everything) or an account with its roles. */
+export interface AdminAccount {
+  id: number | null
+  name: string
+  roles: ('admin' | AdminRole)[]
+}
+
 declare module 'fastify' {
   interface FastifyRequest {
     /** Set on the routes behind the session check. */
-    adminSession: { tokenHash: string; expiresAt: Date } | null
+    adminSession: ({ tokenHash: string; expiresAt: Date } & AdminAccount) | null
   }
   interface FastifyContextConfig {
     /** Set on the routes behind the session check: they count against the admin API's own rate limit. */
     adminApi?: boolean
+    /** The roles besides `admin` that may use the route (`roles.ts`). */
+    adminRoles?: readonly AdminRole[] | 'any'
   }
 }
 
@@ -132,12 +144,19 @@ function apiRoutes(deps: AdminDeps, adminPath: string): FastifyPluginAsync {
   const credentials = deps.env.admin
   if (credentials === null) throw new Error('unreachable')
 
-  // Consecutive wrong logins, from anyone. Kept in memory: a restart clears it, and so does a right login.
-  let failures = 0
-  let lockedUntil = 0
-  // The newest time step of a code that logged in. A code is good once: this and any older step are refused, so a
-  // login body that leaks cannot be sent again.
-  let lastAcceptedStep = -1
+  // Per account name: consecutive wrong logins (kept in memory: a restart clears it, and so does a right login), and
+  // the newest time step of a code that logged in. A code is good once: this and any older step are refused, so a
+  // login body that leaks cannot be sent again. Locked out, one account does not lock out the others.
+  const attempts = new Map<string, { failures: number; lockedUntil: number; lastAcceptedStep: number }>()
+  const attemptsOf = (name: string) => {
+    let entry = attempts.get(name)
+    if (entry === undefined) {
+      // A name that is no account is not kept: guessing names must not fill the memory.
+      entry = { failures: 0, lockedUntil: 0, lastAcceptedStep: -1 }
+      attempts.set(name, entry)
+    }
+    return entry
+  }
 
   const cookieOptions = { path: adminPath, httpOnly: true, secure: true, sameSite: 'strict' as const }
 
@@ -161,37 +180,62 @@ function apiRoutes(deps: AdminDeps, adminPath: string): FastifyPluginAsync {
           config: { rateLimit: { max: LOGIN_PER_IP_PER_MINUTE, timeWindow: '1 minute' } },
           schema: {
             body: Type.Object(
-              { password: Type.String({ maxLength: 500 }), code: Type.String({ maxLength: 32 }) },
+              {
+                // Left out by a page from before the accounts: `admin`.
+                account: Type.Optional(Type.String({ maxLength: 64 })),
+                password: Type.String({ maxLength: 500 }),
+                code: Type.String({ maxLength: 32 }),
+              },
               { additionalProperties: false },
             ),
           },
         },
         async (request, reply) => {
           const now = clock.now()
-          if (lockedUntil > now.getTime()) throw new ApiError(429, 'admin_locked')
+          const name = (request.body.account ?? ADMIN_NAME).trim().toLowerCase()
+          // `admin`'s credentials are in the environment; the other accounts' in the table. A name that is no account
+          // (or a disabled one) is checked against a stand-in, so the time taken does not say which names exist.
+          const row =
+            name === ADMIN_NAME
+              ? undefined
+              : await db.selectFrom('adminAccounts').selectAll().where('name', '=', name).where('disabledAt', 'is', null).executeTakeFirst()
+          const known = name === ADMIN_NAME || row !== undefined
+          const secrets =
+            name === ADMIN_NAME
+              ? { passwordHash: credentials.passwordHash, totpSecret: credentials.totpSecret }
+              : (row ?? { passwordHash: STAND_IN_HASH, totpSecret: STAND_IN_SECRET })
+          const tries = known ? attemptsOf(name) : { failures: 0, lockedUntil: 0, lastAcceptedStep: -1 }
+          if (tries.lockedUntil > now.getTime()) throw new ApiError(429, 'admin_locked')
 
-          // Both are always checked, so the time taken does not say which one was wrong. Everything up to the
-          // failure count is synchronous, so parallel requests cannot all slip in before the count rises.
-          const passwordOk = verifyPassword(request.body.password, credentials.passwordHash)
-          const step = verifyTotp(credentials.totpSecret, request.body.code, now)
-          const codeOk = step !== null && step > lastAcceptedStep
-          if (!passwordOk || !codeOk) {
-            failures += 1
-            if (failures >= LOCK_AFTER_FAILURES) {
-              failures = 0
-              lockedUntil = now.getTime() + LOCK_MINUTES * 60_000
+          // Both are always checked, so the time taken does not say which one was wrong. Everything from reading the
+          // count to raising it is synchronous, so parallel requests cannot all slip in before it rises.
+          const passwordOk = verifyPassword(request.body.password, secrets.passwordHash)
+          const step = verifyTotp(secrets.totpSecret, request.body.code, now)
+          const codeOk = step !== null && step > tries.lastAcceptedStep
+          if (!known || !passwordOk || !codeOk) {
+            tries.failures += 1
+            if (tries.failures >= LOCK_AFTER_FAILURES) {
+              tries.failures = 0
+              tries.lockedUntil = now.getTime() + LOCK_MINUTES * 60_000
             }
+            request.log.info({ account: known ? name : null, action: 'login_failed' }, 'admin login')
             throw new ApiError(401, 'admin_login_failed')
           }
-          failures = 0
-          lastAcceptedStep = step
+          tries.failures = 0
+          tries.lastAcceptedStep = step
 
           const { token, hash } = newSessionToken()
           const expiresAt = new Date(now.getTime() + SESSION_HOURS * 3_600_000)
           await db.deleteFrom('adminSessions').where('expiresAt', '<=', now).execute()
-          await db.insertInto('adminSessions').values({ tokenHash: hash, expiresAt, createdAt: now }).execute()
+          await db
+            .insertInto('adminSessions')
+            .values({ tokenHash: hash, expiresAt, createdAt: now, accountId: row?.id ?? null })
+            .execute()
+          if (row !== undefined) await db.updateTable('adminAccounts').set({ lastLoginAt: now }).where('id', '=', row.id).execute()
+          request.log.info({ account: name, action: 'login' }, 'admin login')
           reply.setCookie(SESSION_COOKIE, token, { ...cookieOptions, maxAge: SESSION_HOURS * 3600 })
-          return { expiresAt: expiresAt.toISOString(), timeZone: deps.config.timezone }
+          const account = row === undefined ? ADMIN_ACCOUNT : { id: row.id, name: row.name, roles: row.roles }
+          return { expiresAt: expiresAt.toISOString(), timeZone: deps.config.timezone, account: accountView(account) }
         },
       )
     })
@@ -199,8 +243,11 @@ function apiRoutes(deps: AdminDeps, adminPath: string): FastifyPluginAsync {
     app.register(async (authed) => {
       // Every route here counts against one limit of its own, per address, shared by the routes; the public limit
       // leaves them to it (see `isAdminApiRequest`). It comes before the session check, so it counts the refused too.
+      // Each route also takes the roles that may use it, from the one table of them (a route not in it stops the start).
       authed.addHook('onRoute', (route) => {
-        route.config = { ...route.config, adminApi: true }
+        const method = Array.isArray(route.method) ? (route.method[0] ?? 'GET') : route.method
+        const path = route.url.slice(route.prefix.length) || '/'
+        route.config = { ...route.config, adminApi: true, adminRoles: rolesOfRoute(method, path) }
       })
       // The public limit's allow list would let these through: this one has none.
       const limit = authed.rateLimit({ max: API_PER_IP_PER_MINUTE, timeWindow: '1 minute', allowList: [] })
@@ -209,20 +256,29 @@ function apiRoutes(deps: AdminDeps, adminPath: string): FastifyPluginAsync {
         const token = request.cookies[SESSION_COOKIE]
         if (typeof token !== 'string' || token === '') throw new ApiError(401, 'admin_login_required')
         const tokenHash = hashSessionToken(token)
+        // The account is read with the session every time: a role taken away, or an account disabled, holds at once.
         const row = await db
-          .selectFrom('adminSessions')
-          .select(['expiresAt'])
-          .where('tokenHash', '=', tokenHash)
-          .where('expiresAt', '>', clock.now())
+          .selectFrom('adminSessions as s')
+          .leftJoin('adminAccounts as a', 'a.id', 's.accountId')
+          .select(['s.expiresAt', 's.accountId', 'a.name', 'a.roles', 'a.disabledAt'])
+          .where('s.tokenHash', '=', tokenHash)
+          .where('s.expiresAt', '>', clock.now())
           .executeTakeFirst()
         if (row === undefined) throw new ApiError(401, 'admin_login_required')
-        request.adminSession = { tokenHash, expiresAt: row.expiresAt }
+        let account: AdminAccount
+        if (row.accountId === null) account = ADMIN_ACCOUNT
+        else if (row.name === null || row.roles === null || row.disabledAt !== null) throw new ApiError(401, 'admin_login_required')
+        else account = { id: row.accountId, name: row.name, roles: row.roles }
+        request.adminSession = { tokenHash, expiresAt: row.expiresAt, ...account }
+        const allowed = request.routeOptions.config.adminRoles
+        if (allowed === undefined || !mayUse(account.roles, allowed)) throw new ApiError(403, 'admin_forbidden')
       })
 
       // The school's time zone comes with the session: the pages show every time, and pick every day, on its clock.
       authed.get('/session', async (request) => ({
         expiresAt: request.adminSession?.expiresAt.toISOString(),
         timeZone: deps.config.timezone,
+        account: request.adminSession === null ? undefined : accountView(request.adminSession),
       }))
       authed.post('/logout', async (request, reply) => {
         if (request.adminSession !== null) {
@@ -240,6 +296,16 @@ function apiRoutes(deps: AdminDeps, adminPath: string): FastifyPluginAsync {
     })
   }
 }
+
+/** `admin`'s name: its password and code are in the environment, not in the accounts table. */
+export const ADMIN_NAME = 'admin'
+const ADMIN_ACCOUNT: AdminAccount = { id: null, name: ADMIN_NAME, roles: ['admin'] }
+// What a name that is no account is checked against: the same work as a real check, never a match.
+const STAND_IN_HASH = hashPassword(randomBytes(24).toString('base64'))
+const STAND_IN_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+
+/** An account as the pages see it. */
+const accountView = (account: AdminAccount) => ({ name: account.name, roles: account.roles })
 
 /** Whether a request URL is under the admin path (also with the path percent-encoded or in another case). */
 export function isAdminUrl(url: string, adminPath: string): boolean {

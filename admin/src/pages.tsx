@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import type { LessonQueue, Loaded } from './api.js'
+import type { LessonQueue, Loaded, Role } from './api.js'
+import { Accounts } from './pages/Accounts.js'
 import { Broadcasts } from './pages/Broadcasts.js'
 import { Clubs } from './pages/Clubs.js'
 import { Data } from './pages/Data.js'
@@ -22,7 +23,7 @@ import { Weekly } from './pages/Weekly.js'
 // are for the admin alone for now.
 
 /** A role an account may have; `admin` may open and change everything. */
-export type Role = 'admin' | 'board' | 'ops' | 'teach' | 'cs' | 'maintain'
+export type { Role }
 
 export const ROLE_NAMES: Record<Role, string> = {
   admin: '管理员',
@@ -89,6 +90,7 @@ export const PAGES: AdminPage[] = [
   { key: 'students', name: '查学生', group: 'students', editing: false, render: () => <Students /> },
   { key: 'notices', name: '公告', group: 'publishing', editing: true, render: () => <Notices /> },
   { key: 'broadcasts', name: '广播', group: 'publishing', editing: true, render: () => <Broadcasts /> },
+  { key: 'accounts', name: '账号管理', group: 'system', editing: true, render: () => <Accounts /> },
 ]
 
 /** The pages of old addresses, gone to where their parts are now. */

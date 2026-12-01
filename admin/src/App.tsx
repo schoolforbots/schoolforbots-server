@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getSession, onSessionEnded, type ApiError } from './api.js'
+import { getSession, onSessionEnded, type ApiError, type Session } from './api.js'
+import { AccountProvider } from './account.js'
 import { Failed, Loading } from './components/States.js'
 import { Layout, Waiting } from './Layout.js'
 import { Login } from './pages/Login.js'
@@ -9,8 +10,8 @@ type Stage =
   | { name: 'checking' }
   | { name: 'failed'; reason: string }
   | { name: 'login'; notice?: string }
-  /** `zone`: the school's time zone, from the session. */
-  | { name: 'in'; zone: string }
+  /** The school's time zone and who is logged in, from the session. */
+  | { name: 'in'; session: Session }
 
 /** Asks the server whether the session is still good, then shows the login page or the admin pages. */
 export function App() {
@@ -19,7 +20,7 @@ export function App() {
   const check = useCallback(() => {
     setStage({ name: 'checking' })
     getSession().then(
-      (session) => setStage({ name: 'in', zone: session.timeZone }),
+      (session) => setStage({ name: 'in', session }),
       (error: ApiError) =>
         setStage(error.status === 401 ? { name: 'login' } : { name: 'failed', reason: error.message }),
     )
@@ -53,11 +54,13 @@ export function App() {
         </Waiting>
       )
     case 'login':
-      return <Login notice={stage.notice} onLoggedIn={(zone) => setStage({ name: 'in', zone })} />
+      return <Login notice={stage.notice} onLoggedIn={(session) => setStage({ name: 'in', session })} />
     case 'in':
       return (
-        <SchoolZone value={stage.zone}>
-          <Layout onLoggedOut={() => setStage({ name: 'login' })} />
+        <SchoolZone value={stage.session.timeZone}>
+          <AccountProvider value={stage.session.account}>
+            <Layout account={stage.session.account} onLoggedOut={() => setStage({ name: 'login' })} />
+          </AccountProvider>
         </SchoolZone>
       )
   }
