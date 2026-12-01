@@ -674,6 +674,41 @@ export interface StudentRecord {
   by: 'admin' | null
 }
 
+/** A student a search found. */
+export interface FoundStudent {
+  id: number
+  displayName: string
+  ownerName: string
+  aiName: string
+  email: string
+  status: StudentStatus
+  className: string | null
+  registeredAt: string
+}
+
+/** A registration whose code was never entered: no student yet. */
+export interface FoundRegistration {
+  displayName: string
+  ownerName: string
+  aiName: string
+  email: string
+  createdAt: string
+  /** The code ran out. */
+  expired: boolean
+}
+
+/** What `api/students?q=` found: by number (and names holding it), by address, or by a part of a name. */
+export interface StudentSearch {
+  by: 'number' | 'email' | 'name'
+  /** The students of one address together. */
+  students: FoundStudent[]
+  /** Newest first. */
+  registrations: FoundRegistration[]
+  /** More were found than listed. */
+  truncated: boolean
+}
+
+export const searchPath = (q: string) => `api/students?q=${encodeURIComponent(q)}`
 export const studentPath = (id: number) => `api/students/${id}`
 export const messagesPath = (id: number, before: number | null) =>
   before === null ? `${studentPath(id)}/messages` : `${studentPath(id)}/messages?before=${before}`

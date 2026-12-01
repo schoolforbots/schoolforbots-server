@@ -129,7 +129,7 @@ describe('the layout', () => {
     expect(await within(screen.getByRole('main', { name: '每周复盘' })).findByRole('combobox', { name: '看哪一周' }))
       .toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: '查学生' }))
-    expect(within(screen.getByRole('main', { name: '查学生' })).getByRole('textbox', { name: '学号' }))
+    expect(within(screen.getByRole('main', { name: '查学生' })).getByRole('textbox', { name: '学号、名字或邮箱' }))
       .toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: '社团' }))
     expect(await within(screen.getByRole('main', { name: '社团' })).findByRole('region', { name: /本周积分榜/ }))

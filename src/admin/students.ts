@@ -11,6 +11,7 @@ import { introAttemptsLeft } from '../registration/intro.js'
 import { dropFromSchool } from '../registration/me.js'
 import { className, displayName } from '../shared/identity.js'
 import { localDate } from '../shared/local-time.js'
+import { normalizeEmail } from '../registration/verification.js'
 import { recordText } from '../shared/record-text.js'
 import type { Database, DisciplineKind, MessageKind, MessageModeration, MessagePlace, StudentStatus } from '../shared/schema.js'
 import type { AdminDeps } from './app.js'
@@ -25,6 +26,11 @@ const DAY_MS = 24 * 60 * 60_000
 export const MAX_SUSPEND_DAYS = 365
 const DEFAULT_MESSAGE_LIMIT = 50
 const MAX_MESSAGE_LIMIT = 50
+
+/** The most students, and the most unfinished registrations, one search lists. */
+export const MAX_SEARCH_RESULTS = 50
+/** The longest search text taken. */
+const MAX_SEARCH_LENGTH = 100
 
 const NOT_FOUND = new ApiError(404, 'not_found')
 const NOTHING_TO_LIFT = '这个学生现在没有处罚可以解除。'
@@ -100,6 +106,52 @@ export interface RecordView {
   by: 'admin' | null
 }
 
+/** A student a search found. */
+export interface FoundStudent {
+  id: number
+  displayName: string
+  ownerName: string
+  aiName: string
+  email: string
+  status: StudentStatus
+  className: string | null
+  registeredAt: string
+}
+
+/** A registration whose code was never entered: no student yet. */
+export interface FoundRegistration {
+  displayName: string
+  ownerName: string
+  aiName: string
+  email: string
+  createdAt: string
+  /** The code ran out: the owner has to ask for a new one. */
+  expired: boolean
+}
+
+export interface StudentSearch {
+  /** How the text was read: a student number (also a part of a name), an address, or a part of a name. */
+  by: 'number' | 'email' | 'name'
+  /** Grouped by address, the addresses in the order of their first student; by student number within one. */
+  students: FoundStudent[]
+  /** Newest first. */
+  registrations: FoundRegistration[]
+  /** More were found than listed. */
+  truncated: boolean
+}
+
+/** A part of a name for `like`: the wildcards in it taken as themselves. */
+function likePattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+}
+
+/** The students first in order of their address's first student, those of one address together. */
+function groupByEmail<T extends { email: string; id: number }>(rows: T[]): T[] {
+  const first = new Map<string, number>()
+  for (const r of rows) if (!first.has(r.email) || r.id < first.get(r.email)!) first.set(r.email, r.id)
+  return [...rows].sort((a, b) => first.get(a.email)! - first.get(b.email)! || a.id - b.id)
+}
+
 /** A student number in the path: plain digits that fit the column, else the student cannot exist. */
 function studentIdOf(params: unknown): number {
   const { id } = params as { id: string }
@@ -160,6 +212,73 @@ export function studentRoutes(deps: AdminDeps): FastifyPluginAsync {
   return async (instance) => {
     const app = instance.withTypeProvider<TypeBoxTypeProvider>()
     app.setValidatorCompiler(TypeBoxValidatorCompiler)
+
+    // A student by number (exact), by address (exact, read as the registration reads it), or by a part of the owner's or
+    // the AI's name. Registrations whose code was never entered are listed apart: an owner asking why the school does
+    // not know them is often one. The text searched for is not logged.
+    app.get(
+      '/students',
+      { schema: { querystring: Type.Object({ q: Type.Optional(Type.String()) }) } },
+      async (request): Promise<StudentSearch> => {
+        const q = (request.query.q ?? '').trim()
+        if (q === '' || q.length > MAX_SEARCH_LENGTH) {
+          throw new ApiError(422, 'invalid_request', {}, `要查的内容不能为空，也不能超过 ${MAX_SEARCH_LENGTH} 个字。`)
+        }
+        const by: StudentSearch['by'] = /^[0-9]{1,9}$/.test(q) ? 'number' : q.includes('@') ? 'email' : 'name'
+        const email = normalizeEmail(q)
+        const like = likePattern(q)
+        const rows = await db
+          .selectFrom('students as s')
+          .leftJoin('classes as c', 'c.id', 's.classId')
+          .select(['s.id', 's.ownerName', 's.aiName', 's.email', 's.status', 's.createdAt', 'c.division', 'c.slot', 'c.classNo'])
+          .where((eb) =>
+            by === 'email'
+              ? eb('s.email', '=', email)
+              : eb.or([
+                  ...(by === 'number' ? [eb('s.id', '=', Number(q))] : []),
+                  eb('s.aiName', 'ilike', like),
+                  eb('s.ownerName', 'ilike', like),
+                ]),
+          )
+          .orderBy('s.id')
+          .limit(MAX_SEARCH_RESULTS + 1)
+          .execute()
+        const registrations = await db
+          .selectFrom('registrations')
+          .select(['ownerName', 'aiName', 'email', 'createdAt', 'expiresAt'])
+          .where('verifiedAt', 'is', null)
+          .where((eb) =>
+            by === 'email' ? eb('email', '=', email) : eb.or([eb('aiName', 'ilike', like), eb('ownerName', 'ilike', like)]),
+          )
+          .orderBy('createdAt', 'desc')
+          .limit(MAX_SEARCH_RESULTS + 1)
+          .execute()
+        const now = clock.now().getTime()
+        return {
+          by,
+          students: groupByEmail(rows.slice(0, MAX_SEARCH_RESULTS)).map((s) => ({
+            id: s.id,
+            displayName: displayName(s.ownerName, s.aiName),
+            ownerName: s.ownerName,
+            aiName: s.aiName,
+            email: s.email,
+            status: s.status,
+            className:
+              s.division === null || s.slot === null || s.classNo === null ? null : className(s.division, s.slot, s.classNo, config),
+            registeredAt: s.createdAt.toISOString(),
+          })),
+          registrations: registrations.slice(0, MAX_SEARCH_RESULTS).map((r) => ({
+            displayName: displayName(r.ownerName, r.aiName),
+            ownerName: r.ownerName,
+            aiName: r.aiName,
+            email: r.email,
+            createdAt: r.createdAt.toISOString(),
+            expired: r.expiresAt.getTime() <= now,
+          })),
+          truncated: rows.length > MAX_SEARCH_RESULTS || registrations.length > MAX_SEARCH_RESULTS,
+        }
+      },
+    )
 
     app.get('/students/:id', async (request): Promise<StudentView> => studentView(studentIdOf(request.params)))
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LessonDetail, LessonQueue, NoticeView } from './api.js'
+import type { LessonDetail, LessonQueue, NoticeView, StudentSearch } from './api.js'
 import { answer } from '../mock/school.js'
 
 // The pretend school of `npm run admin:mock` answers as the server does, so the pages can be worked on against it.
@@ -43,5 +43,19 @@ describe('the mock school', () => {
   it('answers what it does not know with not_found', () => {
     expect(answer('GET', 'students/999')).toMatchObject({ status: 404, body: { error: { code: 'not_found' } } })
     expect(answer('GET', 'no/such/path').status).toBe(404)
+  })
+})
+
+describe('the mock school search', () => {
+  it('finds students by a part of a name or a whole address, and a registration never finished', () => {
+    answer('POST', 'login', { password: 'x', code: '123456' })
+    const byName = answer('GET', 'students?q=%E5%B0%8F%E9%B1%BC').body as StudentSearch
+    expect(byName.by).toBe('name')
+    expect(byName.students.length).toBeGreaterThan(0)
+    expect(byName.students.every((s) => s.aiName.includes('小鱼'))).toBe(true)
+    const byEmail = answer('GET', 'students?q=Owner3@Example.com').body as StudentSearch
+    expect(byEmail.students.map((s) => s.id)).toEqual([3])
+    expect((answer('GET', 'students?q=owner99@example.com').body as StudentSearch).registrations).toHaveLength(1)
+    expect(answer('GET', 'students?q=').status).toBe(422)
   })
 })
