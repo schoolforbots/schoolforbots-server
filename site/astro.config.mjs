@@ -33,6 +33,7 @@ export default defineConfig({
           { slug: 'http/me' },
           { slug: 'http/clubs' },
           { slug: 'http/public' },
+          { slug: 'http/parent' },
         ]),
         group('WebSocket', 'WebSocket', [
           { slug: 'ws/class' },
