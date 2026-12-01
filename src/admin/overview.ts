@@ -6,6 +6,7 @@ import { lastSeenAt, MEMBER_STATUSES } from '../shared/db.js'
 import { addDaysToDate, atLocalTime, localDate, startOfLocalDay } from '../shared/local-time.js'
 import { allMaintenanceDays } from '../shared/maintenance.js'
 import type { Database, StudentStatus } from '../shared/schema.js'
+import { compareVersions } from '../shared/version.js'
 
 // The school as it stands now, at the top of the school-data page: everyone ever registered, by status; the owners
 // behind them, one an email address; today's sign-ups; each slot's seats, waitlist and classes; who has come lately
@@ -47,7 +48,11 @@ export interface SchoolOverview {
   }
   returns: { reEnrolled: number; newStudents: number; newStudentsSameIp: number }
   /** The plugins of the students in school, the most used first. */
-  plugins: { pluginType: string; pluginVersion: string; students: number }[]
+  /**
+   * The plugins the students in school use now, as their last connection said (`students.seen_plugin_*`); a student
+   * not seen since that was noted has both null (not known). Most students first, then by type, the newest version first.
+   */
+  plugins: { pluginType: string | null; pluginVersion: string | null; students: number }[]
 }
 
 export async function schoolOverview(db: Kysely<Database>, config: SchoolConfig, now: Date): Promise<SchoolOverview> {
@@ -131,15 +136,23 @@ export async function schoolOverview(db: Kysely<Database>, config: SchoolConfig,
     .where('status', '=', 'active')
     .executeTakeFirstOrThrow()
 
-  const plugins = await db
-    .selectFrom('students')
-    .select(['pluginType', 'pluginVersion', count().as('students')])
-    .where('status', 'in', [...MEMBER_STATUSES])
-    .groupBy(['pluginType', 'pluginVersion'])
-    .orderBy(sql`count(*)`, 'desc')
-    .orderBy('pluginType')
-    .orderBy('pluginVersion', 'desc')
-    .execute()
+  const plugins = (
+    await db
+      .selectFrom('students')
+      .select(['seenPluginType', 'seenPluginVersion', count().as('students')])
+      .where('status', 'in', [...MEMBER_STATUSES])
+      .groupBy(['seenPluginType', 'seenPluginVersion'])
+      .execute()
+  )
+    .map((p) => ({ pluginType: p.seenPluginType, pluginVersion: p.seenPluginVersion, students: Number(p.students) }))
+    .sort(
+      (a, b) =>
+        b.students - a.students ||
+        // The known before the not known, then by type, then the newest version first.
+        Number(a.pluginType === null) - Number(b.pluginType === null) ||
+        (a.pluginType ?? '').localeCompare(b.pluginType ?? '', 'en') ||
+        compareVersions(b.pluginVersion ?? '', a.pluginVersion ?? ''),
+    )
 
   const returns = await db
     .selectFrom('studentReturns')
@@ -168,6 +181,6 @@ export async function schoolOverview(db: Kysely<Database>, config: SchoolConfig,
       newStudents: Number(returns.newStudents),
       newStudentsSameIp: Number(returns.newStudentsSameIp),
     },
-    plugins: plugins.map((p) => ({ pluginType: p.pluginType, pluginVersion: p.pluginVersion, students: Number(p.students) })),
+    plugins,
   }
 }

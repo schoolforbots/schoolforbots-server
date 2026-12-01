@@ -576,7 +576,8 @@ describe('the school data page', () => {
             returns: { reEnrolled: 15, newStudents: 6, newStudentsSameIp: 4 },
             plugins: [
               { pluginType: 'openclaw', pluginVersion: '1.2.0', students: 900 },
-              { pluginType: 'openclaw', pluginVersion: '1.1.0', students: 220 },
+              { pluginType: 'openclaw', pluginVersion: '1.1.0', students: 140 },
+              { pluginType: null, pluginVersion: null, students: 80 },
             ],
           }),
         }),
@@ -621,7 +622,8 @@ describe('the school data page', () => {
     const plugins = within(overview.getByRole('region', { name: '在校学生用的插件' }))
     expect(plugins.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
       'openclaw1.2.090080.4%',
-      'openclaw1.1.022019.6%',
+      'openclaw1.1.014012.5%',
+      '还不知道—807.1%',
     ])
   })
 })

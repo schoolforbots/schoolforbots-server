@@ -78,7 +78,8 @@ export interface SchoolOverview {
    * registered with the email of one who had left, and how many of those from the same address.
    */
   returns: { reEnrolled: number; newStudents: number; newStudentsSameIp: number }
-  plugins: { pluginType: string; pluginVersion: string; students: number }[]
+  /** As the students' last connection said; both null for those not seen since it was noted. */
+  plugins: { pluginType: string | null; pluginVersion: string | null; students: number }[]
 }
 
 export interface DailyStats {
@@ -526,10 +527,11 @@ export interface WeeklyStats {
     /** Answered over called, 0 to 1. */
     rate: number
     byDivision: Record<Division, { called: number; answered: number }>
-    byPlugin: { type: string; version: string; called: number; answered: number }[]
+    /** Both null: not known (a session before the plugin was noted). */
+    byPlugin: { type: string | null; version: string | null; called: number; answered: number }[]
   }
   questions: { total: number; segmentsWithAnswer: number; segmentsWithout: number }
-  reconnects: { type: string; version: string; count: number }[]
+  reconnects: { type: string | null; version: string | null; count: number }[]
   lessons: { studyHallsForUnreviewed: number; edits: number; segmentRewrites: number; lessonRewrites: number }
   teacher: { llmFailures: number; fallbacks: number; blockedLines: number; refusals: number }
   moderation: {

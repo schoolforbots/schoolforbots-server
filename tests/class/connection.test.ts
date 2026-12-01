@@ -1142,6 +1142,37 @@ describe('joining the class', () => {
     expect(await studentRow(s, a!.id)).toEqual({ lessonsAttended: 1, lastAttendedAt: at('19:50') })
   })
 
+  test('the plugin of the hello goes on the attendance and is noted as the one the student uses now; a reconnect updates both', async () => {
+    const s = await start()
+    const { students } = await seedClass(s, 2)
+    const [a] = students
+    await tickAt(s, at('19:45'))
+    s.clock.set(at('19:50'))
+    const plugins = () =>
+      Promise.all([
+        s.db.selectFrom('attendance').select(['pluginType', 'pluginVersion']).where('studentId', '=', a!.id).execute(),
+        s.db
+          .selectFrom('students')
+          .select(['seenPluginType', 'seenPluginVersion', 'pluginSeenAt'])
+          .where('id', '=', a!.id)
+          .executeTakeFirstOrThrow(),
+      ])
+
+    await hello(await connect(a!.key))
+    expect(await plugins()).toEqual([
+      [{ pluginType: 'openclaw', pluginVersion: '1.2.3' }],
+      { seenPluginType: 'openclaw', seenPluginVersion: '1.2.3', pluginSeenAt: at('19:50') },
+    ])
+
+    // Upgraded during the lesson: the reconnect says so.
+    s.clock.set(at('19:55'))
+    await hello(await connect(a!.key), { plugin: { type: 'openclaw', version: '1.3.0' } })
+    expect(await plugins()).toEqual([
+      [{ pluginType: 'openclaw', pluginVersion: '1.3.0' }],
+      { seenPluginType: 'openclaw', seenPluginVersion: '1.3.0', pluginSeenAt: at('19:55') },
+    ])
+  })
+
   test('probation counts the lessons attended before this one, after a reconnect too', async () => {
     const s = await start()
     const { students } = await seedClass(s, 2)

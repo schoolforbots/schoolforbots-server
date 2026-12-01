@@ -14,6 +14,7 @@ import type { RateWindow } from '../shared/rate-window.js'
 import type { Database } from '../shared/schema.js'
 import { squareWindow } from './hours.js'
 import type { Person, Square, SquareClosing, SquareConnection, SquareErrorCode, SquareMessage, SquareResult } from './square.js'
+import { notePluginSeen } from '../shared/plugin-seen.js'
 
 // One student's WebSocket connection to the square, from the upgrade to the close, written after the club's
 // (src/club/connection.ts): hello and its deadline, the checks at the door, welcome, handing each later message to the
@@ -274,6 +275,16 @@ export function serveSquareConnection(
       },
     })
     log.info({ studentId, present: got.present.length }, 'student came to the square')
+    await notePlugin(hello.plugin)
+  }
+
+  /** Notes the plugin the hello named as the one the student uses now; a failure only logged, the student stays in. */
+  async function notePlugin(plugin: { type: string; version: string }): Promise<void> {
+    try {
+      await notePluginSeen(db, studentId, plugin, clock.now())
+    } catch (err) {
+      log.warn({ err, studentId }, 'could not note the plugin the student uses')
+    }
   }
 
   async function onFrame(data: RawData, withinRate: boolean): Promise<void> {

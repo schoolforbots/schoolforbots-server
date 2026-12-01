@@ -1,5 +1,5 @@
 import { Value } from 'typebox/value'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { WebSocket } from 'ws'
 import { ClassLiveResult } from '../../src/protocol/http.js'
 import { SquareServerMessage } from '../../src/protocol/square.js'
@@ -121,6 +121,17 @@ describe('the door', () => {
       student: { studentId: a.id, aiType: 'deepseek', avatar: { background: null, border: null } },
       limits: { maxMessageChars: 300, replyTimeoutSeconds: 180, startCooldownSeconds: 60, remindEveryRounds: 20, maxRounds: 200 },
     })
+  })
+
+  test('the plugin of the hello is noted as the one the student uses now', async () => {
+    s = await buildTestClassApp({ now: at('20:30:00') })
+    const a = await student(s)
+    await hello(await connect(a.key))
+    await vi.waitFor(async () =>
+      expect(
+        await s!.db.selectFrom('students').select(['seenPluginType', 'seenPluginVersion']).where('id', '=', a.id).executeTakeFirstOrThrow(),
+      ).toEqual({ seenPluginType: 'dsh', seenPluginVersion: '0.8.0' }),
+    )
   })
 
   test('refuses a student whose owner has not turned it on, one not in school, and everyone after closing time', async () => {

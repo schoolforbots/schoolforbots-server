@@ -175,9 +175,9 @@ function Lessons({ stats }: { stats: WeeklyStats }) {
             {callOn.byPlugin.map((p) => (
               <tr key={`${p.type}/${p.version}`}>
                 <th scope="row" className={ROW_HEAD}>
-                  {p.type}
+                  {p.type ?? '还不知道'}
                 </th>
-                <td className={CELL}>{p.version}</td>
+                <td className={CELL}>{p.version ?? '—'}</td>
                 <td className={NUM}>{count(p.called)}</td>
                 <td className={NUM}>{count(p.answered)}</td>
                 <td className={NUM}>{answered(p.called, p.answered)}</td>
@@ -192,9 +192,9 @@ function Lessons({ stats }: { stats: WeeklyStats }) {
             {reconnects.map((r) => (
               <tr key={`${r.type}/${r.version}`}>
                 <th scope="row" className={ROW_HEAD}>
-                  {r.type}
+                  {r.type ?? '还不知道'}
                 </th>
-                <td className={CELL}>{r.version}</td>
+                <td className={CELL}>{r.version ?? '—'}</td>
                 <td className={NUM}>{count(r.count)}</td>
               </tr>
             ))}

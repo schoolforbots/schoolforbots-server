@@ -77,8 +77,16 @@ export interface StudentsTable {
   status: StudentStatus
   classId: number | null
   aiId: string
+  /** The plugin it registered with; never changed since. */
   pluginType: string
   pluginVersion: string
+  /**
+   * The plugin it uses now, as its last connection to the class, the square or the club said, and when that was
+   * written (migration 0031); all null for a student not seen since.
+   */
+  seenPluginType: Generated<string | null>
+  seenPluginVersion: Generated<string | null>
+  pluginSeenAt: Generated<Date | null>
   referrerId: number | null
   keyHash: string
   registrationIp: string
@@ -555,6 +563,9 @@ export interface AttendanceTable {
   firstSeenAt: Date
   /** How many times the student connected to this class. */
   connections: Generated<number>
+  /** The plugin the student's last connection to this session said it is (migration 0031); null before. */
+  pluginType: Generated<string | null>
+  pluginVersion: Generated<string | null>
 }
 
 /** What a message was blocked for: a moderator category, or the second layer's review. */
