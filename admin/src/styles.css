@@ -56,6 +56,20 @@
   --color-indigo-700: #4338ca;
   --color-blue-100: #dbeafe;
   --color-blue-700: #1d4ed8;
+  /* The hues of the stat tiles (ui.tsx tileClass): each a strong shade for the tile's top edge and its name, and a
+     pale wash behind it. The names are 4.5:1 or more on their wash. */
+  --color-hue-teal: #0f5f6b;
+  --color-hue-teal-wash: #e7f4f6;
+  --color-hue-sky: #0b5a8a;
+  --color-hue-sky-wash: #e8f3fb;
+  --color-hue-violet: #5b3aa8;
+  --color-hue-violet-wash: #f1edfb;
+  --color-hue-amber: #8a4a07;
+  --color-hue-amber-wash: #fdf3e3;
+  --color-hue-rose: #9f1d47;
+  --color-hue-rose-wash: #fceef2;
+  --color-hue-emerald: #0f6447;
+  --color-hue-emerald-wash: #e8f6ef;
 }
 
 @layer base {
@@ -331,3 +345,43 @@
   list-style: disc;
 }
 
+
+/* A stat tile: its hue along the top and washed behind it, fading to white, and its name in the hue. */
+.tile {
+  border-top: 4px solid var(--tile);
+  background: linear-gradient(180deg, var(--tile-wash), #ffffff 70%);
+}
+.tile .tile-label {
+  color: var(--tile);
+}
+.tile-teal { --tile: var(--color-hue-teal); --tile-wash: var(--color-hue-teal-wash); }
+.tile-sky { --tile: var(--color-hue-sky); --tile-wash: var(--color-hue-sky-wash); }
+.tile-violet { --tile: var(--color-hue-violet); --tile-wash: var(--color-hue-violet-wash); }
+.tile-amber { --tile: var(--color-hue-amber); --tile-wash: var(--color-hue-amber-wash); }
+.tile-rose { --tile: var(--color-hue-rose); --tile-wash: var(--color-hue-rose-wash); }
+.tile-emerald { --tile: var(--color-hue-emerald); --tile-wash: var(--color-hue-emerald-wash); }
+
+/* A section's heading on a page: a short bar of the accent before it. */
+main section > h2.text-xl,
+main section > div > h2.text-xl {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+main section > h2.text-xl::before,
+main section > div > h2.text-xl::before {
+  content: '';
+  width: 4px;
+  height: 1.1em;
+  border-radius: 2px;
+  background: var(--color-accent);
+  flex: none;
+}
+
+/* A readout with no day to show keeps the size of the hidden, rather than its own width beside the chart's edge. */
+.chart-readout.visually-hidden {
+  min-width: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+}

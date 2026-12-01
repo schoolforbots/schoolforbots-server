@@ -310,7 +310,7 @@ function Profile({ student, onChanged }: { student: Student; onChanged: (student
           {STATUS_NAMES[student.status]}
         </Badge>
       </div>
-      <div className="grid grid-cols-2 gap-x-10 px-6 py-3">
+      <div className="grid grid-cols-1 gap-x-10 px-4 py-3 md:grid-cols-2 md:px-6">
         {facts.map((column, k) => (
           <dl key={k} className="divide-y divide-gray-100 text-sm">
             {column.map(([term, value]) => (

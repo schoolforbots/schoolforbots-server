@@ -323,7 +323,7 @@ function BroadcastEditor({
                 ) : classes.length === 0 ? (
                   <p className="mt-1 text-sm text-gray-600">还没有班级。</p>
                 ) : (
-                  <div className="mt-1 grid grid-cols-3 gap-2">
+                  <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {classes.map((c) => (
                       <Checkbox
                         key={c.id}

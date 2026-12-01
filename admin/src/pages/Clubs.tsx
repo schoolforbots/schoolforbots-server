@@ -4,7 +4,7 @@ import { LineChart, type Series } from '../components/LineChart.js'
 import { Empty, Failed, Loading } from '../components/States.js'
 import { CELL, DataTable, NUM, NumberTable, ROW_HEAD } from '../components/Tables.js'
 import { clockTime, count, dayName, percent, weekdayOf, weekMoment } from '../labels.js'
-import { Badge, Button, Card, PageActions, Segmented, Tip, type Tone } from '../ui.js'
+import { Badge, Button, Card, PageActions, Segmented, Tip, TILE_LABEL, tileClass, type Tone } from '../ui.js'
 import { PoetryPlanCard } from './PoetryPlan.js'
 
 // The clubs page: a tab for each club, since each has numbers of its own. The poetry club's is its days ahead (`PoetryPlan.tsx`). Doudizhu's: today so far and yesterday next
@@ -39,20 +39,20 @@ function change(now: number, before: number, weekday: string) {
 function Tiles({ labelId, day, before, members }: { labelId: string; day: ClubDay; before: ClubDay; members?: number }) {
   const weekday = weekdayOf(day.date)
   return (
-    <div className="mt-4 grid grid-cols-4 gap-4">
-      {TILES.map((tile) => {
+    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {TILES.map((tile, i) => {
         const now = day[tile.key]
         const then = before[tile.key]
         const tone: Tone = now === then ? 'gray' : now > then ? 'green' : 'red'
         return (
           <article
             key={tile.key}
-            className="flex flex-col gap-3 lift rounded-lg border border-gray-200 bg-white p-5"
+            className={`flex flex-col gap-3 ${tileClass(i)}`}
             role="group"
             aria-labelledby={`${labelId}-${tile.key}`}
           >
             <div className="flex items-start justify-between gap-2">
-              <strong id={`${labelId}-${tile.key}`} className="block text-sm font-medium text-gray-600">
+              <strong id={`${labelId}-${tile.key}`} className={TILE_LABEL}>
                 {tile.label}
               </strong>
               <Badge tone={tone} className="rounded-sm px-1.5">
@@ -73,12 +73,12 @@ function Tiles({ labelId, day, before, members }: { labelId: string; day: ClubDa
       })}
       {members !== undefined && (
         <article
-          className="flex flex-col gap-3 lift rounded-lg border border-gray-200 bg-white p-5"
+          className={`flex flex-col gap-3 ${tileClass('emerald')}`}
           role="group"
           aria-labelledby={`${labelId}-members`}
         >
           <div className="flex items-center gap-2">
-            <strong id={`${labelId}-members`} className="block text-sm font-medium text-gray-600">
+            <strong id={`${labelId}-members`} className={TILE_LABEL}>
               现在的社员
             </strong>
             <Tip about="现在的社员">退社会删掉记录，所以退社人数算不出来。</Tip>
@@ -305,7 +305,7 @@ function Doudizhu() {
       <SameAddress page={data} />
       <Conduct page={data} />
       <section aria-labelledby={rangeId}>
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 id={rangeId} className="text-xl font-bold text-gray-900">
             最近 {shown} 天
           </h2>

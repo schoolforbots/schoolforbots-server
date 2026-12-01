@@ -2,8 +2,9 @@ import type { ReactNode } from 'react'
 import { TBODY, TH } from '../ui.js'
 
 // The pages' tables of numbers, as HyperUI's tables: a heavier rule under the header, hairlines between rows, the
-// caption above as the table's title and its name, numbers on the right in figures of one width. A row's cells take
-// the classes `ROW_HEAD`, `CELL` and `NUM` below.
+// caption above as the table's title and its name, numbers on the right in figures of one width. A wide table keeps
+// room for its words on a phone and scrolls sideways in its card, rather than folding them a character a line. A
+// row's cells take the classes `ROW_HEAD`, `CELL` and `NUM` below.
 
 /** The first cell of a row, naming it. */
 export const ROW_HEAD = 'px-3 py-2 text-left font-medium text-gray-900'
@@ -36,7 +37,7 @@ export function DataTable({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className={`text-sm ${wide ? 'w-full' : 'min-w-full'}`}>
+      <table className={`text-sm ${wide ? 'w-full min-w-[32rem]' : 'min-w-full'}`}>
         <caption className={quietCaption ? 'visually-hidden' : CAPTION}>{caption}</caption>
         {/* The heavier rule under the header, as HyperUI's divide-y-2, without one above it under the caption. */}
         <thead className="border-b-2 border-gray-200">
@@ -65,10 +66,10 @@ export function NumberTable({ caption, rows }: { caption: string; rows: [string,
       <tbody className={TBODY}>
         {rows.map(([label, value]) => (
           <tr key={label}>
-            <th scope="row" className="py-2.5 pr-3 text-left font-normal text-gray-700">
+            <th scope="row" className="min-w-[7em] py-2.5 pr-3 text-left font-normal text-gray-700">
               {label}
             </th>
-            <td className="py-2.5 pl-3 text-right font-medium whitespace-nowrap text-gray-900 tabular-nums">{value}</td>
+            <td className="py-2.5 pl-3 text-right font-medium text-gray-900 tabular-nums">{value}</td>
           </tr>
         ))}
       </tbody>
