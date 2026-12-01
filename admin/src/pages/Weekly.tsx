@@ -11,6 +11,7 @@ import {
   type SuggestedRule,
   type WeeklyPage,
   type WeeklyStats,
+  type Weeks,
 } from '../api.js'
 import { Confirm } from '../components/Confirm.js'
 import { Empty, Failed, Loading } from '../components/States.js'
@@ -18,6 +19,7 @@ import { CELL, DataTable, NUM, NumberTable, ROW_HEAD } from '../components/Table
 import { useFocusOnMount } from '../focus.js'
 import {
   addDays,
+  clockTime,
   count,
   dayMoment,
   dayName,
@@ -35,7 +37,8 @@ import { useSchoolZone } from '../zone.js'
 // 每周复盘: one week, Monday to Sunday, in the six parts of the review (上课, 课程, 老师, 审核, 学生, 花费), as tables
 // and numbers, then every rule dropped so far. A week is reviewed on the Monday after it; until then its numbers are
 // counted as they stand and the model's two items are not there yet. Each of the two can also fail on its own, and
-// the page says why. Dropping a suggested rule asks first, and then says what it took back.
+// the page says why. The week going on can be picked too (本周（到现在）): its numbers so far, as of the time shown,
+// counted again every 30 minutes, with no model's items. Dropping a suggested rule asks first, and then says what it took back.
 //
 // Drawn as HyperUI's analytics dashboard: a bar with the week picker, a row of stat cards with the week's headline
 // numbers, then the six parts as cards, two of the shorter ones side by side, with HyperUI's tables and badges.
@@ -545,24 +548,28 @@ function Exclusions({ page }: { page: WeeklyPage }) {
 
 function WeekPicker({
   shown,
-  reviewed,
-  known,
+  page,
   weeks,
   onPick,
 }: {
   shown: string | undefined
-  /** Whether the week shown has a review. */
-  reviewed: boolean
-  /** Whether the week shown has been read: its review state is known. */
-  known: boolean
-  weeks: Loaded<{ weeks: string[] }>
+  /** The week shown, once read. */
+  page: WeeklyPage | undefined
+  weeks: Loaded<Weeks>
   onPick: (monday: string) => void
 }) {
   const pickerId = useId()
+  const zone = useSchoolZone()
   const listed = weeks.data?.weeks ?? []
-  const options = [...new Set([...listed, ...(shown === undefined ? [] : [shown])])].sort().reverse()
+  const current = weeks.data?.current
+  const options = [...new Set([...listed, ...(current === undefined ? [] : [current]), ...(shown === undefined ? [] : [shown])])]
+    .sort()
+    .reverse()
   if (options.length === 0 && weeks.error === undefined) return null
+  const reviewed = page?.suggestions != null
+  const known = page !== undefined
   const notReviewed = (monday: string) => !listed.includes(monday) && !(monday === shown && reviewed)
+  const asOf = page?.countedAt == null ? null : clockTime(page.countedAt, zone)
 
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 lift rounded-lg border border-gray-200 bg-white px-6 py-4">
@@ -579,17 +586,21 @@ function WeekPicker({
           >
             {options.map((monday) => (
               <option key={monday} value={monday}>
-                {weekName(monday)}
-                {notReviewed(monday) ? '（还没复盘）' : ''}
+                {monday === current ? '本周（到现在）' : weekName(monday)}
+                {monday !== current && notReviewed(monday) ? '（还没复盘）' : ''}
               </option>
             ))}
           </select>
-          {known && <Badge tone={reviewed ? 'green' : 'yellow'}>{reviewed ? '已复盘' : '还没复盘'}</Badge>}
+          {known && page.current && <Badge tone="blue">本周还没过完</Badge>}
+          {known && !page.current && <Badge tone={reviewed ? 'green' : 'yellow'}>{reviewed ? '已复盘' : '还没复盘'}</Badge>}
+          {known && page.current && asOf !== null && <span className="text-sm text-gray-700">{`截至 ${asOf}`}</span>}
           {known && (
             <Tip about="复盘">
-              {reviewed
-                ? '这一周已经复盘，下面的数字是复盘时算好存下的。'
-                : '这一周还没有复盘，下面的数字是现在算的。大模型的两项建议，要等每周一 0 点复盘上一周时才有。'}
+              {page.current
+                ? '本周还没过完，下面是本周一到“截至”那一刻的数，每 30 分钟重算一次。大模型的两项建议，要等下周一 0 点复盘本周时才有。'
+                : reviewed
+                  ? '这一周已经复盘，下面的数字是复盘时算好存下的。'
+                  : '这一周还没有复盘，下面的数字是现在算的。大模型的两项建议，要等每周一 0 点复盘上一周时才有。'}
             </Tip>
           )}
         </div>
@@ -610,7 +621,7 @@ export function Weekly() {
   // Undefined: the last week that has ended, which the server picks.
   const [week, setWeek] = useState<string>()
   const page = useLoad<WeeklyPage>(weeklyPath(week))
-  const weeks = useLoad<{ weeks: string[] }>(WEEKS_PATH)
+  const weeks = useLoad<Weeks>(WEEKS_PATH)
   // The answer kept while another week is read is not that week's.
   const data = week === undefined || page.data?.stats.weekStart === week ? page.data : undefined
   const shown = week ?? data?.stats.weekStart
@@ -664,13 +675,7 @@ export function Weekly() {
 
   return (
     <div className="space-y-6">
-      <WeekPicker
-        shown={shown}
-        reviewed={data?.suggestions != null}
-        known={data !== undefined}
-        weeks={weeks}
-        onPick={setWeek}
-      />
+      <WeekPicker shown={shown} page={data} weeks={weeks} onPick={setWeek} />
       {body}
     </div>
   )

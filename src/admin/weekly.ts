@@ -6,10 +6,12 @@ import { excludeRule } from '../discipline/revoke.js'
 import { ApiError } from '../registration/errors.js'
 import type { Database } from '../shared/schema.js'
 import type { StoredSuggestions, WeeklySuggestions } from '../weekly/review.js'
-import { isWeekStart, lastCompletedWeek, weeklyStats, type StoredStats, type WeeklyStats } from '../weekly/stats.js'
+import { currentWeek, isWeekStart, lastCompletedWeek, weeklyStats, type StoredStats, type WeeklyStats } from '../weekly/stats.js'
 import type { AdminDeps } from './app.js'
 
 // The weekly review page: a week's numbers and the model's suggestions, the rules dropped so far, and dropping one.
+// The week going on can be read too: its numbers so far, counted at most every `CURRENT_WEEK_MS` and kept in memory
+// in between, with no suggestions (the model reviews a week on the Monday after it). A reviewed week is read as stored.
 // A stored review names students' lines by id: they are read with it, and a line purged since (past the messages'
 // retention) is left out. The log names the kind of a dropped rule and what dropping it took back, never the rule.
 
@@ -25,8 +27,15 @@ export interface ShownRule extends Omit<WeeklySuggestions['removeRules'][number]
   examples: ShownLine[]
 }
 
+/** How long the numbers of the week going on are kept before they are counted again. */
+export const CURRENT_WEEK_MS = 30 * 60_000
+
 export interface WeeklyPage {
   stats: WeeklyStats
+  /** Whether the week is the one going on: its numbers are so far. */
+  current: boolean
+  /** When the numbers were counted, for a week not reviewed (the week going on, or a review that did not happen); null for a reviewed week, whose numbers are the ones stored then. */
+  countedAt: string | null
   /** Null when the week has no review yet: its numbers are then counted as they stand. */
   suggestions: {
     removeRules: ShownRule[] | null
@@ -81,8 +90,23 @@ export function weeklyRoutes(deps: AdminDeps): FastifyPluginAsync {
     const app = instance.withTypeProvider<TypeBoxTypeProvider>()
     app.setValidatorCompiler(TypeBoxValidatorCompiler)
 
+    // The numbers of the week going on, as last counted.
+    let thisWeek: { weekStart: string; countedAt: Date; stats: Promise<WeeklyStats> } | null = null
+    const thisWeeksStats = (weekStart: string, now: Date) => {
+      if (thisWeek === null || thisWeek.weekStart !== weekStart || now.getTime() - thisWeek.countedAt.getTime() >= CURRENT_WEEK_MS) {
+        const entry = { weekStart, countedAt: now, stats: weeklyStats(db, config, weekStart) }
+        thisWeek = entry
+        // A count that failed is not kept.
+        entry.stats.catch(() => {
+          if (thisWeek === entry) thisWeek = null
+        })
+      }
+      return thisWeek
+    }
+
     app.get('/weekly', { schema: { querystring: WeeklyQuery } }, async (request): Promise<WeeklyPage> => {
-      const weekStart = request.query.weekStart ?? lastCompletedWeek(clock.now(), config.timezone)
+      const now = clock.now()
+      const weekStart = request.query.weekStart ?? lastCompletedWeek(now, config.timezone)
       if (!isWeekStart(weekStart)) throw new ApiError(400, 'invalid_request', {}, NOT_A_MONDAY)
       const review = await db
         .selectFrom('weeklyReviews')
@@ -95,19 +119,23 @@ export function weeklyRoutes(deps: AdminDeps): FastifyPluginAsync {
         .orderBy('createdAt', 'desc')
         .orderBy('id', 'desc')
         .execute()
-      const page =
-        review === undefined
-          ? { stats: await weeklyStats(db, config, weekStart), suggestions: null }
-          : await shown(db, review.stats, review.suggestions)
+      const current = weekStart === currentWeek(now, config.timezone)
+      let page: Pick<WeeklyPage, 'stats' | 'suggestions' | 'countedAt'>
+      if (review !== undefined) page = { ...(await shown(db, review.stats, review.suggestions)), countedAt: null }
+      else if (current) {
+        const counted = thisWeeksStats(weekStart, now)
+        page = { stats: await counted.stats, suggestions: null, countedAt: counted.countedAt.toISOString() }
+      } else page = { stats: await weeklyStats(db, config, weekStart), suggestions: null, countedAt: now.toISOString() }
       return {
         ...page,
+        current,
         exclusions: exclusions.map((e) => ({ kind: e.kind, value: e.value, createdAt: e.createdAt.toISOString() })),
       }
     })
 
     app.get('/weekly/weeks', async () => {
       const rows = await db.selectFrom('weeklyReviews').select('weekStart').orderBy('weekStart', 'desc').execute()
-      return { weeks: rows.map((r) => r.weekStart) }
+      return { weeks: rows.map((r) => r.weekStart), current: currentWeek(clock.now(), config.timezone) }
     })
 
     app.post('/exclusions', { schema: { body: ExclusionBody } }, async (request) => {

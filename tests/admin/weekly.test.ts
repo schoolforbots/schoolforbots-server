@@ -79,7 +79,9 @@ test('without a review, the last week’s numbers are counted as they stand and 
   const res = await get('api/weekly')
   expect(res.statusCode).toBe(200)
   const body = res.json()
-  expect(Object.keys(body).sort()).toEqual(['exclusions', 'stats', 'suggestions'])
+  expect(Object.keys(body).sort()).toEqual(['countedAt', 'current', 'exclusions', 'stats', 'suggestions'])
+  expect(body.current).toBe(false)
+  expect(body.countedAt).toBe(NOW.toISOString())
   expect(body.stats).toEqual(JSON.parse(JSON.stringify(await weeklyStats(t.db, t.config, WEEK))))
   expect(body.stats.weekStart).toBe(WEEK)
   expect(body.stats.moderation.topRules).toEqual([{ rule: WORD, kind: 'word', count: 1 }])
@@ -142,18 +144,51 @@ test('a stored review is shown as it was stored, with the lines of its examples'
 
 test('the weeks with a review, newest first', async () => {
   await start()
-  expect((await get('api/weekly/weeks')).json()).toEqual({ weeks: [] })
+  expect((await get('api/weekly/weeks')).json()).toEqual({ weeks: [], current: '2026-11-02' })
   const failures = { removeRules: '大模型暂时调不通', directions: '大模型的回复格式不对' }
   for (const weekStart of ['2026-10-12', WEEK, '2026-10-19']) {
     const stats = JSON.stringify(storedStats(await weeklyStats(t.db, t.config, weekStart)))
     const suggestions = JSON.stringify({ removeRules: null, directions: null, failures })
     await t.db.insertInto('weeklyReviews').values({ weekStart, stats, suggestions, createdAt: NOW }).execute()
   }
-  expect((await get('api/weekly/weeks')).json()).toEqual({ weeks: [WEEK, '2026-10-19', '2026-10-12'] })
+  expect((await get('api/weekly/weeks')).json()).toEqual({ weeks: [WEEK, '2026-10-19', '2026-10-12'], current: '2026-11-02' })
 
   // A stored review whose model tasks both failed: each says why.
   const body = (await get('api/weekly?weekStart=2026-10-19')).json()
   expect(body.suggestions).toEqual({ removeRules: null, directions: null, failures })
+  // The numbers are the stored ones: no time they were counted at.
+  expect([body.current, body.countedAt]).toEqual([false, null])
+})
+
+test('the week going on: its numbers so far, counted again once they are 30 minutes old, with no suggestions', async () => {
+  await start()
+  const thisWeek = '2026-11-02'
+  expect((await get('api/weekly/weeks')).json()).toEqual({ weeks: [], current: thisWeek })
+  await blockedLines('2026-11-03', [{ text: '示例违禁词啊', moderation: 'sensitive', rule: WORD }])
+
+  const first = (await get(`api/weekly?weekStart=${thisWeek}`)).json()
+  expect(first.current).toBe(true)
+  expect(first.countedAt).toBe(NOW.toISOString())
+  expect(first.suggestions).toBeNull()
+  expect(first.stats.moderation.topRules).toEqual([{ rule: WORD, kind: 'word', count: 1 }])
+
+  // More today: not counted until the numbers are 30 minutes old.
+  await blockedLines('2026-11-04', [{ text: '示例违禁词呀', moderation: 'sensitive', rule: WORD }])
+  t.clock.advance(30 * 60_000 - 1)
+  const kept = (await get(`api/weekly?weekStart=${thisWeek}`)).json()
+  expect(kept.countedAt).toBe(NOW.toISOString())
+  expect(kept.stats.moderation.topRules).toEqual([{ rule: WORD, kind: 'word', count: 1 }])
+  t.clock.advance(1)
+  const again = (await get(`api/weekly?weekStart=${thisWeek}`)).json()
+  expect(again.countedAt).toBe(new Date(NOW.getTime() + 30 * 60_000).toISOString())
+  expect(again.stats.moderation.topRules).toEqual([{ rule: WORD, kind: 'word', count: 2 }])
+
+  // Once the week is over it is the last week, counted as it stands until it is reviewed.
+  t.clock.set(new Date('2026-11-09T09:00:00+08:00'))
+  cookie = await t.session() // the sign-in of five days ago has lapsed
+  expect((await get('api/weekly/weeks')).json()).toEqual({ weeks: [], current: '2026-11-09' })
+  const over = (await get('api/weekly')).json()
+  expect([over.stats.weekStart, over.current]).toEqual([thisWeek, false])
 })
 
 const NOT_WEEKS = ['2026-10-27', '2026-11-01', '2026-02-30', '2026-1-05', 'monday', '']
