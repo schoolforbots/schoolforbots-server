@@ -388,6 +388,8 @@ export interface PoemleDaysTable {
   title: string
   author: string
   createdAt: Date
+  /** Set in the admin ahead of the day (migration 0033); the line may be one the bank does not have. */
+  setByAdmin: Generated<boolean>
 }
 
 /** A student's Poemle guesses of a day, in order (characters only), and when they solved it, if they did. */
@@ -428,6 +430,8 @@ export interface ChainDaysTable {
   /** Where in the topics file it was then, from 0; null when it did not come from the file. */
   position: number | null
   createdAt: Date
+  /** Set in the admin ahead of the day (migration 0033); such a day has no `position`. */
+  setByAdmin: Generated<boolean>
 }
 
 /** A line of a chain poem, characters only, and who wrote it. */

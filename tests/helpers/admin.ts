@@ -12,6 +12,19 @@ import { createTestDb } from './db.js'
 import { exampleConfig, exampleModerator } from './app.js'
 import { examplePrompts, switches as fixedSwitches } from './llm.js'
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
+import { parseChainTopics, parseCipai, parsePoemleLines } from '../../src/shared/poetry-bank.js'
+
+/** The poetry club's example files, read as the admin reads the real ones. */
+export function examplePoetry(): AdminDeps['poetry'] {
+  const read = (name: string) => readFileSync(fileURLToPath(new URL(`../../data/poetry/${name}`, import.meta.url)), 'utf8')
+  const cipai = parseCipai(read('cipai.example.txt'), 'cipai.example.txt')
+  const bank = {
+    poemle: parsePoemleLines(read('poemle.example.json'), 'poemle.example.json'),
+    topics: parseChainTopics(read('chain-topics.example.txt'), 'chain-topics.example.txt', cipai),
+  }
+  return { bank, cipai }
+}
 
 /** A made-up path: the real one never appears in the repository. */
 export const TEST_ADMIN_PATH = '/test-back-office'
@@ -35,6 +48,8 @@ export async function buildAdminTestApp(
     config?: SchoolConfig
     llm?: Llm | null
     now?: Date
+    /** The poetry club's bank and tunes; the example files by default. */
+    poetry?: AdminDeps['poetry']
     /** Called for each route as the app loads, admin pages included. */
     onRoute?: (route: RouteOptions) => void
   } = {},
@@ -76,6 +91,7 @@ export async function buildAdminTestApp(
             env,
             llm: opts.llm ?? null,
             prompts: examplePrompts(),
+            poetry: opts.poetry ?? examplePoetry(),
             moderator,
             switches,
             maintenance,

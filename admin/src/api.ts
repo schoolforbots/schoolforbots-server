@@ -402,7 +402,53 @@ export const dailyStatsPath = (days: StatsDays) => `api/stats/daily?days=${days}
 export const LESSON_QUEUE_PATH = 'api/lessons/queue'
 
 /** The clubs the clubs page has a tab for: each has numbers of its own, read from its own address. */
-export type ClubKey = 'doudizhu'
+export type ClubKey = 'doudizhu' | 'poetry'
+
+export type ChainForm = 'jueju' | 'lvshi' | 'ci'
+
+/** A day's chain topic in the plan: set here, fixed by the club, or what the topics in turn would give it. */
+export interface PlannedChain {
+  topic: string
+  form: ChainForm
+  chars: 5 | 7 | null
+  cipai: string | null
+  lineChars: number[]
+  setByAdmin: boolean
+  fixed: boolean
+  /** A poem was started that day: locked. */
+  started: boolean
+}
+
+/** A day's Poemle line in the plan; the line itself only when set here. */
+export interface PlannedPoemle {
+  setByAdmin: boolean
+  line: { sentence: string; title: string; author: string } | null
+  /** The school picked a line at random already. */
+  picked: boolean
+  /** Someone guessed that day: locked. */
+  started: boolean
+}
+
+export interface PoetryPlan {
+  today: string
+  days: { date: string; chain: PlannedChain; poemle: PlannedPoemle }[]
+  cipai: { name: string; lineChars: number[] }[]
+}
+
+export type ChainTopicInput = { topic: string; form: 'jueju' | 'lvshi'; chars: 5 | 7 } | { topic: string; form: 'ci'; cipai: string }
+export interface PoemleLineInput {
+  sentence: string
+  title: string
+  author: string
+}
+
+export const POETRY_PLAN_PATH = 'api/clubs/poetry/plan'
+export const setChainTopic = (date: string, topic: ChainTopicInput) =>
+  request<PoetryPlan>('PUT', `${POETRY_PLAN_PATH}/${date}/chain`, topic)
+export const clearChainTopic = (date: string) => request<PoetryPlan>('DELETE', `${POETRY_PLAN_PATH}/${date}/chain`)
+export const setPoemleLine = (date: string, line: PoemleLineInput) =>
+  request<PoetryPlan>('PUT', `${POETRY_PLAN_PATH}/${date}/poemle`, line)
+export const clearPoemleLine = (date: string) => request<PoetryPlan>('DELETE', `${POETRY_PLAN_PATH}/${date}/poemle`)
 export const doudizhuPath = (days: StatsDays) => `api/clubs/doudizhu?days=${days}`
 
 /** One day of the doudizhu club, as `api/clubs/doudizhu` counts it. */

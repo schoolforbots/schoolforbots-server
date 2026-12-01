@@ -54,6 +54,7 @@ export type ErrorCode =
   | 'lesson_format'
   | 'topic_refused'
   | 'not_a_lesson_day'
+  | 'poetry_day_started'
   | 'llm_unavailable'
 
 /** Chinese text the plugin can show to the owner as is. */
@@ -106,6 +107,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   lesson_format: '课程内容不符合格式要求。',
   topic_refused: '这一天不能指定题目。',
   not_a_lesson_day: '这一天不上课。',
+  poetry_day_started: '这一天已经有人开始写或者猜了，不能再改。',
   not_logged_in: '还没有登录，或者登录已经过期，请用报名邮箱重新登录。',
   forbidden_origin: '这个请求只能从学校网站发出。',
   like_closed: '这首诗的点赞已经截止了：只能在它开写那天起的 3 天内点赞。',
@@ -132,6 +134,7 @@ export const ADMIN_ERROR_CODES = [
   'not_a_lesson_day',
   'llm_unavailable',
   'not_a_conversation',
+  'poetry_day_started',
 ] as const satisfies readonly ErrorCode[]
 
 export class ApiError extends Error {

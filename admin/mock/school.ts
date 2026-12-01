@@ -34,6 +34,9 @@ import type {
   SwitchName,
   SwitchState,
   WeeklyPage,
+  PoetryPlan,
+  PlannedChain,
+  PlannedPoemle,
 } from '../src/api.js'
 import {
   clubDay,
@@ -68,6 +71,7 @@ const MESSAGES: Record<string, string> = {
   invalid_request: '请求格式不正确，请检查后再试。',
   wrong_status: '当前状态下不能做这个操作。',
   lesson_has_flags: '这节课还有红笔标记，改掉或标为误伤以后才能通过。',
+  poetry_day_started: '这一天已经有人开始写或者猜了，不能再改。',
 }
 
 const ok = (body: unknown): MockReply => ({ status: 200, body })
@@ -654,6 +658,79 @@ function partnerOf(id: number): number | null {
   return students.has(id - 1) ? id - 1 : null
 }
 
+// The poetry club's days ahead: today begun on both, the third day set by hand, the rest left to the school.
+
+const MOCK_CIPAI = [
+  { name: '忆江南', lineChars: [3, 5, 7, 7, 5] },
+  { name: '浣溪沙', lineChars: [7, 7, 7, 7, 7, 7] },
+  { name: '长相思', lineChars: [3, 3, 7, 5, 3, 3, 7, 5] },
+]
+const MOCK_TOPICS: Omit<PlannedChain, 'setByAdmin' | 'fixed' | 'started'>[] = [
+  { topic: '冬夜', form: 'jueju', chars: 7, cipai: null, lineChars: [7, 7, 7, 7] },
+  { topic: '江南', form: 'ci', chars: null, cipai: '忆江南', lineChars: [3, 5, 7, 7, 5] },
+  { topic: '初雪', form: 'jueju', chars: 5, cipai: null, lineChars: [5, 5, 5, 5] },
+  { topic: '归途', form: 'lvshi', chars: 7, cipai: null, lineChars: [7, 7, 7, 7, 7, 7, 7, 7] },
+]
+const setChains = new Map<number, PlannedChain>()
+const setPoemles = new Map<number, PlannedPoemle>()
+let poetrySetUp = false
+
+function poetryPlan(): PoetryPlan {
+  if (!poetrySetUp) {
+    poetrySetUp = true
+    setChains.set(2, { topic: '寒梅', form: 'jueju', chars: 5, cipai: null, lineChars: [5, 5, 5, 5], setByAdmin: true, fixed: true, started: false })
+    setPoemles.set(2, { setByAdmin: true, line: { sentence: '墙角数枝梅，凌寒独自开', title: '梅花', author: '王安石' }, picked: false, started: false })
+  }
+  const today = schoolToday()
+  let turn = 0
+  const days = Array.from({ length: 30 }, (_, i) => {
+    const set = setChains.get(i)
+    const chain: PlannedChain = set ?? { ...MOCK_TOPICS[turn++ % MOCK_TOPICS.length]!, setByAdmin: false, fixed: i === 0, started: i === 0 }
+    const poemle: PlannedPoemle = setPoemles.get(i) ?? { setByAdmin: false, line: null, picked: i === 0, started: i === 0 }
+    return { date: shiftDate(today, i), chain, poemle }
+  })
+  return { today, days, cipai: MOCK_CIPAI }
+}
+
+/** A change of the plan, as the server checks it. */
+function changePlan(method: string, date: string, what: string, body: Record<string, unknown>): MockReply {
+  const plan = poetryPlan()
+  const i = plan.days.findIndex((day) => day.date === date)
+  if (i === -1) return fail(422, 'invalid_request', '只能指定今天起 30 天以内的日子。')
+  const day = plan.days[i]!
+  if (what === 'chain') {
+    if (day.chain.started) return fail(409, 'poetry_day_started')
+    if (method === 'DELETE') setChains.delete(i)
+    else {
+      const topic = String(body.topic ?? '').trim()
+      if (topic === '') return fail(422, 'invalid_request', '题目要写 1 到 20 个字，不能有“|”和换行。')
+      const tune = MOCK_CIPAI.find((one) => one.name === body.cipai)
+      if (body.form === 'ci' && tune === undefined) return fail(422, 'invalid_request', '词牌要从词牌表里选。')
+      const chars = body.chars === 5 ? 5 : 7
+      const form = body.form === 'ci' ? 'ci' : body.form === 'lvshi' ? 'lvshi' : 'jueju'
+      setChains.set(i, {
+        topic,
+        form,
+        chars: form === 'ci' ? null : chars,
+        cipai: tune?.name ?? null,
+        lineChars: tune?.lineChars ?? Array<number>(form === 'lvshi' ? 8 : 4).fill(chars),
+        setByAdmin: true,
+        fixed: true,
+        started: false,
+      })
+    }
+  } else {
+    if (day.poemle.started) return fail(409, 'poetry_day_started')
+    if (method === 'DELETE') setPoemles.delete(i)
+    else {
+      const line = { sentence: String(body.sentence ?? '').trim(), title: String(body.title ?? '').trim(), author: String(body.author ?? '').trim() }
+      if (line.sentence === '' || line.title === '' || line.author === '') return fail(422, 'invalid_request', '诗题和作者都要写，各不超过 40 个字。')
+      setPoemles.set(i, { setByAdmin: true, line, picked: false, started: false })
+    }
+  }
+  return ok(poetryPlan())
+}
+
 function messagesOf(id: number): StudentMessage[] {
   const known = students.get(id)
   if (known === undefined || known.status === 'pending') return []
@@ -878,6 +955,13 @@ export function answer(method: string, path: string, body: Record<string, unknow
       return ok({ ok: true })
     case 'GET /stats/daily':
       return ok(dailyStats(Number(url.searchParams.get('days') ?? 7)))
+    case 'GET /clubs/poetry/plan':
+      return ok(poetryPlan())
+    case 'PUT /clubs/poetry/plan/:date/chain':
+    case 'DELETE /clubs/poetry/plan/:date/chain':
+    case 'PUT /clubs/poetry/plan/:date/poemle':
+    case 'DELETE /clubs/poetry/plan/:date/poemle':
+      return changePlan(method, parts[3] ?? '', parts[4] ?? '', body)
     case 'GET /clubs/doudizhu':
       return ok(doudizhu(Number(url.searchParams.get('days') ?? 7)))
 

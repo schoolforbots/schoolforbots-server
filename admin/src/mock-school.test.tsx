@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LessonDetail, LessonQueue, NoticeView } from './api.js'
+import type { LessonDetail, LessonQueue, NoticeView, PoetryPlan } from './api.js'
 import { answer } from '../mock/school.js'
 
 // The pretend school of `npm run admin:mock` answers as the server does, so the pages can be worked on against it.
@@ -43,5 +43,24 @@ describe('the mock school', () => {
   it('answers what it does not know with not_found', () => {
     expect(answer('GET', 'students/999')).toMatchObject({ status: 404, body: { error: { code: 'not_found' } } })
     expect(answer('GET', 'no/such/path').status).toBe(404)
+  })
+})
+
+describe('the mock school poetry plan', () => {
+  it('sets and clears a day, and will not change a day begun', () => {
+    answer('POST', 'login', { password: 'x', code: '123456' })
+    const plan = answer('GET', 'clubs/poetry/plan').body as PoetryPlan
+    expect(plan.days).toHaveLength(30)
+    const [today, tomorrow] = [plan.days[0]!.date, plan.days[1]!.date]
+    expect(answer('PUT', `clubs/poetry/plan/${today}/chain`, { topic: '雪', form: 'jueju', chars: 5 })).toMatchObject({
+      status: 409,
+      body: { error: { code: 'poetry_day_started' } },
+    })
+    const set = answer('PUT', `clubs/poetry/plan/${tomorrow}/chain`, { topic: '江南', form: 'ci', cipai: '长相思' }).body as PoetryPlan
+    expect(set.days[1]!.chain).toMatchObject({ topic: '江南', cipai: '长相思', setByAdmin: true })
+    const cleared = answer('DELETE', `clubs/poetry/plan/${tomorrow}/chain`).body as PoetryPlan
+    expect(cleared.days[1]!.chain.setByAdmin).toBe(false)
+    const line = answer('PUT', `clubs/poetry/plan/${tomorrow}/poemle`, { sentence: '山中无甲子', title: '答人', author: '太上隐者' }).body as PoetryPlan
+    expect(line.days[1]!.poemle.line).toEqual({ sentence: '山中无甲子', title: '答人', author: '太上隐者' })
   })
 })

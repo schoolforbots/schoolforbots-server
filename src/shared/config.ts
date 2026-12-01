@@ -751,7 +751,10 @@ export interface Env {
   classTimelineSpeed: number
   /** Where the prompt files are, one per purpose. */
   promptsDir: string
-  /** Where the poetry club's lines and topics are (`src/shared/poetry-bank.ts`). Only the club service reads them. */
+  /**
+   * Where the poetry club's lines and topics are (`src/shared/poetry-bank.ts`). The club service reads them; the admin
+   * (in the registration service) reads the bank and the tunes to plan the days ahead.
+   */
   poetryDir: string
   /** Where the notice goes when the monthly budget is used up; null means it is only shown on the admin page. */
   operatorEmail: string | null

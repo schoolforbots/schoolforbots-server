@@ -28,6 +28,8 @@ import { statsRoutes } from './stats.js'
 import { studentRoutes } from './students.js'
 import { conversationRoutes } from './conversations.js'
 import { switchRoutes } from './switches.js'
+import { poetryPlanRoutes } from './poetry.js'
+import type { CipaiTable, PoetryBank } from '../shared/poetry-bank.js'
 import { weeklyRoutes } from './weekly.js'
 
 export interface AdminDeps {
@@ -43,6 +45,8 @@ export interface AdminDeps {
   switches: Switches
   maintenance: MaintenanceWatch
   mailer: Mailer
+  /** The poetry club's bank and tunes, for the days set ahead. */
+  poetry: { bank: PoetryBank; cipai: CipaiTable }
   /** Where the built front end is; defaults to `admin/dist` in the repository. */
   distDir?: string
 }
@@ -53,7 +57,7 @@ export interface AdminDeps {
  */
 export type AdminApiRoutes = (deps: AdminDeps) => FastifyPluginAsync
 
-const API_ROUTES: AdminApiRoutes[] = [switchRoutes, maintenanceRoutes, statsRoutes, lessonRoutes, weeklyRoutes, studentRoutes, conversationRoutes, noticeRoutes, broadcastRoutes, clubRoutes]
+const API_ROUTES: AdminApiRoutes[] = [switchRoutes, maintenanceRoutes, statsRoutes, lessonRoutes, weeklyRoutes, studentRoutes, conversationRoutes, noticeRoutes, broadcastRoutes, clubRoutes, poetryPlanRoutes]
 
 export const SESSION_COOKIE = 'sfb_admin'
 const SESSION_HOURS = 12
