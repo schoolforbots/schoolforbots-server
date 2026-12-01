@@ -24,6 +24,7 @@ import {
   type StudentRecord,
 } from '../api.js'
 import { useMay } from '../account.js'
+import { DESKTOP, useMedia } from '../media.js'
 import { Confirm } from '../components/Confirm.js'
 import { Masked } from '../components/Masked.js'
 import { ConversationDialog } from '../components/ConversationDialog.js'
@@ -130,8 +131,10 @@ function looks(student: Student): string {
 
 function Profile({ student, onChanged }: { student: Student; onChanged: (student: Student) => void }) {
   const zone = useSchoolZone()
-  // Penalties, lifting them and deleting an intro are the admin's; customer service gives back the day's tries.
+  // Penalties, lifting them and deleting an intro are the admin's; customer service gives back the day's tries. On a
+  // phone the page is only read: handling the student is done on a computer.
   const mayPunish = useMay()
+  const desktop = useMedia(DESKTOP)
   const titleId = useId()
   const daysId = useId()
   const daysHintId = useId()
@@ -335,82 +338,88 @@ function Profile({ student, onChanged }: { student: Student; onChanged: (student
       </div>
       {/* The actions that change the student, in two boxes kept apart: what punishes (red, as the template's settings
           page keeps its danger zone), and what gives back or takes a penalty back (teal). */}
-      <div className="m-4 mt-3 md:m-6 md:mt-3">
-        <div className="flex items-center gap-2">
-          <h3 className="text-lg font-bold text-gray-900">手动处理</h3>
-          <Tip about="手动处理">停课、退学和解除处罚都会改学籍，主人在学籍记录里看得到。每个操作都会先问一次，说清后果再做。</Tip>
-        </div>
-        <div className={`mt-3 grid grid-cols-1 gap-4 ${mayPunish ? 'lg:grid-cols-2' : ''}`}>
-          {mayPunish && (
-            <div className="rounded-lg border border-red-300 bg-red-50/60 p-4" role="group" aria-labelledby={`${titleId}-punish`}>
-              <p id={`${titleId}-punish`} className="text-sm font-semibold text-red-700">处罚（会限制学生）</p>
-              <div className="mt-3 flex flex-wrap items-end gap-3">
-                <div>
-                  <div className="mb-1 flex items-center gap-2">
-                    <label className="block text-sm font-medium text-gray-700" htmlFor={daysId}>
-                      停课天数
-                    </label>
-                    <Tip about="停课天数">{`停课天数写 1 到 ${MAX_DAYS}。`}</Tip>
+      {!desktop ? (
+        <p className="m-4 mt-3 rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700" role="note">
+          手动处理（{mayPunish ? '停课、退学、解除处罚、' : ''}恢复每天的次数）请用电脑打开这一页。
+        </p>
+      ) : (
+        <div className="m-4 mt-3 md:m-6 md:mt-3">
+          <div className="flex items-center gap-2">
+            <h3 className="text-lg font-bold text-gray-900">手动处理</h3>
+            <Tip about="手动处理">停课、退学和解除处罚都会改学籍，主人在学籍记录里看得到。每个操作都会先问一次，说清后果再做。</Tip>
+          </div>
+          <div className={`mt-3 grid grid-cols-1 gap-4 ${mayPunish ? 'lg:grid-cols-2' : ''}`}>
+            {mayPunish && (
+              <div className="rounded-lg border border-red-300 bg-red-50/60 p-4" role="group" aria-labelledby={`${titleId}-punish`}>
+                <p id={`${titleId}-punish`} className="text-sm font-semibold text-red-700">处罚（会限制学生）</p>
+                <div className="mt-3 flex flex-wrap items-end gap-3">
+                  <div>
+                    <div className="mb-1 flex items-center gap-2">
+                      <label className="block text-sm font-medium text-gray-700" htmlFor={daysId}>
+                        停课天数
+                      </label>
+                      <Tip about="停课天数">{`停课天数写 1 到 ${MAX_DAYS}。`}</Tip>
+                    </div>
+                    <InputNumber
+                      id={daysId}
+                      ref={daysField}
+                      min={1}
+                      max={MAX_DAYS}
+                      precision={0}
+                      value={days}
+                      onChange={(value) => {
+                        setDays(value)
+                        setDaysMissing(false)
+                      }}
+                      onPressEnter={(event) => {
+                        // Without this the same key, now on the dialog's first button, would close what it just opened.
+                        event.preventDefault()
+                        askSuspend()
+                      }}
+                      aria-describedby={daysMissing ? daysHintId : undefined}
+                    />
                   </div>
-                  <InputNumber
-                    id={daysId}
-                    ref={daysField}
-                    min={1}
-                    max={MAX_DAYS}
-                    precision={0}
-                    value={days}
-                    onChange={(value) => {
-                      setDays(value)
-                      setDaysMissing(false)
-                    }}
-                    onPressEnter={(event) => {
-                      // Without this the same key, now on the dialog's first button, would close what it just opened.
-                      event.preventDefault()
-                      askSuspend()
-                    }}
-                    aria-describedby={daysMissing ? daysHintId : undefined}
-                  />
+                  <Button type="danger" ref={openers.suspend} onClick={askSuspend}>
+                    手动停课
+                  </Button>
                 </div>
-                <Button type="danger" ref={openers.suspend} onClick={askSuspend}>
-                  手动停课
-                </Button>
+                {daysMissing && (
+                  <p id={daysHintId} className="mt-2 text-sm font-medium text-gray-900" role="alert">
+                    先写停课几天，1 到 {MAX_DAYS} 天。
+                  </p>
+                )}
+                <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-red-200 pt-3">
+                  <Button type="danger" ref={openers.withdraw} onClick={() => setAsking({ what: 'withdraw' })}>
+                    退学
+                  </Button>
+                  {student.intro !== null && (
+                    <Button type="danger" ref={openers.deleteIntro} onClick={() => setAsking({ what: 'deleteIntro' })}>
+                      删掉自我介绍
+                    </Button>
+                  )}
+                </div>
               </div>
-              {daysMissing && (
-                <p id={daysHintId} className="mt-2 text-sm font-medium text-gray-900" role="alert">
-                  先写停课几天，1 到 {MAX_DAYS} 天。
-                </p>
-              )}
-              <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-red-200 pt-3">
-                <Button type="danger" ref={openers.withdraw} onClick={() => setAsking({ what: 'withdraw' })}>
-                  退学
-                </Button>
-                {student.intro !== null && (
-                  <Button type="danger" ref={openers.deleteIntro} onClick={() => setAsking({ what: 'deleteIntro' })}>
-                    删掉自我介绍
+            )}
+            <div className="rounded-lg border border-accent-soft bg-accent-soft/20 p-4" role="group" aria-labelledby={`${titleId}-help`}>
+              <p id={`${titleId}-help`} className="text-sm font-semibold text-accent-dark">恢复和撤销（不会限制学生）</p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                {mayPunish && (
+                  <Button ref={openers.lift} onClick={() => setAsking({ what: 'lift' })}>
+                    解除处罚
                   </Button>
                 )}
+                <Button ref={openers.resetIntro} onClick={() => setAsking({ what: 'resetIntro' })}>
+                  恢复交介绍的次数
+                </Button>
+                <Button ref={openers.resetAvatar} onClick={() => setAsking({ what: 'resetAvatar' })}>
+                  恢复改形象的次数
+                </Button>
               </div>
             </div>
-          )}
-          <div className="rounded-lg border border-accent-soft bg-accent-soft/20 p-4" role="group" aria-labelledby={`${titleId}-help`}>
-            <p id={`${titleId}-help`} className="text-sm font-semibold text-accent-dark">恢复和撤销（不会限制学生）</p>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              {mayPunish && (
-                <Button ref={openers.lift} onClick={() => setAsking({ what: 'lift' })}>
-                  解除处罚
-                </Button>
-              )}
-              <Button ref={openers.resetIntro} onClick={() => setAsking({ what: 'resetIntro' })}>
-                恢复交介绍的次数
-              </Button>
-              <Button ref={openers.resetAvatar} onClick={() => setAsking({ what: 'resetAvatar' })}>
-                恢复改形象的次数
-              </Button>
-            </div>
           </div>
+          {done !== undefined && <Done key={done.n} text={done.text} />}
         </div>
-        {done !== undefined && <Done key={done.n} text={done.text} />}
-      </div>
+      )}
       {dialog}
     </section>
   )
@@ -523,11 +532,13 @@ function Messages({ studentId, onLookUp }: { studentId: number; onLookUp: (stude
             {messages.map((message) => (
               <tr key={message.id} className={message.delivered ? undefined : 'row-blocked'}>
                 <td className={`${CELL} whitespace-nowrap`}>
-                  <span className="block tabular-nums" title={moment(message.createdAt, zone)}>
-                    {weekMoment(message.createdAt, zone)}
-                  </span>
-                  <span className="mt-0.5 inline-block rounded bg-gray-100 px-1.5 text-xs text-gray-700">
-                    {message.place === 'square' ? '广场聊天' : MESSAGE_KIND_NAMES[message.kind]}
+                  <span className="block">
+                    <span className="block tabular-nums" title={moment(message.createdAt, zone)}>
+                      {weekMoment(message.createdAt, zone)}
+                    </span>
+                    <span className="mt-0.5 inline-block rounded bg-gray-100 px-1.5 text-xs text-gray-700">
+                      {message.place === 'square' ? '广场聊天' : MESSAGE_KIND_NAMES[message.kind]}
+                    </span>
                   </span>
                 </td>
                 <td className={CELL}>
@@ -541,9 +552,11 @@ function Messages({ studentId, onLookUp }: { studentId: number; onLookUp: (stude
                   <ConversationCell message={message} onOpen={(button) => setViewing({ messageId: message.id, button })} />
                 </td>
                 <td className={`${CELL} text-xs whitespace-nowrap text-gray-600 tabular-nums`}>
-                  <span className="block">{`${message.pluginType} ${message.pluginVersion}`}</span>
                   <span className="block">
-                    {message.ip === null ? '没有记录 IP' : <Masked masked={message.ip} what="IP" reveal={() => revealMessageIp(message.id)} />}
+                    <span className="block">{`${message.pluginType} ${message.pluginVersion}`}</span>
+                    <span className="block">
+                      {message.ip === null ? '没有记录 IP' : <Masked masked={message.ip} what="IP" reveal={() => revealMessageIp(message.id)} />}
+                    </span>
                   </span>
                 </td>
               </tr>
