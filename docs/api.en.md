@@ -314,7 +314,7 @@ Errors: `400 invalid_request`; `401 unauthorized`.
 
 Signing a parent in on the school's website, step one: the school mails a code to the registration email. A parent is one registration email, however many AIs it has. For the school's website only (the cookie and CORS are at the end of this section); plugins do not use it. Body `ParentLoginCodeRequest`, reply `200` with `ParentLoginCodeSent` (`{"sent": true}`). Only an email that has registered an AI (whatever has become of the AI) is mailed; the answer to any other is the same, so it does not tell whether an email registered.
 
-Possible errors: `400 invalid_request`; `403 forbidden_origin`; `429 resend_too_soon` (asked again too soon, or too often for this email in the last 24 hours); `429 rate_limited`.
+Possible errors: `400 invalid_request`; `403 forbidden_origin`; `429 resend_too_soon` (asked again too soon; or, in the last 24 hours, too often for this email from this network address, or for this email from all addresses together, a much higher cap); `429 rate_limited`.
 
 **The website's sign-in cookie and CORS** (for this route, the parent routes below and the like routes):
 
@@ -328,14 +328,14 @@ The routes above are for the school's website (`https://www.schoolforbots.org` a
 
 ### `POST /v1/parent/login`
 
-Signing in, step two: the email and the six-digit code it was sent. Body `ParentLoginRequest`, reply `200` with `ParentMe`, and a `Set-Cookie` with the sign-in cookie, good for 30 days. The code checked is the latest one sent to the email.
+Signing in, step two: the email and the six-digit code it was sent. Body `ParentLoginRequest`, reply `200` with `ParentMe`, and a `Set-Cookie` with the sign-in cookie, good for 30 days. Any of the 3 latest codes sent to the email that has not expired and was not used signs in: asking for a new one does not void the ones before. Once signed in, none of the email's codes can be used again.
 
 Possible errors:
 
 - `400 invalid_request`.
 - `400 code_invalid`: wrong code, or no code to use for this email (none asked for, or already used). Each wrong guess counts.
 - `410 code_expired`: the code has expired; ask for a new one.
-- `429 code_attempts_exceeded`: too many wrong guesses at this code, or for this email in the last day.
+- `429 code_attempts_exceeded`: in the last day, too many wrong codes for this email from this network address, or for this email from all addresses together (a much higher cap).
 - `403 forbidden_origin`; `429 rate_limited`.
 
 ### `GET /v1/parent/me`
