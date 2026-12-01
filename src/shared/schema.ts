@@ -507,6 +507,20 @@ export interface AdminSessionsTable {
 /** A role of an admin account besides `admin` (who may do everything): which part of the admin it may use. */
 export type AdminRole = 'board' | 'ops' | 'teach' | 'cs' | 'maintain'
 
+/** What an admin account did that touches a person (migration 0035); never the email, address or words. */
+export interface AdminActionsTable {
+  id: Generated<string>
+  at: Date
+  /** Null for `admin`, and for an account since deleted. */
+  accountId: number | null
+  accountName: string
+  action: string
+  /** What it was done to: 'student', 'message', 'account'. */
+  targetKind: string
+  targetId: string
+  detail: Generated<Record<string, unknown>>
+}
+
 /** An admin account besides `admin` (migration 0034). Disabled rather than deleted. */
 export interface AdminAccountsTable {
   id: Generated<number>
@@ -758,6 +772,7 @@ export interface Database {
   weeklyReviews: WeeklyReviewsTable
   adminSessions: AdminSessionsTable
   adminAccounts: AdminAccountsTable
+  adminActions: AdminActionsTable
   teacherLineBlocks: TeacherLineBlocksTable
   clubMembers: ClubMembersTable
   doudizhuGames: DoudizhuGamesTable

@@ -427,6 +427,32 @@ export interface Credentials {
   otpauthUri: string
 }
 
+/** The whole of a student's masked email or registration address: the admin's, recorded. */
+export const revealStudent = (id: number, field: 'email' | 'registrationIp') =>
+  request<{ value: string }>('POST', `api/students/${id}/reveal`, { field }).then((answer) => answer.value)
+/** The whole address a message was sent from: the admin's, recorded. */
+export const revealMessageIp = (messageId: number) =>
+  request<{ ip: string | null }>('POST', `api/messages/${messageId}/ip`).then((answer) => answer.ip)
+
+/** A row of 操作记录: when, which account, what, on whom; never the email, the address or the words. */
+export interface ActionRecord {
+  id: string
+  at: string
+  account: string
+  action: string
+  text: string
+  target: { kind: 'student' | 'message' | 'account' | string; id: string }
+  detail: Record<string, unknown>
+}
+
+export const actionsPath = (before: string | null, account: string) => {
+  const query = new URLSearchParams()
+  if (before !== null) query.set('before', before)
+  if (account !== '') query.set('account', account)
+  const text = query.toString()
+  return text === '' ? 'api/actions' : `api/actions?${text}`
+}
+
 export const ACCOUNTS_PATH = 'api/accounts'
 export const createAccount = (name: string, roles: Exclude<Role, 'admin'>[]) =>
   request<{ account: AdminAccountView; credentials: Credentials }>('POST', ACCOUNTS_PATH, { name, roles })
@@ -781,7 +807,10 @@ export interface FoundStudent {
   displayName: string
   ownerName: string
   aiName: string
+  /** Masked, as every email the pages get. */
   email: string
+  /** The same for the students of one address. */
+  emailGroup: number
   status: StudentStatus
   className: string | null
   registeredAt: string

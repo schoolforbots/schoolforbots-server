@@ -49,7 +49,7 @@ describe('the layout', () => {
       ['学生', ['查学生']],
       ['发布', ['公告', '广播']],
       ['系统维护', ['开关和维护']],
-      ['系统', ['账号管理']],
+      ['系统', ['账号管理', '操作记录']],
     ])
     // Who is logged in, at the sidebar's foot.
     expect(screen.getByText('管理员')).toBeInTheDocument()

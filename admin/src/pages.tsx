@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { LessonQueue, Loaded, Role } from './api.js'
 import { Accounts } from './pages/Accounts.js'
+import { Actions } from './pages/Actions.js'
 import { Broadcasts } from './pages/Broadcasts.js'
 import { Clubs } from './pages/Clubs.js'
 import { Data } from './pages/Data.js'
@@ -91,6 +92,7 @@ export const PAGES: AdminPage[] = [
   { key: 'notices', name: '公告', group: 'publishing', editing: true, render: () => <Notices /> },
   { key: 'broadcasts', name: '广播', group: 'publishing', editing: true, render: () => <Broadcasts /> },
   { key: 'accounts', name: '账号管理', group: 'system', editing: true, render: () => <Accounts /> },
+  { key: 'actions', name: '操作记录', group: 'system', editing: false, render: () => <Actions /> },
 ]
 
 /** The pages of old addresses, gone to where their parts are now. */

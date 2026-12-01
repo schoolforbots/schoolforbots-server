@@ -7,6 +7,7 @@ import { ApiError } from '../registration/errors.js'
 import type { AdminRole, Database } from '../shared/schema.js'
 import { ADMIN_NAME, type AdminDeps } from './app.js'
 import { base32Encode, hashPassword } from './auth.js'
+import { recordAction } from './actions.js'
 import { ADMIN_ROLES } from './roles.js'
 
 // The accounts besides `admin`, for `admin` alone: list them, make one, change its roles, disable or enable it, and
@@ -129,6 +130,7 @@ export function accountRoutes(deps: AdminDeps): FastifyPluginAsync {
           .returning(COLUMNS)
           .executeTakeFirst()
         if (row === undefined) throw new ApiError(409, 'invalid_request', {}, `已经有叫 ${name} 的账号了。`)
+        await recordAction(db, request, now, 'create_account', { kind: 'account', id: row.id }, { name, roles })
         request.log.info({ account: name, roles, action: 'create_account' }, 'admin accounts')
         return { account: view(row), credentials }
       },
@@ -159,6 +161,7 @@ export function accountRoutes(deps: AdminDeps): FastifyPluginAsync {
           return trx.selectFrom('adminAccounts').select(COLUMNS).where('id', '=', id).executeTakeFirstOrThrow()
         })
         const action = disabled === true ? 'disable_account' : disabled === false ? 'enable_account' : 'change_roles'
+        await recordAction(db, request, now, action, { kind: 'account', id }, { name: row.name, roles: row.roles })
         request.log.info({ account: row.name, roles: row.roles, action }, 'admin accounts')
         return view(row)
       },
@@ -181,6 +184,7 @@ export function accountRoutes(deps: AdminDeps): FastifyPluginAsync {
         const row = await trx.selectFrom('adminAccounts').select(COLUMNS).where('id', '=', id).executeTakeFirstOrThrow()
         return { account: view(row), credentials }
       })
+      await recordAction(db, request, now, 'reset_credentials', { kind: 'account', id }, { name: result.account.name })
       request.log.info({ account: result.account.name, action: 'reset_credentials' }, 'admin accounts')
       return result
     })

@@ -5,6 +5,7 @@ import { ApiError } from '../registration/errors.js'
 import { className, displayName } from '../shared/identity.js'
 import type { MessageKind, MessageModeration, MessagePlace, MessageViewReason, StudentStatus } from '../shared/schema.js'
 import type { AdminDeps } from './app.js'
+import { recordAction } from './actions.js'
 
 // A whole private conversation, opened from one of its lines: both sides' lines in the order they were written, the
 // line it was opened from marked. The admin opens one only when there is something to deal with, and says why; each
@@ -85,6 +86,7 @@ export function conversationRoutes(deps: AdminDeps): FastifyPluginAsync {
           .insertInto('adminMessageViews')
           .values({ messageId, conversationId, reason, viewedAt: clock.now() })
           .execute()
+        await recordAction(db, request, clock.now(), 'view_conversation', { kind: 'message', id: messageId }, { reason })
         request.log.info({ messageId, reason, action: 'view_conversation' }, 'admin conversation')
 
         const rows = await db

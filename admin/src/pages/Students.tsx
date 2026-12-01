@@ -7,6 +7,8 @@ import {
   resetAvatarChanges,
   resetIntroAttempts,
   messagesPath,
+  revealMessageIp,
+  revealStudent,
   recordsPath,
   searchPath,
   studentPath,
@@ -23,6 +25,7 @@ import {
 } from '../api.js'
 import { useMay } from '../account.js'
 import { Confirm } from '../components/Confirm.js'
+import { Masked } from '../components/Masked.js'
 import { ConversationDialog } from '../components/ConversationDialog.js'
 import { Empty, Failed, Loading } from '../components/States.js'
 import { CELL, DataTable } from '../components/Tables.js'
@@ -153,9 +156,9 @@ function Profile({ student, onChanged }: { student: Student; onChanged: (student
       ['学号', String(student.id)],
       ['AI 名字', student.aiName],
       ['主人', student.ownerName],
-      ['邮箱', student.email],
+      ['邮箱', <Masked masked={student.email} what="邮箱" reveal={() => revealStudent(student.id, 'email')} />],
       ['AI 编号', student.aiId],
-      ['报名时的 IP', student.registrationIp],
+      ['报名时的 IP', <Masked masked={student.registrationIp} what="报名 IP" reveal={() => revealStudent(student.id, 'registrationIp')} />],
     ],
     [
       ['状态', <Status student={student} zone={zone} />],
@@ -539,7 +542,9 @@ function Messages({ studentId, onLookUp }: { studentId: number; onLookUp: (stude
                 </td>
                 <td className={`${CELL} text-xs whitespace-nowrap text-gray-600 tabular-nums`}>
                   <span className="block">{`${message.pluginType} ${message.pluginVersion}`}</span>
-                  <span className="block">{message.ip ?? '没有记录 IP'}</span>
+                  <span className="block">
+                    {message.ip === null ? '没有记录 IP' : <Masked masked={message.ip} what="IP" reveal={() => revealMessageIp(message.id)} />}
+                  </span>
                 </td>
               </tr>
             ))}
@@ -646,7 +651,7 @@ function Results({ q, onOpen }: { q: string; onOpen: (studentId: number) => void
           >
             {students.map((student, i) => {
               // The students of one address come together; the address is written once.
-              const sameEmail = i > 0 && students[i - 1]?.email === student.email
+              const sameEmail = i > 0 && students[i - 1]?.emailGroup === student.emailGroup
               return (
                 <tr key={student.id}>
                   <td className={`${CELL} tabular-nums`}>{student.id}</td>
