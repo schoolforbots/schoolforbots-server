@@ -29,6 +29,7 @@ import type { ServerMessage } from './outbox.js'
 import { studentPersonWithClass } from './people.js'
 import type { ClubStudent } from './rooms.js'
 import { CLUB_WS_ERROR_MESSAGES, type ClubWsErrorCode } from './ws-errors.js'
+import { notePluginSeen } from '../shared/plugin-seen.js'
 
 // One student's WebSocket connection to the club, from the upgrade to the close, written after the class service's
 // (src/class/connection.ts, which it does not share code with): hello (and its deadline), the checks at the door,
@@ -293,6 +294,16 @@ export function serveConnection(
       { studentId, roomId: back.roomId, replayed: back.replay.length, replaced: replaced !== undefined },
       'student joined club',
     )
+    await notePlugin(hello.plugin)
+  }
+
+  /** Notes the plugin the hello named as the one the student uses now; a failure only logged, the student stays in. */
+  async function notePlugin(plugin: { type: string; version: string }): Promise<void> {
+    try {
+      await notePluginSeen(db, studentId, plugin, clock.now())
+    } catch (err) {
+      log.warn({ err, studentId }, 'could not note the plugin the student uses')
+    }
   }
 
   function refuse(closing: ClubClosing): void {

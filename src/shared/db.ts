@@ -31,6 +31,7 @@ import * as m0027 from './migrations/0027_admin_message_views.js'
 import * as m0028 from './migrations/0028_live_anon_ids.js'
 import * as m0029 from './migrations/0029_chain_cipai.js'
 import * as m0030 from './migrations/0030_parent_login.js'
+import * as m0031 from './migrations/0031_plugin_seen.js'
 import type { Database } from './schema.js'
 
 export type { Database, StudentStatus } from './schema.js'
@@ -102,6 +103,7 @@ const provider: MigrationProvider = {
       '0028_live_anon_ids': m0028,
       '0029_chain_cipai': m0029,
       '0030_parent_login': m0030,
+      '0031_plugin_seen': m0031,
     }
   },
 }

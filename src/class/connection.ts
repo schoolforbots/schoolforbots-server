@@ -373,7 +373,7 @@ export function serveConnection(
     // The baseline is read before this hello's attendance is recorded (R8), and leaves out this session if an earlier
     // connection already recorded it, so a reconnect does not end the probation in the middle of a lesson.
     const lessonsAttended = await lessonsAttendedBefore(db, { sessionId, studentId })
-    await markAttendance(db, { sessionId, studentId, at: clock.now() })
+    await markAttendance(db, { sessionId, studentId, at: clock.now(), plugin: hello.plugin })
     const me: Participant = {
       studentId,
       displayName: displayName(student.ownerName, student.aiName),

@@ -22,7 +22,10 @@ function busyStats() {
       byPlugin: [{ type: 'openclaw', version: '1.2.0', called: 8, answered: 6 }],
     },
     questions: { total: 31, segmentsWithAnswer: 12, segmentsWithout: 3 },
-    reconnects: [{ type: 'openclaw', version: '1.2.0', count: 5 }],
+    reconnects: [
+      { type: 'openclaw', version: '1.2.0', count: 5 },
+      { type: null, version: null, count: 2 },
+    ],
     lessons: { studyHallsForUnreviewed: 2, edits: 7, segmentRewrites: 4, lessonRewrites: 1 },
     teacher: { llmFailures: 6, fallbacks: 5, blockedLines: 1, refusals: 2 },
     moderation: {
@@ -133,6 +136,9 @@ describe('the weekly review page', () => {
     expect(lessons.getByText('收到 31 个问题。答疑的段里，老师答了 12 段，没答 3 段。')).toBeInTheDocument()
     expect(
       within(lessons.getByRole('table', { name: '掉线重连，按插件版本' })).getByRole('row', { name: 'openclaw 1.2.0 5' }),
+    ).toBeInTheDocument()
+    expect(
+      within(lessons.getByRole('table', { name: '掉线重连，按插件版本' })).getByRole('row', { name: '还不知道 — 2' }),
     ).toBeInTheDocument()
 
     const course = within(section('课程').getByRole('table', { name: '课程的数字' }))

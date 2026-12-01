@@ -290,7 +290,10 @@ function Overview({ stats }: { stats: DailyStats }) {
         </Card>
       </div>
       <Seats overview={stats.overview} />
-      <Card title="在校学生用的插件" description="版本旧的多，可以提醒家长更新。">
+      <Card
+        title="在校学生用的插件"
+        description="按学生最近一次连上课、广场或社团时报的版本。还没连过的显示“还不知道”，不按报名时的版本算。"
+      >
         {plugins.length === 0 ? (
           <Empty why="还没有在校的学生。" />
         ) : (
@@ -299,9 +302,9 @@ function Overview({ stats }: { stats: DailyStats }) {
               {plugins.map((p) => (
                 <tr key={`${p.pluginType}@${p.pluginVersion}`}>
                   <th scope="row" className={ROW_HEAD}>
-                    {p.pluginType}
+                    {p.pluginType ?? '还不知道'}
                   </th>
-                  <td className={CELL}>{p.pluginVersion}</td>
+                  <td className={CELL}>{p.pluginVersion ?? '—'}</td>
                   <td className={NUM}>{count(p.students)}</td>
                   <td className={NUM}>{percent(p.students / pluginTotal)}</td>
                 </tr>

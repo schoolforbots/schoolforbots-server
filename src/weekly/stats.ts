@@ -8,18 +8,20 @@ import { lastSeenAt } from '../shared/db.js'
 import { addDaysToDate, atLocalTime, isDateText, isoWeekday, localDate } from '../shared/local-time.js'
 import { allMaintenanceDays } from '../shared/maintenance.js'
 import type { Database } from '../shared/schema.js'
+import { compareVersions } from '../shared/version.js'
 
 // The numbers of the weekly review, all counted by code, over one week from Monday to Sunday in the school's time
 // zone. Each is counted in the database, a grouped query or two per table. A session belongs to the week of its date;
 // anything else (a message, a model call, a record) to the week its time falls in.
 //
 // - callOn: the `called_on` events of the week's sessions, and of them those with an answer; by the class's division
-//   and by the plugin of the student called on (as the student has it now). The rate is answered / called.
+//   and by the plugin the student called on connected with to that session (`attendance.plugin_*`; null, not known,
+//   for the sessions before it was noted). The rate is answered / called.
 // - questions: `total` is the questions the teacher took (kind `question`, not blocked). A segment is an answering
 //   point the lesson reached (its `qa-{k}` step ran); it is `withAnswer` when the teacher answered an on-topic question
 //   there (`qa-{k}#2`), else `without`.
-// - reconnects: the connections to a session past the first (`attendance.connections - 1`), summed by the plugin of
-//   the student (as the student has it now), most first.
+// - reconnects: the connections to a session past the first (`attendance.connections - 1`), summed by the plugin the
+//   student connected with to that session (as for callOn), most first.
 // - lessons: `studyHallsForUnreviewed` is the days and divisions that held a study hall on a lesson day (Monday to
 //   Friday, not on a break), when that division would have had a lesson: one per day and division, however many
 //   classes the division has. The rest are the lesson versions made that week by change.
@@ -54,10 +56,12 @@ export interface WeeklyStats {
   callOn: {
     rate: number
     byDivision: Record<Division, { called: number; answered: number }>
-    byPlugin: { type: string; version: string; called: number; answered: number }[]
+    /** `type` and `version` null: not known (a session before the plugin was noted). */
+    byPlugin: { type: string | null; version: string | null; called: number; answered: number }[]
   }
   questions: { total: number; segmentsWithAnswer: number; segmentsWithout: number }
-  reconnects: { type: string; version: string; count: number }[]
+  /** `type` and `version` null: not known, as in `callOn.byPlugin`. */
+  reconnects: { type: string | null; version: string | null; count: number }[]
   lessons: { studyHallsForUnreviewed: number; edits: number; segmentRewrites: number; lessonRewrites: number }
   teacher: { llmFailures: number; fallbacks: number; blockedLines: number; refusals: number }
   moderation: {
@@ -115,31 +119,40 @@ const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 const count = () => sql<string>`count(*)`
 
+/** By plugin type, then by version from the oldest (0.4.0 before 0.10.0); the not known last. */
+function byPluginOrder(x: { type: string | null; version: string | null }, y: { type: string | null; version: string | null }): number {
+  if ((x.type === null) !== (y.type === null)) return x.type === null ? 1 : -1
+  return byText(x.type ?? '', y.type ?? '') || compareVersions(x.version ?? '', y.version ?? '')
+}
+
 async function callOnStats(db: Kysely<Database>, w: Week): Promise<WeeklyStats['callOn']> {
   const rows = await db
     .selectFrom('classEvents as e')
     .innerJoin('classSessions as s', 's.id', 'e.sessionId')
     .innerJoin('classes as c', 'c.id', 's.classId')
-    .innerJoin('students as st', (join) => join.on(sql<boolean>`st.id = (e.payload->>'studentId')::int`))
+    // The plugin the student called on came to that session with.
+    .leftJoin('attendance as at', (join) =>
+      join.onRef('at.sessionId', '=', 'e.sessionId').on(sql<boolean>`at.student_id = (e.payload->>'studentId')::int`),
+    )
     // The answer to call-on n is the step `answer-n` of the same session.
     .leftJoin('classEvents as a', (join) =>
       join
         .onRef('a.sessionId', '=', 'e.sessionId')
         .on(sql<boolean>`a.step = 'answer-' || substring(e.step from '^call-on-([0-9]+)#2$')`),
     )
-    .select(['c.division', 'st.pluginType', 'st.pluginVersion', count().as('called')])
+    .select(['c.division', 'at.pluginType', 'at.pluginVersion', count().as('called')])
     .select(sql<string>`count(a.id)`.as('answered'))
     .where('s.date', '>=', w.start)
     .where('s.date', '<=', w.end)
     .where(sql<boolean>`e.step ~ '^call-on-[0-9]+#2$'`)
-    .groupBy(['c.division', 'st.pluginType', 'st.pluginVersion'])
+    .groupBy(['c.division', 'at.pluginType', 'at.pluginVersion'])
     .execute()
 
   const byDivision = Object.fromEntries(DIVISIONS.map((d) => [d, { called: 0, answered: 0 }])) as Record<
     Division,
     { called: number; answered: number }
   >
-  const plugins = new Map<string, { type: string; version: string; called: number; answered: number }>()
+  const plugins = new Map<string, { type: string | null; version: string | null; called: number; answered: number }>()
   let called = 0
   let answered = 0
   for (const r of rows) {
@@ -154,7 +167,7 @@ async function callOnStats(db: Kysely<Database>, w: Week): Promise<WeeklyStats['
     plugin.answered += a
     plugins.set(key, plugin)
   }
-  const byPlugin = [...plugins.values()].sort((x, y) => byText(x.type, y.type) || byText(x.version, y.version))
+  const byPlugin = [...plugins.values()].sort(byPluginOrder)
   return { rate: called === 0 ? 0 : round(answered / called, 4), byDivision, byPlugin }
 }
 
@@ -190,15 +203,14 @@ async function reconnectStats(db: Kysely<Database>, w: Week): Promise<WeeklyStat
   const rows = await db
     .selectFrom('attendance as a')
     .innerJoin('classSessions as s', 's.id', 'a.sessionId')
-    .innerJoin('students as st', 'st.id', 'a.studentId')
-    .select(['st.pluginType', 'st.pluginVersion', sql<string>`sum(a.connections - 1)`.as('reconnects')])
+    .select(['a.pluginType', 'a.pluginVersion', sql<string>`sum(a.connections - 1)`.as('reconnects')])
     .where('s.date', '>=', w.start)
     .where('s.date', '<=', w.end)
-    .groupBy(['st.pluginType', 'st.pluginVersion'])
+    .groupBy(['a.pluginType', 'a.pluginVersion'])
     .execute()
   return rows
     .map((r) => ({ type: r.pluginType, version: r.pluginVersion, count: Number(r.reconnects) }))
-    .sort((x, y) => y.count - x.count || byText(x.type, y.type) || byText(x.version, y.version))
+    .sort((x, y) => y.count - x.count || byPluginOrder(x, y))
 }
 
 async function lessonStats(db: Kysely<Database>, config: SchoolConfig, w: Week): Promise<WeeklyStats['lessons']> {
