@@ -122,9 +122,88 @@
   }
 }
 
-/* HyperUI's tables: a thick line under the header (ui.tsx TABLE). */
+/* The tables (components/Tables.tsx, ui.tsx TABLE): a tinted head on a firm line, rows striped and lit under the
+   pointer (an accent edge on their first cell), so a long row is followed across without slipping to the next. A
+   table with a caption sits in a box of its own, and its caption is a title with a mark, so two tables in one card
+   are told apart at a glance. */
 .ui-table > thead {
-  border-bottom: 2px solid var(--color-gray-200);
+  border-bottom: 2px solid var(--color-gray-300);
+  background: var(--color-gray-50);
+}
+.ui-table > thead th {
+  font-weight: 600;
+  color: var(--color-gray-800);
+}
+.ui-table > tbody > tr {
+  transition: background-color 120ms ease-out;
+}
+.ui-table:not(.ui-table-plain) > tbody > tr:nth-child(even) {
+  background: #f9fafb;
+}
+.ui-table > tbody > tr:hover {
+  background: color-mix(in srgb, var(--color-accent-soft) 35%, white);
+}
+/* A line that was stopped: pale red, whatever its stripe. */
+.ui-table > tbody > tr.row-blocked {
+  background: #fef2f2;
+}
+.ui-table > tbody > tr:hover > :first-child {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+.table-box {
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
+}
+.table-box > .ui-table > caption {
+  padding: 0.625rem 0.75rem 0;
+  margin: 0;
+}
+/* A caption stays a caption (above its table, not between the head and the rows): its mark is an inline dot. */
+.table-caption::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.5rem;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  vertical-align: 0.1em;
+}
+
+/* A card's head: a pale wash of the accent behind its title. */
+.card-head {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent-soft) 45%, white), #ffffff 75%);
+}
+
+/* Cards and tiles rise into place when a page opens, and lift a little under the pointer; nothing moves for someone
+   who asked for less motion. */
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.card-in,
+.tile {
+  animation: card-in 240ms ease-out both;
+}
+.ui-card:hover,
+.tile:hover {
+  box-shadow: 0 6px 18px -8px rgba(7, 27, 43, 0.25);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-in,
+  .tile {
+    animation: none;
+  }
+  .ui-button,
+  .ui-table > tbody > tr {
+    transition: none;
+  }
 }
 
 /* Out of sight, still read out: a live region with nothing to say yet. */

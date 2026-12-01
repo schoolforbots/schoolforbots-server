@@ -13,7 +13,7 @@ export const CELL = 'px-3 py-2 text-gray-700'
 /** A cell with a number: on the right, figures of one width. */
 export const NUM = 'px-3 py-2 text-right whitespace-nowrap text-gray-700 tabular-nums'
 
-const CAPTION = 'mb-2 text-left text-xs font-medium tracking-wide text-gray-500'
+const CAPTION = 'table-caption mb-2 text-left text-sm font-semibold text-accent-dark'
 
 /**
  * Rows under a header; each row is the caller's `<tr>`. `wide`: as wide as the card, for rows of text.
@@ -26,21 +26,23 @@ export function DataTable({
   wide = false,
   quietCaption = false,
   numeric = [],
+  minWidth,
   children,
 }: {
   caption: string
   head: string[]
   wide?: boolean
+  /** A wide table's least width, past which it scrolls sideways in its box (32rem unless said). */
+  minWidth?: string
   quietCaption?: boolean
   numeric?: number[]
   children: ReactNode
 }) {
   return (
-    <div className="overflow-x-auto">
-      <table className={`text-sm ${wide ? 'w-full min-w-[32rem]' : 'min-w-full'}`}>
+    <div className="table-box overflow-x-auto">
+      <table className={`ui-table text-sm ${wide ? 'w-full' : 'min-w-full'}`} style={wide ? { minWidth: minWidth ?? '32rem' } : undefined}>
         <caption className={quietCaption ? 'visually-hidden' : CAPTION}>{caption}</caption>
-        {/* The heavier rule under the header, as HyperUI's divide-y-2, without one above it under the caption. */}
-        <thead className="border-b-2 border-gray-200">
+        <thead>
           <tr>
             {head.map((cell, i) => (
               <th key={cell} scope="col" className={numeric.includes(i) ? `${TH} text-right` : TH}>
@@ -61,7 +63,7 @@ export function DataTable({
  */
 export function NumberTable({ caption, rows }: { caption: string; rows: [string, string][] }) {
   return (
-    <table className="min-w-full divide-y divide-gray-200 text-sm">
+    <table className="ui-table ui-table-plain min-w-full divide-y divide-gray-200 text-sm">
       <caption className="visually-hidden">{caption}</caption>
       <tbody className={TBODY}>
         {rows.map(([label, value]) => (

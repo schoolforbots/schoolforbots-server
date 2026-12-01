@@ -92,7 +92,7 @@ function Listed({ title, hint, children }: { title: string; hint?: string; child
   return (
     <div className="border-t border-gray-200 pt-4 first:border-t-0 first:pt-0">
       <div className="flex items-center gap-2">
-        <h3 id={titleId} className="text-sm font-medium text-gray-900">
+        <h3 id={titleId} className="table-caption text-sm font-semibold text-accent-dark">
           {title}
         </h3>
         {hint !== undefined && <Tip about={title}>{hint}</Tip>}
@@ -395,7 +395,7 @@ function Moderation({ page, onDropped }: { page: WeeklyPage; onDropped: () => vo
           )
         }
       </Listed>
-      <div className="grid grid-cols-1 items-start gap-6 border-t border-gray-200 pt-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 border-t border-gray-200 pt-4 2xl:grid-cols-2">
         <DataTable
           wide
           caption="每天拦下的消息"

@@ -44,10 +44,11 @@ describe('the layout', () => {
     expect(screen.getByRole('button', { name: '退出登录' })).toBeInTheDocument()
     expect(sidebar()).toEqual([
       ['里程', ['学校里程']],
-      ['运维', ['今天', '每周复盘', '审核', '花费和插件', '社团数据', '开关和维护']],
+      ['运营数据', ['今天', '每周复盘', '审核', '花费和插件', '社团数据']],
       ['教学', ['排课', '审课']],
       ['学生', ['查学生']],
       ['发布', ['公告', '广播']],
+      ['系统维护', ['开关和维护']],
     ])
     const nav = within(screen.getByRole('navigation', { name: '后台页面' }))
     expect(nav.getByRole('link', { name: '学校里程' })).toHaveAttribute('aria-current', 'page')
@@ -211,12 +212,22 @@ describe('the layout', () => {
     expect(screen.getByRole('link', { name: '公告' })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('gives maintenance the switches alone, and the teaching team its two pages', async () => {
+    fakeServer({ 'GET api/lessons/queue': ok(lessonQueue()), 'GET api/switches': { pending: true }, 'GET api/maintenance': { pending: true } })
+    const { unmount } = show(<Layout onLoggedOut={vi.fn()} roles={['maintain']} />)
+    expect(sidebar()).toEqual([['系统维护', ['开关和维护']]])
+    unmount()
+    window.history.replaceState(null, '', '/')
+    show(<Layout onLoggedOut={vi.fn()} roles={['teach']} />)
+    expect(sidebar()).toEqual([['教学', ['排课', '审课']]])
+  })
+
   it('shows an account only the pages of its roles, and sends it from a page it may not open', async () => {
     fakeServer({ 'GET api/lessons/queue': ok(lessonQueue()), 'GET api/weekly': { pending: true }, 'GET api/weekly/weeks': { pending: true } })
     window.history.replaceState(null, '', '/#/notices')
-    show(<Layout onLoggedOut={vi.fn()} roles={['maintain']} />)
+    show(<Layout onLoggedOut={vi.fn()} roles={['ops']} />)
 
-    expect(sidebar()).toEqual([['运维', ['今天', '每周复盘', '审核', '花费和插件', '社团数据', '开关和维护']]])
+    expect(sidebar()).toEqual([['运营数据', ['今天', '每周复盘', '审核', '花费和插件', '社团数据']]])
     expect(await screen.findByRole('heading', { level: 1, name: '今天' })).toBeInTheDocument()
     expect(window.location.hash).toBe('#/today')
   })
