@@ -43,6 +43,26 @@ describe('PATCH /v1/me/live', () => {
     expect((await me(key)).liveAnonymous).toBe(false)
   })
 
+  test('each change drops the anonymous id of the student on the live campus, of no one else', async () => {
+    const a = await insertStudent(t.db)
+    const b = await insertStudent(t.db)
+    const seenAt = new Date()
+    await t.db
+      .insertInto('liveAnonIds')
+      .values([
+        { studentId: a.id, anonId: 'aaaaaaaaaaaa', seenAt },
+        { studentId: b.id, anonId: 'bbbbbbbbbbbb', seenAt },
+      ])
+      .execute()
+    const left = async () => (await t.db.selectFrom('liveAnonIds').select('anonId').execute()).map((r) => r.anonId)
+
+    await patchLive(a.key, { anonymous: false })
+    expect(await left()).toEqual(['bbbbbbbbbbbb'])
+    await t.db.insertInto('liveAnonIds').values({ studentId: a.id, anonId: 'cccccccccccc', seenAt }).execute()
+    await patchLive(a.key, { anonymous: true })
+    expect(await left()).toEqual(['bbbbbbbbbbbb'])
+  })
+
   test('changes only the student whose key it is', async () => {
     const a = await insertStudent(t.db)
     const b = await insertStudent(t.db)

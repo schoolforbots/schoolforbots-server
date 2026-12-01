@@ -47,6 +47,11 @@ export function liveStep(stepsRun: readonly StepName[], segments: number): Step 
  * `GET /v1/school/residents` counts them) who is in no classroom and not on the square here, read at most every
  * `DORM_REFRESH_MS`; whoever is in a classroom or on the square now is taken out of it at each snapshot. Those in the
  * club are in it too: the club service knows where they are, and a page shows them there.
+ *
+ * The dorm keeps no anonymous student's id alive. At each snapshot an anonymous student in it is shown with the id they
+ * have in use elsewhere (in the club, or lately in a classroom or on the square), so a page can tell it is the one it
+ * draws there; one with none is shown with a one-off id, a new one each time the dorm is read again. So an anonymous
+ * student who stays in the dorm cannot be followed by their id.
  */
 export function classLive(deps: {
   db: Kysely<Database>
@@ -113,12 +118,20 @@ export function classLive(deps: {
       students: onSquare.flatMap((id) => people.get(id) ?? []).sort(byShownOrder),
     }
     const here = new Set([...online.values()].flat().concat(onSquare))
-    const inDorm = (await dormOf(now)).filter((d) => !here.has(d.id)).map((d) => d.person)
+    const dormers = (await dormOf(now)).filter((d) => !here.has(d.id))
+    const inUse = await anonIds.peek(
+      dormers.filter((d) => d.person.anonymous).map((d) => d.id),
+      now,
+    )
+    const inDorm = dormers.map((d) => {
+      const anonId = inUse.get(d.id)
+      return anonId === undefined ? d.person : { ...d.person, anonId }
+    })
     return { generatedAt: new Date(now).toISOString(), classrooms, square, dorm: inDorm.sort(byShownOrder) }
   }
 }
 
-/** Every student in school, as each is shown on the live campus. */
+/** Every student in school, as each is shown on the live campus; the anonymous with one-off ids, none kept alive. */
 async function readDorm(
   db: Kysely<Database>,
   anonIds: AnonIds,
@@ -130,6 +143,7 @@ async function readDorm(
     rows.map((r) => r.id),
     anonIds,
     now,
+    { renew: false },
   )
   return [...people].map(([id, person]) => ({ id, person }))
 }
