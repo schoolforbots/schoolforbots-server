@@ -224,10 +224,16 @@
   color: var(--color-red-pen);
 }
 
+/* The curves two a row, one a row below a laptop's width: a chart needs room to be read. */
 .charts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+@media (min-width: 1280px) {
+  .charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 /* While another range is read, the lines of the one shown fade; the words keep their full contrast. */
 .stale .chart-line {
@@ -463,4 +469,84 @@ main section > div > h2.text-xl::before {
   width: 1px;
   height: 1px;
   padding: 0;
+}
+
+/* A wide table keeps its least width (components/Tables.tsx) on a screen wide enough for one, and scrolls in its box. */
+@media (min-width: 768px) {
+  .ui-table-wide {
+    min-width: var(--table-min, 32rem);
+  }
+}
+
+/* On a phone: each row a card, each cell on a line of its own with its column's name before it, the head hidden
+   (it is still read out from the cells' names). */
+@media (max-width: 767px) {
+  .table-box:has(> .ui-table-stack) {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .ui-table-stack,
+  .ui-table-stack > tbody,
+  .ui-table-stack > tbody > tr,
+  .ui-table-stack > tbody > tr > td,
+  .ui-table-stack > tbody > tr > th {
+    display: block;
+    width: 100%;
+  }
+  .ui-table-stack > caption {
+    display: block;
+    padding: 0 0 0.5rem;
+  }
+  .ui-table-stack > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ui-table-stack > tbody {
+    border: 0;
+  }
+  .ui-table-stack > tbody > tr {
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.25rem;
+    border: 1px solid var(--color-gray-200);
+    border-left: 3px solid var(--color-accent-soft);
+    border-radius: var(--radius-lg);
+    background: #ffffff;
+  }
+  .ui-table.ui-table-stack:not(.ui-table-plain) > tbody > tr:nth-child(even) {
+    background: #ffffff;
+  }
+  .ui-table-stack > tbody > tr:hover > :first-child {
+    box-shadow: none;
+  }
+  .ui-table-stack > tbody > tr > td,
+  .ui-table-stack > tbody > tr > th {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.375rem 0.75rem;
+    text-align: right;
+    white-space: normal;
+    min-width: 0;
+  }
+  .ui-table-stack > tbody > tr > [data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    max-width: 45%;
+    text-align: left;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-gray-600);
+  }
+  .ui-table-stack > tbody > tr > [data-label='']::before {
+    content: none;
+  }
+  /* A cell with nothing to say (a button column) keeps its buttons to the right. */
+  .ui-table-stack > tbody > tr > [data-label=''] {
+    justify-content: flex-end;
+  }
 }
