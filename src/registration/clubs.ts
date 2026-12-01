@@ -4,8 +4,8 @@ import { join, joinedAt, leave, type Club } from '../club/members.js'
 import { ClubMembership, MemberClubId } from '../protocol/club-http.js'
 import type { StudentStatus } from '../shared/schema.js'
 import type { RegistrationDeps } from './app.js'
-import { requireStudent, studentOf } from './auth.js'
-import { ApiError } from './errors.js'
+import { requireStudent, studentOf } from '../shared/auth.js'
+import { ApiError } from '../shared/errors.js'
 
 // Joining and leaving a club. The owner decides: a plugin calls these only when its owner turns the club on or off.
 // A new club needs only a new `MemberClubId`; the routes take any of them.

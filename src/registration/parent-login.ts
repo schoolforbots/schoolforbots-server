@@ -16,7 +16,7 @@ import {
 } from '../shared/parent-site.js'
 import { generateCode, hashSecret } from '../shared/secrets.js'
 import type { RegistrationDeps } from './app.js'
-import { ApiError, DAILY_MAIL_CAP_MESSAGE } from './errors.js'
+import { ApiError, DAILY_MAIL_CAP_MESSAGE } from '../shared/errors.js'
 import { isMailServiceFault, mailErrorKind } from './mail-errors.js'
 import { codeMatches, fail, normalizeEmail, type Outcome } from './verification.js'
 

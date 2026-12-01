@@ -11,7 +11,7 @@ import {
   POEMLE_MAX_GUESSES,
   PUBLIC_PER_MINUTE,
 } from '../../src/club/poetry.js'
-import { hanOnly, parseChainTopics, parseCipai, poemTopic, type PoetryBank } from '../../src/shared/poetry-bank.js'
+import { hanOnly, parseChainTopics, parseCipai, poemTopic, type PoetryBank } from '../../src/club/poetry-bank.js'
 import { createClubService, type ClubService } from '../../src/club/service.js'
 import { buildTestApp, exampleModerator } from '../helpers/app.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'

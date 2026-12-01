@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Kysely } from 'kysely'
-import { ApiError } from '../registration/errors.js'
+import { ApiError } from './errors.js'
 import { DEFAULT_SITE_ORIGINS, type SchoolConfig } from './config.js'
 import { hashSecret } from './secrets.js'
 import type { Database } from './schema.js'

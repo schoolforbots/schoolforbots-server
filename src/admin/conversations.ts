@@ -1,7 +1,7 @@
 import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
 import type { FastifyPluginAsync } from 'fastify'
 import { Type } from 'typebox'
-import { ApiError } from '../registration/errors.js'
+import { ApiError } from '../shared/errors.js'
 import { className, displayName } from '../shared/identity.js'
 import type { MessageKind, MessageModeration, MessagePlace, MessageViewReason, StudentStatus } from '../shared/schema.js'
 import type { AdminDeps } from './app.js'

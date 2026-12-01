@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyServerOptions } from 'fastify'
 import type { Kysely } from 'kysely'
-import { startTicker, type Ticker } from '../class/ticker.js'
+import { startTicker, type Ticker } from '../shared/ticker.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { databaseAlive } from '../shared/healthz.js'

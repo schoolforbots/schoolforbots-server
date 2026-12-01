@@ -17,7 +17,7 @@ import type { Hub } from './hub.js'
 import { callsOf, writeComment, type Call } from './questions.js'
 import type { ActiveSession } from './runtime.js'
 import * as teacher from './teacher.js'
-import { classDelayMs, lessonSteps } from './timeline.js'
+import { classDelayMs, lessonSteps } from '../shared/timeline.js'
 
 // What the teacher says in words of the model: after each segment, the answer to at most one of the students'
 // questions, picked by the model for being on the segment's topic; and a comment on each answer to a call-on. The work

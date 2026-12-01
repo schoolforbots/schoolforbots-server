@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { chainTopicOf, firstTopicPosition } from '../../src/club/poetry.js'
-import { poemTopic, type ChainTopic, type PoetryBank } from '../../src/shared/poetry-bank.js'
+import { poemTopic, type ChainTopic, type PoetryBank } from '../../src/club/poetry-bank.js'
 import { createTestDb } from '../helpers/db.js'
 
 // The chain topic of each day, fixed the first time the day is asked for, so a change to the topics file changes no

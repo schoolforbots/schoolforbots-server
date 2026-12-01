@@ -14,7 +14,7 @@ import type { Maintenance } from '../shared/maintenance.js'
 import { localDate } from '../shared/local-time.js'
 import { diffSchoolRules, schoolRulesUrl, type SchoolRulesVersion } from '../shared/school-rules.js'
 import type { RegistrationDeps } from './app.js'
-import { ApiError } from './errors.js'
+import { ApiError } from '../shared/errors.js'
 
 const SchoolRulesParams = Type.Object({ version: DateText })
 const SchoolRulesDiffQuery = Type.Object({ from: DateText })

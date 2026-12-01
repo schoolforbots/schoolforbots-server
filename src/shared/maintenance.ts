@@ -1,6 +1,6 @@
 import type { Kysely } from 'kysely'
 import type { FastifyBaseLogger } from 'fastify'
-import { lessonSteps } from '../class/timeline.js'
+import { lessonSteps } from './timeline.js'
 import type { SchoolConfig, Slot } from './config.js'
 import { lock } from './db.js'
 import { addDaysToDate, atLocalTime, localDate } from './local-time.js'

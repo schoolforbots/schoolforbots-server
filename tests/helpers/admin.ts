@@ -14,7 +14,7 @@ import { exampleConfig, exampleModerator } from './app.js'
 import { examplePrompts, switches as fixedSwitches } from './llm.js'
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
-import { parseChainTopics, parseCipai, parsePoemleLines } from '../../src/shared/poetry-bank.js'
+import { parseChainTopics, parseCipai, parsePoemleLines } from '../../src/club/poetry-bank.js'
 
 /** The poetry club's example files, read as the admin reads the real ones. */
 export function examplePoetry(): NonNullable<AdminDeps['poetry']> {

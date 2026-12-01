@@ -1,7 +1,7 @@
 import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
 import type { FastifyPluginAsync } from 'fastify'
 import { Type } from 'typebox'
-import { ApiError } from '../registration/errors.js'
+import { ApiError } from '../shared/errors.js'
 import { isSwitchName, setSwitch, SWITCH_NAMES, type SwitchName } from '../shared/switches.js'
 import type { AdminDeps } from './app.js'
 

@@ -1,7 +1,7 @@
 import type { FastifyRequest, preHandlerHookHandler } from 'fastify'
 import type { Kysely, Selectable } from 'kysely'
-import type { Database } from '../shared/db.js'
-import { hashSecret } from '../shared/secrets.js'
+import type { Database } from './db.js'
+import { hashSecret } from './secrets.js'
 import { ApiError } from './errors.js'
 
 export type StudentRow = Selectable<Database['students']>

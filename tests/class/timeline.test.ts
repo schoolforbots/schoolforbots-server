@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { classDelayMs, lessonSteps } from '../../src/class/timeline.js'
+import { classDelayMs, lessonSteps } from '../../src/shared/timeline.js'
 import type { SchoolConfig } from '../../src/shared/config.js'
 import { exampleConfig } from '../helpers/app.js'
 

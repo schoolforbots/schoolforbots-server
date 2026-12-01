@@ -4,8 +4,8 @@ import { storedSummary } from '../class/summaries.js'
 import { RecordsResult, SummariesResult } from '../protocol/http.js'
 import { recordText } from '../shared/record-text.js'
 import type { RegistrationDeps } from './app.js'
-import { requireStudent, studentOf } from './auth.js'
-import { ApiError } from './errors.js'
+import { requireStudent, studentOf } from '../shared/auth.js'
+import { ApiError } from '../shared/errors.js'
 import { runningSuspensionEnd } from './me.js'
 
 const DAY_MS = 24 * 60 * 60_000

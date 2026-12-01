@@ -2,7 +2,7 @@ import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from '@fastify/typ
 import type { FastifyPluginAsync } from 'fastify'
 import { type Kysely, type Selectable, sql } from 'kysely'
 import { Type, type Static } from 'typebox'
-import { ApiError } from '../registration/errors.js'
+import { ApiError } from '../shared/errors.js'
 import { audienceLabel, DIVISION_ORDER, SLOT_ORDER } from '../shared/broadcasts.js'
 import type { Division, SchoolConfig, Slot } from '../shared/config.js'
 import { MEMBER_STATUSES } from '../shared/db.js'

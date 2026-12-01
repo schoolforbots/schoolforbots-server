@@ -17,7 +17,7 @@ import {
   weekendIntro,
   welcomeNewcomers,
 } from '../../src/class/teacher.js'
-import { classDelayMs } from '../../src/class/timeline.js'
+import { classDelayMs } from '../../src/shared/timeline.js'
 import { createModerator } from '../../src/moderation/moderator.js'
 import type { ClassEventMessage, ClosingMessage } from '../../src/protocol/ws.js'
 import type { Division, SchoolConfig, Slot } from '../../src/shared/config.js'

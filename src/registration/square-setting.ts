@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import { SquareRequest, SquareResult } from '../protocol/http.js'
 import type { RegistrationDeps } from './app.js'
-import { requireStudent, studentOf } from './auth.js'
+import { requireStudent, studentOf } from '../shared/auth.js'
 
 // Whether the student may go to the after-class square (PATCH /v1/me/square). Off by default: the owner turns it on.
 // The class service reads it at the door, and again every few seconds for those on the square, so a student whose
