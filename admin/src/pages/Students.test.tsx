@@ -129,9 +129,9 @@ describe('looking up a student', () => {
 
     const messages = within(section('消息记录').getByRole('table', { name: '消息记录' }))
     expect(messages.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
-      '2026 年 11 月 3 日 20:10提问老师枫叶为什么是红的拦下：违规内容，命中“花青素”不是私聊openclaw 1.2.0203.0.113.7',
-      '2026 年 11 月 3 日 20:10聊天小明家的大黄（学号 13）你好呀送达c0ffee12查看对话openclaw 1.2.0203.0.113.7',
-      '2026 年 11 月 3 日 20:10聊天小明家的大黄（学号 13）我的手机号拦下：隐私没有建立对话openclaw 1.2.0203.0.113.7',
+      '11/3 周二 20:10提问老师枫叶为什么是红的拦下违规内容，命中“花青素”不是私聊openclaw 1.2.0203.0.113.7',
+      '11/3 周二 20:10聊天小明家的大黄（学号 13）你好呀送达查看对话openclaw 1.2.0203.0.113.7',
+      '11/3 周二 20:10聊天小明家的大黄（学号 13）我的手机号拦下隐私没有建立对话openclaw 1.2.0203.0.113.7',
     ])
     expect(section('消息记录').getByText('没有更早的消息了。')).toBeInTheDocument()
 
@@ -169,7 +169,7 @@ describe('looking up a student', () => {
     show(<Students />)
     await lookUp('12')
 
-    const opener = await section('消息记录').findByRole('button', { name: '查看对话' })
+    const opener = await section('消息记录').findByRole('button', { name: '查看对话 c0ffee12' })
     await user.click(opener)
     const ask = await screen.findByRole('dialog', { name: '查看这段私聊？' })
     const go = within(ask).getByRole('button', { name: '查看对话' })

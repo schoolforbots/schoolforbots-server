@@ -22,12 +22,15 @@ const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boo
 
 type ButtonType = 'primary' | 'default' | 'danger' | 'link' | 'text'
 
+// Every kind has a body to see, and none is underlined: what can be clicked looks like it (a filled or outlined chip),
+// as in the big apps. `link` is the soft accent chip for going somewhere; `text` the soft grey one for a small action
+// beside what it acts on.
 const BUTTON_LOOK: Record<ButtonType, string> = {
-  primary: 'border border-accent bg-accent text-white hover:border-accent-dark hover:bg-accent-dark active:bg-gray-800',
-  default: 'border border-gray-300 bg-white text-gray-900 shadow-xs hover:bg-gray-50 active:bg-gray-100',
-  danger: 'border border-red-200 bg-white text-red-700 shadow-xs hover:bg-red-50 active:bg-red-100',
-  link: 'font-medium text-accent-dark underline underline-offset-4 hover:text-gray-900',
-  text: 'text-gray-700 hover:bg-gray-100 active:bg-gray-200',
+  primary: 'border border-accent bg-accent text-white shadow-xs hover:border-accent-dark hover:bg-accent-dark active:bg-gray-800',
+  default: 'border border-gray-300 bg-white text-gray-900 shadow-xs hover:border-accent hover:bg-accent-soft/20 active:bg-accent-soft/40',
+  danger: 'border border-red-300 bg-red-50 text-red-700 shadow-xs hover:border-red-400 hover:bg-red-100 active:bg-red-200',
+  link: 'border border-accent-soft bg-accent-soft/30 text-accent-dark hover:border-accent hover:bg-accent-soft/60 active:bg-accent-soft',
+  text: 'border border-gray-200 bg-gray-50 text-gray-800 hover:border-gray-300 hover:bg-gray-100 active:bg-gray-200',
 }
 
 export function Button({
@@ -57,16 +60,14 @@ export function Button({
   'aria-current'?: boolean | 'true' | 'false'
   tabIndex?: number
 }) {
-  const padded = type !== 'link'
   return (
     <button
       ref={ref}
       type={htmlType}
       className={cx(
-        'ui-button inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors',
-        'disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-100 disabled:text-disabled disabled:shadow-none',
-        padded && (size === 'small' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'),
-        !padded && 'text-sm disabled:bg-transparent',
+        'ui-button inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.97]',
+        'disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-100 disabled:text-disabled disabled:shadow-none disabled:active:scale-100',
+        size === 'small' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm',
         BUTTON_LOOK[type],
         block && 'w-full',
         className,
@@ -496,16 +497,17 @@ export function Card({
   return (
     <section
       className={cx(
-        'ui-card lift rounded-lg border border-gray-200 bg-white p-5',
+        'ui-card card-in lift rounded-lg border border-gray-200 bg-white p-5',
         className,
       )}
       aria-labelledby={title === undefined ? undefined : headingId}
       aria-label={title === undefined ? label : undefined}
     >
       {(title !== undefined || actions !== undefined) && (
-        <div className="-mx-5 -mt-1 mb-1 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 pb-3">
+        <div className="card-head -mx-5 -mt-5 mb-1 flex flex-wrap items-center justify-between gap-3 rounded-t-lg border-b border-gray-200 px-5 py-3">
           {title !== undefined && (
             <div className="flex items-center gap-2">
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-accent" />
               <h2 id={headingId} className="text-lg font-bold text-gray-900">
                 {title}
               </h2>
