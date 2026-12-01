@@ -4,7 +4,8 @@
 # Pulls the image, starts postgres (a no-op when it runs; on a new server this is what creates it) and waits until it
 # is healthy, backs the database up (stopping there if the backup fails; a new database with nothing in it yet is not
 # backed up), recreates the registration service (it upgrades the database when it starts) and waits until it is
-# healthy, waits for the class service to be free (no class on, none opening within 15 minutes; --now skips the wait),
+# healthy, waits for the class service to be free (no class on, none opening within 15 minutes, nobody on the square;
+# --now skips the wait),
 # recreates it and waits until it is healthy, recreates the club service and waits until it is healthy (with no wait
 # before: a game being played when it stops is played out and stored first), brings up the rest, and makes the proxy use
 # this folder's Caddyfile (nothing changes when it is the same). Stops with a non-zero exit code at the
@@ -89,7 +90,7 @@ if [ "$now" = 1 ]; then
   echo "deploy: --now, not waiting"
 else
   while true; do
-    # 0 free, 3 busy; anything else is a failure and `set -e` stops here.
+    # 0 free, 3 busy (a class, or someone on the square); anything else is a failure and `set -e` stops here.
     code=0
     compose exec -T registration node dist/tools/class-busy.js || code=$?
     [ "$code" -eq 0 ] && break
