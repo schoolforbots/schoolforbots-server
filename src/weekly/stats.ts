@@ -95,6 +95,12 @@ export function lastCompletedWeek(now: Date, timeZone: string): string {
   return addDaysToDate(today, -(isoWeekday(today) - 1) - 7)
 }
 
+/** The Monday of the week going on at `now`, in the school's time zone. */
+export function currentWeek(now: Date, timeZone: string): string {
+  const today = localDate(now, timeZone)
+  return addDaysToDate(today, -(isoWeekday(today) - 1))
+}
+
 /** Whether `date` is a real `YYYY-MM-DD` date that is a Monday. */
 export function isWeekStart(date: string): boolean {
   return isDateText(date) && isoWeekday(date) === 1

@@ -204,6 +204,32 @@ describe('the weekly review page', () => {
     expect(server.calls.map((call) => call.path)).toContain('api/weekly?weekStart=2026-10-19')
   })
 
+  it('offers the week going on, its numbers so far as of when they were counted, with no model items', async () => {
+    const server = fakeServer({
+      [WEEK]: ok(reviewed()),
+      'GET api/weekly?weekStart=2026-11-02': ok(
+        weeklyPage({ stats: { ...busyStats(), weekStart: '2026-11-02' }, current: true, countedAt: '2026-11-03T06:30:00.000Z' }),
+      ),
+      [WEEKS]: ok({ weeks: ['2026-10-26'], current: '2026-11-02' }),
+    })
+    const user = userEvent.setup()
+    show(<Weekly />)
+
+    const picker = await screen.findByRole('combobox', { name: '看哪一周' })
+    await waitFor(() =>
+      expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
+        '本周（到现在）',
+        '10 月 26 日（周一）到 11 月 1 日（周日）',
+      ]),
+    )
+    await user.selectOptions(picker, '2026-11-02')
+
+    expect(await screen.findByText('本周还没过完')).toBeInTheDocument()
+    expect(screen.getByText('截至 14:30')).toBeInTheDocument()
+    expect(screen.queryByText('已复盘')).not.toBeInTheDocument()
+    expect(server.calls.map((call) => call.path)).toContain('api/weekly?weekStart=2026-11-02')
+  })
+
   it('lists the last week even before it is reviewed, and says the list of weeks did not come', async () => {
     fakeServer({ [WEEK]: ok(weeklyPage({ stats: busyStats() })), [WEEKS]: fail(503, 'unavailable', '服务器正忙。') })
     show(<Weekly />)

@@ -222,7 +222,7 @@ export function weeklyStats(stats: Partial<WeeklyStats> = {}): WeeklyStats {
 
 /** The weekly page of a week not reviewed yet, nothing dropped, unless `page` says otherwise. */
 export function weeklyPage(page: Partial<WeeklyPage> = {}): WeeklyPage {
-  return { stats: weeklyStats(), suggestions: null, exclusions: [], ...page }
+  return { stats: weeklyStats(), current: false, countedAt: null, suggestions: null, exclusions: [], ...page }
 }
 
 /** Student 12, in class, nothing against them. */

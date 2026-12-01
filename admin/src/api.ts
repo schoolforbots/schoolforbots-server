@@ -555,6 +555,10 @@ export interface SuggestedRule {
 
 export interface WeeklyPage {
   stats: WeeklyStats
+  /** Whether the week is the one going on: its numbers are so far, counted again every 30 minutes. */
+  current: boolean
+  /** When the numbers were counted; null for a reviewed week, whose numbers were stored at the review. */
+  countedAt: string | null
   /** Null before the week is reviewed. An item is null when the model did not make it; `failures` says why. */
   suggestions: {
     removeRules: SuggestedRule[] | null
@@ -568,8 +572,12 @@ export interface WeeklyPage {
 /** The week starting on Monday `weekStart`; without one, the last week that has ended. */
 export const weeklyPath = (weekStart?: string) =>
   weekStart === undefined ? 'api/weekly' : `api/weekly?weekStart=${weekStart}`
-/** The Mondays of the weeks that have a review, newest first. */
+/** The Mondays of the weeks that have a review, newest first, and the Monday of the week going on. */
 export const WEEKS_PATH = 'api/weekly/weeks'
+export interface Weeks {
+  weeks: string[]
+  current: string
+}
 
 /** Drops a rule: how many school-rule breaks it took back, and the students whose penalty was lifted. */
 export const dropRule = (kind: RuleKind, value: string) =>

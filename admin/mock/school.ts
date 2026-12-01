@@ -528,16 +528,27 @@ function prompt(target: PromptTarget): string {
 
 const exclusions: WeeklyPage['exclusions'] = [{ kind: 'word', value: '作业', createdAt: hoursAgo(24 * 9) }]
 
+/** The Monday of the week going on. */
+function thisMonday(): string {
+  const today = schoolToday()
+  return shiftDate(today, -((weekday(today) + 6) % 7))
+}
+
 /** The Mondays of the last four weeks that have ended, newest first. */
 function reviewedWeeks(): string[] {
-  const today = schoolToday()
-  const thisMonday = shiftDate(today, -((weekday(today) + 6) % 7))
-  return [1, 2, 3, 4].map((n) => shiftDate(thisMonday, -7 * n))
+  return [1, 2, 3, 4].map((n) => shiftDate(thisMonday(), -7 * n))
 }
 
 function weeklyPage(weekStart: string): WeeklyPage {
+  const page = reviewedPage(weekStart)
+  // The week going on: its numbers so far (here the same as a reviewed week's), counted a while ago, no model items.
+  if (weekStart === thisMonday()) return { ...page, current: true, countedAt: hoursAgo(0.2), suggestions: null }
+  return page
+}
+
+function reviewedPage(weekStart: string): WeeklyPage {
   const quiet = weekStart === reviewedWeeks().at(-1)
-  if (quiet) return { stats: weeklyStats({ weekStart, moderation: { ...weeklyStats().moderation, byDay: weeklyStats().moderation.byDay.map((day, i) => ({ ...day, date: shiftDate(weekStart, i) })) } }), suggestions: null, exclusions }
+  if (quiet) return { stats: weeklyStats({ weekStart, moderation: { ...weeklyStats().moderation, byDay: weeklyStats().moderation.byDay.map((day, i) => ({ ...day, date: shiftDate(weekStart, i) })) } }), current: false, countedAt: new Date().toISOString(), suggestions: null, exclusions }
   const stats = weeklyStats({
     weekStart,
     callOn: {
@@ -577,6 +588,8 @@ function weeklyPage(weekStart: string): WeeklyPage {
   })
   return {
     stats,
+    current: false,
+    countedAt: null,
     suggestions: {
       removeRules: [
         {
@@ -964,7 +977,7 @@ export function answer(method: string, path: string, body: Record<string, unknow
     case 'GET /weekly':
       return ok(weeklyPage(url.searchParams.get('weekStart') ?? reviewedWeeks()[0] ?? schoolToday()))
     case 'GET /weekly/weeks':
-      return ok({ weeks: reviewedWeeks() })
+      return ok({ weeks: reviewedWeeks(), current: thisMonday() })
     case 'POST /exclusions':
       exclusions.unshift({ kind: body.kind as RuleKind, value: String(body.value), createdAt: new Date().toISOString() })
       return ok({ revoked: 2, lifted: [7] })
