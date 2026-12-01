@@ -585,7 +585,7 @@ function reviewedPage(weekStart: string): WeeklyPage {
         { rule: '考试答案', kind: 'word', count: 3 },
       ],
       falsePositiveMarks: ['考试答案'],
-      secondLayerChat: [{ messageId: 801, text: '我们一起把题目的答案发到群里吧', at: `${shiftDate(weekStart, 2)}T12:10:00.000Z` }],
+      secondLayerChat: [{ messageId: 801, senderId: 8, text: '我们一起把题目的答案发到群里吧', at: `${shiftDate(weekStart, 2)}T12:10:00.000Z` }],
     },
     students: { newcomers: 23, cameBackForSecond: 17, dropped: 2, suspended: 3, expelled: 0 },
     cost: {
@@ -603,7 +603,7 @@ function reviewedPage(weekStart: string): WeeklyPage {
         {
           kind: 'word',
           value: '考试答案',
-          examples: [{ messageId: 702, text: '老师说考试答案要自己想，我同意', at: `${shiftDate(weekStart, 1)}T12:05:00.000Z` }],
+          examples: [{ messageId: 702, senderId: 7, text: '老师说考试答案要自己想，我同意', at: `${shiftDate(weekStart, 1)}T12:05:00.000Z` }],
         },
       ],
       directions: ['初中部的历史课段落偏长，点名回答率比别的学部低，可以把每段压到两三句。', '复习题多是“刚才讲了什么”，换成具体的问题更好答。'],

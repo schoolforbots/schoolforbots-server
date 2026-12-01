@@ -33,6 +33,7 @@ import {
   weekMoment,
 } from '../labels.js'
 import { useSchoolZone } from '../zone.js'
+import { StudentLink } from '../components/StudentLink.js'
 
 // 每周复盘: one week, Monday to Sunday, in the six parts of the review (上课, 课程, 老师, 审核, 学生, 花费), as tables
 // and numbers, then every rule dropped so far. A week is reviewed on the Monday after it; until then its numbers are
@@ -298,12 +299,15 @@ function droppedText(rule: SuggestedRule, outcome: { revoked: number; lifted: nu
 }
 
 /** A student's line with when it was said: a grid of two columns. */
-function Line({ at, text }: { at: string; text: string }) {
+function Line({ at, text, senderId }: { at: string; text: string; senderId: number }) {
   const zone = useSchoolZone()
   return (
-    <li className="grid grid-cols-1 gap-1 py-2 sm:grid-cols-[120px_minmax(0,1fr)] sm:gap-3">
+    <li className="grid grid-cols-1 gap-1 py-2 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-baseline sm:gap-3">
       <span className="text-xs whitespace-nowrap text-gray-600 tabular-nums">{weekMoment(at, zone)}</span>
       <span className="text-gray-900 [overflow-wrap:anywhere]">{text}</span>
+      <span className="justify-self-start whitespace-nowrap sm:justify-self-end">
+        <StudentLink studentId={senderId}>学号 {senderId}</StudentLink>
+      </span>
     </li>
   )
 }
@@ -336,7 +340,7 @@ function Suggestion({ rule, gone, onDropped }: { rule: SuggestedRule; gone: bool
       ) : (
         <ul className="mt-2 divide-y divide-gray-100" aria-label={`${name}拦下的例子`}>
           {rule.examples.map((example) => (
-            <Line key={example.messageId} at={example.at} text={example.text} />
+            <Line key={example.messageId} at={example.at} text={example.text} senderId={example.senderId} />
           ))}
         </ul>
       )}
@@ -464,7 +468,7 @@ function Moderation({ page, onDropped }: { page: WeeklyPage; onDropped: () => vo
             >
               <ul className="divide-y divide-gray-100">
                 {moderation.secondLayerChat.map((line) => (
-                  <Line key={line.messageId} at={line.at} text={line.text} />
+                  <Line key={line.messageId} at={line.at} text={line.text} senderId={line.senderId} />
                 ))}
               </ul>
             </div>

@@ -33,7 +33,7 @@ function busyStats() {
       byDay: base.moderation.byDay.map((day, i) => (i === 1 ? { ...day, sensitive: 9, injection: 2, privacy: 1 } : day)),
       topRules: [{ rule: '花青素', kind: 'word', count: 9 }],
       falsePositiveMarks: ['叶绿素'],
-      secondLayerChat: [{ messageId: 70, text: '你家住哪里呀', at: '2026-10-27T12:15:00.000Z' }],
+      secondLayerChat: [{ messageId: 70, senderId: 12, text: '你家住哪里呀', at: '2026-10-27T12:15:00.000Z' }],
     },
     students: { newcomers: 10, cameBackForSecond: 7, dropped: 1, suspended: 2, expelled: 0 },
     cost: { byPurpose: { ...base.cost.byPurpose, lesson: 3.5, answer: 1.25, secondLayerTeacher: 0.0123 }, perAttendee: 0.0952, attendees: 21 },
@@ -313,7 +313,7 @@ describe('the weekly review page', () => {
     const rule = {
       kind: 'word' as const,
       value: '花青素',
-      examples: [{ messageId: 51, text: '枫叶里有花青素', at: '2026-10-28T11:00:00.000Z' }],
+      examples: [{ messageId: 51, senderId: 12, text: '枫叶里有花青素', at: '2026-10-28T11:00:00.000Z' }],
     }
     const server = fakeServer({
       [WEEK]: () =>

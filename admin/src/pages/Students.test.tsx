@@ -522,3 +522,20 @@ describe('for customer service', () => {
     for (const name of ['手动停课', '退学', '解除处罚', '删掉自我介绍']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
   })
 })
+
+describe('the address', () => {
+  it('opens the student it names, and names the student opened', async () => {
+    fakeServer({ [PROFILE]: ok(student()), [MESSAGES]: ok({ messages: [], nextBefore: null }), [RECORDS]: ok({ records: [] }) })
+    show(<Students studentId="12" />)
+    expect(await screen.findByRole('region', { name: '资料' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: '学号、名字或邮箱' })).toHaveValue('12')
+  })
+
+  it('goes to the student a search opens, so the back button comes back to it', async () => {
+    window.history.replaceState(null, '', '/#/students')
+    fakeServer({ [PROFILE]: ok(student()), [MESSAGES]: ok({ messages: [], nextBefore: null }), [RECORDS]: ok({ records: [] }) })
+    show(<Students />)
+    await lookUp('12')
+    expect(window.location.hash).toBe('#/students/12')
+  })
+})

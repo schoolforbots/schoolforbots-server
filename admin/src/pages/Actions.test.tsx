@@ -58,7 +58,7 @@ describe('操作记录', () => {
     const rows = async () => within(await screen.findByRole('table', { name: '操作记录' })).getAllByRole('row').slice(1).map((row) => row.textContent)
     expect(await rows()).toEqual([
       '2026 年 12 月 2 日 10:00cs1恢复了交介绍的次数学号 12',
-      '2026 年 12 月 2 日 10:00admin查看了完整私聊消息 12030（学号 12）',
+      '2026 年 12 月 2 日 10:00admin查看了完整私聊消息 12030学号 12',
     ])
     await user.click(screen.getByRole('button', { name: '再读更早的记录' }))
     expect((await rows()).at(-1)).toBe('2026 年 12 月 2 日 10:00admin新建了账号账号 cs1')
@@ -67,5 +67,21 @@ describe('操作记录', () => {
     await user.type(screen.getByRole('textbox', { name: '只看这个账号' }), 'CS1{Enter}')
     expect(await rows()).toEqual(['2026 年 12 月 2 日 10:00cs1恢复了交介绍的次数学号 12'])
     expect(server.calls.at(-1)?.path).toBe('api/actions?account=cs1')
+  })
+})
+
+describe('a student named on another page', () => {
+  it('is a link to 查学生 for who may open it, and the name alone for another', async () => {
+    const { StudentLink } = await import('../components/StudentLink.js')
+    const { unmount } = show(<StudentLink studentId={37}>阿杰家的小鱼</StudentLink>)
+    expect(screen.getByRole('link', { name: '阿杰家的小鱼' })).toHaveAttribute('href', '#/students/37')
+    unmount()
+    show(
+      <AccountProvider value={{ name: 'ops1', roles: ['ops'] }}>
+        <StudentLink studentId={37}>阿杰家的小鱼</StudentLink>
+      </AccountProvider>,
+    )
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.getByText('阿杰家的小鱼')).toBeInTheDocument()
   })
 })

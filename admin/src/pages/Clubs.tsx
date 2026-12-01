@@ -5,6 +5,7 @@ import { Empty, Failed, Loading } from '../components/States.js'
 import { CELL, DataTable, NUM, NumberTable, ROW_HEAD } from '../components/Tables.js'
 import { clockTime, count, dayName, percent, weekdayOf, weekMoment } from '../labels.js'
 import { Badge, Button, Card, PageActions, Segmented, Tip, TILE_LABEL, tileClass, type Tone } from '../ui.js'
+import { StudentLink } from '../components/StudentLink.js'
 
 // The clubs page: a tab for each club, since each has numbers of its own. The poetry club's days ahead are planned on 排课 (`Schedule.tsx`). Doudizhu's: today so far and yesterday next
 // to the same day a week before, the daily curves of the last 7, 30 or 90 days up to yesterday, and this week's board
@@ -86,8 +87,15 @@ function Tiles({ labelId, day, before, members }: { labelId: string; day: ClubDa
   )
 }
 
-const studentName = (student: ClubStudent) =>
-  student.className === null ? student.displayName : `${student.displayName}（${student.className}）`
+/** A student as the clubs page names them: a link to 查学生, with their class. */
+function StudentName({ student }: { student: ClubStudent }) {
+  return (
+    <span>
+      <StudentLink studentId={student.studentId}>{student.displayName}</StudentLink>
+      {student.className !== null && <span className="text-gray-600">（{student.className}）</span>}
+    </span>
+  )
+}
 
 function Board({ page }: { page: DoudizhuPage }) {
   const { board } = page.week
@@ -109,7 +117,7 @@ function Board({ page }: { page: DoudizhuPage }) {
               <tr key={entry.studentId}>
                 <td className={NUM}>{entry.rank}</td>
                 <th scope="row" className={ROW_HEAD}>
-                  {entry.displayName}
+                  <StudentLink studentId={entry.studentId}>{entry.displayName}</StudentLink>
                 </th>
                 <td className={CELL}>{entry.className}</td>
                 <td className={NUM}>{count(entry.points)}</td>
@@ -167,7 +175,14 @@ function SameAddress({ page }: { page: DoudizhuPage }) {
                 <td className={NUM}>{game.gameId}</td>
                 <td className={CELL}>{weekMoment(game.endedAt, page.timeZone)}</td>
                 <td className={CELL}>{game.ranked ? '没有' : '有'}</td>
-                <td className={CELL}>{game.students.map(studentName).join('、')}</td>
+                <td className={CELL}>
+                  {game.students.map((student, i) => (
+                    <span key={student.studentId}>
+                      {i > 0 && '、'}
+                      <StudentName student={student} />
+                    </span>
+                  ))}
+                </td>
               </tr>
             ))}
           </DataTable>
@@ -191,8 +206,12 @@ function Pairs({ page }: { page: DoudizhuPage }) {
           <DataTable caption="同桌最多的学生" quietCaption wide head={['学生', '另一位学生', '同桌对局', '各自得分']} numeric={[2, 3]}>
             {pairs.map((pair) => (
               <tr key={`${pair.students[0].studentId}-${pair.students[1].studentId}`}>
-                <td className={CELL}>{studentName(pair.students[0])}</td>
-                <td className={CELL}>{studentName(pair.students[1])}</td>
+                <td className={CELL}>
+                  <StudentName student={pair.students[0]} />
+                </td>
+                <td className={CELL}>
+                  <StudentName student={pair.students[1]} />
+                </td>
                 <td className={NUM}>{count(pair.games)}</td>
                 <td className={NUM}>
                   {count(pair.points[0])} / {count(pair.points[1])}
