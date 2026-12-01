@@ -16,9 +16,13 @@ afterEach(async () => {
   await t.destroy()
 })
 
-function post(url: string, payload?: object, headers: Record<string, string> = { origin: SITE }) {
-  return t.app.inject({ method: 'POST', url, headers, ...(payload === undefined ? {} : { payload }) })
+function post(url: string, payload?: object, headers: Record<string, string> = { origin: SITE }, remoteAddress?: string) {
+  return t.app.inject({ method: 'POST', url, headers, ...(payload === undefined ? {} : { payload }), ...(remoteAddress === undefined ? {} : { remoteAddress }) })
 }
+
+/** Asks for a code for `email` from `ip`, and logs in with `code` from `ip`. */
+const ask = (email: string, ip: string) => post('/v1/parent/login/code', { email }, { origin: SITE }, ip)
+const login = (email: string, code: string, ip: string) => post('/v1/parent/login', { email, code }, { origin: SITE }, ip)
 
 const codeOf = (res: { json<T>(): T }) => res.json<{ error: { code: string } }>().error.code
 
@@ -74,7 +78,7 @@ describe('parents signing in on the website', () => {
     expect(codeOf(await post('/v1/parent/login/code', { email: 'nobody@example.com' }))).toBe('resend_too_soon')
   })
 
-  test('a wrong code counts; too many end the code; an old code has expired', async () => {
+  test('a wrong code counts; too many on the email in a day stop it; an old code has expired', async () => {
     await insertStudent(t.db, { email: 'dad@example.com' })
     await post('/v1/parent/login/code', { email: 'dad@example.com' })
     const right = t.mailer.sent[0]!.code
@@ -84,7 +88,8 @@ describe('parents signing in on the website', () => {
     const rows = await t.db.selectFrom('parentLoginCodes').select('attempts').execute()
     expect(rows[0]!.attempts).toBe(2)
 
-    await t.db.updateTable('parentLoginCodes').set({ attempts: 5 }).execute()
+    // The email's own total, over every address: five times the cap of one address.
+    await t.db.updateTable('parentLoginCodes').set({ attempts: 100 }).execute()
     const tooMany = await post('/v1/parent/login', { email: 'dad@example.com', code: right })
     expect([tooMany.statusCode, codeOf(tooMany)]).toEqual([429, 'code_attempts_exceeded'])
 
@@ -92,6 +97,58 @@ describe('parents signing in on the website', () => {
     t.clock.advance(10 * 60_000)
     const late = await post('/v1/parent/login', { email: 'dad@example.com', code: right })
     expect([late.statusCode, codeOf(late)]).toEqual([410, 'code_expired'])
+  })
+
+  test('a new code does not void the ones before: any of the three latest signs in, and then none does', async () => {
+    await insertStudent(t.db, { email: 'mum@example.com' })
+    for (let i = 0; i < 4; i++) {
+      expect((await post('/v1/parent/login/code', { email: 'mum@example.com' })).statusCode).toBe(200)
+      t.clock.advance(60_000)
+    }
+    const codes = t.mailer.sent.map((m) => m.code)
+    expect(new Set(codes).size).toBe(4)
+    // The first is no longer one of the three latest.
+    expect(codeOf(await post('/v1/parent/login', { email: 'mum@example.com', code: codes[0]! }))).toBe('code_invalid')
+    expect((await post('/v1/parent/login', { email: 'mum@example.com', code: codes[1]! })).statusCode).toBe(200)
+    // Signed in: the others are used up too.
+    expect(codeOf(await post('/v1/parent/login', { email: 'mum@example.com', code: codes[3]! }))).toBe('code_invalid')
+  })
+
+  test('wrong codes from one address do not keep the parent out from another', async () => {
+    await t.destroy()
+    t = await buildTestApp({ config: { codeRouteRateLimitPerMinute: 100, verificationCode: { keyResetDailyFailureCap: 2 } } })
+    await insertStudent(t.db, { email: 'mum@example.com' })
+    await ask('mum@example.com', '198.51.100.1')
+    const right = t.mailer.sent[0]!.code
+    const wrong = right === '000000' ? '111111' : '000000'
+    for (let i = 0; i < 2; i++) expect(codeOf(await login('mum@example.com', wrong, '198.51.100.1'))).toBe('code_invalid')
+    // That address is done for the day, even with the right code.
+    const stopped = await login('mum@example.com', right, '198.51.100.1')
+    expect([stopped.statusCode, codeOf(stopped)]).toEqual([429, 'code_attempts_exceeded'])
+    // The parent, elsewhere, signs in with the same code.
+    expect((await login('mum@example.com', right, '203.0.113.9')).statusCode).toBe(200)
+    // A day later that address may try again.
+    t.clock.advance(24 * 3_600_000)
+    await ask('mum@example.com', '198.51.100.1')
+    expect((await login('mum@example.com', t.mailer.sent.at(-1)!.code, '198.51.100.1')).statusCode).toBe(200)
+  })
+
+  test('codes asked for from one address do not use up the parent\u2019s day; the email has a higher cap of its own', async () => {
+    await t.destroy()
+    t = await buildTestApp({ config: { codeRouteRateLimitPerMinute: 100, verificationCode: { dailyMailCapPerAddress: 2, resendSeconds: 0 } } })
+    await insertStudent(t.db, { email: 'mum@example.com' })
+    expect((await ask('mum@example.com', '198.51.100.1')).statusCode).toBe(200)
+    expect((await ask('mum@example.com', '198.51.100.1')).statusCode).toBe(200)
+    const third = await ask('mum@example.com', '198.51.100.1')
+    expect([third.statusCode, codeOf(third)]).toEqual([429, 'resend_too_soon'])
+    // The parent still gets one, from elsewhere.
+    expect((await ask('mum@example.com', '203.0.113.9')).statusCode).toBe(200)
+    expect(t.mailer.sent).toHaveLength(3)
+    // Over every address, three times the cap of one: six a day.
+    for (const ip of ['203.0.113.9', '192.0.2.1', '192.0.2.1']) expect((await ask('mum@example.com', ip)).statusCode).toBe(200)
+    const capped = await ask('mum@example.com', '192.0.2.77')
+    expect([capped.statusCode, codeOf(capped)]).toEqual([429, 'resend_too_soon'])
+    expect(t.mailer.sent).toHaveLength(6)
   })
 
   test('a sign-in ends after 30 days', async () => {

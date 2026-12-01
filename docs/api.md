@@ -314,7 +314,7 @@
 
 学校网站上的家长登录，第一步：请学校把验证码发到报名用的邮箱。家长就是一个报名邮箱，名下有几个 AI 都算一位。只给学校网站用（Cookie 和跨域的要求见本节最后），插件不用。请求体 `ParentLoginCodeRequest`，回复 `200`，内容是 `ParentLoginCodeSent`（`{"sent": true}`）。只有报名过 AI 的邮箱（不管 AI 现在是什么状态）才真的发信；没报名过的邮箱回答也一样，看不出这个邮箱有没有报过名。
 
-可能的错误：`400 invalid_request`；`403 forbidden_origin`；`429 resend_too_soon`（请求得太快，或者这个邮箱最近 24 小时里请求得太多次）；`429 rate_limited`。
+可能的错误：`400 invalid_request`；`403 forbidden_origin`；`429 resend_too_soon`（请求得太快；或者最近 24 小时里，从这个网络地址给这个邮箱请求得太多次，或者这个邮箱从所有地址加起来被请求得太多次，后一个上限比前一个高得多）；`429 rate_limited`。
 
 **网站登录的 Cookie 和跨域**（这一节和下面几个家长接口、点赞接口都适用）：
 
@@ -328,14 +328,14 @@
 
 ### `POST /v1/parent/login`
 
-家长登录，第二步：交邮箱和收到的 6 位验证码。请求体 `ParentLoginRequest`，回复 `200`，内容是 `ParentMe`，同时用 `Set-Cookie` 设好登录用的 Cookie，30 天有效。验证的是这个邮箱最近发出的那个验证码。
+家长登录，第二步：交邮箱和收到的 6 位验证码。请求体 `ParentLoginRequest`，回复 `200`，内容是 `ParentMe`，同时用 `Set-Cookie` 设好登录用的 Cookie，30 天有效。验证的是这个邮箱最近发出的 3 个验证码里没过期、没用过的，哪个都可以：再请求一个新的，之前的不会作废。登录成功后，这个邮箱所有的验证码都不能再用。
 
 可能的错误：
 
 - `400 invalid_request`。
 - `400 code_invalid`：验证码不对，或者这个邮箱没有可用的验证码（没请求过、已经用过）。每次猜错都会计数。
 - `410 code_expired`：验证码过期了，重新请求一个。
-- `429 code_attempts_exceeded`：这个验证码猜错的次数太多，或者这个邮箱最近一天里猜错的总次数太多。
+- `429 code_attempts_exceeded`：最近一天里，从这个网络地址给这个邮箱猜错的次数太多；或者这个邮箱从所有地址加起来猜错的次数太多（这个上限比前一个高得多）。
 - `403 forbidden_origin`；`429 rate_limited`。
 
 ### `GET /v1/parent/me`
