@@ -390,13 +390,50 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
 }
 
 /** A session, and the school's time zone: every time the pages show is on its clock. */
+/** A role an account may hold; `admin` may do everything. */
+export type Role = 'admin' | 'board' | 'ops' | 'teach' | 'cs' | 'maintain'
+
+/** Who is logged in: `admin`, or an account with its roles. */
+export interface SessionAccount {
+  name: string
+  roles: Role[]
+}
+
 export interface Session {
   expiresAt: string
   timeZone: string
+  account: SessionAccount
 }
 
 export const getSession = () => request<Session>('GET', 'api/session')
-export const login = (password: string, code: string) => request<Session>('POST', 'api/login', { password, code })
+export const login = (account: string, password: string, code: string) =>
+  request<Session>('POST', 'api/login', { account, password, code })
+
+/** An account besides `admin`, as 账号管理 lists it. */
+export interface AdminAccountView {
+  id: number
+  name: string
+  roles: Exclude<Role, 'admin'>[]
+  createdAt: string
+  credentialsSetAt: string
+  lastLoginAt: string | null
+  disabledAt: string | null
+}
+
+/** What a new account, or one given new credentials, logs in with: shown once. */
+export interface Credentials {
+  password: string
+  totpSecret: string
+  otpauthUri: string
+}
+
+export const ACCOUNTS_PATH = 'api/accounts'
+export const createAccount = (name: string, roles: Exclude<Role, 'admin'>[]) =>
+  request<{ account: AdminAccountView; credentials: Credentials }>('POST', ACCOUNTS_PATH, { name, roles })
+export const updateAccount = (id: number, change: { roles?: Exclude<Role, 'admin'>[]; disabled?: boolean }) =>
+  request<AdminAccountView>('PUT', `${ACCOUNTS_PATH}/${id}`, change)
+export const resetCredentials = (id: number) =>
+  request<{ account: AdminAccountView; credentials: Credentials }>('POST', `${ACCOUNTS_PATH}/${id}/credentials`)
 export const logout = () => request<{ ok: true }>('POST', 'api/logout', {})
 export const dailyStatsPath = (days: StatsDays) => `api/stats/daily?days=${days}`
 export const LESSON_QUEUE_PATH = 'api/lessons/queue'
@@ -519,8 +556,11 @@ export interface Loaded<T> {
   set: (data: T) => void
 }
 
-/** Reads `path` with GET, again whenever it changes or `reload` is called. A late answer to an old path is dropped. */
-export function useLoad<T>(path: string): Loaded<T> {
+/**
+ * Reads `path` with GET, again whenever it changes or `reload` is called. A late answer to an old path is dropped.
+ * `null` reads nothing (what this account may not read).
+ */
+export function useLoad<T>(path: string | null): Loaded<T> {
   const [data, setData] = useState<T>()
   const [error, setError] = useState<ApiError>()
   const [loading, setLoading] = useState(true)
@@ -529,6 +569,11 @@ export function useLoad<T>(path: string): Loaded<T> {
 
   useEffect(() => {
     const id = ++latest.current
+    // Nothing to read: not loading, nothing there.
+    if (path === null) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(undefined)
     request<T>('GET', path).then(

@@ -35,6 +35,9 @@ import type {
   SwitchName,
   SwitchState,
   WeeklyPage,
+  AdminAccountView,
+  Role,
+  SessionAccount,
   PoetryPlan,
   PlannedChain,
   PlannedPoemle,
@@ -969,8 +972,33 @@ function writeBroadcast(target: BroadcastView | null, body: BroadcastContent): M
 // ---------------------------------------------------------------------------------------------------------------------
 // The routes
 
+// Who is logged in: admin at the start. Logging in as one of the accounts below (any password, any 6 digits) shows the
+// pages as that account sees them: admin, board1, ops1, teach1, cs1, maintain1.
 let loggedIn = true
-const session = () => ({ expiresAt: new Date(Date.now() + 12 * 3600_000).toISOString(), timeZone: TIME_ZONE })
+let account: SessionAccount = { name: 'admin', roles: ['admin'] }
+const session = () => ({ expiresAt: new Date(Date.now() + 12 * 3600_000).toISOString(), timeZone: TIME_ZONE, account })
+
+const accounts: AdminAccountView[] = (['board', 'ops', 'teach', 'cs', 'maintain'] as const).map((role, i) => ({
+  id: i + 1,
+  name: `${role}1`,
+  roles: [role],
+  createdAt: hoursAgo(24 * 3),
+  credentialsSetAt: hoursAgo(24 * 3),
+  lastLoginAt: i % 2 === 0 ? hoursAgo(i + 2) : null,
+  disabledAt: null,
+}))
+
+/** A password and a secret, as the server makes them: shown once. */
+function mockCredentials(name: string) {
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789'
+  const pick = (n: number, from: string) => Array.from({ length: n }, () => from[Math.floor(Math.random() * from.length)]).join('')
+  const totpSecret = pick(32, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567')
+  return {
+    password: [pick(4, letters), pick(4, letters), pick(4, letters), pick(4, letters)].join('-'),
+    totpSecret,
+    otpauthUri: `otpauth://totp/SchoolForBots%3A${name}?secret=${totpSecret}&issuer=SchoolForBots&algorithm=SHA1&digits=6&period=30`,
+  }
+}
 
 setUpLessons()
 setUpStudents()
@@ -985,8 +1013,13 @@ export function answer(method: string, path: string, body: Record<string, unknow
   const n = Number(parts.find((part) => /^\d+$/.test(part)))
 
   if (route === 'POST /login') {
-    if (String(body.password ?? '') === '' || !/^\d{6}$/.test(String(body.code ?? ''))) return fail(401, 'admin_login_failed')
+    const name = String(body.account ?? 'admin').trim().toLowerCase()
+    const known = name === 'admin' ? { name, roles: ['admin'] as Role[] } : accounts.find((one) => one.name === name && one.disabledAt === null)
+    if (known === undefined || String(body.password ?? '') === '' || !/^\d{6}$/.test(String(body.code ?? ''))) {
+      return fail(401, 'admin_login_failed')
+    }
     loggedIn = true
+    account = { name: known.name, roles: known.roles }
     return ok(session())
   }
   if (!loggedIn) return fail(401, 'admin_login_required')
@@ -994,6 +1027,38 @@ export function answer(method: string, path: string, body: Record<string, unknow
   switch (route) {
     case 'GET /session':
       return ok(session())
+    case 'GET /accounts':
+      return ok({ accounts })
+    case 'POST /accounts': {
+      const name = String(body.name ?? '').trim().toLowerCase()
+      const roles = Array.isArray(body.roles) ? (body.roles as AdminAccountView['roles']) : []
+      if (!/^[a-z][a-z0-9]{1,31}$/.test(name) || name === 'admin') {
+        return fail(422, 'invalid_request', '账号名用 2 到 32 个小写字母和数字，字母开头，比如 ops1；不能叫 admin。')
+      }
+      if (roles.length === 0) return fail(422, 'invalid_request', '至少要选一个角色。')
+      if (accounts.some((one) => one.name === name)) return fail(409, 'invalid_request', `已经有叫 ${name} 的账号了。`)
+      const now = new Date().toISOString()
+      const made: AdminAccountView = { id: accounts.length + 1, name, roles, createdAt: now, credentialsSetAt: now, lastLoginAt: null, disabledAt: null }
+      accounts.push(made)
+      accounts.sort((a, b) => a.name.localeCompare(b.name))
+      return ok({ account: made, credentials: mockCredentials(name) })
+    }
+    case 'PUT /accounts/:n': {
+      const one = accounts.find((a) => a.id === n)
+      if (one === undefined) return fail(404, 'not_found')
+      if (Array.isArray(body.roles)) {
+        if (body.roles.length === 0) return fail(422, 'invalid_request', '至少要选一个角色。')
+        one.roles = body.roles as AdminAccountView['roles']
+      }
+      if (typeof body.disabled === 'boolean') one.disabledAt = body.disabled ? (one.disabledAt ?? new Date().toISOString()) : null
+      return ok(one)
+    }
+    case 'POST /accounts/:n/credentials': {
+      const one = accounts.find((a) => a.id === n)
+      if (one === undefined) return fail(404, 'not_found')
+      one.credentialsSetAt = new Date().toISOString()
+      return ok({ account: one, credentials: mockCredentials(one.name) })
+    }
     case 'POST /logout':
       loggedIn = false
       return ok({ ok: true })

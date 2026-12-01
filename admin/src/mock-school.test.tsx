@@ -78,3 +78,14 @@ describe('the mock school search', () => {
     expect(answer('GET', 'students?q=').status).toBe(422)
   })
 })
+
+describe('the mock school accounts', () => {
+  it('logs in as an account with its roles, and makes one with its credentials shown once', () => {
+    expect(answer('POST', 'login', { account: 'cs1', password: 'x', code: '123456' }).body).toMatchObject({ account: { name: 'cs1', roles: ['cs'] } })
+    expect(answer('POST', 'login', { account: 'nobody', password: 'x', code: '123456' }).status).toBe(401)
+    expect(answer('POST', 'login', { password: 'x', code: '123456' }).body).toMatchObject({ account: { name: 'admin', roles: ['admin'] } })
+    const made = answer('POST', 'accounts', { name: 'teach2', roles: ['teach'] }).body as { credentials: { password: string } }
+    expect(made.credentials.password).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/)
+    expect(answer('POST', 'accounts', { name: 'teach2', roles: ['teach'] }).status).toBe(409)
+  })
+})

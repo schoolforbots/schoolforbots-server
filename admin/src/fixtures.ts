@@ -174,7 +174,11 @@ export function lessonDetail(lesson: Partial<LessonDetail> = {}): LessonDetail {
   return detail
 }
 
-export const SESSION: Session = { expiresAt: '2026-11-04T12:00:00.000Z', timeZone: 'Asia/Shanghai' }
+export const SESSION: Session = {
+  expiresAt: '2026-11-04T12:00:00.000Z',
+  timeZone: 'Asia/Shanghai',
+  account: { name: 'admin', roles: ['admin'] },
+}
 
 /** A week of nothing: every number zero, Monday 26 October to Sunday 1 November. */
 export function weeklyStats(stats: Partial<WeeklyStats> = {}): WeeklyStats {

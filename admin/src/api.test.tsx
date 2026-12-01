@@ -22,10 +22,10 @@ describe('the api client', () => {
   it('sends a body as JSON', async () => {
     const server = fakeServer({ 'POST api/login': ok({ expiresAt: '2026-11-04T12:00:00.000Z' }) })
 
-    await login('a long password', '123456')
+    await login('admin', 'a long password', '123456')
 
     expect(server.calls[0]?.headers['content-type']).toBe('application/json')
-    expect(server.calls[0]?.body).toEqual({ password: 'a long password', code: '123456' })
+    expect(server.calls[0]?.body).toEqual({ account: 'admin', password: 'a long password', code: '123456' })
   })
 
   it.each([409, 422, 503])('hands the server’s reason for a %i to the caller', async (status) => {
@@ -71,7 +71,7 @@ describe('the api client', () => {
     const ended = vi.fn()
     const stop = onSessionEnded(ended)
 
-    await expect(login('a long password', '123456')).rejects.toMatchObject({ message: '密码或验证码不对。' })
+    await expect(login('admin', 'a long password', '123456')).rejects.toMatchObject({ message: '密码或验证码不对。' })
     expect(ended).not.toHaveBeenCalled()
 
     await expect(request('GET', 'api/stats/daily?days=7')).rejects.toMatchObject({ status: 401 })

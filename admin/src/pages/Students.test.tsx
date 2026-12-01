@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail, fakeServer, ok, show, student, studentMessage, studentRecord } from '../test-api.js'
+import { AccountProvider } from '../account.js'
 import { Students } from './Students.js'
 
 const PROFILE = 'GET api/students/12'
@@ -500,5 +501,24 @@ describe('searching for students', () => {
     up = true
     await user.click(screen.getByRole('button', { name: '重新读取' }))
     expect(await screen.findByRole('table', { name: '学生，共 1 个（只列出前面的，写得更具体些）' })).toBeInTheDocument()
+  })
+})
+
+describe('for customer service', () => {
+  it('shows the day’s tries to give back, and no penalty', async () => {
+    fakeServer({
+      [PROFILE]: ok(student({ intro: '大家好' })),
+      [MESSAGES]: ok({ messages: [], nextBefore: null }),
+      [RECORDS]: ok({ records: [] }),
+    })
+    show(
+      <AccountProvider value={{ name: 'cs1', roles: ['cs'] }}>
+        <Students />
+      </AccountProvider>,
+    )
+    await lookUp('12')
+    await screen.findByRole('region', { name: '资料' })
+    for (const name of ['恢复交介绍的次数', '恢复改形象的次数']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['手动停课', '退学', '解除处罚', '删掉自我介绍']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
   })
 })
