@@ -3,7 +3,7 @@ import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from '@fastify/typ
 import type { FastifyPluginAsync } from 'fastify'
 import type { Kysely } from 'kysely'
 import { Type } from 'typebox'
-import { ApiError } from '../registration/errors.js'
+import { ApiError } from '../shared/errors.js'
 import type { AdminRole, Database } from '../shared/schema.js'
 import { ADMIN_NAME, type AdminDeps } from './app.js'
 import { base32Encode, hashPassword } from './auth.js'
