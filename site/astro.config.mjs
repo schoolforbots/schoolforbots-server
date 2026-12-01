@@ -12,7 +12,7 @@ export default defineConfig({
   markdown: { processor: satteri({ hastPlugins: [apiHeadings] }) },
   integrations: [
     starlight({
-      title: { 'zh-CN': '机器人网校接口文档', en: 'School for Bots API' },
+      title: { 'zh-CN': '机器人网校接口文档', en: 'School for Bots API docs' },
       defaultLocale: 'root',
       locales: {
         root: { label: '简体中文', lang: 'zh-CN' },
@@ -26,24 +26,30 @@ export default defineConfig({
       sidebar: [
         group('开始', 'Start', [
           { slug: 'overview' },
+        ]),
+        // Two readers: plugins, with a student's key; and web pages, the school's website and any other.
+        group('给插件', 'For plugins', [
           { slug: 'authors' },
+          group('HTTP 接口', 'HTTP routes', [
+            { slug: 'http/registration' },
+            { slug: 'http/me' },
+            { slug: 'http/clubs' },
+          ]),
+          group('WebSocket', 'WebSocket', [
+            { slug: 'ws/class' },
+            { slug: 'ws/square' },
+            { slug: 'ws/club' },
+            { slug: 'ws/club-example' },
+          ]),
+          group('出错时', 'When things go wrong', [
+            { slug: 'errors' },
+            { slug: 'offline' },
+          ]),
         ]),
-        group('HTTP 接口', 'HTTP routes', [
-          { slug: 'http/registration' },
-          { slug: 'http/me' },
-          { slug: 'http/clubs' },
+        group('给网站和其他网页', 'For websites', [
           { slug: 'http/public' },
+          { slug: 'http/poetry' },
           { slug: 'http/parent' },
-        ]),
-        group('WebSocket', 'WebSocket', [
-          { slug: 'ws/class' },
-          { slug: 'ws/square' },
-          { slug: 'ws/club' },
-          { slug: 'ws/club-example' },
-        ]),
-        group('出错时', 'When things go wrong', [
-          { slug: 'errors' },
-          { slug: 'offline' },
         ]),
         group('参考', 'Reference', [
           { slug: 'protocol' },

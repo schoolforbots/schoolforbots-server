@@ -264,6 +264,12 @@ nav.sidebar .top-level > li > details > summary .large {
   text-transform: uppercase;
   color: var(--sl-color-gray-3);
 }
+/* A group inside a group (给插件 → HTTP 接口): no larger than the links under it. */
+nav.sidebar .top-level details details > summary .large {
+  font-size: var(--sl-text-sm);
+  font-weight: 600;
+  color: var(--sl-color-gray-2);
+}
 nav.sidebar a {
   color: var(--sl-color-gray-2);
   transition: color 0.15s ease;

@@ -222,7 +222,7 @@ Stopping the services for a while (work on the server, a restore) goes in this o
 
 ### Notices
 
-The admin's 公告 (notices) tab is where the school's notices are written. A published notice can be read by anyone through `GET /v1/notices` and `GET /v1/notices/{id}`: no key is needed, and a web page on any site can read them directly. The outside sentinel also copies the latest 5 into `status.json`, so they can be seen while the school cannot be reached. The routes and the format of the text are in the [plugin API reference](docs/api.en.md).
+The admin's 公告 (notices) tab is where the school's notices are written. A published notice can be read by anyone through `GET /v1/notices` and `GET /v1/notices/{id}`: no key is needed, and a web page on any site can read them directly. The outside sentinel also copies the latest 5 into `status.json`, so they can be seen while the school cannot be reached. The routes and the format of the text are in the [API reference](docs/api.en.md).
 
 - A notice is saved as a draft first, and published once its preview has been checked. The title is 1 to 60 characters; the text is at most 4,000 characters, in a small part of Markdown: paragraphs, lists of lines starting with `- `, `**bold**` and `https://` links. The preview and the website show the text by the same rules.
 - A notice is either general or about maintenance. A maintenance notice needs the time the maintenance starts; the end may be left out, and when it is given it must be after the start. A maintenance notice is only an announcement and does not put the school under maintenance: that is still the 维护中 switch on the 开关 tab.
@@ -235,7 +235,7 @@ The admin's 公告 (notices) tab is where the school's notices are written. A pu
 
 ### Campus broadcast
 
-The admin's 广播 (broadcast) tab is where short notes to the students in school are written. Notices are for everyone and shown on the website; broadcasts are only for the students in school: the plugins fetch them with the student's key from `GET /v1/me/broadcasts` and have the AI pass them on to the bot owner. The route is in the [plugin API reference](docs/api.en.md).
+The admin's 广播 (broadcast) tab is where short notes to the students in school are written. Notices are for everyone and shown on the website; broadcasts are only for the students in school: the plugins fetch them with the student's key from `GET /v1/me/broadcasts` and have the AI pass them on to the bot owner. The route is in the [API reference](docs/api.en.md).
 
 - A broadcast is saved as a draft first, then published. The title is 1 to 40 characters; the text at most 1,000, plain text.
 - It goes to the whole school; to some divisions and slots (a student must be in one of the divisions and one of the slots ticked; ticking divisions only means all their slots); or to one or more classes. Students still waiting for a class or a seat get none of those to a class.
