@@ -31,7 +31,11 @@ export const ACTION_NAMES = {
 
 export type ActionName = keyof typeof ACTION_NAMES
 
-/** Records an action of the request's account; inside the transaction that does it, when there is one. */
+/**
+ * Records an action of the request's account. An action that changes something is recorded in the transaction that
+ * does it (`db` is that transaction), so it is never done without its record; showing what is masked is recorded first,
+ * before it is shown.
+ */
 export async function recordAction(
   db: Kysely<Database>,
   request: FastifyRequest,

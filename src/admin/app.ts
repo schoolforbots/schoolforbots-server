@@ -69,6 +69,8 @@ const LOGIN_PER_IP_PER_MINUTE = 5
 const API_PER_IP_PER_MINUTE = 600
 const LOCK_AFTER_FAILURES = 10
 const LOCK_MINUTES = 15
+/** How many names tried the login keeps a count for. */
+const MAX_NAMES_COUNTED = 10_000
 
 /** Whose a session is: `admin` (no account row; may do everything) or an account with its roles. */
 export interface AdminAccount {
@@ -148,14 +150,16 @@ function apiRoutes(deps: AdminDeps, adminPath: string): FastifyPluginAsync {
   // Per account name: consecutive wrong logins (kept in memory: a restart clears it, and so does a right login), and
   // the newest time step of a code that logged in. A code is good once: this and any older step are refused, so a
   // login body that leaks cannot be sent again. Locked out, one account does not lock out the others.
+  // Every name tried is counted, an account or not, so a name that is no account is locked out as one is: the answers
+  // do not tell which names exist. The names kept are bounded; past the bound the one tried longest ago is forgotten
+  // (a Map keeps the order names were last set in).
   const attempts = new Map<string, { failures: number; lockedUntil: number; lastAcceptedStep: number }>()
   const attemptsOf = (name: string) => {
     let entry = attempts.get(name)
-    if (entry === undefined) {
-      // A name that is no account is not kept: guessing names must not fill the memory.
-      entry = { failures: 0, lockedUntil: 0, lastAcceptedStep: -1 }
-      attempts.set(name, entry)
-    }
+    if (entry === undefined) entry = { failures: 0, lockedUntil: 0, lastAcceptedStep: -1 }
+    else attempts.delete(name)
+    attempts.set(name, entry)
+    if (attempts.size > MAX_NAMES_COUNTED) attempts.delete(attempts.keys().next().value!)
     return entry
   }
 
@@ -205,7 +209,7 @@ function apiRoutes(deps: AdminDeps, adminPath: string): FastifyPluginAsync {
             name === ADMIN_NAME
               ? { passwordHash: credentials.passwordHash, totpSecret: credentials.totpSecret }
               : (row ?? { passwordHash: STAND_IN_HASH, totpSecret: STAND_IN_SECRET })
-          const tries = known ? attemptsOf(name) : { failures: 0, lockedUntil: 0, lastAcceptedStep: -1 }
+          const tries = attemptsOf(name)
           if (tries.lockedUntil > now.getTime()) throw new ApiError(429, 'admin_locked')
 
           // Both are always checked, so the time taken does not say which one was wrong. Everything from reading the

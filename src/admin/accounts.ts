@@ -7,7 +7,7 @@ import { ApiError } from '../registration/errors.js'
 import type { AdminRole, Database } from '../shared/schema.js'
 import { ADMIN_NAME, type AdminDeps } from './app.js'
 import { base32Encode, hashPassword } from './auth.js'
-import { recordAction } from './actions.js'
+import { recordAction, type ActionName } from './actions.js'
 import { ADMIN_ROLES } from './roles.js'
 
 // The accounts besides `admin`, for `admin` alone: list them, make one, change its roles, disable or enable it, and
@@ -123,14 +123,17 @@ export function accountRoutes(deps: AdminDeps): FastifyPluginAsync {
         const roles = rolesOf(request.body.roles)
         const now = clock.now()
         const { passwordHash, ...credentials } = newCredentials(name)
-        const row = await db
-          .insertInto('adminAccounts')
-          .values({ name, roles, passwordHash, totpSecret: credentials.totpSecret, createdAt: now, credentialsSetAt: now, lastLoginAt: null, disabledAt: null })
-          .onConflict((oc) => oc.column('name').doNothing())
-          .returning(COLUMNS)
-          .executeTakeFirst()
-        if (row === undefined) throw new ApiError(409, 'invalid_request', {}, `已经有叫 ${name} 的账号了。`)
-        await recordAction(db, request, now, 'create_account', { kind: 'account', id: row.id }, { name, roles })
+        const row = await db.transaction().execute(async (trx) => {
+          const made = await trx
+            .insertInto('adminAccounts')
+            .values({ name, roles, passwordHash, totpSecret: credentials.totpSecret, createdAt: now, credentialsSetAt: now, lastLoginAt: null, disabledAt: null })
+            .onConflict((oc) => oc.column('name').doNothing())
+            .returning(COLUMNS)
+            .executeTakeFirst()
+          if (made === undefined) throw new ApiError(409, 'invalid_request', {}, `已经有叫 ${name} 的账号了。`)
+          await recordAction(trx, request, now, 'create_account', { kind: 'account', id: made.id }, { name, roles })
+          return made
+        })
         request.log.info({ account: name, roles, action: 'create_account' }, 'admin accounts')
         return { account: view(row), credentials }
       },
@@ -148,6 +151,7 @@ export function accountRoutes(deps: AdminDeps): FastifyPluginAsync {
         const roles = request.body.roles === undefined ? undefined : rolesOf(request.body.roles)
         const { disabled } = request.body
         const now = clock.now()
+        const done: ActionName[] = []
         const row = await db.transaction().execute(async (trx) => {
           const before = await trx.selectFrom('adminAccounts').select(['disabledAt']).where('id', '=', id).forUpdate().executeTakeFirst()
           if (before === undefined) throw NOT_FOUND
@@ -158,11 +162,13 @@ export function accountRoutes(deps: AdminDeps): FastifyPluginAsync {
           }
           if (Object.keys(changes).length > 0) await trx.updateTable('adminAccounts').set(changes).where('id', '=', id).execute()
           if (disabled === true) await endSessions(trx, id)
-          return trx.selectFrom('adminAccounts').select(COLUMNS).where('id', '=', id).executeTakeFirstOrThrow()
+          const after = await trx.selectFrom('adminAccounts').select(COLUMNS).where('id', '=', id).executeTakeFirstOrThrow()
+          if (roles !== undefined) done.push('change_roles')
+          if (disabled !== undefined) done.push(disabled ? 'disable_account' : 'enable_account')
+          for (const action of done) await recordAction(trx, request, now, action, { kind: 'account', id }, { name: after.name, roles: after.roles })
+          return after
         })
-        const action = disabled === true ? 'disable_account' : disabled === false ? 'enable_account' : 'change_roles'
-        await recordAction(db, request, now, action, { kind: 'account', id }, { name: row.name, roles: row.roles })
-        request.log.info({ account: row.name, roles: row.roles, action }, 'admin accounts')
+        for (const action of done) request.log.info({ account: row.name, roles: row.roles, action }, 'admin accounts')
         return view(row)
       },
     )
@@ -181,10 +187,10 @@ export function accountRoutes(deps: AdminDeps): FastifyPluginAsync {
           .where('id', '=', id)
           .execute()
         await endSessions(trx, id)
+        await recordAction(trx, request, now, 'reset_credentials', { kind: 'account', id }, { name: account.name })
         const row = await trx.selectFrom('adminAccounts').select(COLUMNS).where('id', '=', id).executeTakeFirstOrThrow()
         return { account: view(row), credentials }
       })
-      await recordAction(db, request, now, 'reset_credentials', { kind: 'account', id }, { name: result.account.name })
       request.log.info({ account: result.account.name, action: 'reset_credentials' }, 'admin accounts')
       return result
     })

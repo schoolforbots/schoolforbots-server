@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest'
+import { sql } from 'kysely'
 import { maskEmail, maskIp } from '../../src/admin/actions.js'
 import { buildAdminTestApp, CSRF } from '../helpers/admin.js'
 import { insertClass, insertSession, insertStudent } from '../helpers/factories.js'
@@ -108,5 +109,21 @@ describe('the record', () => {
     const second = (await send(admin, 'GET', `api/actions?before=${first.nextBefore}`)).json()
     expect([second.actions.length, second.nextBefore]).toEqual([5, null])
     expect((await send(admin, 'GET', 'api/actions?before=abc')).statusCode).toBe(400)
+  })
+})
+
+describe('an action and its record', () => {
+  test('are written together: a record that cannot be written leaves the student as they were', async () => {
+    t = await buildAdminTestApp({ now: NOW })
+    const admin = await t.session()
+    const { id } = await insertStudent(t.db, { status: 'active' })
+    // The record's table refuses every row, as a failing write would.
+    await t.db.schema.alterTable('admin_actions').addCheckConstraint('refuse_all', sql`false`).execute()
+
+    expect((await send(admin, 'POST', `api/students/${id}/suspend`, { days: 3 })).statusCode).toBe(500)
+    expect((await send(admin, 'POST', `api/students/${id}/withdraw`)).statusCode).toBe(500)
+    const row = await t.db.selectFrom('students').select(['status', 'suspendedUntil']).where('id', '=', id).executeTakeFirstOrThrow()
+    expect(row).toEqual({ status: 'active', suspendedUntil: null })
+    expect(await t.db.selectFrom('disciplineRecords').select('id').where('studentId', '=', id).execute()).toEqual([])
   })
 })
