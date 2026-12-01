@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import type { LessonQueue, Loaded } from './api.js'
-import { navigate } from './route.js'
 import { Broadcasts } from './pages/Broadcasts.js'
 import { Clubs } from './pages/Clubs.js'
 import { Data } from './pages/Data.js'
@@ -65,13 +64,7 @@ export interface AdminPage {
 
 export const PAGES: AdminPage[] = [
   { key: 'milestones', name: '学校里程', group: 'milestones', editing: false, render: () => <Data view="milestones" /> },
-  {
-    key: 'today',
-    name: '今天',
-    group: 'upkeep',
-    editing: false,
-    render: ({ may }) => <Data view="today" onGoReview={may('review') ? () => navigate('review') : undefined} />,
-  },
+  { key: 'today', name: '今天', group: 'upkeep', editing: false, render: () => <Data view="today" /> },
   { key: 'weekly', name: '每周复盘', group: 'upkeep', editing: false, render: () => <Weekly view="review" /> },
   { key: 'moderation', name: '审核', group: 'upkeep', editing: true, render: () => <Weekly view="moderation" /> },
   {
