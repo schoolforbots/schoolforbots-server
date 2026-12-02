@@ -49,10 +49,15 @@ export interface ClubDeps {
    */
   maintenance?: () => Maintenance | null
   /**
-   * Whether the clubs are switched on; while not, nobody comes in (`club_closed` with no `reopensAt`). Unset:
-   * `club.enabled` of the config.
+   * Whether the club played over the WebSocket is switched on; while not, nobody comes in (`club_closed` with no
+   * `reopensAt`). Unset: `club.enabled` of the config.
    */
   clubEnabled?: () => boolean
+  /**
+   * Whether the poetry club is switched on; while not, its routes answer `503 club_closed`. Unset: `club.enabled` of
+   * the config.
+   */
+  poetryOpen?: () => boolean
   /** Whether the club is closed by the timetable at a moment. Unset: `clubClosedAt` of the config. */
   closedAt?: (now: Date) => ClubClosed
   /**
@@ -125,6 +130,7 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
       config: deps.config,
       clock: deps.clock,
       presence: poetryPresence,
+      open: deps.poetryOpen ?? (() => deps.config.club.enabled),
       onInternalError: noteInternalError,
     })
   }

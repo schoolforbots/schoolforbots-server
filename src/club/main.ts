@@ -7,6 +7,7 @@ import { systemClock } from '../shared/clock.js'
 import { loadClubEnv, loadSchoolConfig } from '../shared/config.js'
 import { assertMigrationsUpToDate, createDb } from '../shared/db.js'
 import { startMaintenanceWatch } from '../shared/maintenance.js'
+import { startSwitches } from '../shared/switches.js'
 import { loadPoetryBank } from './poetry-bank.js'
 import { createShutdown, SHUTDOWN_DEADLINE_MS } from '../shared/shutdown.js'
 import { doudizhuGame } from './doudizhu-game.js'
@@ -45,6 +46,8 @@ async function main(): Promise<void> {
 
   // Read before the first tick: a service started while it is on lets nobody in.
   const maintenance = await startMaintenanceWatch({ db, config, log })
+  // Each club's runtime switch, read every `switchRefreshSeconds` as in the other services; also before the first tick.
+  const switches = await startSwitches({ db, config, clock: systemClock, log })
 
   // What the alert mails count: a failed tick or round, a room that failed, an unexpected error in a connection.
   // Noted without holding anything up; a failed write is only logged.
@@ -66,6 +69,7 @@ async function main(): Promise<void> {
     }),
     wordLists,
     maintenance,
+    switches,
     poetry: { poetry, moderator },
     trustProxy: env.trustProxy,
     logger: { level: process.env.LOG_LEVEL ?? 'info' },
@@ -83,6 +87,7 @@ async function main(): Promise<void> {
     async (signal) => {
       app.log.info({ signal }, 'shutting down')
       maintenance.stop()
+      switches.stop()
       moderator.stop()
       await ticker.stop() // waits for a tick still running
       // A round of the students online still going gets half the usual time to stop; past it the stop goes on (a round

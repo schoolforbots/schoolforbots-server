@@ -206,6 +206,32 @@ describe('who is there', () => {
   })
 })
 
+describe('the square switch', () => {
+  test('turned off in the admin: nobody comes in, those there are sent away at the next round, the live campus says closed', async () => {
+    let on = true
+    s = await buildTestClassApp({ now: at('21:00:00'), switches: { isOn: (name) => name !== 'square' || on } })
+    const a = await student(s)
+    const ca = await connect(a.key)
+    await hello(ca)
+
+    on = false
+    const b = await student(s)
+    const cb = await connect(b.key)
+    cb.send({ id: 'h', ...HELLO })
+    expect(await cb.next()).toEqual({ type: 'closing', reason: 'square_closed', message: '广场暂时关闭了，什么时候开放另行通知。' })
+    await s.rounds()
+    expect(await ca.next()).toMatchObject({ type: 'closing', reason: 'square_closed' })
+    expect(s.square.presentIds()).toEqual([])
+    const live = await s.app.inject({ method: 'GET', url: '/v1/class/live' })
+    expect(live.json<{ square: { open: boolean } }>().square.open).toBe(false)
+
+    on = true
+    const back = await connect(b.key)
+    await hello(back)
+    expect(s.square.presentIds()).toEqual([b.id])
+  })
+})
+
 describe('talking', () => {
   async function pair(config?: Parameters<typeof buildTestClassApp>[0]) {
     s = await buildTestClassApp({ now: at('21:00:00'), ...config })

@@ -70,6 +70,11 @@ export interface PoetryDeps {
   moderator: Pick<Moderator, 'check'>
   /** Where students are in the club for the live campus, noted on each request with a key. Unset: not noted. */
   presence?: PoetryPresence
+  /**
+   * Whether the club is open: the clubs' master switch (`club.enabled`) and the club's own (`clubPoetry`). While it is
+   * not, every route answers `503 club_closed`, before the key is looked at. Unset: open.
+   */
+  open?: () => boolean
 }
 type Db = Kysely<Database> | Transaction<Database>
 
@@ -788,6 +793,14 @@ const POETRY_PREFIXES = ['/v1/me/clubs/poetry', '/v1/clubs/poetry'] as const
 export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
   return async (app) => {
     const student = { preHandler: requireStudent(deps) }
+
+    // Closed by the school: every route, with a key or without, is refused before anything else is done.
+    const { open } = deps
+    if (open !== undefined) {
+      app.addHook('onRequest', async () => {
+        if (!open()) throw new ApiError(503, 'club_closed')
+      })
+    }
 
     // A current, active member who asks anything with their key is in the club's room for a while: at the blackboard
     // for Poemle, at the desk for the chain (see poetry-presence.ts). Before the reply goes, so the next live snapshot

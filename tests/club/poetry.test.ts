@@ -13,6 +13,7 @@ import {
 } from '../../src/club/poetry.js'
 import { hanOnly, parseChainTopics, parseCipai, poemTopic, type PoetryBank } from '../../src/club/poetry-bank.js'
 import { createClubService, type ClubService } from '../../src/club/service.js'
+import type { SwitchName } from '../../src/shared/switches.js'
 import { buildTestApp, exampleModerator } from '../helpers/app.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
 import { fakeGame } from './helpers/fake-game.js'
@@ -31,15 +32,19 @@ const REGISTERED = new Date('2026-10-01T12:00:00+08:00')
 // routes, on one database and one clock.
 let t: TestApp
 let club: ClubService
+// The runtime switches the club service reads, all on until a test turns one off.
+let switchedOff: Set<SwitchName>
 
 beforeEach(async () => {
   t = await buildTestApp()
+  switchedOff = new Set()
   club = createClubService({
     db: t.db,
     config: t.config,
     clock: t.clock,
     game: fakeGame(),
     wordLists: exampleWordLists,
+    switches: { isOn: (name) => !switchedOff.has(name) },
     poetry: { poetry: BANK, moderator: exampleModerator() },
   })
   await club.app.ready()
@@ -197,6 +202,46 @@ describe('Poemle', () => {
     const old = await call('POST', '/v1/me/clubs/poetry/poemle/guesses', s.key, { guess: '黄河入海流白日依山尽', attempt: 1 })
     expect(old.statusCode, old.body).toBe(200)
     expect(old.json<{ date: string }>().date).toBe('2026-11-03')
+  })
+
+  test('switched off, every route of the club answers 503 club_closed, with a key or without; on again, it answers', async () => {
+    const s = await member()
+    const routes = [
+      ['GET', '/v1/me/clubs/poetry/poemle', s.key],
+      ['GET', '/v1/me/clubs/poetry/chain', s.key],
+      ['GET', '/v1/clubs/poetry/chain', undefined],
+      ['GET', '/v1/clubs/poetry/chain/poems', undefined],
+    ] as const
+    // The other club's switch is not this one's.
+    switchedOff.add('clubDoudizhu')
+    for (const [method, url, key] of routes) expect((await call(method, url, key)).statusCode, url).toBe(200)
+
+    switchedOff.add('clubPoetry')
+    for (const [method, url, key] of routes) {
+      const res = await call(method, url, key)
+      expect([res.statusCode, res.json()], url).toEqual([503, { error: { code: 'club_closed', message: expect.any(String) } }])
+    }
+    // A guess is refused before anything is stored.
+    const guess = await call('POST', '/v1/me/clubs/poetry/poemle/guesses', s.key, { guess: '黄河入海流白日依山尽', attempt: 1 })
+    expect(guess.statusCode).toBe(503)
+    switchedOff.delete('clubPoetry')
+    expect((await call('GET', '/v1/me/clubs/poetry/poemle', s.key)).json<{ guesses: unknown[] }>().guesses).toEqual([])
+  })
+
+  test('the master switch of the clubs (club.enabled) closes the poetry club too', async () => {
+    await club.app.close()
+    const config = { ...t.config, club: { ...t.config.club, enabled: false } }
+    club = createClubService({
+      db: t.db,
+      config,
+      clock: t.clock,
+      game: fakeGame(),
+      wordLists: exampleWordLists,
+      poetry: { poetry: BANK, moderator: exampleModerator() },
+    })
+    await club.app.ready()
+    const res = await call('GET', '/v1/clubs/poetry/chain')
+    expect([res.statusCode, codeOf(res)]).toEqual([503, 'club_closed'])
   })
 
   test('a wrong path of the poetry club is answered in the school\u2019s own body', async () => {

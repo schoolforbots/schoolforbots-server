@@ -2,7 +2,7 @@ import type { FastifyServerOptions } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { MessageHandlers } from '../../src/class/connection.js'
 import type { LessonHooks } from '../../src/class/hooks.js'
-import { createClassService, type ModelDeps } from '../../src/class/service.js'
+import { type ClassServiceDeps, createClassService, type ModelDeps } from '../../src/class/service.js'
 import type { Clock } from '../../src/shared/clock.js'
 import type { SchoolConfig } from '../../src/shared/config.js'
 import { startMaintenanceWatch } from '../../src/shared/maintenance.js'
@@ -53,6 +53,8 @@ export async function buildTestClassApp(
     trustProxy?: boolean
     onInternalError?: () => void
     model?: (p: { db: Kysely<Database>; config: SchoolConfig; clock: Clock }) => ModelDeps
+    /** The runtime switches the service reads for the square (see `ClassServiceDeps.switches`). Unset: on. */
+    switches?: ClassServiceDeps['switches']
   } = {},
 ) {
   const { db, destroy: destroyDb } = await createTestDb()
@@ -78,6 +80,7 @@ export async function buildTestClassApp(
     trustProxy: overrides.trustProxy,
     onInternalError: overrides.onInternalError,
     model: overrides.model?.({ db, config, clock }),
+    switches: overrides.switches,
     maintenance,
   })
   const { app, runtime, hub, chat, questions, hooks, teacherAi, square } = service
