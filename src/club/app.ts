@@ -4,6 +4,7 @@ import type { Kysely } from 'kysely'
 import { ClubLiveResult } from '../protocol/http.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
+import { BODY_LIMIT } from '../shared/errors.js'
 import { databaseAlive, registerHealthz } from '../shared/healthz.js'
 import { registerLiveRoute } from '../shared/live.js'
 import type { Maintenance } from '../shared/maintenance.js'
@@ -85,7 +86,7 @@ const BEARER = /^Bearer\s+(\S+)$/i
  * what happens on a connection.
  */
 export function buildClubApp(deps: ClubDeps): FastifyInstance {
-  const app = Fastify({ trustProxy: deps.trustProxy ?? false, logger: deps.logger })
+  const app = Fastify({ trustProxy: deps.trustProxy ?? false, logger: deps.logger, bodyLimit: BODY_LIMIT })
   const noteInternalError = () => {
     try {
       deps.onInternalError?.()

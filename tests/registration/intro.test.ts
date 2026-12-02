@@ -2,6 +2,7 @@ import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { IntroLimitError, IntroResult, InvalidIntroError, Me } from '../../src/protocol/http.js'
 import { normalizeIntro, introLength } from '../../src/registration/intro.js'
+import { BODY_LIMIT } from '../../src/shared/errors.js'
 import { buildTestApp } from '../helpers/app.js'
 import { insertStudent } from '../helpers/factories.js'
 
@@ -151,5 +152,15 @@ describe('PATCH /v1/me/intro', () => {
     expect(errorOf(await patchIntro(key, 12)).code).toBe('invalid_request')
     const res = await t.app.inject({ method: 'PATCH', url: '/v1/me/intro', payload: { intro: 'x' } })
     expect(res.statusCode).toBe(401)
+  })
+})
+
+describe('the size of a request body', () => {
+  test('a body past the limit is answered 413 payload_too_large in the school’s own body, before it is read', async () => {
+    const s = await insertStudent(t.db, { status: 'active' })
+    const res = await patchIntro(s.key, 'x'.repeat(BODY_LIMIT))
+    expect(res.statusCode).toBe(413)
+    expect(res.json()).toEqual({ error: { code: 'payload_too_large', message: expect.any(String) } })
+    expect((await stored(s.id)).introAttempts).toBe(0)
   })
 })

@@ -1463,6 +1463,7 @@ The school also publishes a small status file from a separate host, so that a pl
 | `forbidden_origin` | 403 | The parent sign-in and like routes take requests from the school's website only (wrong `Origin`). | Plugins do not call these routes. |
 | `like_closed` | 409 | Liking this poem has closed (3 days from the day it was started). With `likeUntil`. | Do not like it again. |
 | `rate_limited` | 429 | Too many requests. | Wait a little, then try again, with a longer wait each time. |
+| `payload_too_large` | 413 | The request body is too large: a body may be at most 64 KiB on every route, far more than a normal request has. | Do not retry it as it is; check that nothing that should not be there went into the request. |
 | `internal_error` | 500 | A fault on the school's side. | Retry later with a growing wait; see "When you cannot reach the school". |
 
 ## Classroom error codes

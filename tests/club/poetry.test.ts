@@ -200,6 +200,12 @@ describe('Poemle', () => {
     expect(old.json<{ date: string }>().date).toBe('2026-11-03')
   })
 
+  test('a body past the limit is answered 413 payload_too_large, as in the registration service', async () => {
+    const s = await member()
+    const res = await call('POST', '/v1/me/clubs/poetry/chain/lines', s.key, { poemId: null, index: 1, text: '寒'.repeat(30_000) })
+    expect([res.statusCode, res.json()]).toEqual([413, { error: { code: 'payload_too_large', message: expect.any(String) } }])
+  })
+
   test('a wrong path of the poetry club is answered in the school\u2019s own body', async () => {
     const s = await member()
     for (const [url, key] of [
