@@ -16,6 +16,8 @@ import { CopyPrompt } from './CopyPrompt.js'
 import { PasteDialog } from './PasteDialog.js'
 import { TopicDialog } from './TopicDialog.js'
 import { REFUSAL, slotTone } from './lesson/look.js'
+import { cardSurface } from './ui/card.js'
+import { cn } from '../lib/utils.js'
 
 // The left side of the review page: the lesson days from today on, oldest first, three divisions each, every one
 // saying where its lesson stands. A slot is chosen with a click, or with ↑ and ↓ once the list has focus: the list is
@@ -144,7 +146,7 @@ export function LessonQueue({
 
   return (
     <section
-      className="sticky top-6 flex max-h-[calc(100vh-3rem)] flex-col lift rounded-lg border border-gray-200 bg-white"
+      className={cn(cardSurface, 'sticky top-6 flex max-h-[calc(100vh-3rem)] flex-col')}
       aria-labelledby={titleId}
     >
       {/* The page's own action, in the header (the template's "New report"). */}

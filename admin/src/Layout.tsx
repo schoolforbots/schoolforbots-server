@@ -3,7 +3,9 @@ import { LESSON_QUEUE_PATH, lessonsToReview, logout, useLoad, type ApiError, typ
 import { DESKTOP, useMedia, WIDE } from './media.js'
 import { GROUPS, MOVED, pagesFor, ROLE_NAMES, type AdminPage } from './pages.js'
 import { navigate, routePath, useRoute } from './route.js'
-import { Button, PAGE_ACTIONS_ID, Tip } from './ui.js'
+import { Badge, Button, PAGE_ACTIONS_ID, Tip } from './ui.js'
+import { cardSurface } from './components/ui/card.js'
+import { cn } from './lib/utils.js'
 
 // The frame of the admin pages, after HyperUI's analytics dashboard template: the school's name and the pages down a
 // navy sidebar, in their groups (`pages.tsx`), the open one in teal, the account and logging out at its foot; on the
@@ -47,7 +49,9 @@ function NavItem({ page, current, badge, onOpen }: { page: AdminPage; current: b
       >
         {page.name}
         {badge !== undefined && (
-          <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">{badge}</span>
+          <Badge tone="red" className="px-2">
+            {badge}
+          </Badge>
         )}
       </a>
     </li>
@@ -91,7 +95,7 @@ function Nav({
 /** A page that changes things, opened on a phone: what it is, and to open it on a computer. */
 function OnComputer({ page }: { page: AdminPage }) {
   return (
-    <div className="lift rounded-lg border border-gray-200 bg-white p-5 text-sm text-gray-700" role="status">
+    <div className={cn(cardSurface, 'p-5 text-sm text-gray-700')} role="status">
       <p className="font-medium text-gray-900">“{page.name}”这一页要改东西，请用电脑打开。</p>
       <p className="mt-2">手机上只能看只读的页面。</p>
     </div>

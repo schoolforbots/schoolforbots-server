@@ -1,4 +1,5 @@
-import { Badge, Button, Card, Input, PageActions, RadioGroup, TABLE, TBODY, TD, TH, TextArea, Tip, type Tone } from '../ui.js'
+import { Badge, Button, Card, Input, PageActions, RadioGroup, TextArea, Tip, type Tone } from '../ui.js'
+import { CELL, DataTable } from '../components/Tables.js'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   createNotice,
@@ -21,6 +22,7 @@ import { useFocusOnMount } from '../focus.js'
 import { clockInput, dayMoment, instantOf, moment, NOTICE_KIND_NAMES, NOTICE_STATUS_NAMES } from '../labels.js'
 import { NoticeBody } from '../notice-markdown.js'
 import { useSchoolZone } from '../zone.js'
+import { cardSurface } from '../components/ui/card.js'
 
 // 公告: the notices the website shows, drawn after HyperUI's orders page and settings form. The list is a table with
 // the status of each notice as a badge, newest first as the server orders them; one is opened to edit it, below the
@@ -355,7 +357,7 @@ function NoticeEditor({
   )
 
   return (
-    <section className="lift rounded-lg border border-gray-200 bg-white" aria-labelledby={ids.heading}>
+    <section className={cardSurface} aria-labelledby={ids.heading}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-6 py-4">
         <div className="flex items-center gap-3">
           <h2 id={ids.heading} ref={heading} tabIndex={-1} className="text-lg font-bold text-gray-900">
@@ -576,45 +578,33 @@ function NoticeEditor({
 function NoticeList({ notices, onOpen }: { notices: NoticeView[]; onOpen: (notice: NoticeView) => void }) {
   const zone = useSchoolZone()
   return (
-    <div className="mt-4 overflow-x-auto">
-      <table className={TABLE}>
-        <caption className="sr-only">公告</caption>
-        <thead>
-          <tr>
-            {['标题', '类型', '状态', '发布时间'].map((cell) => (
-              <th key={cell} scope="col" className={TH}>
-                {cell}
-              </th>
-            ))}
+    <div className="mt-4">
+      <DataTable caption="公告" quietCaption head={['标题', '类型', '状态', '发布时间']}>
+        {notices.map((notice) => (
+          <tr key={notice.id}>
+            <td className={`${CELL} font-medium text-gray-900`}>
+              <span className="flex flex-wrap items-center gap-2">
+                <Button type="link" className="text-left whitespace-normal" onClick={() => onOpen(notice)}>
+                  {notice.title}
+                </Button>
+                {notice.updatedAt !== null && (
+                  <Badge tone="blue">
+                    <span title={`发布以后改过：${moment(notice.updatedAt, zone)}`}>已更新</span>
+                    <span className="sr-only">（发布以后改过：{moment(notice.updatedAt, zone)}）</span>
+                  </Badge>
+                )}
+              </span>
+            </td>
+            <td className={CELL}>{NOTICE_KIND_NAMES[notice.kind]}</td>
+            <td className={CELL}>
+              <Badge tone={STATUS_TONES[notice.status]}>{NOTICE_STATUS_NAMES[notice.status]}</Badge>
+            </td>
+            <td className={`${CELL} whitespace-nowrap tabular-nums`}>
+              {notice.publishedAt === null ? '还没发布' : moment(notice.publishedAt, zone)}
+            </td>
           </tr>
-        </thead>
-        <tbody className={TBODY}>
-          {notices.map((notice) => (
-            <tr key={notice.id} className="hover:bg-gray-50">
-              <td className={`${TD} font-medium text-gray-900`}>
-                <span className="flex flex-wrap items-center gap-2">
-                  <Button type="link" className="text-left whitespace-normal" onClick={() => onOpen(notice)}>
-                    {notice.title}
-                  </Button>
-                  {notice.updatedAt !== null && (
-                    <Badge tone="blue">
-                      <span title={`发布以后改过：${moment(notice.updatedAt, zone)}`}>已更新</span>
-                      <span className="sr-only">（发布以后改过：{moment(notice.updatedAt, zone)}）</span>
-                    </Badge>
-                  )}
-                </span>
-              </td>
-              <td className={TD}>{NOTICE_KIND_NAMES[notice.kind]}</td>
-              <td className={TD}>
-                <Badge tone={STATUS_TONES[notice.status]}>{NOTICE_STATUS_NAMES[notice.status]}</Badge>
-              </td>
-              <td className={`${TD} whitespace-nowrap tabular-nums`}>
-                {notice.publishedAt === null ? '还没发布' : moment(notice.publishedAt, zone)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        ))}
+      </DataTable>
     </div>
   )
 }

@@ -19,6 +19,8 @@ import { Empty, Failed, Loading } from '../components/States.js'
 import { FAILURE, slotTone } from '../components/lesson/look.js'
 import { dayName, sentence, slotStatus } from '../labels.js'
 import { Badge, Card, Tip } from '../ui.js'
+import { cardSurface } from '../components/ui/card.js'
+import { cn } from '../lib/utils.js'
 
 // The review page (审课): the list of the days ahead on the left, the chosen lesson on the right. It opens on the first
 // lesson awaiting review; approving one moves on to the next. The list is the layout's own (`queue`), so the count
@@ -132,7 +134,7 @@ function MissingLesson({ date, slot, queue }: { date: string; slot: QueueSlot; q
   } else aside = '系统会自动生成这节课，生成好以后出现在这里等你审。'
 
   return (
-    <section className="lift rounded-lg border border-gray-200 bg-white" aria-labelledby={titleId}>
+    <section className={cardSurface} aria-labelledby={titleId}>
       <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 px-6 py-5">
         <h2 id={titleId} className="text-lg font-bold text-gray-900">
           {dayName(date)} {slot.label}
@@ -169,7 +171,7 @@ function AllReviewed({ queue, focused }: { queue: Queue; focused: boolean }) {
   useEffect(() => void (focused && done.current?.focus()), [])
   return (
     // HyperUI's empty state, centred in the card.
-    <div className="flex flex-col items-center gap-3 lift rounded-lg border border-gray-200 bg-white px-6 py-16 text-center">
+    <div className={cn(cardSurface, 'flex flex-col items-center gap-3 px-6 py-16 text-center')}>
       <span aria-hidden="true" className="grid size-12 place-content-center rounded-full bg-green-100 text-green-700">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="size-6">
           <path d="m4.5 10.5 3.5 3.5 7.5-8" strokeLinecap="round" strokeLinejoin="round" />

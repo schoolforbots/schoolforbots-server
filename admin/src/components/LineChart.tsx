@@ -2,6 +2,9 @@ import { Button } from '../ui.js'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { dayName, shortDayName } from '../labels.js'
 import { Empty } from './States.js'
+import { CELL, DataTable, NUM } from './Tables.js'
+import { cardSurface } from './ui/card.js'
+import { cn } from '../lib/utils.js'
 
 // A daily line chart drawn in SVG: thin lines on hairline gridlines, a legend when there is more than one line and
 // the names again at the line ends, a vertical line on each day a runtime switch changed, a readout of one day's
@@ -96,7 +99,7 @@ export function LineChart({ title, dates, series, markers, format, formatTick, c
   const several = series.length > 1
 
   return (
-    <figure className="chart lift rounded-lg border border-gray-200 bg-white p-5" aria-labelledby={titleId}>
+    <figure className={cn(cardSurface, 'chart p-5')} aria-labelledby={titleId}>
       <div className="-mx-5 -mt-1 mb-1 flex items-center justify-between gap-3 border-b border-gray-200 px-5 pb-3">
         <h3 id={titleId} className="text-lg font-bold text-gray-900">
           {title}
@@ -407,34 +410,31 @@ function DayTable({ title, dates, series, markers, format }: DayTableProps) {
         .join('；'),
     }))
     .reverse()
+  const head = ['日期', ...series.map((line) => line.name), ...(withSwitches ? ['切换开关'] : [])]
+  // A table to read the chart by (the button above switches between the two), so it is seen, not only read out. It
+  // keeps its rows in a short box that the keyboard can scroll, and scrolls sideways on a phone rather than turning
+  // each day into a card.
   return (
-    <div className="chart-table" tabIndex={0} role="region" aria-label={`${title}：每天的数字`}>
-      <table className="numbers wide">
-        <thead>
-          <tr>
-            <th scope="col">日期</th>
-            {series.map((line) => (
-              <th key={line.key} scope="col" className="num">
-                {line.name}
-              </th>
-            ))}
-            {withSwitches && <th scope="col">切换开关</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.date}>
-              <td>{shortDayName(row.date)}</td>
-              {row.values.map((value, k) => (
-                <td key={series[k]?.key ?? k} className="num">
-                  {format(value)}
-                </td>
-              ))}
-              {withSwitches && <td>{row.switches}</td>}
-            </tr>
+    <DataTable
+      caption={`${title}：每天的数字`}
+      quietCaption
+      head={head}
+      numeric={series.map((_, k) => k + 1)}
+      stack={false}
+      className="chart-table mb-2"
+      region={`${title}：每天的数字`}
+    >
+      {rows.map((row) => (
+        <tr key={row.date}>
+          <td className={`${CELL} whitespace-nowrap tabular-nums`}>{shortDayName(row.date)}</td>
+          {row.values.map((value, k) => (
+            <td key={series[k]?.key ?? k} className={NUM}>
+              {format(value)}
+            </td>
           ))}
-        </tbody>
-      </table>
-    </div>
+          {withSwitches && <td className={CELL}>{row.switches}</td>}
+        </tr>
+      ))}
+    </DataTable>
   )
 }

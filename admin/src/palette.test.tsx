@@ -8,10 +8,42 @@ const css = readFileSync(join(process.cwd(), 'src', 'styles.css'), 'utf8')
 const theme = css.slice(css.indexOf('@theme {'), css.indexOf('}', css.indexOf('@theme {')))
 
 function colour(name: string): string {
+  if (name === 'white') return '#ffffff'
   const value = new RegExp(`--color-${name}: *(#[0-9a-f]{6});`, 'i').exec(theme)?.[1]
   if (value === undefined) throw new Error(`no --color-${name} in the theme`)
   return value
 }
+
+// shadcn/ui's names for the colours (the `:root` block), each the palette's colour it names, followed to its value.
+const names = css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {')))
+
+function named(name: string): string {
+  const value = new RegExp(`--${name}: *var\\(--color-([a-z0-9-]+)\\);`).exec(names)?.[1]
+  if (value === undefined) throw new Error(`no --${name} naming a colour of the palette`)
+  return colour(value)
+}
+
+describe('shadcn/ui’s names for the colours', () => {
+  it.each([
+    // [text, background, at least]
+    ['foreground', 'background', 4.5, 'words on the page'],
+    ['card-foreground', 'card', 4.5, 'words on a card'],
+    ['primary-foreground', 'primary', 4.5, 'the primary button, a chosen segment, a ticked box'],
+    ['primary-foreground', 'primary-hover', 4.5, 'the primary button under the pointer'],
+    ['secondary-foreground', 'secondary', 4.5, 'a secondary button'],
+    ['muted-foreground', 'muted', 4.5, 'quiet words on a grey fill'],
+    ['muted-foreground', 'card', 4.5, 'a card’s description'],
+    ['destructive', 'card', 4.5, 'a destructive button’s words'],
+    ['foreground', 'muted', 4.5, 'words in a disabled field'],
+    ['input', 'card', 3, 'the edge of a field, a checkbox or a radio'],
+    ['input', 'background', 3, 'the edge of a field on the page'],
+    ['ring', 'card', 3, 'the focus ring on a card'],
+    ['ring', 'background', 3, 'the focus ring on the page'],
+    ['primary', 'card', 3, 'a ticked box, a chosen radio’s dot'],
+  ])('--%s on --%s: at least %s:1 (%s)', (text, background, least) => {
+    expect(contrast(named(text), named(background))).toBeGreaterThanOrEqual(least)
+  })
+})
 
 describe('the palette', () => {
   it.each([

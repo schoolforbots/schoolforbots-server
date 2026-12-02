@@ -1,28 +1,32 @@
 import { Children, cloneElement, isValidElement, type CSSProperties, type ReactElement, type ReactNode } from 'react'
-import { TBODY, TH } from '../ui.js'
+import { cn } from '../lib/utils.js'
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+  tableCell,
+  tableNum,
+  tableRowHead,
+} from './ui/table.js'
 
-// The pages' tables of numbers, as HyperUI's tables: a heavier rule under the header, hairlines between rows, the
-// caption above as the table's title and its name, numbers on the right in figures of one width. A row's cells take
-// the classes `ROW_HEAD`, `CELL` and `NUM` below.
+// The pages' tables, on the shared table (components/ui/table.tsx): the caption above as the table's title and its
+// name, numbers on the right in figures of one width. A row's cells take the classes `ROW_HEAD`, `CELL` and `NUM` below.
 //
 // On a phone a table is a stack of cards, one a row: each cell on a line of its own, its column's name before it
 // (`data-label`, put on every cell here from `head`), so nothing scrolls sideways and nothing folds a character a line.
 // On a wider screen a wide table keeps room for its words and scrolls sideways in its box when it must.
 
 /** The first cell of a row, naming it. */
-export const ROW_HEAD = 'px-3 py-2 text-left font-medium text-gray-900'
+export const ROW_HEAD = tableRowHead
 /** A cell of words. */
-export const CELL = 'px-3 py-2 text-gray-700'
+export const CELL = tableCell
 /** A cell with a number: on the right, figures of one width. */
-export const NUM = 'px-3 py-2 text-right whitespace-nowrap text-gray-700 tabular-nums'
+export const NUM = tableNum
 
-const CAPTION = 'table-caption mb-2 text-left text-sm font-semibold text-accent-dark'
-
-/**
- * Rows under a header; each row is the caller's `<tr>`. `wide`: as wide as the card, for rows of text.
- * `quietCaption`: the heading above already says what the caption would, so it is only read out, not shown.
- * `numeric`: which columns (0-based) hold numbers, so their heads line up on the right too.
- */
 type Cell = ReactElement<{ 'data-label'?: string; children?: ReactNode }>
 type Row = ReactElement<{ children?: ReactNode }>
 
@@ -41,6 +45,14 @@ function labelled(rows: ReactNode, head: string[]): ReactNode {
   })
 }
 
+/**
+ * Rows under a header; each row is the caller's `<tr>`. `wide`: as wide as the card, for rows of text.
+ * `quietCaption`: the heading above already says what the caption would, so it is only read out, not shown.
+ * `numeric`: which columns (0-based) hold numbers, so their heads line up on the right too.
+ * `stack`: on a phone, a card a row (the default); without it the table scrolls sideways in its box there too.
+ * `className`: of the box, as `chart-table` sets a lower height for a chart's numbers.
+ * `region`: the box's name, when it is to be a stop of its own for the keyboard (to scroll it with the arrow keys).
+ */
 export function DataTable({
   caption,
   head,
@@ -48,6 +60,9 @@ export function DataTable({
   quietCaption = false,
   numeric = [],
   minWidth,
+  stack = true,
+  className,
+  region,
   children,
 }: {
   caption: string
@@ -57,24 +72,31 @@ export function DataTable({
   minWidth?: string
   quietCaption?: boolean
   numeric?: number[]
+  stack?: boolean
+  className?: string
+  region?: string
   children: ReactNode
 }) {
   return (
-    <div className="table-box overflow-x-auto" style={wide ? ({ '--table-min': minWidth ?? '32rem' } as CSSProperties) : undefined}>
-      <table className={`ui-table ui-table-stack text-sm ${wide ? 'ui-table-wide w-full' : 'min-w-full'}`}>
-        <caption className={quietCaption ? 'visually-hidden' : CAPTION}>{caption}</caption>
-        <thead>
-          <tr>
+    <TableContainer
+      className={className}
+      style={wide ? ({ '--table-min': minWidth ?? '32rem' } as CSSProperties) : undefined}
+      {...(region === undefined ? {} : { tabIndex: 0, role: 'region', 'aria-label': region })}
+    >
+      <Table className={cn(stack && 'ui-table-stack', wide ? 'ui-table-wide w-full' : 'min-w-full')}>
+        {quietCaption ? <caption className="visually-hidden">{caption}</caption> : <TableCaption>{caption}</TableCaption>}
+        <TableHeader>
+          <TableRow>
             {head.map((cell, i) => (
-              <th key={cell} scope="col" className={numeric.includes(i) ? `${TH} text-right` : TH}>
+              <TableHead key={cell} numeric={numeric.includes(i)}>
                 {cell}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody className={TBODY}>{labelled(children, head)}</tbody>
-      </table>
-    </div>
+          </TableRow>
+        </TableHeader>
+        <TableBody>{stack ? labelled(children, head) : children}</TableBody>
+      </Table>
+    </TableContainer>
   )
 }
 
@@ -84,18 +106,18 @@ export function DataTable({
  */
 export function NumberTable({ caption, rows }: { caption: string; rows: [string, string][] }) {
   return (
-    <table className="ui-table ui-table-plain min-w-full divide-y divide-gray-200 text-sm">
+    <Table className="ui-table-plain min-w-full">
       <caption className="visually-hidden">{caption}</caption>
-      <tbody className={TBODY}>
+      <TableBody>
         {rows.map(([label, value]) => (
-          <tr key={label}>
-            <th scope="row" className="min-w-[7em] py-2.5 pr-3 text-left font-normal text-gray-700">
+          <TableRow key={label}>
+            <th scope="row" className="min-w-28 py-2.5 pr-3 text-left font-normal text-gray-700">
               {label}
             </th>
-            <td className="py-2.5 pl-3 text-right font-medium text-gray-900 tabular-nums">{value}</td>
-          </tr>
+            <td className="py-2.5 pl-3 text-right font-medium text-foreground tabular-nums">{value}</td>
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   )
 }
