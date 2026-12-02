@@ -4,6 +4,7 @@ import type { Kysely } from 'kysely'
 import { ClubLiveResult } from '../protocol/http.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
+import { registerNotFound } from '../shared/errors.js'
 import { databaseAlive, registerHealthz } from '../shared/healthz.js'
 import { registerLiveRoute } from '../shared/live.js'
 import type { Maintenance } from '../shared/maintenance.js'
@@ -78,6 +79,9 @@ const WS_MAX_PAYLOAD = 4 * MAX_FRAME_BYTES
 
 const BEARER = /^Bearer\s+(\S+)$/i
 
+/** Where every club's HTTP routes are, with a key and without; the club service serves both. */
+const CLUB_HTTP_PREFIXES = ['/v1/me/clubs', '/v1/clubs'] as const
+
 /**
  * The club WebSocket service: `GET /v1/club`, upgraded with `Authorization: Bearer <key>`. A missing or unknown key is
  * refused with 401 before the WebSocket opens, and an upgrade from an address past its upgrades or failed keys
@@ -124,6 +128,9 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
       onInternalError: noteInternalError,
     })
   }
+  // The proxy sends every path under the clubs' prefixes here (see deploy/Caddyfile): one that no club serves is
+  // answered as the registration service would answer it, in the school's own body.
+  for (const prefix of CLUB_HTTP_PREFIXES) app.register(async (under) => registerNotFound(under), { prefix })
 
   app.register(websocket, {
     options: { maxPayload: WS_MAX_PAYLOAD },

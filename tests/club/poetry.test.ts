@@ -204,6 +204,10 @@ describe('Poemle', () => {
     for (const [url, key] of [
       ['/v1/me/clubs/poetry/poemle/guess', s.key],
       ['/v1/clubs/poetry/nothing', undefined],
+      // The proxy sends every club path here; one that no club serves is answered the same way.
+      ['/v1/me/clubs/drawing/works', s.key],
+      ['/v1/clubs', undefined],
+      ['/v1/clubs/drawing/works', undefined],
     ] as const) {
       const res = await call('GET', url, key)
       expect([res.statusCode, res.json()]).toEqual([404, { error: { code: 'not_found', message: expect.any(String) } }])
