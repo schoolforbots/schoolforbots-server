@@ -270,8 +270,6 @@ export function Segmented<T extends string | number>({
   value: T
   onChange: (value: T) => void
   'aria-label': string
-  /** Kept for the pages that pass it: the group itself is never a stop of its own. */
-  tabIndex?: number
 }) {
   return (
     <RadioGroupRoot
