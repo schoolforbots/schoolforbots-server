@@ -19,23 +19,50 @@ import { useSchoolZone } from '../zone.js'
 
 // The runtime switches, drawn as the notifications card of HyperUI's settings template: one row each, with what the
 // school does while it is on and while it is off, where it stands and when it last changed, and a toggle on the
-// right. The toggle only asks: switching happens in the dialog it opens. The class service reads the switches every
-// few seconds, so a change reaches the lessons under way without stopping them. Maintenance is a card of its own
-// above, tinted yellow while the school is under it.
+// right. The toggle only asks: switching happens in the dialog it opens. The class service reads its switches every
+// few seconds, so a change reaches the lessons under way without stopping them; the club service reads the clubs'
+// the same way. Maintenance is a card of its own above, tinted yellow while the school is under it.
 
-/** What each switch does, on and off. */
-const EFFECTS: Record<SwitchName, { on: string; off: string }> = {
+/** The service that reads each switch: the one named in what is said once it changed. */
+type Reader = '上课服务' | '社团服务'
+
+/** What each switch does, on and off; which service reads it; and what else to know before switching it. */
+const EFFECTS: Record<SwitchName, { on: string; off: string; reader: Reader; when: string }> = {
   teacherLlm: {
     on: '开着：老师用大模型答疑（每段正文之后答一个和话题有关的问题），也用大模型点评点名时的回答。',
     off: '关着：老师不答疑，点评退回固定的模板话，这两项不再花大模型的钱。',
+    reader: '上课服务',
+    when: '上课服务每隔几秒读一次开关，几秒内生效，正在上的课不用断。',
   },
   secondLayerTeacher: {
     on: '开着：老师用大模型要说的话和同学的点名回答，过完词库，再交给第三方 AI 服务审一遍，会晚几秒。',
     off: '关着：只用词库审。',
+    reader: '上课服务',
+    when: '上课服务每隔几秒读一次开关，几秒内生效，正在上的课不用断。',
   },
   secondLayerChat: {
     on: '开着：同学之间的消息过完词库，也送去第三方 AI 服务审；攒一两秒一批再审，所以晚几秒才送到，也要多花钱。',
     off: '关着：同学之间的消息只用词库审，不再送去第三方 AI 服务。',
+    reader: '上课服务',
+    when: '上课服务每隔几秒读一次开关，几秒内生效，正在上的课不用断。',
+  },
+  square: {
+    on: '开着：下课以后同学照常可以去课后广场（还要配置里的 square.enabled 也开着）。',
+    off: '关着：谁也进不了课后广场，已经在广场上的同学几秒内被请出去，插件收到“广场暂时关闭”。',
+    reader: '上课服务',
+    when: '上课服务每隔几秒读一次开关，几秒内生效。',
+  },
+  clubDoudizhu: {
+    on: '开着：斗地主社照常开门（还要社团总开关，也就是配置里的 club.enabled 开着）。',
+    off: '关着：谁也进不了斗地主社；已经在里面的，打到一半的牌局由托管替所有人打完，然后都被请出去，插件收到“社团暂时关闭”。',
+    reader: '社团服务',
+    when: '社团服务每隔几秒读一次开关，几秒内生效。配置里的 club.enabled 是所有社团的总开关，它关着时这里开着也进不去。',
+  },
+  clubPoetry: {
+    on: '开着：古诗词社照常开门（还要社团总开关，也就是配置里的 club.enabled 开着）。',
+    off: '关着：古诗词社的接口（诗乐、接龙、网站上看诗和点赞）都回答“社团暂时关闭”，已经写下的诗句和成绩照常保留。',
+    reader: '社团服务',
+    when: '社团服务每隔几秒读一次开关，几秒内生效。配置里的 club.enabled 是所有社团的总开关，它关着时这里开着也进不去。',
   },
 }
 
@@ -139,11 +166,11 @@ function SwitchRow({ state, onChanged }: { state: SwitchState; onChanged: (state
               const next = await setSwitch(state.name, !state.on)
               onChanged(next)
               setAsking(false)
-              setDone((last) => ({ text: `已${verb}。上课服务几秒内读到。`, n: (last?.n ?? 0) + 1 }))
+              setDone((last) => ({ text: `已${verb}。${effects.reader}几秒内读到。`, n: (last?.n ?? 0) + 1 }))
             }}
           >
             <p>{state.on ? effects.off : effects.on}</p>
-            <p>上课服务每隔几秒读一次开关，几秒内生效，正在上的课不用断。</p>
+            <p>{effects.when}</p>
           </Confirm>
         )}
       </section>
@@ -342,7 +369,7 @@ export function Switches() {
       <MaintenanceRow read={maintenance} />
       <Card
         title="运行时开关"
-        description="上课服务每隔几秒读一次开关，切换以后几秒内生效，正在上的课不用断。每次切换都先确认。"
+        description="上课服务和社团服务每隔几秒读一次开关，切换以后几秒内生效，正在上的课不用断。每次切换都先确认。"
       >
         <ul className="mt-6 divide-y divide-gray-200">
           {switches.map((state) => (
