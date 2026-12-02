@@ -458,7 +458,7 @@ function Recipient({ message, onLookUp }: { message: StudentMessage; onLookUp: (
     <Button
       type="link"
       size="small"
-      className="px-2 py-0.5 text-left"
+      className="px-2 py-0.5 text-left whitespace-normal wrap-anywhere"
       onClick={() => onLookUp(studentId)}
       aria-label={`查 ${displayName}（学号 ${studentId}）`}
     >
@@ -532,7 +532,14 @@ function Messages({ studentId, onLookUp }: { studentId: number; onLookUp: (stude
         <Empty why="没有消息记录：它还没发过言，或者以前的消息已经过了保存期限。" />
       ) : (
         <>
-          <DataTable wide minWidth="50rem" quietCaption caption="消息记录" head={['时间和类型', '对象', '内容', '审核', '对话', '来源']}>
+          <DataTable wide minWidth="60rem" quietCaption caption="消息记录" head={[
+              { label: '时间和类型', fit: true },
+              { label: '对象', width: '10rem', clamp: false },
+              { label: '内容', min: '14rem' },
+              { label: '审核', width: '9rem' },
+              { label: '对话', fit: true },
+              { label: '来源', fit: true },
+            ]}>
             {messages.map((message) => (
               <tr key={message.id} className={message.delivered ? undefined : 'row-blocked'}>
                 <td className={`${CELL} whitespace-nowrap`}>
@@ -548,8 +555,8 @@ function Messages({ studentId, onLookUp }: { studentId: number; onLookUp: (stude
                 <td className={CELL}>
                   <Recipient message={message} onLookUp={onLookUp} />
                 </td>
-                <td className={`${CELL} min-w-[12rem] text-gray-900 [overflow-wrap:anywhere]`}>{message.text}</td>
-                <td className={`${CELL} whitespace-nowrap`}>
+                <td className={`${CELL} text-gray-900`}>{message.text}</td>
+                <td className={CELL}>
                   <Verdict message={message} />
                 </td>
                 <td className={`${CELL} whitespace-nowrap`}>
@@ -604,11 +611,11 @@ function Messages({ studentId, onLookUp }: { studentId: number; onLookUp: (stude
 function Records({ records, zone }: { records: StudentRecord[]; zone: string }) {
   if (records.length === 0) return <Empty why="没有违纪记录。" />
   return (
-    <DataTable wide quietCaption caption="违纪记录" head={['时间', '记录', '命中的词或规则', '谁记的', '现在']}>
+    <DataTable wide quietCaption caption="违纪记录" head={[{ label: '时间', fit: true }, { label: '记录', min: '14rem' }, { label: '命中的词或规则', width: '9rem' }, { label: '谁记的', fit: true }, { label: '现在', fit: true }]}>
       {records.map((record) => (
         <tr key={record.id}>
           <td className={`${CELL} whitespace-nowrap tabular-nums`}>{moment(record.at, zone)}</td>
-          <td className={`${CELL} text-gray-900 [overflow-wrap:anywhere]`}>{record.text}</td>
+          <td className={`${CELL} text-gray-900`}>{record.text}</td>
           <td className={CELL}>{record.matchedTerm ?? ''}</td>
           <td className={`${CELL} whitespace-nowrap`}>{record.by === 'admin' ? '你手动记的' : '学校记的'}</td>
           <td className={`${CELL} whitespace-nowrap`}>
@@ -663,7 +670,15 @@ function Results({ q, onOpen }: { q: string; onOpen: (studentId: number) => void
         ) : (
           <DataTable
             caption={`学生，共 ${count(students.length)} 个${truncated ? '（只列出前面的，写得更具体些）' : ''}`}
-            head={['学号', '显示名', '邮箱', '状态', '班级', '报名时间', '']}
+            head={[
+              { label: '学号', fit: true },
+              { label: '显示名', width: '10rem' },
+              '邮箱',
+              { label: '状态', fit: true },
+              { label: '班级', width: '10rem' },
+              { label: '报名时间', fit: true },
+              { label: '', fit: true },
+            ]}
             wide
           >
             {students.map((student, i) => {
@@ -692,7 +707,7 @@ function Results({ q, onOpen }: { q: string; onOpen: (studentId: number) => void
           </DataTable>
         )}
         {registrations.length > 0 && (
-          <DataTable caption="没验证完的报名（没输验证码，还不是学生）" head={['显示名', '邮箱', '申请时间', '验证码']} wide>
+          <DataTable caption="没验证完的报名（没输验证码，还不是学生）" head={[{ label: '显示名', width: '10rem' }, '邮箱', { label: '申请时间', fit: true }, { label: '验证码', fit: true }]} wide>
             {registrations.map((r, i) => (
               <tr key={`${r.email}/${r.createdAt}/${i}`}>
                 <td className={CELL}>{r.displayName}</td>

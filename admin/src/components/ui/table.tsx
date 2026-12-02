@@ -1,5 +1,6 @@
-import type { ComponentProps } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '../../lib/utils.js'
+import { Button } from './button.js'
 
 // shadcn/ui's Table, in the admin's colours. What every table does (the rules are in styles.css, under `.ui-table`):
 // - a tinted head on a firm line, and hairlines between the rows, every other row a shade darker;
@@ -7,9 +8,52 @@ import { cn } from '../../lib/utils.js'
 // - in its box (`TableContainer`), the head stays put while the rows scroll up and down, and the first column, which
 //   names the row, stays put while the columns scroll sideways;
 // - numbers on the right, in figures of one width (`tableNum`);
-// - words wrap inside their column; a long string with no spaces (an email, a link) is broken where it must be, so it
-//   never runs over the next column.
+// - the columns are as wide as the table says (components/Tables.tsx `Column`), never as wide as their words: words
+//   wrap inside their column, a long string with no spaces (an email, a link) is broken anywhere, and past three lines
+//   a cell is cut short with a button to read the rest (`CellText`).
 // On a phone, a table made with `stack` is a pile of cards instead, one a row (components/Tables.tsx).
+
+/**
+ * The words of a cell, three lines at most: a long string with no spaces is broken anywhere, and words cut short end
+ * with 「…」 and a button under them that shows the rest (and folds it again). The button is there only when something
+ * is cut, and it is a real button: the keyboard reaches it, a finger taps it.
+ */
+export function CellText({ children, className }: { children: ReactNode; className?: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const [cut, setCut] = useState(false)
+  const measure = () => {
+    const element = box.current
+    if (element !== null && !open) setCut(element.scrollHeight > element.clientHeight + 1)
+  }
+  // After every change of the words, and whenever the column's width changes (the window, the table's box).
+  useLayoutEffect(measure)
+  useEffect(() => {
+    const element = box.current
+    if (element === null || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(measure)
+    watch.observe(element)
+    return () => watch.disconnect()
+  }, [open])
+  return (
+    <div className={cn('min-w-0', className)}>
+      <div ref={box} data-slot="cell-text" className={cn('wrap-anywhere', !open && 'line-clamp-3')}>
+        {children}
+      </div>
+      {(cut || open) && (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="mt-1 px-2 py-0.5"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? '收起' : '展开全文'}
+        </Button>
+      )}
+    </div>
+  )
+}
 
 /** The scrolling box around a table: no taller than most of the window, sideways when the columns do not fit. */
 export function TableContainer({ className, ...props }: ComponentProps<'div'>) {

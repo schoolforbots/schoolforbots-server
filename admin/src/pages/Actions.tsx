@@ -69,7 +69,7 @@ export function Actions() {
   } else {
     body = (
       <>
-        <DataTable caption="操作记录" quietCaption head={['时间', '账号', '做了什么', '对象']} wide>
+        <DataTable caption="操作记录" quietCaption head={[{ label: '时间', fit: true }, { label: '账号', fit: true }, '做了什么', { label: '对象', fit: true }]} wide>
           {rows.map((record) => (
             <tr key={record.id}>
               <td className={`${CELL} whitespace-nowrap tabular-nums`}>{moment(record.at, zone)}</td>

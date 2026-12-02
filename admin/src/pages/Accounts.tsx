@@ -116,7 +116,7 @@ export function Accounts() {
     body = <Empty why="除了 admin 还没有别的账号。用页头的按钮建一个，比如 ops1、teach1、cs1。" />
   } else {
     body = (
-      <DataTable caption="账号" quietCaption head={['账号', '角色', '最后登录', '状态', '']} wide>
+      <DataTable caption="账号" quietCaption head={[{ label: '账号', fit: true }, '角色', { label: '最后登录', fit: true }, { label: '状态', fit: true }, { label: '', clamp: false }]} wide>
         {accounts.data.accounts.map((account) => (
           <tr key={account.id}>
             <td className={`${CELL} font-semibold whitespace-nowrap text-gray-900`}>{account.name}</td>

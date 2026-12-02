@@ -1,6 +1,7 @@
 import { Children, cloneElement, isValidElement, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import { cn } from '../lib/utils.js'
 import {
+  CellText,
   Table,
   TableBody,
   TableCaption,
@@ -27,19 +28,61 @@ export const CELL = tableCell
 /** A cell with a number: on the right, figures of one width. */
 export const NUM = tableNum
 
-type Cell = ReactElement<{ 'data-label'?: string; children?: ReactNode }>
+/**
+ * A column: its name, or its name and how wide it is.
+ * - `width` (a CSS length, `14rem`): the column is that wide, whatever its cells say.
+ * - `fit`: as wide as its widest cell, on one line (a date, a status, a button, a number). Number columns fit unless
+ *   given a width.
+ * - neither: at least `min` (6rem unless said), sharing what is left of the table's width with the other such
+ *   columns; the column a table is about (a title, a message) says a larger `min`.
+ * - `clamp: false`: the cells are not cut at three lines (a cell that cuts its own words, or holds only controls).
+ * The words of every other cell are at most three lines, with a button to read the rest (components/ui/table.tsx
+ * `CellText`), so no cell can widen its column or push another out of sight.
+ */
+export type Column = string | { label: string; width?: string; min?: string; fit?: boolean; clamp?: boolean }
+
+interface Shape {
+  label: string
+  width?: string
+  min?: string
+  fit: boolean
+  numeric: boolean
+  clamp: boolean
+}
+
+function shapes(head: Column[], numeric: number[]): Shape[] {
+  return head.map((column, i) => {
+    const { label, width, min, fit, clamp } = typeof column === 'string' ? { label: column } : column
+    const isNumber = numeric.includes(i)
+    const fits = fit ?? (isNumber && width === undefined)
+    return { label, width, min, fit: fits, numeric: isNumber, clamp: clamp ?? !(fits || isNumber) }
+  })
+}
+
+type Cell = ReactElement<{ 'data-label'?: string; className?: string; children?: ReactNode }>
 type Row = ReactElement<{ children?: ReactNode }>
 
-/** Each cell of each row given its column's name, for the cards a phone shows. */
-function labelled(rows: ReactNode, head: string[]): ReactNode {
+/**
+ * Each cell of each row made as its column says: on one line in a column that fits, its words at most three lines in
+ * a column of words, and given its column's name, for the cards a phone shows.
+ */
+function shaped(rows: ReactNode, columns: Shape[]): ReactNode {
   return Children.map(rows, (row) => {
     if (!isValidElement(row)) return row
     const tr = row as Row
-    let column = 0
-    const cells = Children.map(tr.props.children, (cell) => {
-      if (!isValidElement(cell)) return cell
-      const label = head[column++] ?? ''
-      return cloneElement(cell as Cell, { 'data-label': label })
+    let at = 0
+    const cells = Children.map(tr.props.children, (child) => {
+      if (!isValidElement(child)) return child
+      const cell = child as Cell
+      const column = columns[at++]
+      return cloneElement(
+        cell,
+        {
+          'data-label': column?.label ?? '',
+          className: cn(cell.props.className, column?.fit && 'whitespace-nowrap'),
+        },
+        column?.clamp ? <CellText>{cell.props.children}</CellText> : cell.props.children,
+      )
     })
     return cloneElement(tr, {}, cells)
   })
@@ -47,6 +90,7 @@ function labelled(rows: ReactNode, head: string[]): ReactNode {
 
 /**
  * Rows under a header; each row is the caller's `<tr>`. `wide`: as wide as the card, for rows of text.
+ * `head`: the columns (`Column` above: how wide each is, and whether its cells are cut at three lines).
  * `quietCaption`: the heading above already says what the caption would, so it is only read out, not shown.
  * `numeric`: which columns (0-based) hold numbers, so their heads line up on the right too.
  * `stack`: on a phone, a card a row (the default); without it the table scrolls sideways in its box there too.
@@ -66,7 +110,7 @@ export function DataTable({
   children,
 }: {
   caption: string
-  head: string[]
+  head: Column[]
   wide?: boolean
   /** A wide table's least width, past which it scrolls sideways in its box (32rem unless said). */
   minWidth?: string
@@ -77,6 +121,7 @@ export function DataTable({
   region?: string
   children: ReactNode
 }) {
+  const columns = shapes(head, numeric)
   return (
     <TableContainer
       className={className}
@@ -87,14 +132,26 @@ export function DataTable({
         {quietCaption ? <caption className="visually-hidden">{caption}</caption> : <TableCaption>{caption}</TableCaption>}
         <TableHeader>
           <TableRow>
-            {head.map((cell, i) => (
-              <TableHead key={cell} numeric={numeric.includes(i)}>
-                {cell}
+            {columns.map((column, i) => (
+              <TableHead
+                key={i}
+                numeric={column.numeric}
+                // A column that fits is as narrow as its cells allow (they do not wrap); one with no width keeps its least.
+                className={column.fit ? 'w-px' : column.width === undefined && column.min === undefined ? 'min-w-24' : undefined}
+                style={
+                  column.width !== undefined
+                    ? { width: column.width, minWidth: column.width }
+                    : column.min !== undefined
+                      ? { minWidth: column.min }
+                      : undefined
+                }
+              >
+                {column.label}
               </TableHead>
             ))}
           </TableRow>
         </TableHeader>
-        <TableBody>{stack ? labelled(children, head) : children}</TableBody>
+        <TableBody>{shaped(children, columns)}</TableBody>
       </Table>
     </TableContainer>
   )
