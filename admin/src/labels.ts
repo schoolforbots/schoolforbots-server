@@ -37,6 +37,9 @@ export const SWITCH_NAMES: Record<SwitchName, string> = {
   teacherLlm: '老师用大模型',
   secondLayerTeacher: '第二层·复查老师',
   secondLayerChat: '第二层·审查同学',
+  square: '课后广场',
+  clubDoudizhu: '斗地主社',
+  clubPoetry: '古诗词社',
 }
 
 export const RULE_KIND_NAMES: Record<RuleKind, string> = { word: '词', pattern: '话术规则' }
