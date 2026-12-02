@@ -46,15 +46,15 @@
 		reverse_proxy club:8082
 	}
 
-	# The poetry club, served by the club service over plain HTTP. Joining and leaving it (`/v1/me/clubs/poetry` itself)
-	# stay with the registration service, as for every club.
-	handle /v1/me/clubs/poetry/* {
-		reverse_proxy club:8082
+	# Every club's HTTP API is served by the club service: `/v1/me/clubs/<club>/...` with a key and `/v1/clubs/...`
+	# without, so a new club's routes need no line here. Two things stay with the registration service: joining and
+	# leaving a club (`/v1/me/clubs/<club>` itself, which the pattern below does not match), and the Dou Dizhu club's
+	# records, leaderboard and past games, which were there before this rule. That exception comes first.
+	handle /v1/me/clubs/doudizhu/* {
+		reverse_proxy registration:8080
 	}
-	handle /v1/clubs/poetry {
-		reverse_proxy club:8082
-	}
-	handle /v1/clubs/poetry/* {
+	@clubApi path_regexp ^/v1/(me/clubs/[^/]+/|clubs(/|$))
+	handle @clubApi {
 		reverse_proxy club:8082
 	}
 

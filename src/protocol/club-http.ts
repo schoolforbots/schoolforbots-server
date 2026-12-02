@@ -2,8 +2,9 @@ import { Type } from 'typebox'
 import { Cards, ClubId, ClubPerson, ClubStatsSummary, DoudizhuResult, GameId, Seat, TableAction } from './club.js'
 import { DateText } from './date-text.js'
 
-// The replies of the club's HTTP API, on the registration service. Playing goes over the club WebSocket
-// (`src/protocol/club.ts`); joining a club and looking up records, the leaderboard and past games go over HTTP.
+// The replies of the clubs' HTTP API that the registration service answers: joining and leaving a club, and the Dou
+// Dizhu club's records, leaderboard and past games. Playing Dou Dizhu goes over the club WebSocket
+// (`src/protocol/club.ts`). Every other club route, the poetry club's and any new club's, is the club service's.
 // Joining and leaving, and the routes for records, the leaderboard and past games, answer with the shapes here. The
 // protocol export publishes them all with the rest of the HTTP API.
 
@@ -30,7 +31,8 @@ export const ClubMembership = Type.Object({
 })
 
 /**
- * When the clubs are closed: `enabled` is false when the school has turned the clubs off, and `closures` lists the
+ * When the clubs are closed: `enabled` is false when the school has turned every club off (one club turned off alone
+ * leaves it true, and that club answers `club_closed`), and `closures` lists the
  * times the clubs are closed from now to 24 hours from now. It is the `clubs` field of `SchoolCalendar`.
  */
 export const ClubHours = Type.Object({

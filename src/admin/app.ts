@@ -70,8 +70,15 @@ const LOGIN_PER_IP_PER_MINUTE = 5
 const API_PER_IP_PER_MINUTE = 600
 const LOCK_AFTER_FAILURES = 10
 const LOCK_MINUTES = 15
-/** How many names tried the login keeps a count for. */
+/** How many pairs of a name tried and an address the login keeps a count for, and how many names a code's step for. */
 const MAX_NAMES_COUNTED = 10_000
+
+/** Sets `key` as the newest in `map`, forgetting the oldest key past `MAX_NAMES_COUNTED`. */
+function setLastTouched<V>(map: Map<string, V>, key: string, value: V) {
+  map.delete(key)
+  map.set(key, value)
+  if (map.size > MAX_NAMES_COUNTED) map.delete(map.keys().next().value!)
+}
 
 /** Whose a session is: `admin` (no account row; may do everything) or an account with its roles. */
 export interface AdminAccount {
@@ -148,19 +155,22 @@ function apiRoutes(deps: AdminDeps, adminPath: string): FastifyPluginAsync {
   const credentials = deps.env.admin
   if (credentials === null) throw new Error('unreachable')
 
-  // Per account name: consecutive wrong logins (kept in memory: a restart clears it, and so does a right login), and
-  // the newest time step of a code that logged in. A code is good once: this and any older step are refused, so a
-  // login body that leaks cannot be sent again. Locked out, one account does not lock out the others.
+  // Per account name and address: consecutive wrong logins, and the lock they lead to (kept in memory: a restart clears
+  // them, and a right login from that address clears its count). Locked out, one address does not lock out the same
+  // name from another, nor one account the others: wrong logins from elsewhere cannot keep an account out.
   // Every name tried is counted, an account or not, so a name that is no account is locked out as one is: the answers
-  // do not tell which names exist. The names kept are bounded; past the bound the one tried longest ago is forgotten
-  // (a Map keeps the order names were last set in).
-  const attempts = new Map<string, { failures: number; lockedUntil: number; lastAcceptedStep: number }>()
-  const attemptsOf = (name: string) => {
-    let entry = attempts.get(name)
-    if (entry === undefined) entry = { failures: 0, lockedUntil: 0, lastAcceptedStep: -1 }
-    else attempts.delete(name)
-    attempts.set(name, entry)
-    if (attempts.size > MAX_NAMES_COUNTED) attempts.delete(attempts.keys().next().value!)
+  // do not tell which names exist.
+  const attempts = new Map<string, { failures: number; lockedUntil: number }>()
+  // Per account name, whatever the address: the newest time step of a code that logged in. A code is good once: this and
+  // any older step are refused, so a login body that leaks cannot be sent again, from this address or any other. Only a
+  // name that has logged in is kept here.
+  const acceptedSteps = new Map<string, number>()
+  // Both are bounded; past the bound the key used longest ago is forgotten (a Map keeps the order keys were last set
+  // in). An address has no space in it, so the key of a name and an address is never another pair's.
+  const attemptsOf = (name: string, ip: string) => {
+    const key = `${ip} ${name}`
+    const entry = attempts.get(key) ?? { failures: 0, lockedUntil: 0 }
+    setLastTouched(attempts, key, entry)
     return entry
   }
 
@@ -210,14 +220,17 @@ function apiRoutes(deps: AdminDeps, adminPath: string): FastifyPluginAsync {
             name === ADMIN_NAME
               ? { passwordHash: credentials.passwordHash, totpSecret: credentials.totpSecret }
               : (row ?? { passwordHash: STAND_IN_HASH, totpSecret: STAND_IN_SECRET })
-          const tries = attemptsOf(name)
+          // `request.ip` is the address the per-address rate limit counts too: behind the proxy (TRUST_PROXY=1), the
+          // client's it names in X-Forwarded-For; otherwise the peer's.
+          const tries = attemptsOf(name, request.ip)
           if (tries.lockedUntil > now.getTime()) throw new ApiError(429, 'admin_locked')
+          const lastAcceptedStep = acceptedSteps.get(name) ?? -1
 
           // Both are always checked, so the time taken does not say which one was wrong. Everything from reading the
           // count to raising it is synchronous, so parallel requests cannot all slip in before it rises.
           const passwordOk = verifyPassword(request.body.password, secrets.passwordHash)
           const step = verifyTotp(secrets.totpSecret, request.body.code, now)
-          const codeOk = step !== null && step > tries.lastAcceptedStep
+          const codeOk = step !== null && step > lastAcceptedStep
           if (!known || !passwordOk || !codeOk) {
             tries.failures += 1
             if (tries.failures >= LOCK_AFTER_FAILURES) {
@@ -228,7 +241,7 @@ function apiRoutes(deps: AdminDeps, adminPath: string): FastifyPluginAsync {
             throw new ApiError(401, 'admin_login_failed')
           }
           tries.failures = 0
-          tries.lastAcceptedStep = step
+          setLastTouched(acceptedSteps, name, step)
 
           const { token, hash } = newSessionToken()
           const expiresAt = new Date(now.getTime() + SESSION_HOURS * 3_600_000)

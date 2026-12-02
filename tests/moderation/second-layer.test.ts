@@ -14,7 +14,15 @@ const prompts = Object.fromEntries(
 ) as Record<PromptName, PromptTemplate>
 
 function switches(on: Partial<Record<SwitchName, boolean>> = {}): Switches {
-  const all = { teacherLlm: true, secondLayerTeacher: true, secondLayerChat: true, ...on }
+  const all: Record<SwitchName, boolean> = {
+    teacherLlm: true,
+    secondLayerTeacher: true,
+    secondLayerChat: true,
+    square: true,
+    clubDoudizhu: true,
+    clubPoetry: true,
+    ...on,
+  }
   return { isOn: (n) => all[n], refresh: async () => {}, stop: () => {} }
 }
 

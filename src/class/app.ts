@@ -78,6 +78,11 @@ export interface ClassDeps {
    */
   maintenance?: () => Maintenance | null
   /**
+   * Whether the square is switched on: `square.enabled` of the config and the `square` runtime switch. While not,
+   * nobody comes onto it (`square_closed`). Unset: `square.enabled` of the config.
+   */
+  squareOn?: () => boolean
+  /**
    * True when the service runs behind a reverse proxy whose X-Forwarded-For can be trusted: the address a student's
    * messages are kept with is then the client's that the proxy names, not the proxy's. Unset: false.
    */
@@ -247,6 +252,7 @@ export function buildClassApp(deps: ClassDeps): FastifyInstance {
               pingIntervalMs: deps.pingIntervalMs,
               stopping: deps.stopping,
               maintenance: deps.maintenance,
+              ...(deps.squareOn === undefined ? {} : { squareOn: deps.squareOn }),
               onInternalError: deps.onInternalError,
             },
             socket,

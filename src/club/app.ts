@@ -4,7 +4,7 @@ import type { Kysely } from 'kysely'
 import { ClubLiveResult } from '../protocol/http.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
-import { BODY_LIMIT } from '../shared/errors.js'
+import { BODY_LIMIT, registerNotFound } from '../shared/errors.js'
 import { databaseAlive, registerHealthz } from '../shared/healthz.js'
 import { registerLiveRoute } from '../shared/live.js'
 import type { Maintenance } from '../shared/maintenance.js'
@@ -49,10 +49,15 @@ export interface ClubDeps {
    */
   maintenance?: () => Maintenance | null
   /**
-   * Whether the clubs are switched on; while not, nobody comes in (`club_closed` with no `reopensAt`). Unset:
-   * `club.enabled` of the config.
+   * Whether the club played over the WebSocket is switched on; while not, nobody comes in (`club_closed` with no
+   * `reopensAt`). Unset: `club.enabled` of the config.
    */
   clubEnabled?: () => boolean
+  /**
+   * Whether the poetry club is switched on; while not, its routes answer `503 club_closed`. Unset: `club.enabled` of
+   * the config.
+   */
+  poetryOpen?: () => boolean
   /** Whether the club is closed by the timetable at a moment. Unset: `clubClosedAt` of the config. */
   closedAt?: (now: Date) => ClubClosed
   /**
@@ -78,6 +83,9 @@ export interface ClubDeps {
 const WS_MAX_PAYLOAD = 4 * MAX_FRAME_BYTES
 
 const BEARER = /^Bearer\s+(\S+)$/i
+
+/** Where every club's HTTP routes are, with a key and without; the club service serves both. */
+const CLUB_HTTP_PREFIXES = ['/v1/me/clubs', '/v1/clubs'] as const
 
 /**
  * The club WebSocket service: `GET /v1/club`, upgraded with `Authorization: Bearer <key>`. A missing or unknown key is
@@ -122,9 +130,13 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
       config: deps.config,
       clock: deps.clock,
       presence: poetryPresence,
+      open: deps.poetryOpen ?? (() => deps.config.club.enabled),
       onInternalError: noteInternalError,
     })
   }
+  // The proxy sends every path under the clubs' prefixes here (see deploy/Caddyfile): one that no club serves is
+  // answered as the registration service would answer it, in the school's own body.
+  for (const prefix of CLUB_HTTP_PREFIXES) app.register(async (under) => registerNotFound(under), { prefix })
 
   app.register(websocket, {
     options: { maxPayload: WS_MAX_PAYLOAD },

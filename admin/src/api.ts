@@ -15,7 +15,13 @@ export type LlmPurpose =
   | 'secondLayerTeacher'
   | 'secondLayerChat'
   | 'wordList'
-export type SwitchName = 'teacherLlm' | 'secondLayerTeacher' | 'secondLayerChat'
+export type SwitchName =
+  | 'teacherLlm'
+  | 'secondLayerTeacher'
+  | 'secondLayerChat'
+  | 'square'
+  | 'clubDoudizhu'
+  | 'clubPoetry'
 
 /** One school day's numbers, as `api/stats/daily` gives them. */
 export interface DayNumbers {

@@ -74,6 +74,12 @@ export interface ClassServiceDeps {
    */
   maintenance?: MaintenanceWatch
   /**
+   * The runtime switches, as last read; here only `square` is read (the model's are in `model`). While it is off (or
+   * `square.enabled` of the config is false) nobody comes onto the square, and those on it are sent away
+   * (`square_closed`) at the next round of the students online. Unset: on.
+   */
+  switches?: Pick<Switches, 'isOn'>
+  /**
    * Called for each unexpected error in a connection (see `ClassDeps`) and for a round of the students online that
    * failed, to count it for the alert mails.
    */
@@ -150,6 +156,7 @@ export function createClassService(deps: ClassServiceDeps): ClassService {
   }
 
   const maintenance = () => deps.maintenance?.current() ?? null
+  const squareOn = () => squareConfig(config).enabled && (deps.switches?.isOn('square') ?? true)
 
   const hub = createHub()
   const square = new Square({
@@ -244,6 +251,7 @@ export function createClassService(deps: ClassServiceDeps): ClassService {
     healthCheck: healthy,
     trustProxy: deps.trustProxy,
     square,
+    squareOn,
     onInternalError: deps.onInternalError,
     logger: deps.logger,
   })
@@ -279,7 +287,7 @@ export function createClassService(deps: ClassServiceDeps): ClassService {
     if (stopping) return
     const now = clock.now()
     for (const studentId of present) {
-      const refusal = squareRefusal(config, standings.get(studentId), now)
+      const refusal = squareRefusal(config, standings.get(studentId), now, squareOn())
       if (refusal === null) continue
       if (square.sendAway(studentId, refusal)) log({ studentId, reason: refusal.reason }, 'student sent off the square')
     }

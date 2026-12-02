@@ -16,7 +16,15 @@ export function examplePrompts(): Record<PromptName, PromptTemplate> {
 
 /** Switches fixed as given; the rest are on, except the second layer for chat. */
 export function switches(on: Partial<Record<SwitchName, boolean>> = {}): Switches {
-  const all = { teacherLlm: true, secondLayerTeacher: true, secondLayerChat: false, ...on }
+  const all: Record<SwitchName, boolean> = {
+    teacherLlm: true,
+    secondLayerTeacher: true,
+    secondLayerChat: false,
+    square: true,
+    clubDoudizhu: true,
+    clubPoetry: true,
+    ...on,
+  }
   return { isOn: (n) => all[n], refresh: async () => {}, stop: () => {} }
 }
 

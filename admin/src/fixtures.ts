@@ -290,7 +290,7 @@ export function studentRecord(id: number, fields: Partial<StudentRecord> = {}): 
   }
 }
 
-/** The three switches as a fresh school has them: the defaults, never switched. */
+/** The switches as a fresh school has them: the defaults, never switched. */
 export function switches(states: Partial<Record<SwitchState['name'], Partial<SwitchState>>> = {}): {
   switches: SwitchState[]
 } {
@@ -298,6 +298,9 @@ export function switches(states: Partial<Record<SwitchState['name'], Partial<Swi
     { name: 'teacherLlm', on: true, updatedAt: null },
     { name: 'secondLayerTeacher', on: true, updatedAt: null },
     { name: 'secondLayerChat', on: false, updatedAt: null },
+    { name: 'square', on: true, updatedAt: null },
+    { name: 'clubDoudizhu', on: true, updatedAt: null },
+    { name: 'clubPoetry', on: true, updatedAt: null },
   ]
   return { switches: defaults.map((state) => ({ ...state, ...states[state.name] })) }
 }

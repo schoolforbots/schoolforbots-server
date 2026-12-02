@@ -158,7 +158,7 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
   - `direction`：课程的方向，一条一项，放进写课的提示词里。
 - `teacherAi`：`questionSampleSize` 是一段的提问最多交给大模型几个（多了就随机抽）；`answerLeadSeconds` 是老师在下一段开始前多久开始答疑（必须比最短的一段短）；`commentTimeoutSeconds` 是点评最多等多久。
 - `secondLayer` 是词库之后的第二层自动审核：`implementation` 是 `off` 或 `llm`（用大模型，走 `secondLayerTeacher` 和 `secondLayerChat` 两种用途），`batchMillis` 和 `timeoutSeconds` 管它的时间。可选的 `blocksPerStudentPerLesson`（默认 5）是一个学生一节课里最多被第二层拦下几句（同学之间的消息和点名时的回答合在一起算）：到了上限，这个学生这节课剩下的话照常过词库，词库放过的不再送第二层，直接按第二层拦下处理（回 `blocked`，`category` 是 `sensitive`），不调大模型，也不存下来。它只在对应的第二层开关开着时起作用：开关关着时，话本来就不过第二层。计数在内存里，服务重启后从 0 开始。改了要重启；运行时用开关打开或关掉它的两部分。
-- `switchDefaults` 是每个开关的初始值，在后台第一次切换这个开关之前用它；`switchRefreshSeconds` 是报名和上课两个服务隔多久读一次开关，也是社团服务隔多久读一次“维护中”（见“维护”）；上课和社团两个服务也按这个间隔查一次在线学生的状态（见下面“准备后台”里的查学生）。
+- `switchDefaults` 是每个开关的初始值，在后台第一次切换这个开关之前用它；`switchRefreshSeconds` 是报名、上课和社团三个服务隔多久读一次开关，也是社团服务隔多久读一次“维护中”（见“维护”）；上课和社团两个服务也按这个间隔查一次在线学生的状态（见下面“准备后台”里的查学生）。
 - `alerts` 决定报名服务什么时候给 `OPERATOR_EMAIL` 发出了问题的邮件（整块和其中每一项都可以省，省了就用示例配置里的值）。它每分钟检查一次，每一类问题发一封，同一类在 `repeatAfterMinutes` 分钟（默认 60）里最多一封（上次发信的时间存在数据库里，所以重启不会重发）。各类和它们的条件：
   - `internalErrors`：`minutes` 分钟里意外错误至少 `count` 次（报名服务回 HTTP 500，上课服务的节拍失败或连接里出了意外，社团服务的节拍失败、房间出错或连接里出了意外，三个服务合计）。
   - `llmDownMinutes`：最近这么多分钟里，大模型至少失败 3 次、一次成功也没有。
@@ -246,13 +246,18 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
 
 ### 运行时开关
 
-三个开关不用重启就能改变课上的做法：老师用不用大模型，以及老师的话和同学之间的消息过不过第二层审核。开关的状态存在数据库里：配置里的 `switchDefaults` 只在某个开关第一次在“开关”页切换之前，对这个开关有效。报名和上课两个服务每隔 `switchRefreshSeconds`（示例配置是 5 秒）读一次，所以切换几秒内生效，正在上的课也一样。每次切换都会记下来，数据页的图上会标出来。
+这些开关不用重启就能改变学校的做法：老师用不用大模型，老师的话和同学之间的消息过不过第二层审核，以及课后广场和每个社团开不开。开关的状态存在数据库里：配置里的 `switchDefaults` 只在某个开关第一次在“开关”页切换之前，对这个开关有效；广场和社团的三个开关在 `switchDefaults` 里可以不写，不写就是开着。报名、上课和社团三个服务每隔 `switchRefreshSeconds`（示例配置是 5 秒）读一次，所以切换几秒内生效，正在上的课也一样。每次切换都会记下来，数据页的图上会标出来。
 
 | 开关 | 开着 | 关着 |
 | --- | --- | --- |
 | 老师用大模型（`teacherLlm`，默认开） | 每段正文之后，老师用大模型从和这节课话题有关的提问里挑一个，当着全班回答；也用大模型点评点名时的回答 | 不答疑，点名的回答一律用模板话“好，请坐。”点评；这两项都不花钱 |
 | 第二层·复查老师（`secondLayerTeacher`，默认开） | 老师用大模型要说的话、同学点名时的回答，在全班听到之前先过第二层，会晚几秒 | 只用词库审 |
 | 第二层·审查同学（`secondLayerChat`，默认关） | 同学之间的消息也过第二层，晚几秒送到；被它拦下的话不记违反校规 | 只用词库审 |
+| 课后广场（`square`，默认开） | 广场照常开放（还要配置里的 `square.enabled` 是 `true`） | 谁也进不了广场（`closing` 的原因是 `square_closed`）；已经在广场上的同学，上课服务下一次查在线学生时（几秒内）被请出去，和维护时一样全部离开 |
+| 斗地主社（`clubDoudizhu`，默认开） | 斗地主社照常开门（还要社团总开关 `club.enabled` 是 `true`，并且在开放时间里） | 谁也进不了（`club_closed`，不带 `reopensAt`）；已经在里面的，社团服务下一秒的检查发现关了，和维护时一样：打到一半的牌局由托管替所有人打完，房间关掉，所有人断开 |
+| 古诗词社（`clubPoetry`，默认开） | 古诗词社照常开门（还要社团总开关 `club.enabled` 是 `true`） | 古诗词社的所有接口（要钥匙的和公开的）都回答 `503 club_closed`；已经存下的诗句和记录不动 |
+
+配置里的 `club.enabled` 是所有社团（斗地主社、古诗词社，以后的新社团也一样）的总开关，要改配置、重启才能变；它是 `false` 时，所有社团都关着，不管上面的开关是什么。`square.enabled` 对广场也一样。上面三个开关是在这之上给每个地方单独开关用的。
 
 两个第二层开关只在 `secondLayer.implementation` 是 `llm` 时才有用。大模型没能及时回复时，老师不答疑，点评用模板话，课照常往下上。
 
@@ -285,7 +290,7 @@ npm run words:tidy -- --out .sim/word-list-suggestions.md [--batch 200]
 - 三个服务都有 `GET /healthz`（不在 `/v1` 下，也不写进接口文档），只回答好坏：好是 `200 {"ok":true}`，坏是 `503 {"ok":false}`，不带别的信息。它不受限流，也不写请求日志。报名服务只看数据库有没有回应；上课服务和社团服务还要求各自的时钟在走（最近 30 秒内，或 3 个节拍间隔内（取较长的）有一次节拍结束）。
 - 后台要走 HTTPS：登录用的 cookie 带 `Secure`，浏览器只在 HTTPS 下（以及 `localhost` 上）收下它。
 - 重写课程时，请求一直开着，直到大模型回复，最长 `lessonGeneration.timeoutSeconds`（示例配置是 180 秒）。报名服务前面的反向代理，在后台路径下读超时至少要设这么长，否则重写会被代理掐断、报错。
-- 不管是谁，连续 10 次登录失败，后台登录对所有人锁 15 分钟；登录成功一次，计数重新开始。计数只存在内存里，重启报名服务就会清掉锁。每个地址每分钟也最多试 5 次。
+- 同一个地址用同一个账号名连续 10 次登录失败，这个账号名在这个地址上锁 15 分钟；别的地址照常能登录。从这个地址登录成功一次，计数重新开始。不存在的账号名也一样计数和锁定。计数只存在内存里，重启报名服务就会清掉锁。每个地址每分钟也最多试 5 次。在反向代理后面要设 `TRUST_PROXY=1`，否则所有人都算作代理这一个地址。
 - 复制重写用的提示词时，写下的重写理由放在那个请求地址的查询参数里（`ADMIN_PATH/api/prompts?…`），后台的每个请求也都带着后台路径，所以反向代理的访问日志不要外泄。
 
 ## 部署
@@ -300,7 +305,7 @@ npm run words:tidy -- --out .sim/word-list-suggestions.md [--batch 200]
 | `registration` | 报名服务。启动时升级数据库。 |
 | `class` | 上课服务。等 `registration` 健康之后才启动。 |
 | `club` | 社团服务。等 `registration` 健康之后才启动。停止时先让托管打完打到一半的牌局、写进库，所以停止宽限给了 30 秒（Docker 默认 10 秒，超时就强行结束）。 |
-| `caddy` | 开 80 和 443 的代理，证书对应 `SCHOOL_DOMAIN`。`/v1/class` 和 `/healthz/class` 转给上课服务，`/v1/club`、`/healthz/club` 和古诗词社的接口（`/v1/me/clubs/poetry/*`、`/v1/clubs/poetry`、`/v1/clubs/poetry/*`）转给社团服务，其余都转给报名服务（读超时 200 秒，比示例配置里重写一节课最多等的 180 秒长；把 `lessonGeneration.timeoutSeconds` 调到 200 秒以上时，`deploy/Caddyfile` 里的 `read_timeout` 也要跟着调大）。访问日志是卷里的文件，按天滚动（到 100 MiB 也会提前滚动），滚出来的文件超过 30 天就删掉。 |
+| `caddy` | 开 80 和 443 的代理，证书对应 `SCHOOL_DOMAIN`。`/v1/class` 和 `/healthz/class` 转给上课服务，`/v1/club`、`/healthz/club` 和各社团的 HTTP 接口（`/v1/me/clubs/<社团>/...`、`/v1/clubs` 和 `/v1/clubs/...`；斗地主的 `/v1/me/clubs/doudizhu/...` 除外）转给社团服务，其余（包括入社退社的 `/v1/me/clubs/<社团>`）都转给报名服务（读超时 200 秒，比示例配置里重写一节课最多等的 180 秒长；把 `lessonGeneration.timeoutSeconds` 调到 200 秒以上时，`deploy/Caddyfile` 里的 `read_timeout` 也要跟着调大）。访问日志是卷里的文件，按天滚动（到 100 MiB 也会提前滚动），滚出来的文件超过 30 天就删掉。 |
 | `watchdog` | 每 30 秒把带 `school.watchdog=true`、正在运行、健康检查说不健康的容器逐个重启。手动停掉的容器不会被拉起来。 |
 | `backup` | 在服务器上用 `deploy/backup/Dockerfile` 构建（`postgres:17-alpine` 加装 `age` 和 `rclone`）。每天夜里把数据库加密备份出去（见下面的"备份"）。 |
 
@@ -660,13 +665,14 @@ npm run dev:club           # 再启动社团服务，改代码会自动重启
 
 - 社团服务和上课服务一样，自己不升级表结构，启动时只检查数据库是不是已经升级到最新，所以要先启动一次报名服务。
 - 服务默认监听 `8082` 端口，用 `CLUB_PORT` 修改。它只读 `DATABASE_URL`、`DATABASE_STATEMENT_TIMEOUT_MS`、`DATABASE_LOCK_TIMEOUT_MS`、`SCHOOL_CONFIG`、`TRUST_PROXY`、`CLUB_PORT`、`MODERATION_DATA_DIR`、`POETRY_DIR` 和 `LOG_LEVEL`，不需要邮件和大模型的设置。古诗词社的 HTTP 接口（`/v1/me/clubs/poetry/...` 和公开的 `/v1/clubs/poetry/...`）也由它回答：诗词库从 `POETRY_DIR` 读，接龙的诗句用 `MODERATION_DATA_DIR` 的词库检查。入社和退社仍由报名服务回答。
+- 新社团的接口都放社团服务：带钥匙的放在 `/v1/me/clubs/<社团>/...`，公开的放在 `/v1/clubs/...`，代理会把这两类路径都转给社团服务，不用再改 `deploy/Caddyfile`。斗地主查战绩、排行榜和牌局的接口早先放在报名服务，是唯一的例外。
 - `club.wordLists` 指的词表文件不存在时，服务改用旁边的示例文件（`*.example.json`），并在启动时打印警告；词表格式不对时拒绝启动。
 - `hello` 的期限、ping 和 `connection` 的限额和上课服务一样。它也有 `GET /healthz`，和上课服务一样要求时钟在走。
 - 社团服务只运行一个实例。房间、邀请、观战和房间事件都只存在内存里：服务停止或重启时，打到一半的牌局先由托管替所有人打完、照常记录，等这些牌局写进库（最多 `club.recordDrainSeconds` 秒），然后所有连接以 `service_stopping` 断开（客户端 1 秒内没有回应的连接直接切断），房间全部消失。
 
 学校配置里可选的 `club` 一段管社团（`/v1/club`）。整段和其中每一项都可以省，省了就用示例配置里的值，所以没有这一段的旧配置照样能启动。
 
-- `enabled`：社团开不开。`false` 时社团一直关着。
+- `enabled`：所有社团（斗地主社、古诗词社）的总开关。`false` 时所有社团一直关着。每个社团还有自己的运行时开关（见“运行时开关”）。
 - `openBeforeTerm`：开学日（`calendar.openingDay`）之前的报名期社团开不开，默认开。设成 `false`，开学日之前社团一直关着。
 - 社团在上学日（包括周末自习的日子）的每个时段关门：从开门（开课前 `lesson.doorsOpenMinutesBefore` 分钟）起，到下课后的收尾（`lesson.closingGraceSeconds`）和各班错开下课的时间（`lesson.staggerMillis`）结束为止，连在一起的时段算一段。其余时间都开，包括半夜、放假和周末放假的日子。维护期间社团也关门。
 - `connection`：社团连接的 `framesPerMinute`、`maxQueuedFrames`、`maxSendBufferKiB`，和 `classConnection` 的意思一样：`framesPerMinute` 也按学生计，同一个学生的所有连接合在一起算，用满额度后重连，新连接的 `hello` 也会收到 `rate_limited`，要等这一分钟过去。同一个地址的升级请求和无效钥匙的次数由顶层的 `wsHandshake` 限定（见“上课服务”），社团服务单独计数。

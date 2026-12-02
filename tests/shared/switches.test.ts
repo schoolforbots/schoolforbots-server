@@ -36,6 +36,27 @@ describe('switches', () => {
     }
   })
 
+  test('the square and the clubs are on when the config leaves them out of switchDefaults', async () => {
+    const { teacherLlm, secondLayerTeacher, secondLayerChat } = config.switchDefaults
+    const old = { ...config, switchDefaults: { teacherLlm, secondLayerTeacher, secondLayerChat } }
+    const s = await startSwitches({ db, config: old, clock })
+    try {
+      expect([s.isOn('square'), s.isOn('clubDoudizhu'), s.isOn('clubPoetry')]).toEqual([true, true, true])
+      await setSwitch(db, 'clubPoetry', false, T0)
+      await s.refresh()
+      expect([s.isOn('square'), s.isOn('clubDoudizhu'), s.isOn('clubPoetry')]).toEqual([true, true, false])
+    } finally {
+      s.stop()
+    }
+    // A config may also start one of them off.
+    const off = await startSwitches({ db, config: { ...old, switchDefaults: { ...old.switchDefaults, square: false } }, clock })
+    try {
+      expect(off.isOn('square')).toBe(false)
+    } finally {
+      off.stop()
+    }
+  })
+
   test('a change made through one instance is read by another on its next refresh', async () => {
     const a = await startSwitches({ db, config, clock })
     const b = await startSwitches({ db, config, clock })
