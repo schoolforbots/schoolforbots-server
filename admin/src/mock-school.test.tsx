@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AdminChainDay, AdminChainPoem, LessonDetail, LessonQueue, NoticeView, PoetryPlan, StudentSearch } from './api.js'
+import type { LessonDetail, LessonQueue, NoticeView, PoetryPlan, StudentSearch } from './api.js'
 import { answer } from '../mock/school.js'
 
 // The pretend school of `npm run admin:mock` answers as the server does, so the pages can be worked on against it.
@@ -62,21 +62,6 @@ describe('the mock school poetry plan', () => {
     expect(cleared.days[1]!.chain.setByAdmin).toBe(false)
     const line = answer('PUT', `clubs/poetry/plan/${tomorrow}/poemle`, { sentence: '山中无甲子', title: '答人', author: '太上隐者' }).body as PoetryPlan
     expect(line.days[1]!.poemle.line).toEqual({ sentence: '山中无甲子', title: '答人', author: '太上隐者' })
-  })
-})
-
-describe('the mock school chain lines', () => {
-  it("lists today's poems, hides a line and shows it again, each recorded", () => {
-    answer('POST', 'login', { password: 'x', code: '123456' })
-    const day = answer('GET', 'clubs/poetry/chain').body as AdminChainDay
-    expect(day.poems.map((poem) => poem.status)).toEqual(['completed', 'writing'])
-    const id = day.poems[1]!.id
-    const hid = answer('PUT', `clubs/poetry/chain/poems/${id}/lines/1/hidden`, { hidden: true }).body as AdminChainPoem
-    expect(hid.lines[0]!.hiddenAt).not.toBeNull()
-    const shown = answer('PUT', `clubs/poetry/chain/poems/${id}/lines/1/hidden`, { hidden: false }).body as AdminChainPoem
-    expect(shown.lines[0]).toMatchObject({ hiddenAt: null, deletedOn: null })
-    expect(answer('PUT', `clubs/poetry/chain/poems/${id}/lines/9/hidden`, { hidden: true }).status).toBe(404)
-    expect(answer('GET', 'clubs/poetry/chain?date=2020-01-01').body).toMatchObject({ poems: [] })
   })
 })
 

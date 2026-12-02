@@ -47,9 +47,6 @@ export const ROUTE_ROLES: Record<string, readonly AdminRole[] | typeof ANY> = {
   'DELETE /clubs/poetry/plan/:date/chain': ['teach'],
   'PUT /clubs/poetry/plan/:date/poemle': ['teach'],
   'DELETE /clubs/poetry/plan/:date/poemle': ['teach'],
-  // The chain lines: who plans the club, and customer service, who hears from the parents, may hide one.
-  'GET /clubs/poetry/chain': ['teach', 'cs'],
-  'PUT /clubs/poetry/chain/poems/:id/lines/:index/hidden': ['teach', 'cs'],
 
   // Customer service reads, and gives back the day's tries; penalties are the admin's.
   'GET /students': ['cs'],

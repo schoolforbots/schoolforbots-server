@@ -5,7 +5,6 @@ import { CELL, DataTable } from '../components/Tables.js'
 import { TopicDialog } from '../components/TopicDialog.js'
 import { DIVISION_NAMES, dayName } from '../labels.js'
 import { Button, Card, PageActions, Tip } from '../ui.js'
-import { PoetryLinesCard } from './PoetryLines.js'
 import { PoetryPlanCard } from './PoetryPlan.js'
 
 // 排课: what is taught on the days ahead, in one place. The lessons' topics, a day and a division at a time (the same
@@ -82,7 +81,6 @@ export function Schedule({ queue }: { queue: Loaded<LessonQueue> }) {
         <div className="mt-4">{body}</div>
       </Card>
       <PoetryPlanCard />
-      <PoetryLinesCard />
       {giving !== undefined && queue.data !== undefined && (
         <TopicDialog
           queue={queue.data}

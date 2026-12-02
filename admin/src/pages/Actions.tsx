@@ -14,12 +14,12 @@ import { StudentLink } from '../components/StudentLink.js'
 /** How heavy an action is, by its colour: amber for seeing what is masked, red for a penalty, the rest calm. */
 function toneOf(action: string): Tone {
   if (action.startsWith('reveal_') || action === 'view_conversation') return 'yellow'
-  if (['suspend', 'withdraw', 'delete_intro', 'hide_chain_line'].includes(action)) return 'red'
+  if (['suspend', 'withdraw', 'delete_intro'].includes(action)) return 'red'
   if (action.endsWith('_account') || action === 'change_roles' || action === 'reset_credentials') return 'indigo'
   return 'green'
 }
 
-const TARGET_NAMES: Record<string, string> = { student: '学号', message: '消息', account: '账号', chain_line: '接龙诗句' }
+const TARGET_NAMES: Record<string, string> = { student: '学号', message: '消息', account: '账号' }
 
 function target(record: ActionRecord): string {
   const name = record.detail.name
@@ -80,7 +80,7 @@ export function Actions() {
                   <StudentLink studentId={Number(record.target.id)}>{target(record)}</StudentLink>
                 ) : typeof record.detail.studentId === 'number' ? (
                   <span className="inline-flex flex-wrap items-center gap-1.5">
-                    {`${TARGET_NAMES[record.target.kind] ?? record.target.kind} ${record.target.id}`}
+                    {`消息 ${record.target.id}`}
                     <StudentLink studentId={record.detail.studentId}>学号 {record.detail.studentId}</StudentLink>
                   </span>
                 ) : (
@@ -134,7 +134,7 @@ export function Actions() {
           <span className="inline-flex items-center gap-2">
             操作记录
             <Tip about="操作记录">
-              各个账号做过的、涉及学生和账号的事：看完整邮箱和 IP、查看私聊、处罚、恢复次数、隐藏接龙诗句、账号的改动。不记邮箱、IP 和消息内容本身。
+              各个账号做过的、涉及学生和账号的事：看完整邮箱和 IP、查看私聊、处罚、恢复次数、账号的改动。不记邮箱、IP 和消息内容本身。
             </Tip>
           </span>
         }

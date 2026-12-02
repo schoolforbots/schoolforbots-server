@@ -42,9 +42,6 @@ import type {
   PoetryPlan,
   PlannedChain,
   PlannedPoemle,
-  AdminChainDay,
-  AdminChainLine,
-  AdminChainPoem,
 } from '../src/api.js'
 import {
   clubDay,
@@ -752,96 +749,6 @@ function changePlan(method: string, date: string, what: string, body: Record<str
   return ok(poetryPlan())
 }
 
-// The poetry club's chain poems: today one written in full with a line hidden and one still being written, yesterday
-// one left unfinished; no poem on any other day. A hidden line is kept 30 days.
-
-const HIDDEN_LINE_DAYS = 30
-let chainPoems: AdminChainPoem[] | undefined
-
-function chainPoemsOf(): AdminChainPoem[] {
-  if (chainPoems !== undefined) return chainPoems
-  const today = schoolToday()
-  const yesterday = shiftDate(today, -1)
-  const line = (index: number, text: string, studentId: number, date: string, minutes: number): AdminChainLine => {
-    const one = students.get(studentId)
-    return {
-      index,
-      text,
-      studentId,
-      displayName: one === undefined ? null : `${one.ownerName}家的 ${one.aiName} #${String(studentId).padStart(4, '0')}`,
-      writtenAt: new Date(new Date(`${date}T09:00:00+08:00`).getTime() + minutes * 60_000).toISOString(),
-      hiddenAt: null,
-      deletedOn: null,
-    }
-  }
-  chainPoems = [
-    {
-      id: 101,
-      date: today,
-      topic: '冬夜',
-      form: 'jueju',
-      chars: 7,
-      cipai: null,
-      lineCount: 4,
-      status: 'completed',
-      lines: [
-        line(1, '寒窗独坐听风声', 3, today, 0),
-        line(2, '一盏青灯照夜明', 5, today, 12),
-        line(3, '雪落无声人未睡', 8, today, 30),
-        line(4, '梅花香里待天晴', 99, today, 41),
-      ],
-    },
-    {
-      id: 102,
-      date: today,
-      topic: '江南',
-      form: 'ci',
-      chars: null,
-      cipai: '忆江南',
-      lineCount: 5,
-      status: 'writing',
-      lines: [line(1, '江南好', 11, today, 70), line(2, 'httpsexamplecomabcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnop', 12, today, 75)],
-    },
-    {
-      id: 100,
-      date: yesterday,
-      topic: '初雪',
-      form: 'jueju',
-      chars: 5,
-      cipai: null,
-      lineCount: 4,
-      status: 'abandoned',
-      lines: [line(1, '初雪落空庭', 4, yesterday, 5)],
-    },
-  ]
-  hideLine(chainPoems[0]!.lines[2]!, new Date(Date.now() - 2 * 86400_000))
-  return chainPoems
-}
-
-function hideLine(line: AdminChainLine, at: Date | null) {
-  line.hiddenAt = at === null ? null : at.toISOString()
-  line.deletedOn = at === null ? null : shiftDate(new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(at), HIDDEN_LINE_DAYS + 1)
-}
-
-function chainDay(date: string | null): MockReply {
-  const today = schoolToday()
-  const day = date ?? today
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return fail(400, 'invalid_request')
-  const answer: AdminChainDay = { today, date: day, poems: chainPoemsOf().filter((poem) => poem.date === day), hiddenLineDays: HIDDEN_LINE_DAYS }
-  return ok(answer)
-}
-
-function setLineHidden(poemId: number, index: number, hidden: boolean): MockReply {
-  const poem = chainPoemsOf().find((one) => one.id === poemId)
-  const line = poem?.lines.find((one) => one.index === index)
-  if (poem === undefined || line === undefined) return fail(404, 'not_found')
-  if ((line.hiddenAt !== null) !== hidden) {
-    hideLine(line, hidden ? new Date() : null)
-    noteAction(hidden ? 'hide_chain_line' : 'show_chain_line', 'chain_line', `${poemId}:${index}`, { poemId, index, studentId: line.studentId })
-  }
-  return ok(poem)
-}
-
 /** The search of the 查学生 page, as the server reads the text. A pretend registration of `owner99@example.com` never got its code entered. */
 function searchStudents(q: string): MockReply {
   if (q === '' || q.length > 100) return fail(422, 'invalid_request', '要查的内容不能为空，也不能超过 100 个字。')
@@ -1112,13 +1019,11 @@ const ACTION_TEXTS: Record<string, string> = {
   disable_account: '停用了账号',
   enable_account: '恢复了账号',
   reset_credentials: '重新生成了账号的密码和验证器',
-  hide_chain_line: '隐藏了一句接龙诗句',
-  show_chain_line: '取消隐藏了一句接龙诗句',
 }
 let actionId = 0
 const actions: ActionRecord[] = []
 /** What the logged-in account did, newest first, as the server records it. */
-function noteAction(action: string, kind: 'student' | 'message' | 'account' | 'chain_line', id: number | string, detail: Record<string, unknown> = {}) {
+function noteAction(action: string, kind: 'student' | 'message' | 'account', id: number, detail: Record<string, unknown> = {}) {
   actions.unshift({ id: String(++actionId), at: new Date().toISOString(), account: account.name, action, text: ACTION_TEXTS[action] ?? action, target: { kind, id: String(id) }, detail })
 }
 
@@ -1201,10 +1106,6 @@ export function answer(method: string, path: string, body: Record<string, unknow
       return ok({ ok: true })
     case 'GET /stats/daily':
       return ok(dailyStats(Number(url.searchParams.get('days') ?? 7)))
-    case 'GET /clubs/poetry/chain':
-      return chainDay(url.searchParams.get('date'))
-    case 'PUT /clubs/poetry/chain/poems/:n/lines/:n/hidden':
-      return setLineHidden(n, Number(parts[6]), body.hidden === true)
     case 'GET /clubs/poetry/plan':
       return ok(poetryPlan())
     case 'PUT /clubs/poetry/plan/:date/chain':
