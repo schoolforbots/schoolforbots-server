@@ -123,9 +123,26 @@ export async function buildAdminTestApp(
     lastStep = step
     return totpNow(TEST_TOTP_SECRET, new Date(step * 30_000))
   }
-  async function login(
-    over: { account?: string; password?: string; code?: string; remoteAddress?: string; headers?: Record<string, string> } = {},
-  ) {
+  // The per-address limit of logins counts in real time (its own store reads Date.now), not on the school's clock.
+  let dateShift = 0
+  let restoreDateNow: (() => void) | null = null
+  /**
+   * Moves the school's clock and the login limit's on by a minute and a second, so one address may try five more
+   * logins.
+   */
+  function passLoginLimit() {
+    clock.advance(61_000)
+    dateShift += 61_000
+    if (restoreDateNow === null) {
+      const realNow = Date.now
+      Date.now = () => realNow() + dateShift
+      restoreDateNow = () => {
+        Date.now = realNow
+      }
+    }
+  }
+  type LoginOver = { account?: string; password?: string; code?: string; remoteAddress?: string; headers?: Record<string, string> }
+  async function login(over: LoginOver = {}) {
     return app.inject({
       method: 'POST',
       url: url('api/login'),
@@ -137,6 +154,21 @@ export async function buildAdminTestApp(
         code: over.code ?? freshCode(),
       },
     })
+  }
+  /**
+   * Logins from `remoteAddress`, as many as asked: before every sixth the clocks move on past the limit of five a
+   * minute (`passLoginLimit`), so the lock after ten wrong ones can be reached from one address.
+   */
+  function loginsFrom(remoteAddress: string) {
+    let sent = 0
+    return (over: Omit<LoginOver, 'remoteAddress'> = {}) => {
+      if (sent === 5) {
+        passLoginLimit()
+        sent = 0
+      }
+      sent += 1
+      return login({ ...over, remoteAddress })
+    }
   }
   /** Logs in and returns the Cookie header value for the following requests. */
   async function session(): Promise<string> {
@@ -172,7 +204,10 @@ export async function buildAdminTestApp(
     session,
     sessionAs,
     freshCode,
+    passLoginLimit,
+    loginsFrom,
     async destroy() {
+      restoreDateNow?.()
       maintenance.stop()
       await app.close()
       await destroyDb()
