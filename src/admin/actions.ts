@@ -27,6 +27,8 @@ export const ACTION_NAMES = {
   disable_account: '停用了账号',
   enable_account: '恢复了账号',
   reset_credentials: '重新生成了账号的密码和验证器',
+  hide_chain_line: '隐藏了一句接龙诗句',
+  show_chain_line: '取消隐藏了一句接龙诗句',
 } as const
 
 export type ActionName = keyof typeof ACTION_NAMES
@@ -41,7 +43,7 @@ export async function recordAction(
   request: FastifyRequest,
   at: Date,
   action: ActionName,
-  target: { kind: 'student' | 'message' | 'account'; id: string | number },
+  target: { kind: 'student' | 'message' | 'account' | 'chain_line'; id: string | number },
   detail: Record<string, unknown> = {},
 ): Promise<void> {
   const session = request.adminSession

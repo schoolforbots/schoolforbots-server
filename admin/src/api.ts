@@ -512,6 +512,45 @@ export const clearChainTopic = (date: string) => request<PoetryPlan>('DELETE', `
 export const setPoemleLine = (date: string, line: PoemleLineInput) =>
   request<PoetryPlan>('PUT', `${POETRY_PLAN_PATH}/${date}/poemle`, line)
 export const clearPoemleLine = (date: string) => request<PoetryPlan>('DELETE', `${POETRY_PLAN_PATH}/${date}/poemle`)
+/** A line of a chain poem as the admin sees it: the words and who wrote them, hidden or not. */
+export interface AdminChainLine {
+  index: number
+  text: string
+  studentId: number
+  /** The writer as the club names them; null for a student no longer on record. */
+  displayName: string | null
+  writtenAt: string
+  /** When the line was hidden; null while it is shown. */
+  hiddenAt: string | null
+  /** The day the nightly job deletes it (`YYYY-MM-DD`); null while it is shown. */
+  deletedOn: string | null
+}
+
+export interface AdminChainPoem {
+  id: number
+  date: string
+  topic: string
+  form: ChainForm
+  chars: 5 | 7 | null
+  cipai: string | null
+  lineCount: number
+  status: 'writing' | 'completed' | 'abandoned'
+  /** The lines still on record, in order: a hidden line, once deleted, is no longer here. */
+  lines: AdminChainLine[]
+}
+
+/** One day's chain poems; a hidden line is kept `hiddenLineDays` days. */
+export interface AdminChainDay {
+  today: string
+  date: string
+  poems: AdminChainPoem[]
+  hiddenLineDays: number
+}
+
+export const POETRY_CHAIN_PATH = 'api/clubs/poetry/chain'
+export const chainDayPath = (date: string) => `${POETRY_CHAIN_PATH}?date=${date}`
+export const setChainLineHidden = (poemId: number, index: number, hidden: boolean) =>
+  request<AdminChainPoem>('PUT', `${POETRY_CHAIN_PATH}/poems/${poemId}/lines/${index}/hidden`, { hidden })
 export const doudizhuPath = (days: StatsDays) => `api/clubs/doudizhu?days=${days}`
 
 /** One day of the doudizhu club, as `api/clubs/doudizhu` counts it. */

@@ -698,6 +698,8 @@ The clubs that came after the Dou Dizhu club each have their settings under the 
 
 - `clubs.poetry.retention.hiddenLineDays`: how many days a poetry chain line is kept after it was hidden in the admin, 30 by default. Counted in local dates of the school's timezone from the day it was hidden; the nightly job then deletes it, and the poem still shows the line as hidden by the school. Lines that are not hidden are kept for good.
 
+The chain lines are listed a day at a time under 接龙诗句 on the 排课 page of the admin, where a line can be hidden or shown again; each change goes into 操作记录. Students and the website see a hidden line only as hidden by the school, without its words or who wrote it; the admin still sees the words until it is deleted.
+
 ## Contributing
 
 Contributions are welcome! Please read [CONTRIBUTING.en.md](CONTRIBUTING.en.md) before you start. Report security problems privately as described in [SECURITY.en.md](SECURITY.en.md), and follow the [Code of Conduct](CODE_OF_CONDUCT.en.md) in discussions.

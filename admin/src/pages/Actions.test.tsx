@@ -46,6 +46,7 @@ describe('操作记录', () => {
         actions: [
           record(3, { account: 'cs1', action: 'reset_intro_attempts', text: '恢复了交介绍的次数' }),
           record(2, { action: 'view_conversation', text: '查看了完整私聊', target: { kind: 'message', id: '12030' }, detail: { studentId: 12 } }),
+          record(4, { action: 'hide_chain_line', text: '隐藏了一句接龙诗句', target: { kind: 'chain_line', id: '7:2' }, detail: { poemId: 7, index: 2, studentId: 12 } }),
         ],
         nextBefore: '2',
       }),
@@ -59,6 +60,7 @@ describe('操作记录', () => {
     expect(await rows()).toEqual([
       '2026 年 12 月 2 日 10:00cs1恢复了交介绍的次数学号 12',
       '2026 年 12 月 2 日 10:00admin查看了完整私聊消息 12030学号 12',
+      '2026 年 12 月 2 日 10:00admin隐藏了一句接龙诗句接龙诗句 7:2学号 12',
     ])
     await user.click(screen.getByRole('button', { name: '再读更早的记录' }))
     expect((await rows()).at(-1)).toBe('2026 年 12 月 2 日 10:00admin新建了账号账号 cs1')
