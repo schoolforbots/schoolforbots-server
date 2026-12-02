@@ -34,6 +34,9 @@ import {
 } from '../labels.js'
 import { useSchoolZone } from '../zone.js'
 import { StudentLink } from '../components/StudentLink.js'
+import { cardSurface } from '../components/ui/card.js'
+import { fieldClass } from '../components/ui/input.js'
+import { cn } from '../lib/utils.js'
 
 // 每周复盘: one week, Monday to Sunday, in the six parts of the review (上课, 课程, 老师, 审核, 学生, 花费), as tables
 // and numbers, then every rule dropped so far. A week is reviewed on the Monday after it; until then its numbers are
@@ -580,7 +583,7 @@ function WeekPicker({
   const asOf = page?.countedAt == null ? null : clockTime(page.countedAt, zone)
 
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 lift rounded-lg border border-gray-200 bg-white px-4 py-4 md:px-6">
+    <div className={cn(cardSurface, 'flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 md:px-6')}>
       {options.length > 0 && (
         <div className="flex w-full items-center gap-3 sm:w-auto">
           <label className="shrink-0 text-sm font-medium whitespace-nowrap text-gray-700" htmlFor={pickerId}>
@@ -588,7 +591,7 @@ function WeekPicker({
           </label>
           <select
             id={pickerId}
-            className="min-w-0 flex-1 rounded-md border sm:w-80 sm:flex-none border-edge bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent"
+            className={cn(fieldClass, 'flex-1 sm:w-80 sm:flex-none')}
             value={shown}
             onChange={(event) => onPick(event.target.value)}
           >

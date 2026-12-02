@@ -70,12 +70,55 @@
   --color-hue-rose-wash: #fceef2;
   --color-hue-emerald: #0f6447;
   --color-hue-emerald-wash: #e8f6ef;
+  /* Every other row of a table, a shade off white. */
+  --color-row-stripe: #f9fafb;
+}
+
+/* shadcn/ui's names for the colours (components/ui/), each one of the palette above; the contrast test reads them
+   too. shadcn's own `--accent` (a hover fill) is not given: `accent` here is the teal, which shadcn calls `--primary`
+   and `--ring`. Only a light theme. */
+:root {
+  --background: var(--color-gray-50);
+  --foreground: var(--color-gray-900);
+  --card: var(--color-white);
+  --card-foreground: var(--color-gray-900);
+  --primary: var(--color-accent);
+  --primary-hover: var(--color-accent-dark);
+  --primary-foreground: var(--color-white);
+  --secondary: var(--color-gray-50);
+  --secondary-foreground: var(--color-gray-800);
+  --muted: var(--color-gray-100);
+  --muted-foreground: var(--color-gray-600);
+  --destructive: var(--color-red-700);
+  --border: var(--color-gray-200);
+  --input: var(--color-edge);
+  --ring: var(--color-accent);
+  /* A table's box is no taller than this; its rows scroll inside it under a head that stays (components/ui/table.tsx). */
+  --table-max-height: 70vh;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 }
 
 @layer base {
   body {
-    background: var(--color-gray-50);
-    color: var(--color-gray-900);
+    background: var(--background);
+    color: var(--foreground);
     font-size: 16px;
     line-height: 1.6;
   }
@@ -122,30 +165,48 @@
   }
 }
 
-/* The tables (components/Tables.tsx, ui.tsx TABLE): a tinted head on a firm line, rows striped and lit under the
-   pointer (an accent edge on their first cell), so a long row is followed across without slipping to the next. A
-   table with a caption sits in a box of its own, and its caption is a title with a mark, so two tables in one card
-   are told apart at a glance. */
-.ui-table > thead {
-  border-bottom: 2px solid var(--color-gray-300);
-  background: var(--color-gray-50);
-}
+/* The tables (components/ui/table.tsx): a tinted head on a firm line, rows striped and lit under the pointer (an accent
+   edge on their first cell), so a long row is followed across without slipping to the next. A table with a caption
+   sits in a box of its own, and its caption is a title with a mark, so two tables in one card are told apart at a
+   glance. In its box the head stays at the top while the rows scroll, and the first column, which names the row, stays
+   at the left while the columns scroll: both are painted with their row's colour, so nothing shows through them. */
 .ui-table > thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-gray-50);
+  /* The firm line under the head, drawn on the cells so it stays with them. */
+  box-shadow: inset 0 -2px 0 var(--color-gray-300);
   font-weight: 600;
   color: var(--color-gray-800);
 }
+.ui-table > thead th:first-child {
+  left: 0;
+  z-index: 3;
+}
 .ui-table > tbody > tr {
-  transition: background-color 120ms ease-out;
+  background: var(--card);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-table > tbody > tr {
+    transition: background-color 120ms ease-out;
+  }
+}
+.ui-table > tbody > tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: inherit;
 }
 .ui-table:not(.ui-table-plain) > tbody > tr:nth-child(even) {
-  background: #f9fafb;
+  background: var(--color-row-stripe);
 }
 .ui-table > tbody > tr:hover {
-  background: color-mix(in srgb, var(--color-accent-soft) 35%, white);
+  background: color-mix(in srgb, var(--color-accent-soft) 35%, var(--card));
 }
 /* A line that was stopped: pale red, whatever its stripe. */
 .ui-table > tbody > tr.row-blocked {
-  background: #fef2f2;
+  background: var(--color-red-50);
 }
 .ui-table > tbody > tr:hover > :first-child {
   box-shadow: inset 3px 0 0 var(--color-accent);
@@ -153,6 +214,9 @@
 .table-box {
   border: 1px solid var(--color-gray-200);
   border-radius: var(--radius-lg);
+}
+.ui-table-scroll {
+  max-height: var(--table-max-height);
 }
 .table-box > .ui-table > caption {
   padding: 0.625rem 0.75rem 0;
@@ -317,20 +381,9 @@
   padding-top: 4px;
   border-top: 1px solid var(--color-gray-200);
 }
+/* A chart's numbers, read instead of its lines: a shorter box than other tables, so the chart's card keeps its size. */
 .chart-table {
-  max-height: 248px;
-  margin-bottom: 8px;
-  overflow: auto;
-  font-variant-numeric: tabular-nums;
-}
-.chart-table th,
-.chart-table td {
-  white-space: nowrap;
-}
-.chart-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  --table-max-height: 15.5rem;
 }
 
 /* The red pen: wavy red lines under the words and red notes in the margin, in the page's own font. */
@@ -369,45 +422,6 @@
 }
 .date-input {
   width: auto;
-}
-/* Tables of numbers (the weekly review, a student's messages and record): the caption names the table, hairlines
-   between rows, numbers on the right in figures of one width. */
-.numbers {
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-.numbers caption {
-  margin-bottom: 6px;
-  font-weight: 600;
-  text-align: left;
-}
-.numbers th,
-.numbers td {
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--color-gray-200);
-  text-align: left;
-  vertical-align: top;
-}
-.numbers th:first-child,
-.numbers td:first-child {
-  padding-left: 0;
-}
-.numbers thead th {
-  border-bottom-color: var(--color-gray-300);
-  color: var(--color-gray-600);
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.numbers tbody th {
-  font-weight: 400;
-}
-.numbers .num {
-  text-align: right;
-  white-space: nowrap;
-}
-.numbers.wide {
-  width: 100%;
 }
 .notice-body {
   overflow-wrap: anywhere;
@@ -482,9 +496,15 @@ main section > div > h2.text-xl::before {
    (it is still read out from the cells' names). */
 @media (max-width: 767px) {
   .table-box:has(> .ui-table-stack) {
+    max-height: none;
     border: 0;
     border-radius: 0;
     overflow: visible;
+  }
+  /* Cards do not scroll: nothing in them stays put. */
+  .ui-table-stack > thead th,
+  .ui-table-stack > tbody > tr > :first-child {
+    position: static;
   }
   .ui-table-stack,
   .ui-table-stack > tbody,
@@ -514,10 +534,10 @@ main section > div > h2.text-xl::before {
     border: 1px solid var(--color-gray-200);
     border-left: 3px solid var(--color-accent-soft);
     border-radius: var(--radius-lg);
-    background: #ffffff;
+    background: var(--card);
   }
   .ui-table.ui-table-stack:not(.ui-table-plain) > tbody > tr:nth-child(even) {
-    background: #ffffff;
+    background: var(--card);
   }
   .ui-table-stack > tbody > tr:hover > :first-child {
     box-shadow: none;

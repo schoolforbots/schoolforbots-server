@@ -3,6 +3,8 @@ import type { CallOnKind, LessonDetail, LessonQueue, QueueSlot } from '../api.js
 import { Approval } from './lesson/Approval.js'
 import { EditingContext, type Box, type Editing } from './lesson/Editing.js'
 import { CallOn, Head, Segment } from './lesson/Parts.js'
+import { cardSurface } from './ui/card.js'
+import { cn } from '../lib/utils.js'
 
 // The right side of the review page: one lesson, read like a corrected exercise book. The title, then each segment's
 // text and gist, with the two call-on questions after the segments the school's settings put them after; beside
@@ -103,7 +105,7 @@ export function LessonEditor({
 
   return (
     <EditingContext value={editing}>
-      <article ref={article} className="divide-y divide-gray-200 lift rounded-lg border border-gray-200 bg-white">
+      <article ref={article} className={cn(cardSurface, 'divide-y divide-gray-200')}>
         <Head slot={slot} focused={focused} />
         {segments.map((segment, index) => (
           <Fragment key={index}>

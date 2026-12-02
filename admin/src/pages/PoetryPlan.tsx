@@ -16,6 +16,8 @@ import { Failed, Loading } from '../components/States.js'
 import { CELL, DataTable } from '../components/Tables.js'
 import { dayName } from '../labels.js'
 import { Badge, Button, Card, Input, RadioGroup, Tip } from '../ui.js'
+import { fieldClass } from '../components/ui/input.js'
+import { cn } from '../lib/utils.js'
 
 // The poetry club's days ahead, today first: each day's chain topic and Poemle line, set by hand or left to the school.
 // A day can be set or cleared until it is begun (a poem started, a guess made). Everything is answered by
@@ -108,7 +110,7 @@ function ChainDialog({
           </label>
           <select
             id={tuneId}
-            className="w-full rounded-md border border-edge bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent"
+            className={cn(fieldClass, 'w-full')}
             value={tune}
             onChange={(event) => setTune(event.target.value)}
           >

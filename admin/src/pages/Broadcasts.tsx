@@ -1,4 +1,5 @@
-import { Badge, Button, Card, Checkbox, Input, PageActions, RadioGroup, TABLE, TBODY, TD, TH, TextArea, type Tone } from '../ui.js'
+import { Badge, Button, Card, Checkbox, Input, PageActions, RadioGroup, TextArea, type Tone } from '../ui.js'
+import { CELL, DataTable } from '../components/Tables.js'
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   BROADCAST_CLASSES_PATH,
@@ -31,6 +32,7 @@ import {
 } from '../labels.js'
 import { useSchoolZone } from '../zone.js'
 import { Done, FormSection, LABEL, LabelWithTip, length, Problems, readTime, storable } from './Notices.js'
+import { cardSurface } from '../components/ui/card.js'
 
 // 广播: the campus broadcast, short notes to the students in school that their plugins fetch and pass on to the owners.
 // Drawn like the notices page: a table of every broadcast, newest first, and below it the one opened. A draft is
@@ -227,7 +229,7 @@ function BroadcastEditor({
   )
 
   return (
-    <section className="lift rounded-lg border border-gray-200 bg-white" aria-labelledby={ids.heading}>
+    <section className={cardSurface} aria-labelledby={ids.heading}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-6 py-4">
         <div className="flex items-center gap-3">
           <h2 id={ids.heading} ref={heading} tabIndex={-1} className="text-lg font-bold text-gray-900">
@@ -461,43 +463,31 @@ function BroadcastEditor({
 function BroadcastList({ broadcasts, onOpen }: { broadcasts: BroadcastView[]; onOpen: (b: BroadcastView) => void }) {
   const zone = useSchoolZone()
   return (
-    <div className="mt-4 overflow-x-auto">
-      <table className={TABLE}>
-        <caption className="sr-only">广播</caption>
-        <thead>
-          <tr>
-            {['标题', '发给谁', '重要程度', '状态', '发布时间'].map((cell) => (
-              <th key={cell} scope="col" className={TH}>
-                {cell}
-              </th>
-            ))}
+    <div className="mt-4">
+      <DataTable caption="广播" quietCaption head={['标题', '发给谁', '重要程度', '状态', '发布时间']}>
+        {broadcasts.map((b) => (
+          <tr key={b.id}>
+            <td className={`${CELL} font-medium text-gray-900`}>
+              <span className="flex flex-wrap items-center gap-2">
+                <Button type="link" className="text-left whitespace-normal" onClick={() => onOpen(b)}>
+                  {b.title}
+                </Button>
+                {b.noticeId !== null && <Badge tone="blue">随公告发出</Badge>}
+              </span>
+            </td>
+            <td className={CELL}>{b.audience}</td>
+            <td className={CELL}>
+              {b.importance === 'important' ? <Badge tone="red">重要</Badge> : BROADCAST_IMPORTANCE_NAMES[b.importance]}
+            </td>
+            <td className={CELL}>
+              <Badge tone={STATUS_TONES[b.status]}>{BROADCAST_STATUS_NAMES[b.status]}</Badge>
+            </td>
+            <td className={`${CELL} whitespace-nowrap tabular-nums`}>
+              {b.publishedAt === null ? '还没发布' : moment(b.publishedAt, zone)}
+            </td>
           </tr>
-        </thead>
-        <tbody className={TBODY}>
-          {broadcasts.map((b) => (
-            <tr key={b.id} className="hover:bg-gray-50">
-              <td className={`${TD} font-medium text-gray-900`}>
-                <span className="flex flex-wrap items-center gap-2">
-                  <Button type="link" className="text-left whitespace-normal" onClick={() => onOpen(b)}>
-                    {b.title}
-                  </Button>
-                  {b.noticeId !== null && <Badge tone="blue">随公告发出</Badge>}
-                </span>
-              </td>
-              <td className={TD}>{b.audience}</td>
-              <td className={TD}>
-                {b.importance === 'important' ? <Badge tone="red">重要</Badge> : BROADCAST_IMPORTANCE_NAMES[b.importance]}
-              </td>
-              <td className={TD}>
-                <Badge tone={STATUS_TONES[b.status]}>{BROADCAST_STATUS_NAMES[b.status]}</Badge>
-              </td>
-              <td className={`${TD} whitespace-nowrap tabular-nums`}>
-                {b.publishedAt === null ? '还没发布' : moment(b.publishedAt, zone)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        ))}
+      </DataTable>
     </div>
   )
 }

@@ -6,6 +6,8 @@ import { moment } from '../labels.js'
 import { Badge, Button, Card, Input, Tip, type Tone } from '../ui.js'
 import { useSchoolZone } from '../zone.js'
 import { StudentLink } from '../components/StudentLink.js'
+import { cardSurface } from '../components/ui/card.js'
+import { cn } from '../lib/utils.js'
 
 // 操作记录, the admin's alone: what the accounts did that touches a person, newest first, 50 at a time. Showing an
 // email or an address in full, opening a private conversation, penalties, the day's tries given back, the accounts.
@@ -111,7 +113,7 @@ export function Actions() {
   return (
     <div className="space-y-6">
       <form
-        className="lift flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-white p-4 md:p-5"
+        className={cn(cardSurface, 'flex flex-wrap items-end gap-3 p-4 md:p-5')}
         role="search"
         aria-label="按账号筛选"
         onSubmit={(event) => {

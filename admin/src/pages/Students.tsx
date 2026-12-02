@@ -34,6 +34,8 @@ import { CELL, DataTable } from '../components/Tables.js'
 import { useFocusOnMount } from '../focus.js'
 import { BLOCK_NAMES, count, MESSAGE_KIND_NAMES, moment, STATUS_NAMES, weekMoment } from '../labels.js'
 import { useSchoolZone } from '../zone.js'
+import { cardSurface } from '../components/ui/card.js'
+import { cn } from '../lib/utils.js'
 
 // 查学生: a search by number, by address or by a part of the owner's or the AI's name lists the students it finds,
 // those of one address together, and the registrations whose code was never entered; a student of the list opens under
@@ -299,7 +301,7 @@ function Profile({ student, onChanged }: { student: Student; onChanged: (student
   }
 
   return (
-    <section className="lift rounded-lg border border-gray-200 bg-white" aria-labelledby={titleId}>
+    <section className={cardSurface} aria-labelledby={titleId}>
       <div className="flex items-center gap-4 border-b border-gray-200 p-6">
         <span
           aria-hidden="true"
@@ -453,14 +455,15 @@ function Recipient({ message, onLookUp }: { message: StudentMessage; onLookUp: (
   if (message.recipient === null) return <span className="text-gray-500">没有记录</span>
   const { studentId, displayName } = message.recipient
   return (
-    <button
-      type="button"
-      className="inline-flex items-center rounded-md border border-accent-soft bg-accent-soft/30 px-2 py-0.5 text-left text-xs font-medium whitespace-nowrap text-accent-dark transition-colors hover:border-accent hover:bg-accent-soft/60"
+    <Button
+      type="link"
+      size="small"
+      className="px-2 py-0.5 text-left"
       onClick={() => onLookUp(studentId)}
       aria-label={`查 ${displayName}（学号 ${studentId}）`}
     >
       {displayName}（学号 {studentId}）
-    </button>
+    </Button>
   )
 }
 
@@ -809,7 +812,7 @@ export function Students({ studentId }: { studentId?: string } = {}) {
   return (
     <div className="space-y-6">
       <form
-        className="lift rounded-lg border border-gray-200 bg-white p-5"
+        className={cn(cardSurface, 'p-5')}
         role="search"
         aria-label="查学生"
         onSubmit={lookUp}

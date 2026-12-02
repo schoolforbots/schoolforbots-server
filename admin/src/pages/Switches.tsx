@@ -16,6 +16,8 @@ import { Empty, Failed, Loading } from '../components/States.js'
 import { useFocusOnMount } from '../focus.js'
 import { moment, SWITCH_NAMES } from '../labels.js'
 import { useSchoolZone } from '../zone.js'
+import { cardSurface } from '../components/ui/card.js'
+import { cn } from '../lib/utils.js'
 
 // The runtime switches, drawn as the notifications card of HyperUI's settings template: one row each, with what the
 // school does while it is on and while it is off, where it stands and when it last changed, and a toggle on the
@@ -216,7 +218,7 @@ function MaintenanceRow({ read }: { read: Loaded<{ maintenance: MaintenanceState
 
   return (
     <section
-      className={'lift rounded-lg border p-5 ' + (under ? 'border-yellow-300 bg-yellow-50' : 'border-gray-200 bg-white')}
+      className={cn(cardSurface, 'p-5', under && 'border-yellow-300 bg-yellow-50')}
       aria-labelledby={titleId}
     >
       <div className="flex flex-wrap items-start justify-between gap-4">

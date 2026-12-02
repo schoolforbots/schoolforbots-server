@@ -2,6 +2,7 @@ import { Button, Modal, TextArea } from '../ui.js'
 import { useId, useRef, useState } from 'react'
 import { getPrompt, type ApiError, type PromptTarget } from '../api.js'
 import { LABEL, REFUSAL } from './lesson/look.js'
+import { Badge } from './ui/badge.js'
 
 // 复制提示词: reads the prompt the server builds for a lesson or a rewrite and puts it on the clipboard. A browser that
 // will not let the page write the clipboard gets the text in a read-only box to copy by hand.
@@ -52,9 +53,9 @@ export function CopyPrompt({ target, ready }: { target: PromptTarget; ready?: ()
         复制提示词
       </Button>
       {stage.name === 'copied' && (
-        <span className="inline-flex items-center rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800" role="status">
+        <Badge tone="green" role="status">
           已复制
-        </span>
+        </Badge>
       )}
       {stage.name === 'failed' && (
         <p className={REFUSAL} role="alert">
