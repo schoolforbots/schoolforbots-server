@@ -12,7 +12,7 @@ import { databaseAlive, registerHealthz } from '../shared/healthz.js'
 import type { SchoolRules } from '../shared/school-rules.js'
 import { clubRoutes } from './clubs.js'
 import { doudizhuRoutes } from './doudizhu.js'
-import { ApiError, registerErrorHandler } from '../shared/errors.js'
+import { ApiError, BODY_LIMIT, registerErrorHandler } from '../shared/errors.js'
 import { registerMailHealthz, type MailHealth } from './mail-health.js'
 import { keyResetRoutes } from './key-resets.js'
 import { parentLoginRoutes } from './parent-login.js'
@@ -85,7 +85,7 @@ function hidingAdminPath(logger: RegistrationDeps['logger'], adminPath: string):
 export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   const adminPath = deps.admin?.env.admin?.path
   const logger = adminPath === undefined ? deps.logger : hidingAdminPath(deps.logger, adminPath)
-  const app = Fastify({ trustProxy: deps.trustProxy, logger }).withTypeProvider<TypeBoxTypeProvider>()
+  const app = Fastify({ trustProxy: deps.trustProxy, logger, bodyLimit: BODY_LIMIT }).withTypeProvider<TypeBoxTypeProvider>()
   app.setValidatorCompiler(TypeBoxValidatorCompiler)
 
   registerErrorHandler(app, { onInternalError: deps.onInternalError })

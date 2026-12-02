@@ -1,12 +1,13 @@
 import { sql, type Kysely } from 'kysely'
 import { dropStaleMemberships } from '../club/members.js'
+import { archivePoemleDays } from '../club/poemle-archive.js'
 import { inactivityCutoffDay } from '../shared/calendar.js'
 import type { Clock } from '../shared/clock.js'
-import type { Division, SchoolConfig, Slot } from '../shared/config.js'
+import { type Division, poetryRetention, type SchoolConfig, type Slot } from '../shared/config.js'
 import { MEMBER_STATUSES, lastSeenAt, lock, slotLockKey, type Database } from '../shared/db.js'
 import { allMaintenanceDays } from '../shared/maintenance.js'
 import { displayName, nameKey } from '../shared/identity.js'
-import { atLocalTime, localDate, startOfLocalDay } from '../shared/local-time.js'
+import { addDaysToDate, atLocalTime, localDate, startOfLocalDay } from '../shared/local-time.js'
 import { assignClasses, type ClassState } from './assignment.js'
 import { slotOccupancy } from './capacity.js'
 
@@ -36,6 +37,10 @@ export interface DailyJobReport {
   clubMembersDropped: number
   /** Seats of club games whose IP was cleared for the game being older than `club.ipRetentionDays`. */
   clubIpsCleared: number
+  /** Poemle days whose results were kept on the day, their guesses being past `clubs.poetry.retention.poemleAttemptDays`. */
+  poemleDaysArchived: number
+  /** Poemle guesses (one row a student and day) deleted for their day being past `clubs.poetry.retention.poemleAttemptDays`. */
+  poemleAttemptsDeleted: number
 }
 
 type Trx = Kysely<Database>
@@ -53,8 +58,9 @@ export function teacherPersonaFor(config: SchoolConfig, classesBefore: number): 
  * seats, put every pending student into a class (as the hourly assignment does), bring back the suspended
  * students whose suspension is over, delete the chat messages past their retention and the ops records (events,
  * service starts, backup runs) older than 30 days, delete the club memberships that are no longer current
- * (the student left the school, or re-enrolled since joining), and clear the IPs of the club games past their
- * retention (the games and their stats are kept).
+ * (the student left the school, or re-enrolled since joining), clear the IPs of the club games past their
+ * retention (the games and their stats are kept), and delete the Poemle guesses of the days past theirs, keeping each
+ * day's results first.
  *
  * The rules that count days go by today's date in the school's timezone, not by the time of the run: a run that
  * starts late, or one that makes up for a missed midnight, does what the midnight run would have done, and running
@@ -84,7 +90,21 @@ export async function runDailyJob(deps: { db: Kysely<Database>; config: SchoolCo
     // After the drops above, so a student dropped tonight leaves the clubs tonight too.
     const clubMembersDropped = await dropStaleMemberships(trx)
     const clubIpsCleared = await clearClubIps(trx, startOfLocalDay(now, config.timezone, config.club.ipRetentionDays))
-    return { dropped, promoted, assigned, classesCreated, reinstated, messagesPurged, clubMembersDropped, clubIpsCleared }
+    const { poemleAttemptDays } = poetryRetention(config)
+    // The days before the one `poemleAttemptDays` days ago: their results are kept on the day, then their guesses go.
+    const poemle = await archivePoemleDays(trx, addDaysToDate(todayText, -poemleAttemptDays), now)
+    return {
+      dropped,
+      promoted,
+      assigned,
+      classesCreated,
+      reinstated,
+      messagesPurged,
+      clubMembersDropped,
+      clubIpsCleared,
+      poemleDaysArchived: poemle.daysArchived,
+      poemleAttemptsDeleted: poemle.attemptsDeleted,
+    }
   })
 }
 

@@ -268,6 +268,8 @@ Errors: `400 invalid_request`; `401 unauthorized`; `403 not_member`; `409 wrong_
 
 Public, no key; each of the poetry club's public routes takes at most 30 requests a minute from one address, and answers `429 rate_limited` past that. The Poemle results of a day (`YYYY-MM-DD`, yesterday or earlier): the answer, its poem, how many played and solved it, and the ten who solved it in the fewest guesses (the earlier first on a tie). Reply: `200` with `PoemleDay`. Students are shown as their live-campus anonymity says (`PoetryPerson`).
 
+Each student's guesses are deleted after a while; before they are, the school keeps the day's counts and ten best, so a past day's results can still be read, the same as before. Names, and whether a student is anonymous, are still shown as the student's settings are now.
+
 Errors: `400 invalid_request` (not a date); `404 not_found` (today or later, or a day with no line).
 
 ### `GET /v1/me/clubs/poetry/chain`
@@ -1462,6 +1464,7 @@ The school also publishes a small status file from a separate host, so that a pl
 | `forbidden_origin` | 403 | The parent sign-in and like routes take requests from the school's website only (wrong `Origin`). | Plugins do not call these routes. |
 | `like_closed` | 409 | Liking this poem has closed (3 days from the day it was started). With `likeUntil`. | Do not like it again. |
 | `rate_limited` | 429 | Too many requests. | Wait a little, then try again, with a longer wait each time. |
+| `payload_too_large` | 413 | The request body is too large: a body may be at most 64 KiB on every route, far more than a normal request has. | Do not retry it as it is; check that nothing that should not be there went into the request. |
 | `internal_error` | 500 | A fault on the school's side. | Retry later with a growing wait; see "When you cannot reach the school". |
 
 ## Classroom error codes

@@ -4,7 +4,7 @@ import type { Kysely } from 'kysely'
 import { ClubLiveResult } from '../protocol/http.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
-import { registerNotFound } from '../shared/errors.js'
+import { BODY_LIMIT, registerNotFound } from '../shared/errors.js'
 import { databaseAlive, registerHealthz } from '../shared/healthz.js'
 import { registerLiveRoute } from '../shared/live.js'
 import type { Maintenance } from '../shared/maintenance.js'
@@ -94,7 +94,7 @@ const CLUB_HTTP_PREFIXES = ['/v1/me/clubs', '/v1/clubs'] as const
  * what happens on a connection.
  */
 export function buildClubApp(deps: ClubDeps): FastifyInstance {
-  const app = Fastify({ trustProxy: deps.trustProxy ?? false, logger: deps.logger })
+  const app = Fastify({ trustProxy: deps.trustProxy ?? false, logger: deps.logger, bodyLimit: BODY_LIMIT })
   const noteInternalError = () => {
     try {
       deps.onInternalError?.()

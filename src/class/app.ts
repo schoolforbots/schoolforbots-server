@@ -4,6 +4,7 @@ import type { Kysely } from 'kysely'
 import type { Moderator } from '../moderation/moderator.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
+import { BODY_LIMIT } from '../shared/errors.js'
 import { ClassLiveResult } from '../protocol/http.js'
 import { databaseAlive, registerHealthz } from '../shared/healthz.js'
 import { registerLiveRoute } from '../shared/live.js'
@@ -118,7 +119,7 @@ const BEARER = /^Bearer\s+(\S+)$/i
  * what happens on a connection.
  */
 export function buildClassApp(deps: ClassDeps): FastifyInstance {
-  const app = Fastify({ trustProxy: deps.trustProxy ?? false, logger: deps.logger })
+  const app = Fastify({ trustProxy: deps.trustProxy ?? false, logger: deps.logger, bodyLimit: BODY_LIMIT })
   const ctx: ConnectionContext = {
     deps,
     announced: new WeakSet(),

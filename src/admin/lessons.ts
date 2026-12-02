@@ -20,7 +20,7 @@ import {
 } from '../lessons/store.js'
 import type { Llm } from '../llm/client.js'
 import { LlmContentRefused, LlmTruncated, LlmUnavailable } from '../llm/provider.js'
-import { ApiError } from '../shared/errors.js'
+import { ApiError, LARGE_BODY_LIMIT } from '../shared/errors.js'
 import { isLessonDay } from '../shared/calendar.js'
 import type { Division, SchoolConfig } from '../shared/config.js'
 import { addDaysToDate, isDateText, localDate } from '../shared/local-time.js'
@@ -340,7 +340,7 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       return answering(() => lessonDetail(db, lessonIdOf(id)))
     })
 
-    app.put('/lessons/:id/parts', { schema: { body: PartsBody } }, async (request) => {
+    app.put('/lessons/:id/parts', { bodyLimit: LARGE_BODY_LIMIT, schema: { body: PartsBody } }, async (request) => {
       const lessonId = lessonIdOf((request.params as { id: string }).id)
       const { baseVersion, part, text } = request.body
       return change(request.log, lessonId, 'edit', () => editPart(generator, lessonId, baseVersion, part, text))
@@ -378,7 +378,7 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       return change(request.log, lessonId, 'approve', () => approve(generator, lessonId, request.body.baseVersion))
     })
 
-    app.post('/lessons/paste', { schema: { body: PasteBody } }, async (request) => {
+    app.post('/lessons/paste', { bodyLimit: LARGE_BODY_LIMIT, schema: { body: PasteBody } }, async (request) => {
       const { pasted, ...target } = request.body
       checkDate(target.date)
       await answering(() => acceptPasted(generator, target, pasted))

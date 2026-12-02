@@ -546,6 +546,10 @@ describe('pasting a reply in', () => {
     expect(short.json()).toEqual({ error: { code: 'lesson_format', message: '课程必须正好有 5 段，这一份有 3 段' } })
     expect(await t.db.selectFrom('lessons').select('id').execute()).toEqual([])
 
+    // A whole lesson may be larger than the services' usual limit on a body: pasting one has its own.
+    const large = await paste('好'.repeat(30_000))
+    expect([large.statusCode, large.json<{ error: { code: string } }>().error.code]).toEqual([422, 'lesson_format'])
+
     const weekend = await api('POST', 'lessons/paste', { date: SAT, division: 'senior', kind: 'generate', pasted: lessonReply() })
     expect(weekend.statusCode).toBe(422)
     expect(weekend.json().error.code).toBe('not_a_lesson_day')

@@ -27,6 +27,7 @@ import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { parentOf, registerSiteCors, requireParent, requireSiteOrigin, siteOriginsOf } from '../shared/parent-site.js'
 import { isMember } from './members.js'
+import { poemleResultsOf } from './poemle-archive.js'
 import { clubDisplayName } from './people.js'
 import { poetrySpotOf, type PoetryPresence } from './poetry-presence.js'
 
@@ -37,8 +38,6 @@ import { poetrySpotOf, type PoetryPresence } from './poetry-presence.js'
 
 /** Poemle has no limit of guesses of its own; this one only stops a program trying line after line. */
 export const POEMLE_MAX_GUESSES = 50
-/** How many of a day's best the Poemle results list. */
-const POEMLE_TOP = 10
 /** Finished poems a page. */
 const CHAIN_PAGE = 20
 /** The first key of the advisory lock that lets one line of a student be written at a time (the second is the student). */
@@ -354,47 +353,31 @@ async function poemleResults(deps: PoetryDeps, date: string): Promise<Static<typ
   const day = await deps.db.selectFrom('poemleDays').selectAll().where('date', '=', date).executeTakeFirst()
   if (day === undefined) throw new ApiError(404, 'not_found')
 
-  const counts = await deps.db
-    .selectFrom('poemleAttempts')
-    .select([
-      sql<string>`count(*) filter (where jsonb_array_length(guesses) > 0)`.as('players'),
-      sql<string>`count(*) filter (where solved_at is not null)`.as('solvers'),
-    ])
-    .where('date', '=', date)
-    .executeTakeFirstOrThrow()
+  // Kept on the day once the nightly job deleted its guesses; until then, from the guesses. Either way the same.
+  const stats = await poemleResultsOf(deps.db, day)
   // A line set in the admin ahead of a day no one played is not given away: the day is as if it had none.
-  if (day.setByAdmin && Number(counts.players) === 0) throw new ApiError(404, 'not_found')
-  const best = await deps.db
-    .selectFrom('poemleAttempts as a')
-    .leftJoin('students as s', 's.id', 'a.studentId')
-    .select([
-      's.id',
-      's.ownerName',
-      's.aiName',
-      's.liveAnonymous',
-      'a.solvedAt',
-      sql<number>`jsonb_array_length(a.guesses)`.as('count'),
-    ])
-    .where('a.date', '=', date)
-    .where('a.solvedAt', 'is not', null)
-    .orderBy(sql`jsonb_array_length(a.guesses)`)
-    .orderBy('a.solvedAt')
-    .orderBy('a.studentId')
-    .limit(POEMLE_TOP)
-    .execute()
+  if (day.setByAdmin && stats.players === 0) throw new ApiError(404, 'not_found')
+  // Names and who is anonymous are as they are now, whether the day is kept or not.
+  const ids = stats.top.map((r) => r.studentId)
+  const people =
+    ids.length === 0
+      ? []
+      : await deps.db.selectFrom('students').select(['id', 'ownerName', 'aiName', 'liveAnonymous']).where('id', 'in', ids).execute()
+  const personById = new Map(people.map((p) => [p.id, p]))
+  const gone = { id: null, ownerName: null, aiName: null, liveAnonymous: null }
 
   return {
     date,
     sentence: day.sentence,
     title: day.title,
     author: day.author,
-    players: Number(counts.players),
-    solvers: Number(counts.solvers),
-    top: best.map((r, i) => ({
+    players: stats.players,
+    solvers: stats.solvers,
+    top: stats.top.map((r, i) => ({
       rank: i + 1,
-      student: personOf(r, true),
-      guesses: Number(r.count),
-      solvedAt: r.solvedAt!.toISOString(),
+      student: personOf(personById.get(r.studentId) ?? gone, true),
+      guesses: r.guesses,
+      solvedAt: r.solvedAt,
     })),
   }
 }

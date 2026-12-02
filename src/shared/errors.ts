@@ -46,6 +46,7 @@ export type ErrorCode =
   | 'forbidden_origin'
   | 'like_closed'
   | 'rate_limited'
+  | 'payload_too_large'
   | 'admin_login_required'
   | 'admin_login_failed'
   | 'admin_locked'
@@ -103,6 +104,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   chain_line_repeated: '这首诗里已经有一模一样的一句了，请换一句。',
   chain_daily_limit: '今天已经写过一句了，一天只能写一句，明天再来。',
   rate_limited: '请求太频繁了，请稍后再试。',
+  payload_too_large: '请求的内容太大了。',
   admin_login_required: '请先登录。',
   admin_login_failed: '密码或验证码不对。',
   admin_locked: '失败次数太多，登录已暂时锁定，请稍后再试。',
@@ -121,6 +123,16 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   like_closed: '这首诗的点赞已经截止了：只能在它开写那天起的 3 天内点赞。',
   llm_unavailable: '大模型暂时调不通，稍后再试，或者改用手动粘贴。',
 }
+
+/**
+ * The most a request body may have, in bytes, on every route of the three services: well above the largest the plugins
+ * and the website send (an introduction, a registration, a chain line). Past it the request is answered
+ * `413 payload_too_large` before the body is read whole. A route that takes more sets its own (`LARGE_BODY_LIMIT`).
+ */
+export const BODY_LIMIT = 64 * 1024
+
+/** The limit of the few admin routes that take a whole lesson: pasting one, or editing a part of it. */
+export const LARGE_BODY_LIMIT = 1024 * 1024
 
 /** `resend_too_soon` when the mailbox has had its codes for the last 24 hours, rather than one a moment ago. */
 export const DAILY_MAIL_CAP_MESSAGE = '24 小时内给这个邮箱发的验证码已经到上限了，请过几个小时、最晚一天以后再试。'
@@ -204,6 +216,10 @@ export function registerApiErrorHandler(app: FastifyInstance, opts: { onInternal
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
       return reply.status(error.status).send(errorBody(error.code, error.message, error.extra))
+    }
+    // A body past the route's limit (`BODY_LIMIT`), told apart from the other 4xx Fastify answers.
+    if ((error as { code?: unknown }).code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+      return reply.status(413).send(errorBody('payload_too_large', ERROR_MESSAGES.payload_too_large))
     }
 
     const status = (error as { statusCode?: unknown }).statusCode

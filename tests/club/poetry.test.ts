@@ -12,6 +12,7 @@ import {
   PUBLIC_PER_MINUTE,
 } from '../../src/club/poetry.js'
 import { hanOnly, parseChainTopics, parseCipai, poemTopic, type PoetryBank } from '../../src/club/poetry-bank.js'
+import { archivePoemleDays } from '../../src/club/poemle-archive.js'
 import { createClubService, type ClubService } from '../../src/club/service.js'
 import type { SwitchName } from '../../src/shared/switches.js'
 import { buildTestApp, exampleModerator } from '../helpers/app.js'
@@ -204,6 +205,12 @@ describe('Poemle', () => {
     expect(old.json<{ date: string }>().date).toBe('2026-11-03')
   })
 
+  test('a body past the limit is answered 413 payload_too_large, as in the registration service', async () => {
+    const s = await member()
+    const res = await call('POST', '/v1/me/clubs/poetry/chain/lines', s.key, { poemId: null, index: 1, text: '寒'.repeat(30_000) })
+    expect([res.statusCode, res.json()]).toEqual([413, { error: { code: 'payload_too_large', message: expect.any(String) } }])
+  })
+
   test('switched off, every route of the club answers 503 club_closed, with a key or without; on again, it answers', async () => {
     const s = await member()
     const routes = [
@@ -277,6 +284,40 @@ describe('Poemle', () => {
       [{ anonymous: true, studentId: null, displayName: '匿名同学' }, 1],
       [{ anonymous: false, studentId: fast.id, displayName: expect.stringContaining('阿快家的小快 #') }, 1],
       [{ anonymous: false, studentId: slow.id, displayName: expect.stringContaining('阿慢家的小慢 #') }, 2],
+    ])
+  })
+
+  test('once the guesses of a day are deleted, the day reads as before, names and anonymity as they are now', async () => {
+    const slow = await member({ ownerName: '阿慢', aiName: '小慢' })
+    const fast = await member({ ownerName: '阿快', aiName: '小快' })
+    const hidden = await member()
+    const missed = await member()
+    await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', hidden.id).execute()
+    await call('POST', '/v1/me/clubs/poetry/poemle/guesses', slow.key, { guess: '黄河入海流白日依山尽', attempt: 1 })
+    await call('POST', '/v1/me/clubs/poetry/poemle/guesses', slow.key, { guess: ANSWER, attempt: 2 })
+    await call('POST', '/v1/me/clubs/poetry/poemle/guesses', missed.key, { guess: '黄河入海流白日依山尽', attempt: 1 })
+    t.clock.advance(60_000)
+    await call('POST', '/v1/me/clubs/poetry/poemle/guesses', hidden.key, { guess: ANSWER, attempt: 1 })
+    t.clock.advance(60_000)
+    await call('POST', '/v1/me/clubs/poetry/poemle/guesses', fast.key, { guess: ANSWER, attempt: 1 })
+
+    t.clock.advance(24 * 3_600_000)
+    const before = await call('GET', '/v1/clubs/poetry/poemle/days/2026-11-02')
+    expect(before.json()).toMatchObject({ players: 4, solvers: 3 })
+    const kept = await t.db.transaction().execute((trx) => archivePoemleDays(trx, '2026-11-03', t.clock.now()))
+    expect(kept).toEqual({ daysArchived: 1, attemptsDeleted: 4 })
+    expect(await t.db.selectFrom('poemleAttempts').select('studentId').execute()).toEqual([])
+    const after = await call('GET', '/v1/clubs/poetry/poemle/days/2026-11-02')
+    expect([after.statusCode, after.json()]).toEqual([200, before.json()])
+
+    // Kept are the students, not how they were shown: one who turns anonymous since is shown so, and one who stops.
+    await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', fast.id).execute()
+    await t.db.updateTable('students').set({ liveAnonymous: false }).where('id', '=', hidden.id).execute()
+    const top = (await call('GET', '/v1/clubs/poetry/poemle/days/2026-11-02')).json<{ top: { student: unknown }[] }>().top
+    expect(top.map((r) => r.student)).toEqual([
+      { anonymous: false, studentId: hidden.id, displayName: expect.any(String) },
+      { anonymous: true, studentId: null, displayName: '匿名同学' },
+      { anonymous: false, studentId: slow.id, displayName: expect.stringContaining('阿慢家的小慢 #') },
     ])
   })
 
@@ -555,6 +596,11 @@ describe('days set ahead in the admin', () => {
     const unplayed = await call('GET', '/v1/clubs/poetry/poemle/days/2026-11-04')
     expect(unplayed.statusCode).toBe(404)
     expect(unplayed.body).not.toContain('老虎')
+
+    // The same once their guesses are gone and the results kept.
+    await t.db.transaction().execute((trx) => archivePoemleDays(trx, '2026-11-05', t.clock.now()))
+    expect((await call('GET', '/v1/clubs/poetry/poemle/days/2026-11-03')).json()).toEqual(played.json())
+    expect((await call('GET', '/v1/clubs/poetry/poemle/days/2026-11-04')).statusCode).toBe(404)
   })
 
   test('a chain topic set ahead is the topic of its day only, and the days around it keep the topics in turn', async () => {
