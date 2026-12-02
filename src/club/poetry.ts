@@ -6,6 +6,7 @@ import { Type, type Static } from 'typebox'
 import type { Moderator } from '../moderation/moderator.js'
 import { DateText } from '../protocol/date-text.js'
 import {
+  ChainLine,
   ChainLineRequest,
   ChainLikeResult,
   ChainPoem,
@@ -54,6 +55,9 @@ const publicRoute = { rateLimit: { max: PUBLIC_PER_MINUTE, timeWindow: '1 minute
 
 const ANONYMOUS = '匿名同学'
 const GONE = '已离校的同学'
+/** What a line the school hid, or deleted after hiding it, says in its place; and who it says wrote it. */
+export const HIDDEN_LINE_TEXT = '（这一句已被学校隐藏）'
+const HIDDEN_AUTHOR = '（已隐藏）'
 
 type Mark = Static<typeof PoemleMark>
 type CommonMark = Mark | 'unknown'
@@ -396,26 +400,52 @@ async function poemleResults(deps: PoetryDeps, date: string): Promise<Static<typ
 
 // ---- The chain ----
 
-type LineRow = { poemId: number; index: number; text: string; writtenAt: Date } & NameRow
+type LineRow = { poemId: number; index: number; text: string; writtenAt: Date; hiddenAt: Date | null } & NameRow
 
 async function linesOf(db: Db, poemIds: readonly number[]): Promise<LineRow[]> {
   if (poemIds.length === 0) return []
   return db
     .selectFrom('chainLines as l')
     .leftJoin('students as s', 's.id', 'l.studentId')
-    .select(['l.poemId', 'l.index', 'l.text', 'l.writtenAt', 's.id', 's.ownerName', 's.aiName', 's.liveAnonymous'])
+    .select(['l.poemId', 'l.index', 'l.text', 'l.writtenAt', 'l.hiddenAt', 's.id', 's.ownerName', 's.aiName', 's.liveAnonymous'])
     .where('l.poemId', 'in', [...poemIds])
     .orderBy('l.poemId')
     .orderBy('l.index')
     .execute()
 }
 
-const lineOut = (r: LineRow, forPublic: boolean) => ({
-  index: r.index,
-  text: r.text,
-  student: personOf(r, forPublic),
-  writtenAt: r.writtenAt.toISOString(),
+/** A line in the place of one the school hid: neither its words nor who wrote it, the same to everyone. */
+const hiddenLine = (index: number, writtenAt: Date): Static<typeof ChainLine> => ({
+  index,
+  text: HIDDEN_LINE_TEXT,
+  hidden: true,
+  student: { anonymous: true, studentId: null, displayName: HIDDEN_AUTHOR },
+  writtenAt: writtenAt.toISOString(),
 })
+
+const lineOut = (r: LineRow, forPublic: boolean): Static<typeof ChainLine> =>
+  r.hiddenAt !== null
+    ? hiddenLine(r.index, r.writtenAt)
+    : { index: r.index, text: r.text, hidden: false, student: personOf(r, forPublic), writtenAt: r.writtenAt.toISOString() }
+
+/**
+ * A poem's lines in order, each in its place: a hidden line as hidden, and one deleted after it was hidden (the
+ * nightly job) as hidden too, so the lines around it still read in their places. Lines are written one after the
+ * other, so a missing index below the last one written (or, in a finished poem, below its line count) was deleted;
+ * its time is not known, and it says the time of the line before it, or the poem's start.
+ */
+function poemLines(rows: readonly LineRow[], forPublic: boolean, poem: { startedAt: Date; lineCount: number; completed: boolean }) {
+  const byIndex = new Map(rows.map((r) => [r.index, r]))
+  const last = poem.completed ? poem.lineCount : Math.max(0, ...rows.map((r) => r.index))
+  const out: Static<typeof ChainLine>[] = []
+  let before = poem.startedAt
+  for (let index = 1; index <= last; index++) {
+    const row = byIndex.get(index)
+    out.push(row === undefined ? hiddenLine(index, before) : lineOut(row, forPublic))
+    if (row !== undefined) before = row.writtenAt
+  }
+  return out
+}
 
 type PoemRow = {
   id: number
@@ -426,6 +456,7 @@ type PoemRow = {
   cipai: string | null
   lineChars: number[] | null
   lineCount: number
+  startedAt: Date
   completedAt: Date | null
 }
 
@@ -487,7 +518,11 @@ async function poemsOut(
     form: p.form,
     cipai: p.cipai,
     lineChars: lineCharsOf(p),
-    lines: lines.filter((l) => l.poemId === p.id).map((l) => lineOut(l, forPublic)),
+    lines: poemLines(
+      lines.filter((l) => l.poemId === p.id),
+      forPublic,
+      { startedAt: p.startedAt, lineCount: p.lineCount, completed: p.completedAt !== null },
+    ),
     // Only poems of the past come here: one not completed was left unfinished at the midnight that ended its day.
     status: p.completedAt === null ? ('abandoned' as const) : ('completed' as const),
     completedAt: p.completedAt?.toISOString() ?? null,
@@ -505,7 +540,7 @@ async function chainToday(
   const topic = await chainTopicOf(db, deps.poetry, date, deps.clock.now())
   const open = await db
     .selectFrom('chainPoems')
-    .select(['id', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount'])
+    .select(['id', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'startedAt'])
     .where('date', '=', date)
     .where('completedAt', 'is', null)
     .executeTakeFirst()
@@ -534,7 +569,11 @@ async function chainToday(
     poem:
       open === undefined
         ? null
-        : { id: open.id, lines: lines.map((l) => lineOut(l, forPublic)), ...likeFields(likes, reader, open.id, date) },
+        : {
+            id: open.id,
+            lines: poemLines(lines, forPublic, { startedAt: open.startedAt, lineCount: open.lineCount, completed: false }),
+            ...likeFields(likes, reader, open.id, date),
+          },
     nextIndex: lines.length + 1,
     completedToday: Number(done.n),
   }
@@ -641,7 +680,7 @@ async function writeLine(
           .updateTable('chainPoems')
           .set({ completedAt: now })
           .where('id', '=', poemId)
-          .returning(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'completedAt'])
+          .returning(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'startedAt', 'completedAt'])
           .executeTakeFirstOrThrow()
         completed = (await poemsOut(trx, [poem], false, { timezone: deps.config.timezone, viewer: null }))[0]
       }
@@ -673,7 +712,7 @@ async function pastPoems(
   const today = localDate(deps.clock.now(), deps.config.timezone)
   let q = deps.db
     .selectFrom('chainPoems')
-    .select(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'completedAt'])
+    .select(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'startedAt', 'completedAt'])
     .where((eb) => eb.or([eb('completedAt', 'is not', null), eb('date', '<', today)]))
   if (query.date !== undefined) q = q.where('date', '=', query.date)
   if (before !== null) q = q.where('id', '<', before)
@@ -709,7 +748,7 @@ async function pastPoem(deps: PoetryDeps, idText: string, viewer: string | null)
   if (!(id >= 1 && id <= 2_147_483_647)) throw new ApiError(404, 'not_found')
   const poem = await deps.db
     .selectFrom('chainPoems')
-    .select(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'completedAt'])
+    .select(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'startedAt', 'completedAt'])
     .where('id', '=', id)
     .where((eb) =>
       eb.or([eb('completedAt', 'is not', null), eb('date', '<', localDate(deps.clock.now(), deps.config.timezone))]),

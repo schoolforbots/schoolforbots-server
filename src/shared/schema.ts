@@ -440,6 +440,10 @@ export interface ChainLinesTable {
   studentId: number
   text: string
   writtenAt: Date
+  /** When the school hid the line in the admin; null while it is shown. Deleted a while after (the nightly job). */
+  hiddenAt: ColumnType<Date | null, Date | null | undefined, Date | null>
+  /** The admin account that hid it; null while shown, or when that account is gone. */
+  hiddenBy: ColumnType<number | null, number | null | undefined, number | null>
 }
 
 /**

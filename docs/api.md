@@ -280,6 +280,8 @@
 
 需要钥匙。回复 `200`，内容是 `ChainToday`，`nextIndex` 是下一句的序号。诗句不带标点。
 
+学校可以隐藏某一句。被隐藏的句子留在原来的位置，上下句照样接得上，但不给出原文和作者：`hidden` 是 `true`，`text` 是固定的说明“（这一句已被学校隐藏）”，`student` 是匿名的（`studentId` 是 `null`）。学生用钥匙读和公开接口读都一样，以前的诗（`GET /v1/clubs/poetry/chain/poems` 等）也一样。被隐藏的句子过一段时间由学校删掉，删掉以后照样这样显示，`writtenAt` 换成前一句的时间（第一句是这首诗开始的时间）。被隐藏的句子照样算一句，`nextIndex` 不变。没被隐藏的句子 `hidden` 是 `false`。
+
 可能的错误：`401 unauthorized`。
 
 ### `POST /v1/me/clubs/poetry/chain/lines`

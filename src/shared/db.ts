@@ -36,6 +36,7 @@ import * as m0032 from './migrations/0032_chain_days.js'
 import * as m0033 from './migrations/0033_poetry_plans.js'
 import * as m0034 from './migrations/0034_admin_accounts.js'
 import * as m0035 from './migrations/0035_admin_actions.js'
+import * as m0036 from './migrations/0036_chain_line_hidden.js'
 import type { Database } from './schema.js'
 
 export type { Database, StudentStatus } from './schema.js'
@@ -114,6 +115,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0033_poetry_plans': m0033,
   '0034_admin_accounts': m0034,
   '0035_admin_actions': m0035,
+  '0036_chain_line_hidden': m0036,
 }
 
 /** The names of `MIGRATIONS`, oldest first. */

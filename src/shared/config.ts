@@ -311,6 +311,34 @@ export const DEFAULT_SQUARE: SquareConfig = {
   declinedCooldownSeconds: 600,
 }
 
+// The clubs that came after the Dou Dizhu club, one key each (`club` above is the Dou Dizhu club's). Every field may
+// be left out, and then has its default.
+const ClubsSchema = Type.Object({
+  poetry: Type.Optional(
+    Type.Object({
+      // How long what the poetry club keeps is kept.
+      retention: Type.Optional(
+        Type.Object({
+          // A chain line hidden in the admin is deleted by the nightly job once it has been hidden this many days,
+          // counted in the school's timezone from the day it was hidden. Default 30.
+          hiddenLineDays: Type.Optional(PositiveInt),
+        }),
+      ),
+    }),
+  ),
+})
+
+export interface PoetryRetention {
+  hiddenLineDays: number
+}
+
+export const DEFAULT_POETRY_RETENTION: PoetryRetention = { hiddenLineDays: 30 }
+
+/** How long the poetry club keeps what it keeps, with the defaults for whatever the config left out. */
+export function poetryRetention(config: { clubs?: Static<typeof ClubsSchema> }): PoetryRetention {
+  return { ...DEFAULT_POETRY_RETENTION, ...config.clubs?.poetry?.retention }
+}
+
 /** The square's settings, with the defaults for whatever the config left out. */
 export function squareConfig(config: { square?: Partial<SquareConfig> }): SquareConfig {
   return { ...DEFAULT_SQUARE, ...config.square }
@@ -402,6 +430,7 @@ export const SchoolConfigSchema = Type.Object({
   alerts: Type.Optional(AlertsSchema),
   club: Type.Optional(ClubSchema),
   square: Type.Optional(SquareSchema),
+  clubs: Type.Optional(ClubsSchema),
   llm: Type.Object({
     providers: Type.Record(Type.String({ minLength: 1 }), Provider),
     purposes: Type.Object({

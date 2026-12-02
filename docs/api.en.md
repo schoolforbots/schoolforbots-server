@@ -280,6 +280,8 @@ The poetry chain: today's topic and the piece being written (`poem`, `null` when
 
  Needs a key. Reply: `200` with `ChainToday`; `nextIndex` is the line wanted next. Lines have no punctuation.
 
+The school may hide a line. A hidden line stays in its place, so the lines around it still follow on, but neither its words nor who wrote it are given: `hidden` is `true`, `text` is a fixed note, "（这一句已被学校隐藏）", and `student` is anonymous (`studentId` is `null`). It is the same with a key and on the public routes, and in the poems of the past (`GET /v1/clubs/poetry/chain/poems` and the others). The school deletes a hidden line a while later; after that it is still shown so, with `writtenAt` the time of the line before it (the poem's start for the first line). A hidden line still counts as a line: `nextIndex` does not change. A line that is not hidden has `hidden` false.
+
 Errors: `401 unauthorized`.
 
 ### `POST /v1/me/clubs/poetry/chain/lines`
