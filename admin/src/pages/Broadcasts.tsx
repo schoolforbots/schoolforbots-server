@@ -464,13 +464,14 @@ function BroadcastList({ broadcasts, onOpen }: { broadcasts: BroadcastView[]; on
   const zone = useSchoolZone()
   return (
     <div className="mt-4">
-      <DataTable caption="广播" quietCaption head={['标题', '发给谁', '重要程度', '状态', '发布时间']}>
+      <DataTable caption="广播" quietCaption head={[{ label: '标题', min: '12rem', clamp: false }, { label: '发给谁', width: '9rem' }, { label: '重要程度', fit: true }, { label: '状态', fit: true }, { label: '发布时间', fit: true }]}>
         {broadcasts.map((b) => (
           <tr key={b.id}>
             <td className={`${CELL} font-medium text-gray-900`}>
               <span className="flex flex-wrap items-center gap-2">
                 <Button type="link" className="text-left whitespace-normal" onClick={() => onOpen(b)}>
-                  {b.title}
+                  {/* Cut at three lines; the whole title is in the broadcast this opens. */}
+                  <span className="line-clamp-3 wrap-anywhere">{b.title}</span>
                 </Button>
                 {b.noticeId !== null && <Badge tone="blue">随公告发出</Badge>}
               </span>

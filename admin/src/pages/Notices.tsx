@@ -579,13 +579,14 @@ function NoticeList({ notices, onOpen }: { notices: NoticeView[]; onOpen: (notic
   const zone = useSchoolZone()
   return (
     <div className="mt-4">
-      <DataTable caption="公告" quietCaption head={['标题', '类型', '状态', '发布时间']}>
+      <DataTable caption="公告" quietCaption head={[{ label: '标题', min: '12rem', clamp: false }, { label: '类型', fit: true }, { label: '状态', fit: true }, { label: '发布时间', fit: true }]}>
         {notices.map((notice) => (
           <tr key={notice.id}>
             <td className={`${CELL} font-medium text-gray-900`}>
               <span className="flex flex-wrap items-center gap-2">
                 <Button type="link" className="text-left whitespace-normal" onClick={() => onOpen(notice)}>
-                  {notice.title}
+                  {/* Cut at three lines; the whole title is in the notice this opens. */}
+                  <span className="line-clamp-3 wrap-anywhere">{notice.title}</span>
                 </Button>
                 {notice.updatedAt !== null && (
                   <Badge tone="blue">
