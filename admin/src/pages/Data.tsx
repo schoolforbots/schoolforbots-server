@@ -568,8 +568,7 @@ export function Data({ view }: { view: DataView }) {
             最近 {shown} 天
           </h2>
           <Segmented<StatsDays>
-            // The group itself takes focus but does nothing with keys; its radio buttons do, so they are the one stop.
-            tabIndex={-1}
+            // One Tab stop: Tab lands on the chosen range, the arrow keys choose another (ui.tsx Segmented).
             aria-label="看最近几天"
             options={RANGES.map((range) => ({ label: `${range} 天`, value: range }))}
             value={days}

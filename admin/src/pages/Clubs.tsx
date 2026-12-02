@@ -325,7 +325,6 @@ function Doudizhu() {
             最近 {shown} 天
           </h2>
           <Segmented<StatsDays>
-            tabIndex={-1}
             aria-label="看最近几天"
             options={RANGES.map((range) => ({ label: `${range} 天`, value: range }))}
             value={days}
