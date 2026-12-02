@@ -119,11 +119,11 @@ describe('accounts', () => {
     expect([unknown.statusCode, unknown.json().error.code]).toEqual([401, 'admin_login_failed'])
 
     await t!.sessionAs(['cs'], 'cs1')
-    // From ten addresses, so the limit of logins per address does not come first.
-    for (let i = 0; i < 10; i++) await t!.login({ account: 'cs1', password: 'wrong', remoteAddress: `10.0.0.${i}` })
-    expect((await t!.login({ account: 'cs1', remoteAddress: '10.0.1.1' })).statusCode).toBe(429)
-    // admin, without an account name as a page from before the accounts sends it, is not locked.
-    expect((await t!.login()).statusCode).toBe(200)
+    const fromA = t!.loginsFrom('10.0.0.1')
+    for (let i = 0; i < 10; i++) await fromA({ account: 'cs1', password: 'wrong' })
+    expect((await fromA({ account: 'cs1' })).json().error?.code).toBe('admin_locked')
+    // admin, from the same address, without an account name as a page from before the accounts sends it, is not locked.
+    expect((await fromA()).statusCode).toBe(200)
   })
 
   test('logs the account and the action, never a password', async () => {
@@ -192,11 +192,14 @@ describe('roles', () => {
 })
 
 describe('what the login and the accounts give away', () => {
-  test('a name that is no account is locked out after ten tries as an account is', async () => {
+  test('a name that is no account is locked out after ten tries from one address as an account is, and only there', async () => {
     await app()
-    for (let i = 0; i < 10; i++) await t!.login({ account: 'nobody', password: 'wrong', remoteAddress: `10.0.2.${i}` })
-    const locked = await t!.login({ account: 'nobody', remoteAddress: '10.0.3.1' })
+    const fromA = t!.loginsFrom('10.0.2.1')
+    for (let i = 0; i < 10; i++) await fromA({ account: 'nobody', password: 'wrong' })
+    const locked = await fromA({ account: 'nobody' })
     expect([locked.statusCode, locked.json().error.code]).toEqual([429, 'admin_locked'])
+    const elsewhere = await t!.login({ account: 'nobody', remoteAddress: '10.0.3.1' })
+    expect([elsewhere.statusCode, elsewhere.json().error.code]).toEqual([401, 'admin_login_failed'])
   })
 
   test('a change with nothing asked records nothing; roles and disabling asked at once are both recorded', async () => {
