@@ -58,8 +58,10 @@ export function classLive(deps: {
   clock: Clock
   runtime: Pick<ClassRuntime, 'openSessions'>
   hub: Pick<Hub, 'online'>
-  /** For the square: whether it is switched on. */
+  /** For the square: whether it is switched on, unless `squareOn` says. */
   config: SchoolConfig
+  /** Whether the square is switched on (see `ClassDeps.squareOn`). Unset: `square.enabled` of the config. */
+  squareOn?: () => boolean
   /** Who is on the square; unset: nobody. */
   square?: Pick<Square, 'presentIds'>
 }): (now: number) => Promise<Snapshot> {
@@ -114,7 +116,7 @@ export function classLive(deps: {
         a.classNo - b.classNo,
     )
     const square = {
-      open: squareConfig(deps.config).enabled,
+      open: deps.squareOn?.() ?? squareConfig(deps.config).enabled,
       students: onSquare.flatMap((id) => people.get(id) ?? []).sort(byShownOrder),
     }
     const here = new Set([...online.values()].flat().concat(onSquare))

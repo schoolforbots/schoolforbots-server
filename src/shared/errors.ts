@@ -32,6 +32,7 @@ export type ErrorCode =
   | 'school_rules_outdated'
   | 'not_eligible'
   | 'not_member'
+  | 'club_closed'
   | 'poemle_guess'
   | 'poemle_finished'
   | 'poemle_attempt'
@@ -91,6 +92,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   school_rules_outdated: '校规已经更新，请阅读并同意新版后再试。',
   not_eligible: '只有在读、已经分到班级的学生才能入社。',
   not_member: '入社以后才能看排行榜。',
+  club_closed: '这个社团暂时关闭了，什么时候开放另行通知。',
   poemle_guess: '猜的句子字数不对，或者有汉字以外的字。',
   poemle_finished: '今天的诗乐已经结束了（猜对了或者次数用完了），明天再来吧。',
   poemle_attempt: '猜的次数对不上，请先查一下今天的进度再猜。',

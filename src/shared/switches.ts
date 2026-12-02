@@ -4,9 +4,36 @@ import type { Clock } from './clock.js'
 import type { SchoolConfig } from './config.js'
 import type { Database } from './schema.js'
 
-export type SwitchName = 'teacherLlm' | 'secondLayerTeacher' | 'secondLayerChat'
+export type SwitchName =
+  | 'teacherLlm'
+  | 'secondLayerTeacher'
+  | 'secondLayerChat'
+  | 'square'
+  | 'clubDoudizhu'
+  | 'clubPoetry'
 
-export const SWITCH_NAMES: readonly SwitchName[] = ['teacherLlm', 'secondLayerTeacher', 'secondLayerChat']
+/**
+ * The runtime switches. The class service reads the first three and `square` (the after-class square); the club
+ * service reads `clubDoudizhu` and `clubPoetry`, one for each club. A club is open only while both its own switch and
+ * the clubs' master switch (`club.enabled` of the config, which covers every club) are on; the square only while both
+ * `square` and `square.enabled` of the config are.
+ */
+export const SWITCH_NAMES: readonly SwitchName[] = [
+  'teacherLlm',
+  'secondLayerTeacher',
+  'secondLayerChat',
+  'square',
+  'clubDoudizhu',
+  'clubPoetry',
+]
+
+/** The switches a config may leave out of `switchDefaults`, and then are on. */
+const ON_UNLESS_SET = { square: true, clubDoudizhu: true, clubPoetry: true } as const
+
+/** Each switch's value until it is first changed: the config's `switchDefaults`, with the ones it left out on. */
+export function switchDefaults(config: Pick<SchoolConfig, 'switchDefaults'>): Record<SwitchName, boolean> {
+  return { ...ON_UNLESS_SET, ...config.switchDefaults }
+}
 
 export interface Switches {
   isOn(name: SwitchName): boolean
@@ -35,13 +62,13 @@ export function isSwitchName(name: string): name is SwitchName {
 export async function startSwitches(deps: SwitchesDeps, opts: { refreshMs?: number } = {}): Promise<Switches> {
   const { db, config, log } = deps
   const refreshMs = opts.refreshMs ?? config.switchRefreshSeconds * 1000
-  let values: Record<SwitchName, boolean> = { ...config.switchDefaults }
+  let values: Record<SwitchName, boolean> = switchDefaults(config)
   let running: Promise<void> | null = null
 
   async function read(): Promise<void> {
     try {
       const rows = await db.selectFrom('switches').select(['name', 'on']).execute()
-      const next = { ...config.switchDefaults }
+      const next = switchDefaults(config)
       for (const row of rows) if (isSwitchName(row.name)) next[row.name] = row.on
       values = next
     } catch (err) {

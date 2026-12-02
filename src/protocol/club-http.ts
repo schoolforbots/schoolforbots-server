@@ -30,7 +30,8 @@ export const ClubMembership = Type.Object({
 })
 
 /**
- * When the clubs are closed: `enabled` is false when the school has turned the clubs off, and `closures` lists the
+ * When the clubs are closed: `enabled` is false when the school has turned every club off (one club turned off alone
+ * leaves it true, and that club answers `club_closed`), and `closures` lists the
  * times the clubs are closed from now to 24 hours from now. It is the `clubs` field of `SchoolCalendar`.
  */
 export const ClubHours = Type.Object({

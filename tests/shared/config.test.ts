@@ -890,7 +890,14 @@ test('the example config has the model, lesson generation, switch and revocation
   expect(c.lessonGeneration.direction).toHaveLength(3)
   expect(c.teacherAi).toEqual({ questionSampleSize: 30, answerLeadSeconds: 60, commentTimeoutSeconds: 20 })
   expect(c.secondLayer).toEqual({ implementation: 'llm', batchMillis: 1500, timeoutSeconds: 10, blocksPerStudentPerLesson: 5 })
-  expect(c.switchDefaults).toEqual({ teacherLlm: true, secondLayerTeacher: true, secondLayerChat: false })
+  expect(c.switchDefaults).toEqual({
+    teacherLlm: true,
+    secondLayerTeacher: true,
+    secondLayerChat: false,
+    square: true,
+    clubDoudizhu: true,
+    clubPoetry: true,
+  })
   expect(c.switchRefreshSeconds).toBe(5)
   expect(c.revocationWindowDays).toBe(30)
 })

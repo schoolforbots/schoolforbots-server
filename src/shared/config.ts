@@ -460,6 +460,10 @@ export const SchoolConfigSchema = Type.Object({
     teacherLlm: Type.Boolean(),
     secondLayerTeacher: Type.Boolean(),
     secondLayerChat: Type.Boolean(),
+    // The after-class square, and each club. Each may be left out, and is then on (see `switchDefaults`).
+    square: Type.Optional(Type.Boolean()),
+    clubDoudizhu: Type.Optional(Type.Boolean()),
+    clubPoetry: Type.Optional(Type.Boolean()),
   }),
   switchRefreshSeconds: PositiveInt,
   // How far back a discipline record can be revoked.

@@ -78,6 +78,8 @@ export interface SquareConnectionDeps {
   pingIntervalMs?: number
   stopping?: () => boolean
   maintenance?: () => Maintenance | null
+  /** Whether the square is switched on (see `ClassDeps.squareOn`). Unset: `square.enabled` of the config. */
+  squareOn?: () => boolean
   onInternalError?: () => void
 }
 
@@ -89,13 +91,17 @@ export interface SquareStanding {
   slot: string | null
 }
 
-/** Why the student may not be on the square now, or null. */
+/**
+ * Why the student may not be on the square now, or null. `on` is whether the square is switched on: `square.enabled`
+ * of the config and the `square` runtime switch; it defaults to the config's alone.
+ */
 export function squareRefusal(
   config: SchoolConfig,
   standing: SquareStanding | undefined,
   now: Date,
+  on: boolean = squareConfig(config).enabled,
 ): SquareClosing | null {
-  if (!squareConfig(config).enabled) return SQUARE_SWITCHED_OFF
+  if (!on) return SQUARE_SWITCHED_OFF
   if (standing === undefined || standing.status !== 'active' || standing.classId === null || standing.slot === null) {
     return NOT_IN_SCHOOL
   }
@@ -151,6 +157,7 @@ export function serveSquareConnection(
   p: { studentId: number; ip: string | null; log: FastifyBaseLogger; frames: RateWindow<number> },
 ): void {
   const { db, config, clock, square } = deps
+  const squareOn = deps.squareOn ?? (() => squareConfig(config).enabled)
   const { studentId, ip, log, frames } = p
   const limits = config.classConnection
   const maxSendBufferBytes = limits.maxSendBufferKiB * 1024
@@ -227,7 +234,7 @@ export function serveSquareConnection(
     if (deps.stopping?.() === true) return SQUARE_STOPPING
     const m = deps.maintenance?.() ?? null
     if (m !== null) return squareMaintenanceClosing(m)
-    if (!squareConfig(config).enabled) return SQUARE_SWITCHED_OFF
+    if (!squareOn()) return SQUARE_SWITCHED_OFF
     return null
   }
 
@@ -240,7 +247,7 @@ export function serveSquareConnection(
     const shut = door(clock.now())
     if (shut !== null) return refuse(shut)
     const standing = (await squareStandings(db, [studentId])).get(studentId)
-    const refusal = squareRefusal(config, standing, clock.now())
+    const refusal = squareRefusal(config, standing, clock.now(), squareOn())
     if (refusal !== null) return refuse(refusal)
     const r = await db
       .selectFrom('students')
@@ -253,7 +260,7 @@ export function serveSquareConnection(
     const late = door(now)
     if (late !== null) return refuse(late)
     const window = squareWindow(config, standing!.slot as Slot, now)
-    if (!window.open) return refuse(squareRefusal(config, standing, now) ?? SQUARE_SWITCHED_OFF)
+    if (!window.open) return refuse(squareRefusal(config, standing, now, squareOn()) ?? SQUARE_SWITCHED_OFF)
     const person: Person = { studentId, displayName: displayName(r.ownerName, r.aiName), ...looksOf(r) }
     const got = square.join(connection, person, { ip, pluginType: hello.plugin.type, pluginVersion: hello.plugin.version }, SQUARE_REPLACED)
     if (got === null) return refuse(SQUARE_FULL)
