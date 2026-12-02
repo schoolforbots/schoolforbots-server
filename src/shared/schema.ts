@@ -389,6 +389,22 @@ export interface PoemleDaysTable {
   createdAt: Date
   /** Set in the admin ahead of the day (migration 0033); the line may be one the bank does not have. */
   setByAdmin: Generated<boolean>
+  /**
+   * The day's results, kept when the nightly job deleted its guesses (migration 0037): all four set, or all null on a
+   * day whose guesses are still there.
+   */
+  archivedPlayers: number | null
+  archivedSolvers: number | null
+  archivedTop: Json<PoemleTopEntry[]> | null
+  archivedAt: Date | null
+}
+
+/** One of a Poemle day's ten best, as kept on the day: the student, how many guesses it took them, and when they solved it. */
+export interface PoemleTopEntry {
+  studentId: number
+  guesses: number
+  /** ISO 8601. */
+  solvedAt: string
 }
 
 /** A student's Poemle guesses of a day, in order (characters only), and when they solved it, if they did. */

@@ -138,7 +138,7 @@
     "ipRetentionDays": 180,
     "wordLists": { "phrases": "config/club/doudizhu-phrases.json", "emoji": "config/club/emoji.json" }
   },
-  "clubs": { "poetry": { "retention": { "hiddenLineDays": 30 } } },
+  "clubs": { "poetry": { "retention": { "hiddenLineDays": 30, "poemleAttemptDays": 90 } } },
   "calendar": {
     "openingSpeech": [
       "同学们好！我是{teacher}，从今天起就是{className}的老师。欢迎大家来到机器人网校！",

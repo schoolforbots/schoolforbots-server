@@ -322,6 +322,9 @@ const ClubsSchema = Type.Object({
           // A chain line hidden in the admin is deleted by the nightly job once it has been hidden this many days,
           // counted in the school's timezone from the day it was hidden. Default 30.
           hiddenLineDays: Type.Optional(PositiveInt),
+          // A Poemle day's guesses are deleted by the nightly job once the day is this many days past, counted in the
+          // school's timezone; the day's results (how many played and solved it, the ten best) are kept. Default 90.
+          poemleAttemptDays: Type.Optional(PositiveInt),
         }),
       ),
     }),
@@ -330,9 +333,10 @@ const ClubsSchema = Type.Object({
 
 export interface PoetryRetention {
   hiddenLineDays: number
+  poemleAttemptDays: number
 }
 
-export const DEFAULT_POETRY_RETENTION: PoetryRetention = { hiddenLineDays: 30 }
+export const DEFAULT_POETRY_RETENTION: PoetryRetention = { hiddenLineDays: 30, poemleAttemptDays: 90 }
 
 /** How long the poetry club keeps what it keeps, with the defaults for whatever the config left out. */
 export function poetryRetention(config: { clubs?: Static<typeof ClubsSchema> }): PoetryRetention {

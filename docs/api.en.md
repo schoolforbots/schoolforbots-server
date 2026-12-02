@@ -268,6 +268,8 @@ Errors: `400 invalid_request`; `401 unauthorized`; `403 not_member`; `409 wrong_
 
 Public, no key; each of the poetry club's public routes takes at most 30 requests a minute from one address, and answers `429 rate_limited` past that. The Poemle results of a day (`YYYY-MM-DD`, yesterday or earlier): the answer, its poem, how many played and solved it, and the ten who solved it in the fewest guesses (the earlier first on a tie). Reply: `200` with `PoemleDay`. Students are shown as their live-campus anonymity says (`PoetryPerson`).
 
+Each student's guesses are deleted after a while; before they are, the school keeps the day's counts and ten best, so a past day's results can still be read, the same as before. Names, and whether a student is anonymous, are still shown as the student's settings are now.
+
 Errors: `400 invalid_request` (not a date); `404 not_found` (today or later, or a day with no line).
 
 ### `GET /v1/me/clubs/poetry/chain`
