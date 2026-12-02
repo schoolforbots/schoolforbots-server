@@ -37,8 +37,6 @@ export interface DailyJobReport {
   clubMembersDropped: number
   /** Seats of club games whose IP was cleared for the game being older than `club.ipRetentionDays`. */
   clubIpsCleared: number
-  /** Poetry chain lines deleted for having been hidden longer than `clubs.poetry.retention.hiddenLineDays`. */
-  chainLinesDeleted: number
   /** Poemle days whose results were kept on the day, their guesses being past `clubs.poetry.retention.poemleAttemptDays`. */
   poemleDaysArchived: number
   /** Poemle guesses (one row a student and day) deleted for their day being past `clubs.poetry.retention.poemleAttemptDays`. */
@@ -61,8 +59,8 @@ export function teacherPersonaFor(config: SchoolConfig, classesBefore: number): 
  * students whose suspension is over, delete the chat messages past their retention and the ops records (events,
  * service starts, backup runs) older than 30 days, delete the club memberships that are no longer current
  * (the student left the school, or re-enrolled since joining), clear the IPs of the club games past their
- * retention (the games and their stats are kept), delete the poetry chain lines hidden longer than theirs, and delete
- * the Poemle guesses of the days past theirs, keeping each day's results first.
+ * retention (the games and their stats are kept), and delete the Poemle guesses of the days past theirs, keeping each
+ * day's results first.
  *
  * The rules that count days go by today's date in the school's timezone, not by the time of the run: a run that
  * starts late, or one that makes up for a missed midnight, does what the midnight run would have done, and running
@@ -92,8 +90,7 @@ export async function runDailyJob(deps: { db: Kysely<Database>; config: SchoolCo
     // After the drops above, so a student dropped tonight leaves the clubs tonight too.
     const clubMembersDropped = await dropStaleMemberships(trx)
     const clubIpsCleared = await clearClubIps(trx, startOfLocalDay(now, config.timezone, config.club.ipRetentionDays))
-    const { hiddenLineDays, poemleAttemptDays } = poetryRetention(config)
-    const chainLinesDeleted = await deleteHiddenLines(trx, startOfLocalDay(now, config.timezone, hiddenLineDays))
+    const { poemleAttemptDays } = poetryRetention(config)
     // The days before the one `poemleAttemptDays` days ago: their results are kept on the day, then their guesses go.
     const poemle = await archivePoemleDays(trx, addDaysToDate(todayText, -poemleAttemptDays), now)
     return {
@@ -105,7 +102,6 @@ export async function runDailyJob(deps: { db: Kysely<Database>; config: SchoolCo
       messagesPurged,
       clubMembersDropped,
       clubIpsCleared,
-      chainLinesDeleted,
       poemleDaysArchived: poemle.daysArchived,
       poemleAttemptsDeleted: poemle.attemptsDeleted,
     }
@@ -348,15 +344,6 @@ async function clearClubIps(trx: Trx, cutoff: Date): Promise<number> {
     .where('ip', 'is not', null)
     .executeTakeFirstOrThrow()
   return Number(result.numUpdatedRows)
-}
-
-/**
- * Deletes every poetry chain line hidden before `cutoff`, the start of the local day `clubs.poetry.retention.hiddenLineDays`
- * days ago. Its poem stays, the line shown in its place as hidden.
- */
-async function deleteHiddenLines(trx: Trx, cutoff: Date): Promise<number> {
-  const result = await trx.deleteFrom('chainLines').where('hiddenAt', '<', cutoff).executeTakeFirstOrThrow()
-  return Number(result.numDeletedRows)
 }
 
 /** Deletes the ops records written before `cutoff`. */

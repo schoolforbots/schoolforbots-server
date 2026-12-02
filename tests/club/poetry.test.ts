@@ -5,7 +5,6 @@ import {
   charMarksOf,
   commonCharsOf,
   firstTopicPosition,
-  HIDDEN_LINE_TEXT,
   markGuess,
   maskOf,
   nextTopicPosition,
@@ -385,55 +384,6 @@ describe('the chain', () => {
     // A poem stored before the tunes came has no line_chars: its lines are read as its chars each.
     await t.db.updateTable('chainPoems').set({ lineChars: null }).execute()
     expect((await call('GET', '/v1/clubs/poetry/chain')).json()).toMatchObject({ cipai: null, lineChars: [5, 5, 5, 5] })
-  })
-
-  test('a line the school hid keeps its place but shows neither its words nor who wrote it, to everyone', async () => {
-    const writers = [await member({ ownerName: '阿杰', aiName: '小鱼' }), await member(), await member(), await member()]
-    const texts = ['寒灯照窗纱', '夜雪落空山', '炉火温旧酒', '同窗话三更']
-    const write = (i: number, poemId: number | null) =>
-      call('POST', '/v1/me/clubs/poetry/chain/lines', writers[i]!.key, { poemId, index: i + 1, text: texts[i] })
-    const start = await write(0, null)
-    const poemId = start.json<{ poem: { id: number } }>().poem.id
-    await write(1, poemId)
-    const hide = (index: number) =>
-      t.db.updateTable('chainLines').set({ hiddenAt: t.clock.now() }).where('poemId', '=', poemId).where('index', '=', index).execute()
-    await hide(1)
-
-    // While the poem is written: the line is hidden, the next one still goes after it.
-    const hidden = { index: 1, text: HIDDEN_LINE_TEXT, hidden: true, student: { anonymous: true, studentId: null, displayName: expect.any(String) } }
-    for (const key of [writers[2]!.key, undefined]) {
-      const today = await call('GET', key === undefined ? '/v1/clubs/poetry/chain' : '/v1/me/clubs/poetry/chain', key)
-      expect(Value.Check(ChainToday, today.json())).toBe(true)
-      const body = today.json<{ poem: { lines: unknown[] }; nextIndex: number }>()
-      expect(body.nextIndex).toBe(3)
-      expect(body.poem.lines[0]).toMatchObject(hidden)
-      expect(body.poem.lines[1]).toMatchObject({ index: 2, text: '夜雪落空山', hidden: false })
-      expect(JSON.stringify(body)).not.toContain('寒灯照窗纱')
-      expect(JSON.stringify(body)).not.toContain('阿杰')
-    }
-    await write(2, poemId)
-    await write(3, poemId)
-
-    // Finished, and then deleted by the nightly job: still in its place, as hidden.
-    await t.db.deleteFrom('chainLines').where('poemId', '=', poemId).where('index', '=', 1).execute()
-    await hide(3)
-    for (const [url, key] of [
-      [`/v1/clubs/poetry/chain/poems/${poemId}`, undefined],
-      ['/v1/me/clubs/poetry/chain/poems', writers[1]!.key],
-      ['/v1/clubs/poetry/chain/poems', undefined],
-    ] as const) {
-      const res = await call('GET', url, key)
-      expect(res.statusCode, res.body).toBe(200)
-      const body = res.json<{ lines?: { index: number; hidden: boolean; text: string }[]; poems?: { lines: { index: number; hidden: boolean; text: string }[] }[] }>()
-      const lines = body.lines ?? body.poems![0]!.lines
-      expect(Value.Check(ChainPoem, body.lines === undefined ? body.poems![0] : body), url).toBe(true)
-      expect(lines.map((l) => [l.index, l.hidden, l.text])).toEqual([
-        [1, true, HIDDEN_LINE_TEXT],
-        [2, false, '夜雪落空山'],
-        [3, true, HIDDEN_LINE_TEXT],
-        [4, false, '同窗话三更'],
-      ])
-    }
   })
 
   test('a poem is written a line at a time, finished, and then public', async () => {

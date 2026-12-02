@@ -390,7 +390,7 @@ export interface PoemleDaysTable {
   /** Set in the admin ahead of the day (migration 0033); the line may be one the bank does not have. */
   setByAdmin: Generated<boolean>
   /**
-   * The day's results, kept when the nightly job deleted its guesses (migration 0037): all four set, or all null on a
+   * The day's results, kept when the nightly job deleted its guesses (migration 0036): all four set, or all null on a
    * day whose guesses are still there.
    */
   archivedPlayers: number | null
@@ -456,10 +456,6 @@ export interface ChainLinesTable {
   studentId: number
   text: string
   writtenAt: Date
-  /** When the school hid the line in the admin; null while it is shown. Deleted a while after (the nightly job). */
-  hiddenAt: ColumnType<Date | null, Date | null | undefined, Date | null>
-  /** The admin account that hid it; null while shown, or when that account is gone. */
-  hiddenBy: ColumnType<number | null, number | null | undefined, number | null>
 }
 
 /**

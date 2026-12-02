@@ -28,13 +28,13 @@ async function dayColumns() {
   return tables.find((x) => x.name === 'poemle_days')?.columns ?? []
 }
 
-/** A day's line as a version from before 0037 writes it, naming none of the new columns. */
+/** A day's line as a version from before 0036 writes it, naming none of the new columns. */
 const oldDay = (date: string) =>
   sql`insert into poemle_days (date, sentence, answer, title, author, created_at)
       values (${date}, '白日依山尽，黄河入海流', '白日依山尽黄河入海流', '登鹳雀楼', '王之涣', now())`.execute(t.db)
 
-test('0037 gives the Poemle days nullable columns for their kept results, which an older version need not write, and can be undone and applied again', async () => {
-  await migrateOk(migrator.migrateTo('0036_chain_line_hidden'))
+test('0036 gives the Poemle days nullable columns for their kept results, which an older version need not write, and can be undone and applied again', async () => {
+  await migrateOk(migrator.migrateTo('0035_admin_actions'))
   await oldDay('2026-08-01')
 
   await migrateOk(migrator.migrateToLatest())
@@ -56,7 +56,7 @@ test('0037 gives the Poemle days nullable columns for their kept results, which 
     .where('date', '=', '2026-08-01')
     .execute()
 
-  await migrateOk(migrator.migrateTo('0036_chain_line_hidden'))
+  await migrateOk(migrator.migrateTo('0035_admin_actions'))
   expect((await dayColumns()).map((c) => c.name)).not.toContain('archived_at')
   await migrateOk(migrator.migrateToLatest())
   expect((await dayColumns()).map((c) => c.name)).toContain('archived_at')

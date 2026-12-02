@@ -100,17 +100,10 @@ const Cipai = Type.Union([Type.String(), Type.Null()])
 /** How many characters each line has, in order: for a poem, `chars` on every line. */
 const LineChars = Type.Array(PositiveInteger)
 
-/**
- * A line of a chain poem, without punctuation (a reader puts `，` after odd lines and `。` after even ones). A line the
- * school hid (`hidden`) keeps its place in the poem, but neither its words nor who wrote it: `text` is a fixed note
- * and `student` an anonymous one, the same for every reader; once it is deleted, a while after it was hidden, it is
- * still shown so, `writtenAt` then being the time of the line before it (or the poem's start). Left out, the line is
- * not hidden.
- */
+/** A line of a chain poem, without punctuation (a reader puts `，` after odd lines and `。` after even ones). */
 export const ChainLine = Type.Object({
   index: PositiveInteger,
   text: Type.String(),
-  hidden: Type.Optional(Type.Boolean()),
   student: PoetryPerson,
   writtenAt: DateTime,
 })

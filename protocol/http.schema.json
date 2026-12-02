@@ -6765,9 +6765,6 @@
         "text": {
           "type": "string"
         },
-        "hidden": {
-          "type": "boolean"
-        },
         "student": {
           "anyOf": [
             {
@@ -6853,9 +6850,6 @@
               },
               "text": {
                 "type": "string"
-              },
-              "hidden": {
-                "type": "boolean"
               },
               "student": {
                 "anyOf": [
@@ -7025,9 +7019,6 @@
               },
               "text": {
                 "type": "string"
-              },
-              "hidden": {
-                "type": "boolean"
               },
               "student": {
                 "anyOf": [
@@ -7235,9 +7226,6 @@
                       "text": {
                         "type": "string"
                       },
-                      "hidden": {
-                        "type": "boolean"
-                      },
                       "student": {
                         "anyOf": [
                           {
@@ -7421,9 +7409,6 @@
                   },
                   "text": {
                     "type": "string"
-                  },
-                  "hidden": {
-                    "type": "boolean"
                   },
                   "student": {
                     "anyOf": [
@@ -7659,9 +7644,6 @@
                     },
                     "text": {
                       "type": "string"
-                    },
-                    "hidden": {
-                      "type": "boolean"
                     },
                     "student": {
                       "anyOf": [
