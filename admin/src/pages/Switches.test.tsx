@@ -180,7 +180,8 @@ describe('the switches page', () => {
     await user.click(dialog.getByRole('button', { name: '打开' }))
 
     expect(await dialog.findByRole('alert')).toHaveTextContent('服务器正忙。')
-    expect(row('第二层·审查同学').getByText('现在关着')).toBeInTheDocument()
+    // The dialog is still open, so the page under it is hidden from screen readers.
+    expect(within(screen.getByRole('region', { name: '第二层·审查同学', hidden: true })).getByText('现在关着')).toBeInTheDocument()
   })
 
   describe('maintenance', () => {

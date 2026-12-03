@@ -7,6 +7,7 @@ import {
   type InputHTMLAttributes,
   type KeyboardEvent,
   type MouseEventHandler,
+  type PointerEvent,
   type ReactNode,
   type Ref,
   type TextareaHTMLAttributes,
@@ -16,15 +17,17 @@ import { Badge as BadgeBase } from './components/ui/badge.js'
 import { Button as ButtonBase } from './components/ui/button.js'
 import { Card as CardBase, cardSurface, CardAction, CardDescription, CardHeader, CardTitle } from './components/ui/card.js'
 import { Checkbox as CheckboxBase } from './components/ui/checkbox.js'
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from './components/ui/dialog.js'
 import { Input as InputBase } from './components/ui/input.js'
+import { Popover, PopoverAnchor, PopoverContent } from './components/ui/popover.js'
 import { RadioGroup as RadioGroupBase, RadioGroupButton, RadioGroupItem, RadioGroupRoot } from './components/ui/radio-group.js'
 import { Textarea as TextareaBase } from './components/ui/textarea.js'
 import { cn } from './lib/utils.js'
 
 // The controls and the building blocks of the pages. The controls are shadcn/ui's (components/ui/, Radix underneath
 // for the checkbox and the radios), wrapped here in the props the pages were written with, so the keyboard, screen
-// readers and the tests see buttons, fields, checkboxes and radios as they are. The dialog and the tip are still drawn
-// here.
+// readers and the tests see buttons, fields, checkboxes and radios as they are; the dialog and the tip are its Dialog
+// and Popover.
 
 const cx = cn
 
@@ -294,11 +297,10 @@ export function Segmented<T extends string | number>({
   )
 }
 
-const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
-
 /**
- * A dialog over the page. Tab stays inside it, Esc calls `onCancel`, and when it closes the focus goes back to what
- * had it before, unless the page has already put it somewhere.
+ * A dialog over the page (components/ui/dialog.tsx): Tab stays inside it, Esc calls `onCancel`, a click beside it does
+ * nothing (what was typed in it is not lost), and when it closes the focus goes back to what had it before, unless the
+ * page has already put it somewhere. It opens on itself, unless what is in it takes the focus as it appears.
  */
 export function Modal({
   open,
@@ -313,105 +315,37 @@ export function Modal({
   title: ReactNode
   footer?: ReactNode
   onCancel: () => void
+  /** Called once it is open, before it would take the focus itself: it may put the focus inside. */
   afterOpenChange?: (opened: boolean) => void
   children?: ReactNode
   /** A Tailwind max-width class. */
   width?: string
-  closable?: boolean
-  maskClosable?: boolean
-  destroyOnHidden?: boolean
 }) {
   if (!open) return null
   return (
-    <ModalOpen title={title} footer={footer} onCancel={onCancel} afterOpenChange={afterOpenChange} width={width}>
-      {children}
-    </ModalOpen>
+    <Dialog onClose={onCancel}>
+      <DialogContent
+        className={width}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          ;(event.currentTarget as HTMLElement).focus()
+        }}
+      >
+        <Opened afterOpenChange={afterOpenChange} />
+        <div className="p-6">
+          <DialogTitle>{title}</DialogTitle>
+          <div className="mt-3 text-sm text-gray-700">{children}</div>
+        </div>
+        {footer !== undefined && <DialogFooter>{footer}</DialogFooter>}
+      </DialogContent>
+    </Dialog>
   )
 }
 
-function ModalOpen({
-  title,
-  footer,
-  onCancel,
-  afterOpenChange,
-  children,
-  width,
-}: {
-  title: ReactNode
-  footer?: ReactNode
-  onCancel: () => void
-  afterOpenChange?: (opened: boolean) => void
-  children?: ReactNode
-  width: string
-}) {
-  const panel = useRef<HTMLDivElement>(null)
-  const titleId = useId()
-
-  // Before the dialog's own content moves the focus in (its effects run after this), note where it was.
-  useLayoutEffect(() => {
-    const before = document.activeElement as HTMLElement | null
-    return () => {
-      const now = document.activeElement
-      const lost = now === null || now === document.body || (panel.current?.contains(now) ?? false)
-      if (lost && before?.isConnected) before.focus()
-    }
-  }, [])
-
-  useEffect(() => {
-    const box = panel.current
-    if (box !== null && !box.contains(document.activeElement)) box.focus()
-    afterOpenChange?.(true)
-  }, [])
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape' && !event.defaultPrevented) {
-      event.stopPropagation()
-      onCancel()
-      return
-    }
-    if (event.key !== 'Tab' || panel.current === null) return
-    const stops = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
-    if (stops.length === 0) {
-      event.preventDefault()
-      return
-    }
-    const first = stops[0]
-    const last = stops[stops.length - 1]
-    if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) {
-      event.preventDefault()
-      last?.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first?.focus()
-    }
-  }
-
-  return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-gray-900/50 p-4">
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onKeyDown={onKeyDown}
-        className={cx('ui-dialog w-full rounded-lg bg-white shadow-lg outline-none', width)}
-      >
-        <div className="p-6">
-          <h2 id={titleId} className="text-lg font-bold text-gray-900">
-            {title}
-          </h2>
-          <div className="mt-3 text-sm text-gray-700">{children}</div>
-        </div>
-        {footer !== undefined && (
-          <div className="flex flex-wrap justify-end gap-2 rounded-b-lg border-t border-gray-200 bg-gray-50 px-6 py-4">
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body,
-  )
+/** Tells the dialog's owner it is open, as its content appears (before the dialog would focus itself). */
+function Opened({ afterOpenChange }: { afterOpenChange?: (opened: boolean) => void }) {
+  useEffect(() => afterOpenChange?.(true), [])
+  return null
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -419,57 +353,80 @@ function ModalOpen({
 
 /** A white card, `rounded-lg border border-gray-200 bg-white p-5`, with its title and its actions on one line. */
 /**
- * An explanation kept out of the way: a small 「?」 beside what it explains, and the words in a box that opens while the
- * pointer is over it or the keyboard is on it, and closes with Escape. The words stay in the page (hidden until then),
- * so the button reads them out as its description. Only for explanations: what has to be done stays on the page.
+ * An explanation kept out of the way: a small 「?」 beside what it explains, and the words in a popover
+ * (components/ui/popover.tsx). It opens while the pointer is over the 「?」, while the keyboard is on it, and on a click
+ * or a tap, which keeps it open until the next one; Esc or a click anywhere else closes it. The words are also in the
+ * page out of sight, so the button reads them out as its description, open or not. Only for explanations: what has to
+ * be done stays on the page.
  */
 export function Tip({ about, children, className }: { about: string; children: ReactNode; className?: string }) {
   const tipId = useId()
   const [open, setOpen] = useState(false)
-  const box = useRef<HTMLSpanElement>(null)
-  // Open, the box is moved back inside the window when it would stick out at a side (a 「?」 near a phone's edge).
-  useLayoutEffect(() => {
-    const element = box.current
-    if (!open || element === null) return
-    element.style.marginLeft = '0px'
-    const rect = element.getBoundingClientRect()
-    const room = document.documentElement.clientWidth - 8
-    const shift = rect.left < 8 ? 8 - rect.left : rect.right > room ? room - rect.right : 0
-    element.style.marginLeft = `${shift}px`
-  }, [open])
+  // Opened by a click, a tap or Enter: it stays open when the pointer or the focus leaves.
+  const [kept, setKept] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const leaving = useRef<number>(undefined)
+  const stay = () => window.clearTimeout(leaving.current)
+  const show = () => (stay(), setOpen(true))
+  const hide = () => {
+    stay()
+    setOpen(false)
+    setKept(false)
+  }
+  // The pointer may cross the gap between the 「?」 and the box without closing it.
+  const leave = () => {
+    stay()
+    if (!kept) leaving.current = window.setTimeout(hide, 120)
+  }
+  useEffect(() => stay, [])
+  const mouse = (event: PointerEvent<HTMLElement>) => event.pointerType === 'mouse'
+
   return (
-    <span
-      className={cx('relative inline-flex align-middle', className)}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-    >
-      <button
-        type="button"
-        aria-label={`${about}的说明`}
-        aria-describedby={tipId}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') setOpen(false)
+    <Popover open={open} onOpenChange={(next) => (next ? show() : hide())}>
+      <span className={cx('inline-flex align-middle', className)}>
+        <PopoverAnchor asChild>
+          <button
+            ref={button}
+            type="button"
+            aria-label={`${about}的说明`}
+            aria-describedby={tipId}
+            aria-expanded={open}
+            onPointerEnter={(event) => mouse(event) && show()}
+            onPointerLeave={(event) => mouse(event) && leave()}
+            onFocus={(event) => event.currentTarget.matches(':focus-visible') && show()}
+            onBlur={() => kept || hide()}
+            onClick={() => {
+              if (open && kept) hide()
+              else {
+                show()
+                setKept(true)
+              }
+            }}
+            className="grid size-5 place-content-center rounded-full border border-gray-300 bg-card text-xs font-semibold text-gray-600 hover:border-accent hover:text-accent-dark aria-expanded:border-accent aria-expanded:text-accent-dark"
+          >
+            ?
+          </button>
+        </PopoverAnchor>
+        <span id={tipId} className="visually-hidden">
+          {children}
+        </span>
+      </span>
+      {/* The same words, seen: hidden from screen readers, which have them as the button's description. */}
+      <PopoverContent
+        aria-hidden="true"
+        role={undefined}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onInteractOutside={(event) => {
+          if (button.current?.contains(event.target as Node)) event.preventDefault()
         }}
-        className="grid size-5 place-content-center rounded-full border border-gray-300 bg-white text-xs font-semibold text-gray-600 hover:border-accent hover:text-accent-dark"
-      >
-        ?
-      </button>
-      {/* Closed, the words are only read out: hidden boxes would make a narrow page wider than the window. */}
-      <span
-        ref={box}
-        id={tipId}
-        role="tooltip"
-        className={
-          open
-            ? 'absolute top-full left-1/2 z-30 mt-2 w-72 max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-lg border border-gray-200 bg-white p-3 text-left text-xs leading-relaxed font-normal text-gray-600 shadow-lg shadow-gray-900/15'
-            : 'visually-hidden'
-        }
+        onPointerEnter={(event) => mouse(event) && stay()}
+        onPointerLeave={(event) => mouse(event) && leave()}
+        className="text-left text-xs leading-relaxed font-normal text-gray-600"
       >
         {children}
-      </span>
-    </span>
+      </PopoverContent>
+    </Popover>
   )
 }
 

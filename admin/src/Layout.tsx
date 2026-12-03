@@ -5,13 +5,14 @@ import { GROUPS, MOVED, pagesFor, ROLE_NAMES, type AdminPage } from './pages.js'
 import { navigate, routePath, useRoute } from './route.js'
 import { Badge, Button, PAGE_ACTIONS_ID, Tip } from './ui.js'
 import { cardSurface } from './components/ui/card.js'
+import { Dialog, DialogTitle, SheetContent } from './components/ui/dialog.js'
 import { cn } from './lib/utils.js'
 
 // The frame of the admin pages, after HyperUI's analytics dashboard template: the school's name and the pages down a
 // navy sidebar, in their groups (`pages.tsx`), the open one in teal, the account and logging out at its foot; on the
 // right, a header with the page's name and its main actions (PageActions), and the page itself on the light grey.
-// Narrower than `WIDE`, the sidebar opens from a menu button at the top; on a phone, a page that changes things says
-// to open it on a computer. The open page is in the address (`route.ts`).
+// Narrower than `WIDE`, the sidebar slides in from the left as a sheet (components/ui/dialog.tsx), opened by a menu
+// button at the top; on a phone, a page that changes things says to open it on a computer. The open page is in the address (`route.ts`).
 
 /** The school's name, at the top of the navy sidebar (`onNavy`) and over the login card. */
 export function Brand({ onNavy = false }: { onNavy?: boolean }) {
@@ -161,7 +162,7 @@ export function Layout({ onLoggedOut, account = ADMIN }: { onLoggedOut: () => vo
         <Brand onNavy />
         <Nav pages={pages} current={shown?.key ?? ''} badges={{ review: reviewBadge }} onOpen={() => setMenuOpen(false)} />
       </div>
-      <div className="sticky inset-x-0 bottom-0 border-t border-gray-800 bg-gray-900 p-4">
+      <div className="sticky inset-x-0 bottom-0 mt-auto border-t border-gray-800 bg-gray-900 p-4">
         <div className="flex items-center gap-2">
           <span aria-hidden="true" className="grid size-10 shrink-0 place-content-center rounded-full bg-accent text-sm font-semibold text-white uppercase">
             {account.name.slice(0, 1)}
@@ -199,22 +200,17 @@ export function Layout({ onLoggedOut, account = ADMIN }: { onLoggedOut: () => vo
         </aside>
       ) : (
         menuOpen && (
-          <div
-            className="fixed inset-0 z-40 bg-gray-900/50"
-            onClick={() => setMenuOpen(false)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') setMenuOpen(false)
-            }}
-          >
-            <aside
-              id="menu"
-              aria-label="菜单"
-              className="flex h-full w-64 max-w-[80vw] flex-col justify-between overflow-y-auto nav-dark bg-gray-900"
-              onClick={(event) => event.stopPropagation()}
-            >
+          <Dialog onClose={() => setMenuOpen(false)}>
+            <SheetContent id="menu" className="overflow-y-auto nav-dark bg-gray-900">
+              <div className="flex items-center justify-between gap-2 px-4 pt-3">
+                <DialogTitle className="text-sm font-semibold text-white">菜单</DialogTitle>
+                <Button size="small" onClick={() => setMenuOpen(false)}>
+                  关闭菜单
+                </Button>
+              </div>
               {sidebar}
-            </aside>
-          </div>
+            </SheetContent>
+          </Dialog>
         )
       )}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -222,8 +218,8 @@ export function Layout({ onLoggedOut, account = ADMIN }: { onLoggedOut: () => vo
         <div className={wide ? undefined : 'sticky top-0 z-30 shadow-sm'}>
           {!wide && (
             <div className="flex items-center gap-3 bg-gray-900 px-4 py-2">
-              <Button size="small" aria-expanded={menuOpen} aria-controls="menu" onClick={() => setMenuOpen((open) => !open)}>
-                {menuOpen ? '关闭菜单' : '菜单'}
+              <Button size="small" aria-expanded={menuOpen} aria-controls="menu" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}>
+                菜单
               </Button>
               <span className="text-sm font-semibold text-white">机器人网校 · 后台</span>
             </div>

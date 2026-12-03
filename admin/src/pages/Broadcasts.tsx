@@ -11,6 +11,7 @@ import {
   request,
   useLoad,
   withdrawBroadcast,
+  type Loaded,
   type ApiError,
   type BroadcastClass,
   type BroadcastContent,
@@ -20,7 +21,7 @@ import {
   type Slot,
 } from '../api.js'
 import { Confirm } from '../components/Confirm.js'
-import { Empty, Failed, Loading } from '../components/States.js'
+import { Empty, Failed, Loading, Reading } from '../components/States.js'
 import { useFocusOnMount } from '../focus.js'
 import {
   BROADCAST_IMPORTANCE_NAMES,
@@ -77,8 +78,8 @@ function BroadcastEditor({
 }: {
   /** Null for a new broadcast. */
   initial: BroadcastView | null
-  /** The classes that can be picked; undefined while they are read. */
-  classes: BroadcastClass[] | undefined
+  /** The classes that can be picked, as they are read. */
+  classes: Loaded<{ classes: BroadcastClass[] }>
   dirtyRef: { current: boolean }
   onChanged: () => void
   onDeleted: () => void
@@ -115,7 +116,9 @@ function BroadcastEditor({
       : readTime('截止时间', expires, zone)
 
   // The classes picked, as they are known: those of the broadcast, and those in the list.
-  const known = new Map<number, BroadcastClass>([...(initial?.classes ?? []), ...(classes ?? [])].map((c) => [c.id, c]))
+  const known = new Map<number, BroadcastClass>(
+    [...(initial?.classes ?? []), ...(classes.data?.classes ?? [])].map((c) => [c.id, c]),
+  )
   const pickedClasses = classIds.flatMap((id) => known.get(id) ?? [])
 
   const sameList = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((v, i) => v === b[i])
@@ -320,13 +323,20 @@ function BroadcastEditor({
             {scope === 'classes' && (
               <fieldset>
                 <legend className={LABEL}>班级</legend>
-                {classes === undefined ? (
-                  <p className="mt-1 text-sm text-gray-600">正在读取班级……</p>
-                ) : classes.length === 0 ? (
+                {classes.data === undefined && classes.error !== undefined ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-red-800" role="alert">
+                    <p>没能读取班级。{classes.error.message}</p>
+                    <Button size="small" onClick={classes.reload}>
+                      重新读取
+                    </Button>
+                  </div>
+                ) : classes.data === undefined ? (
+                  <Reading className="mt-1 text-sm text-gray-600">正在读取班级……</Reading>
+                ) : classes.data.classes.length === 0 ? (
                   <p className="mt-1 text-sm text-gray-600">还没有班级。</p>
                 ) : (
                   <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {classes.map((c) => (
+                    {classes.data.classes.map((c) => (
                       <Checkbox
                         key={c.id}
                         checked={classIds.includes(c.id)}
@@ -336,7 +346,7 @@ function BroadcastEditor({
                               list,
                               c.id,
                               event.target.checked,
-                              classes.map((one) => one.id),
+                              (classes.data?.classes ?? []).map((one) => one.id),
                             ),
                           )
                         }
@@ -547,7 +557,7 @@ export function Broadcasts() {
         <BroadcastEditor
           key={open.n}
           initial={open.broadcast}
-          classes={classes.data?.classes}
+          classes={classes}
           onChanged={read.reload}
           dirtyRef={dirty}
           onDeleted={() => {

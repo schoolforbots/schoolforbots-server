@@ -72,9 +72,6 @@ export function PasteDialog({
       open
       width="max-w-2xl"
       title={title}
-      closable={false}
-      maskClosable={false}
-      destroyOnHidden
       // The box is the reason the dialog is open: start there.
       afterOpenChange={(opened) => opened && box.current?.focus()}
       onCancel={onClose}

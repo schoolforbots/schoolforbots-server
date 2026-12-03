@@ -11,7 +11,7 @@ import {
   type StatsDays,
 } from '../api.js'
 import { LineChart, type Marker, type Series } from '../components/LineChart.js'
-import { Empty, Failed, Loading } from '../components/States.js'
+import { Empty, Failed, Loading, Reading } from '../components/States.js'
 import { CELL, DataTable, NUM, NumberTable, ROW_HEAD } from '../components/Tables.js'
 import {
   BLOCK_NAMES,
@@ -576,9 +576,9 @@ export function Data({ view }: { view: DataView }) {
           />
         </div>
         {stats.loading && (
-          <p className="mt-2 text-sm text-gray-600" role="status">
+          <Reading className="mt-2 text-sm text-gray-600">
             正在读取最近 {days} 天的数据，下面先留着最近 {shown} 天的。
-          </p>
+          </Reading>
         )}
         <div className="mt-4">
           {stats.error !== undefined ? (

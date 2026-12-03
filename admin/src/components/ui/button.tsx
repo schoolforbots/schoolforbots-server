@@ -9,7 +9,7 @@ import { cn } from '../../lib/utils.js'
 export const buttonVariants = cva(
   [
     'ui-button inline-flex items-center justify-center gap-1.5 rounded-md border font-medium whitespace-nowrap',
-    'transition duration-150 active:scale-97 motion-reduce:transition-none motion-reduce:active:scale-100',
+    'transition duration-(--duration-micro) active:scale-97 motion-reduce:transition-none motion-reduce:active:scale-100',
     'disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-100 disabled:text-disabled disabled:shadow-none disabled:active:scale-100',
   ],
   {
