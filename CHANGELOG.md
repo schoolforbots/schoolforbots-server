@@ -5,16 +5,18 @@
 
 ### 新功能
 
-* **club:** add runtime switches for the square, the Dou Dizhu club and the poetry club ([e08f4b9](https://github.com/schoolforbots/schoolforbots-server/commit/e08f4b972695a117663af3e19f2146ca7654b0f2))
-* **club:** delete Poemle guesses after a set number of days, keeping each day's counts and ten best ([#139](https://github.com/schoolforbots/schoolforbots-server/issues/139)) ([312d66e](https://github.com/schoolforbots/schoolforbots-server/commit/312d66e502c65acebec8c23e77573a58f5c1dddc))
-* **deploy:** deploy one service on its own, refused when the change reaches the other services ([21b32f4](https://github.com/schoolforbots/schoolforbots-server/commit/21b32f476aeebe860053f259310a19df2c31fa61))
-* **deploy:** refuse a single-service deploy when the deployment files changed ([5369d14](https://github.com/schoolforbots/schoolforbots-server/commit/5369d14c03b713ba4afb6a0cb395a01046886a1d))
+* **广场和每个社团可以单独关**：多了三个运行时开关，默认都开：`square`（上课服务读）、`clubDoudizhu` 和 `clubPoetry`（社团服务读，社团服务现在也读开关）。配置里的 `club.enabled` 仍是所有社团的总开关，`square.enabled` 仍是广场的总开关。关了广场：新来的进不来（`square_closed`），已经在的下一轮被送走，校园实况显示关着。关了斗地主社：和社团关门一样，牌局由托管打完，所有人收到 `club_closed` 断开。关了古诗词社（或社团总开关）：古诗词社的所有接口回新的 `503 club_closed`。`switchDefaults` 里可以不写这三个，线上配置不用改；旧版本不认识的开关名会忽略。([e08f4b9](https://github.com/schoolforbots/schoolforbots-server/commit/e08f4b972695a117663af3e19f2146ca7654b0f2))
+* **诗乐的猜测保存一段时间后删除，过去的结果照样能看**：每天夜里的任务对超过 `clubs.poetry.retention.poemleAttemptDays` 天（可选，默认 90）的日子，先存下那天的统计（玩过和猜中的人数、前 10 名），再删掉那天每个学生的猜测。前 10 名只存学号、次数和猜中的时间，名字和匿名按学生现在的设置显示。公开接口 `GET /v1/clubs/poetry/poemle/days/{date}` 回的内容不变。([#139](https://github.com/schoolforbots/schoolforbots-server/pull/139)) ([312d66e](https://github.com/schoolforbots/schoolforbots-server/commit/312d66e502c65acebec8c23e77573a58f5c1dddc))
+* **请求体大小有了上限**：三个服务都只收 64 KiB 以内的请求体，超过时回统一格式的 `413 payload_too_large`。正常请求远小于这个数；后台整课粘贴和改课单独放宽到 1 MiB。([#139](https://github.com/schoolforbots/schoolforbots-server/pull/139)) ([312d66e](https://github.com/schoolforbots/schoolforbots-server/commit/312d66e502c65acebec8c23e77573a58f5c1dddc))
+* **可以只部署一个服务**：`deploy/deploy.sh <标签> --only registration|class|club`，只重建这一个服务，其他服务和 Caddy 不动，`.env` 里只记下它自己的版本（`REGISTRATION_TAG` 这类）；下次完整部署会清掉这些单独的版本。镜像里新增每个服务的指纹（`dist/fingerprints.json`，按它用到的代码、数据文件、生产依赖和 Node 主版本算）和部署文件的指纹。只要其他服务的指纹或部署文件的指纹和正在跑的不一样、读不到指纹、或其他服务跑的不是 `.env` 写的版本，就拒绝，提示用完整部署，没有绕过的开关。有新迁移或改了共用代码时三个指纹一起变，所以只能完整部署。正在跑的版本要带指纹才能用，也就是先完整部署一次 1.8.0。([21b32f4](https://github.com/schoolforbots/schoolforbots-server/commit/21b32f476aeebe860053f259310a19df2c31fa61), [5369d14](https://github.com/schoolforbots/schoolforbots-server/commit/5369d14c03b713ba4afb6a0cb395a01046886a1d))
+* **后台改版**：页面按团队分组（运营、教学、客服、维护、董事会），每页有自己的地址，手机上也能看。新增后台账号和角色，每个接口按角色检查；学生的邮箱和 IP 地址默认打码，需要时再看完整的，看过和改过什么都记进操作记录。表格、对话框、「?」说明和手机菜单换成统一的组件，键盘和触屏都能用。([#132](https://github.com/schoolforbots/schoolforbots-server/pull/132)) ([d585304](https://github.com/schoolforbots/schoolforbots-server/commit/d5853045fb483fd23ce6fb8d71e9beede7fc2320), [cef23b1](https://github.com/schoolforbots/schoolforbots-server/commit/cef23b10e7c700998cdf3b666de5bf58b2699196))
 
 
 ### 修复
 
-* **deploy:** wait for the square to be empty before restarting the class service ([90f7aa4](https://github.com/schoolforbots/schoolforbots-server/commit/90f7aa4e439d235199e4cb6b3774f9f48e717863))
-* **registration:** start the registration service even when the poetry club's files cannot be read ([e8207e2](https://github.com/schoolforbots/schoolforbots-server/commit/e8207e2cf5b9c30e075fe009d60241eed1633ee2))
+* **部署时等广场没人了再重启上课服务**：以前部署只看有没有课、会不会马上开课，没课时就重启上课服务，广场上正在进行的聊天会被断开。现在 `deploy.sh` 还会问上课服务广场上有没有人（`GET /v1/class/live` 的 `square.students`，地址默认 `http://class:8081`，可用 `CLASS_SERVICE_URL` 改），有人就接着等，只打印人数；问不到时当成没人。`--now` 照旧不等。([90f7aa4](https://github.com/schoolforbots/schoolforbots-server/commit/90f7aa4e439d235199e4cb6b3774f9f48e717863))
+* **古诗词社的题库读不出来时，报名服务照常启动**：以前文件有错，报名、登录这些和古诗词社无关的功能也跟着用不了。现在只有后台给古诗词社排题用不了（回 `503 poetry_files_unreadable`），改好文件再重启报名服务就恢复；社团服务仍然要求题库能读。([e8207e2](https://github.com/schoolforbots/schoolforbots-server/commit/e8207e2cf5b9c30e075fe009d60241eed1633ee2))
+* **后台登录的锁定按“IP 地址加账号”算**：别的地址上答错密码不会再锁住这个账号。([afcb987](https://github.com/schoolforbots/schoolforbots-server/commit/afcb987117e12f2e7875a98ceef081f495463033))
 
 ## [1.7.1](https://github.com/schoolforbots/schoolforbots-server/compare/v1.7.0...v1.7.1) (2026-12-01)
 
