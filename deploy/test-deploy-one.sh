@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks deploy.sh --only (one service on its own) against a stand-in docker: it deploys the service when every other
-# service's fingerprint is the same in the new image, refuses (changing nothing) when one differs, when a fingerprint
-# cannot be read or when another service does not run the image .env names, and a full deploy takes the single tags out
-# of .env again. No Docker needed.
+# service's fingerprint, and the fingerprint of the deployment files in every image running, are the same in the new
+# image; it refuses (changing nothing) when one differs, when a fingerprint cannot be read or when another service does
+# not run the image .env names; and a full deploy takes the single tags out of .env again. No Docker needed.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 work="$(mktemp -d)"
@@ -11,8 +11,9 @@ fail() { echo "test-deploy-one: FAILED: $*" >&2; exit 1; }
 
 mkdir "$work/bin" "$work/fp"
 # The stand-in docker. `compose config` prints the images as compose would interpolate them (the shell's variables
-# first, then .env); the containers run the image named in $work/running/<service> (by default the one .env names);
-# `run ... cat` prints $work/fp/<image, : made _>.json, failing when there is none. Every call is logged.
+# first, then .env); the containers run the image named in $work/running/<service> (by default the one .env names, not
+# counting the shell's variables); `run ... cat` prints $work/fp/<image, : and / made _>.json, failing when there is
+# none (an image ID, sha256:<that name>, names the same file). Every call is logged.
 cat > "$work/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 set -eu
@@ -26,6 +27,12 @@ tag_of() {
   printf '%s' "$v"
 }
 image_named() { printf 'ghcr.io/schoolforbots/server:%s' "$(tag_of "$(echo "$1" | tr a-z A-Z)_TAG")"; }
+# What runs: the tags in .env only, as the deploy has not changed anything yet.
+image_running() {
+  local v
+  v="$(envval "$(echo "$1" | tr a-z A-Z)_TAG")"; [ -n "$v" ] || v="$(envval IMAGE_TAG)"
+  printf 'ghcr.io/schoolforbots/server:%s' "$v"
+}
 id_of() { printf 'sha256:%s' "$(echo "$1" | tr ':/' '__')"; }
 if [ "$1" = compose ]; then
   shift
@@ -56,12 +63,13 @@ fi
 case "$1" in
   inspect)
     s="${*: -1}"; s="${s#container-}"
-    if [ -f "$STUB_DIR/running/$s" ]; then id_of "$(cat "$STUB_DIR/running/$s")"; else id_of "$(image_named "$s")"; fi
+    if [ -f "$STUB_DIR/running/$s" ]; then id_of "$(cat "$STUB_DIR/running/$s")"; else id_of "$(image_running "$s")"; fi
     echo
     ;;
   image) id_of "${*: -1}"; echo ;;
   run)
     image="${*: -2:1}"
+    image="${image#sha256:}"
     f="$STUB_DIR/fp/$(echo "$image" | tr ':/' '__').json"
     [ -f "$f" ] || { echo "cat: /app/dist/fingerprints.json: No such file or directory" >&2; exit 1; }
     cat "$f"
@@ -71,11 +79,12 @@ esac
 STUB
 chmod +x "$work/bin/docker"
 
-# fp <tag> <registration> <class> <club>: the fingerprints in the image of that tag; each hash is the letter repeated.
+# fp <tag> <registration> <class> <club> [<deploy>]: the fingerprints in the image of that tag; each hash is the letter
+# repeated, the deployment files' 9 unless given.
 fp() {
   local h=() c
-  for c in "$2" "$3" "$4"; do h+=("$(printf "%064d" 0 | tr 0 "$c")"); done
-  printf '{\n  "format": 1,\n  "node": "24",\n  "services": {\n    "registration": "%s",\n    "class": "%s",\n    "club": "%s"\n  }\n}\n' \
+  for c in "${5:-9}" "$2" "$3" "$4"; do h+=("$(printf "%064d" 0 | tr 0 "$c")"); done
+  printf '{\n  "format": 1,\n  "node": "24",\n  "deploy": "%s",\n  "services": {\n    "registration": "%s",\n    "class": "%s",\n    "club": "%s"\n  }\n}\n' \
     "${h[@]}" > "$work/fp/ghcr.io_schoolforbots_server_$1.json"
 }
 
@@ -157,7 +166,7 @@ setup 'IMAGE_TAG=v0\n'
 cp "$work/d/.env" "$work/env-before"
 run v2 --only registration
 expect_refused "old image without fingerprints"
-echo "$out" | grep -q 'could not read the fingerprints of ghcr.io/schoolforbots/server:v0' || { echo "$out"; fail "wrong reason"; }
+echo "$out" | grep -q 'could not read the fingerprints of .*server.v0' || { echo "$out"; fail "wrong reason"; }
 
 echo "test-deploy-one: refused when the new image has no fingerprints"
 setup 'IMAGE_TAG=v1\n'
@@ -174,10 +183,40 @@ expect_refused "fingerprints in another format"
 echo "test-deploy-one: refused when a fingerprint is missing"
 setup 'IMAGE_TAG=v1\n'
 cp "$work/d/.env" "$work/env-before"
-printf '{\n  "format": 1,\n  "services": {\n    "registration": "%064d",\n    "club": "%064d"\n  }\n}\n' 1 2 \
+printf '{\n  "format": 1,\n  "deploy": "%s",\n  "services": {\n    "registration": "%064d",\n    "club": "%064d"\n  }\n}\n' \
+  "$(printf "%064d" 0 | tr 0 9)" 1 2 \
   > "$work/fp/ghcr.io_schoolforbots_server_v7.json"
 run v7 --only registration
 expect_refused "no fingerprint of class"
+
+echo "test-deploy-one: refused when the deployment files changed"
+setup 'IMAGE_TAG=v1\n'
+cp "$work/d/.env" "$work/env-before"
+fp v8 d b c 8   # registration changed, and the deployment files
+run v8 --only registration
+expect_refused "deployment files changed"
+echo "$out" | grep -q 'changes the deployment files too' || { echo "$out"; fail "the refusal does not name the deployment files"; }
+
+echo "test-deploy-one: refused when the deployment files differ in the image the deployed service runs"
+# class and club run v1; registration runs v6 (its own tag), whose deployment files are not those of v1 and the new v2.
+setup 'IMAGE_TAG=v1\nREGISTRATION_TAG=v6\n'
+cp "$work/d/.env" "$work/env-before"
+fp v6 a b c 8
+run v2 --only registration
+expect_refused "the deployed service runs other deployment files"
+echo "$out" | grep -q 'than in the image registration runs' || { echo "$out"; fail "wrong reason"; }
+
+echo "test-deploy-one: refused when the fingerprint of the deployment files is missing"
+setup 'IMAGE_TAG=v1\n'
+cp "$work/d/.env" "$work/env-before"
+grep -v '"deploy"' "$work/fp/ghcr.io_schoolforbots_server_v2.json" > "$work/fp/ghcr.io_schoolforbots_server_nodeploy.json"
+run nodeploy --only registration
+expect_refused "new image without the deployment files' fingerprint"
+echo "$out" | grep -q 'has no fingerprint of the deployment files' || { echo "$out"; fail "wrong reason"; }
+setup 'IMAGE_TAG=nodeploy\n'
+cp "$work/d/.env" "$work/env-before"
+run v2 --only registration
+expect_refused "running image without the deployment files' fingerprint"
 
 echo "test-deploy-one: refused when another service does not run the image .env names"
 setup 'IMAGE_TAG=v1\n'

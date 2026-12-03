@@ -20,6 +20,14 @@ data/prompts/*.md
 .sim
 tests
 docs
-deploy
+# deploy/ is in the build stage only, for the `deploy` fingerprint (src/tools/fingerprints.ts, DEPLOY_EXCLUDED leaves
+# out the same files): not the trial and test files, the examples or the env files.
+deploy/compose.local.yml
+deploy/smoke-test.sh
+deploy/test-*.sh
+deploy/*.example
+deploy/.env
+deploy/.env.*
+deploy/backup.env
 *.md
 site

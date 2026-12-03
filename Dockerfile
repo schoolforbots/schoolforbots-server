@@ -21,13 +21,15 @@ COPY tsconfig.json tsconfig.build.json ./
 COPY src/ src/
 RUN npm run build
 # What the image ships besides the code, put here first so that the fingerprints below hash the very files the image
-# gets. dist/fingerprints.json has one hash per service of everything it runs; deploy.sh compares them before it
-# deploys one service on its own (src/tools/fingerprints.ts).
+# gets. dist/fingerprints.json has one hash per service of everything it runs, and one of the deployment files;
+# deploy.sh compares them before it deploys one service on its own (src/tools/fingerprints.ts).
 COPY --from=admin /build/admin/dist admin/dist/
 COPY school-rules/ school-rules/
 COPY data/ data/
 COPY config/school.example.json config/school.example.json
 COPY config/club/doudizhu-phrases.example.json config/club/emoji.example.json config/club/
+# The deployment files, for their fingerprint only: the image does not ship them.
+COPY deploy/ deploy/
 RUN node dist/tools/fingerprints.js
 
 # Production dependencies only

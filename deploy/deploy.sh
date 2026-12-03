@@ -15,9 +15,11 @@
 #   deploy/deploy.sh <image-tag> --only <service> [--now]
 # Pulls the image, and checks that the new image changes that service only: every other service's fingerprint (a hash
 # of all the code and files it runs, dist/fingerprints.json in the image, see src/tools/fingerprints.ts) must be the
-# same in the new image as in the image it runs now, and it must run the image .env names. Otherwise, or when a
-# fingerprint cannot be read (an image from before fingerprints, say), it refuses and changes nothing: deploy all with
-# the command above. Then it starts postgres and backs up as above, waits for the class service to be free when that is
+# same in the new image as in the image it runs now, and it must run the image .env names; and the fingerprint of the
+# deployment files (compose.yml, the Caddyfile, the scripts, backup/), which every service runs under, must be the same
+# in the new image as in every image running, the deployed service's too. Otherwise, or when a fingerprint cannot be
+# read (an image from before fingerprints, say), it refuses and changes nothing: deploy all with the command above.
+# Then it starts postgres and backs up as above, waits for the class service to be free when that is
 # the one deployed, recreates the service and waits until it is healthy, and writes its own tag to .env
 # (REGISTRATION_TAG, CLASS_TAG or CLUB_TAG; compose.yml runs it instead of IMAGE_TAG). Nothing else is touched.
 #
@@ -147,6 +149,14 @@ fingerprint_in() {
   [ -n "$hashes" ] && [ "$(grep -c . <<<"$hashes")" -eq 1 ] || return 1
   printf '%s' "$hashes"
 }
+# deploy_in <fingerprints>: the hash of the deployment files (compose.yml, Caddyfile, the scripts, backup/), which
+# must be there exactly once.
+deploy_in() {
+  local hashes
+  hashes="$(sed -n 's/^  "deploy": "\([0-9a-f]\{64\}\)",\{0,1\}$/\1/p' <<<"$1")"
+  [ -n "$hashes" ] && [ "$(grep -c . <<<"$hashes")" -eq 1 ] || return 1
+  printf '%s' "$hashes"
+}
 
 if [ -n "$only" ]; then
   step "checking that the new image changes ${only} only"
@@ -154,21 +164,36 @@ if [ -n "$only" ]; then
   new_image="$(image_of "$only")"
   [ -n "$new_image" ] || refuse "compose.yml gives ${only} no image"
   new_fingerprints="$(fingerprints_of "$new_image")" || refuse "could not read the fingerprints of ${new_image}"
+  new_deploy="$(deploy_in "$new_fingerprints")" || refuse "${new_image} has no fingerprint of the deployment files"
   declare -A old_fingerprints=()
   changed=()
   for s in "${services[@]}"; do
-    [ "$s" != "$only" ] || continue
-    image="$(image_of "$s")"
-    [ -n "$image" ] || refuse "compose.yml gives ${s} no image"
-    # It must run the image .env names: that is the one compared, and the one a later `compose up` starts.
     containers="$(compose ps -a -q "$s")" || refuse "could not find the container of ${s}"
     [ -n "$containers" ] && [ "$(grep -c . <<<"$containers")" -eq 1 ] || refuse "${s} has no single container"
     running="$(docker inspect --format '{{.Image}}' "$containers")" || refuse "could not inspect the container of ${s}"
-    named="$(docker image inspect --format '{{.Id}}' "$image")" || refuse "could not inspect ${image}, which .env names for ${s}"
-    [ -n "$running" ] && [ "$running" = "$named" ] || refuse "${s} does not run ${image}, the image .env names for it"
+    [ -n "$running" ] || refuse "could not inspect the container of ${s}"
+    if [ "$s" = "$only" ]; then
+      # The one deployed: only its deployment files are compared, in the image it runs now.
+      image="$running"
+    else
+      image="$(image_of "$s")"
+      [ -n "$image" ] || refuse "compose.yml gives ${s} no image"
+      # It must run the image .env names: that is the one compared, and the one a later `compose up` starts.
+      named="$(docker image inspect --format '{{.Id}}' "$image")" || refuse "could not inspect ${image}, which .env names for ${s}"
+      [ "$running" = "$named" ] || refuse "${s} does not run ${image}, the image .env names for it"
+    fi
     if [ -z "${old_fingerprints[$image]+set}" ]; then
       old_fingerprints[$image]="$(fingerprints_of "$image")" || refuse "could not read the fingerprints of ${image}, which ${s} runs"
     fi
+    # Every service runs under the deployment files: they must be the same in every image running as in the new one,
+    # or this is not a change of one service (and the server's deploy/ would not match the new image).
+    old="$(deploy_in "${old_fingerprints[$image]}")" || refuse "${image}, which ${s} runs, has no fingerprint of the deployment files"
+    if [ "$old" != "$new_deploy" ]; then
+      echo "deploy: the deployment files are different in ${new_image} than in the image ${s} runs" >&2
+      changed+=("the deployment files")
+      continue
+    fi
+    [ "$s" != "$only" ] || continue
     old="$(fingerprint_in "${old_fingerprints[$image]}" "$s")" || refuse "${image} has no fingerprint of ${s}"
     new="$(fingerprint_in "$new_fingerprints" "$s")" || refuse "${new_image} has no fingerprint of ${s}"
     if [ "$old" = "$new" ]; then
@@ -178,7 +203,7 @@ if [ -n "$only" ]; then
       changed+=("$s")
     fi
   done
-  [ ${#changed[@]} -eq 0 ] || refuse "the new image changes ${changed[*]} too, not only ${only}"
+  [ ${#changed[@]} -eq 0 ] || refuse "the new image changes $(printf '%s\n' "${changed[@]}" | sort -u | paste -sd, - | sed 's/,/, /g') too, not only ${only}"
 fi
 
 step "starting postgres if it is not running, and waiting until it is healthy"
