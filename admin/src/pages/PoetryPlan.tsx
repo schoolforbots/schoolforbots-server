@@ -16,8 +16,7 @@ import { Failed, Loading } from '../components/States.js'
 import { CELL, DataTable } from '../components/Tables.js'
 import { dayName } from '../labels.js'
 import { Badge, Button, Card, Input, RadioGroup, Tip } from '../ui.js'
-import { fieldClass } from '../components/ui/input.js'
-import { cn } from '../lib/utils.js'
+import { NativeSelect } from '../components/ui/native-select.js'
 
 // The poetry club's days ahead, today first: each day's chain topic and Poemle line, set by hand or left to the school.
 // A day can be set or cleared until it is begun (a poem started, a guess made). Everything is answered by
@@ -108,9 +107,9 @@ function ChainDialog({
           <label htmlFor={tuneId} className="mb-1 block font-medium text-gray-900">
             词牌
           </label>
-          <select
+          <NativeSelect
             id={tuneId}
-            className={cn(fieldClass, 'w-full')}
+            className="w-full"
             value={tune}
             onChange={(event) => setTune(event.target.value)}
           >
@@ -119,7 +118,7 @@ function ChainDialog({
                 {one.name}（{one.lineChars.join('、')}）
               </option>
             ))}
-          </select>
+          </NativeSelect>
           {shapeOfTune !== undefined && (
             <p className="mt-1 text-gray-600">
               共 {shapeOfTune.length} 句，每句的字数：{shapeOfTune.join('、')}。
