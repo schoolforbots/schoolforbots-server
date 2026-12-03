@@ -295,7 +295,7 @@ npm run words:tidy -- --out .sim/word-list-suggestions.md [--batch 200]
 
 ## 部署
 
-学校打包成一个 Docker 镜像（`ghcr.io/schoolforbots/server`，由 `Dockerfile` 构建）：编译好的服务器（`npm run build` 把产物写进 `dist/`）、生产依赖、后台页面、校规，以及示例提示词、示例词库和示例配置。镜像以 `node` 用户运行，启动命令决定跑哪个程序：`node dist/registration/main.js`、`node dist/class/main.js`、`node dist/club/main.js`，或者某个工具 `node dist/tools/<名字>.js`。
+学校打包成一个 Docker 镜像（`ghcr.io/schoolforbots/server`，由 `Dockerfile` 构建）：编译好的服务器（`npm run build` 把产物写进 `dist/`）、生产依赖、后台页面、校规，以及示例提示词、示例词库和示例配置。镜像以 `node` 用户运行，启动命令决定跑哪个程序：`node dist/registration/main.js`、`node dist/class/main.js`、`node dist/club/main.js`，或者某个工具 `node dist/tools/<名字>.js`。构建时还会生成 `dist/fingerprints.json`，记着每个服务的指纹（见下面只更新一个服务的部分）。
 
 `deploy/compose.yml` 把它跑起来：
 
@@ -326,6 +326,8 @@ npm run words:tidy -- --out .sim/word-list-suggestions.md [--batch 200]
 
 更新用 `deploy/deploy.sh <镜像标签> [--now]`；新服务器第一次启动也用这个脚本，先把 `.env` 和 `backup.env` 填好。它会：拉镜像；把 `postgres` 拉起来并等到健康（已经在跑就什么也不做）；备份一次数据库（和每晚的备份一样，见下面的“备份”；备份失败就停下，这时什么都还没改，原来的版本照常在跑；新服务器上的库还没有表，不备份）；重建 `registration`（它升级数据库）并等到健康；等上课服务空下来；重建 `class` 并等到健康；重建 `club` 并等到健康；把其余服务拉起来；最后让 Caddy 用上 `deploy/` 里的 `Caddyfile`。每一步都会打印，任何一步失败就停下，退出码非 0；备份之后的步骤失败时，它还会打印怎么退回原来的版本（见下面）。没有备份存储的单机试运行，用 `SKIP_BACKUP=1` 跳过备份。上课服务只在空闲时重启：有课在上、或者 15 分钟内要开课时，`class-busy`（`node dist/tools/class-busy.js`）以退出码 3 报忙，并打印最早什么时候空下来；没有课但广场上还有人时（它问上课服务的 `GET /v1/class/live`，地址默认 `http://class:8081`，可用 `CLASS_SERVICE_URL` 改），也报忙，只打印人数，问不到时当成没人。脚本每分钟再问一次，广场到关门时间会把人都送走，所以最晚等到那时；`--now` 跳过这个等待。社团服务不等空闲：停止时打到一半的牌局由托管替所有人打完、写进库，再断开连接。数据库迁移只加东西，因为新旧两版会并存一阵子。也正因为这样才能退回：用这个脚本部署之前的标签，旧版就在新版迁移过的数据库上启动，新加的表和列它不管。这时旧版的报名服务不跑迁移，在日志里写出它不认识的迁移的名字；只有它自己的某个迁移还没跑过时，它才拒绝启动。退回到还没有社团服务的版本时，服务器上的 `deploy/` 也要换回那一版的：新版的 `deploy.sh` 会在重建 `club` 那一步失败。
 
+只更新一个服务（比如只改了报名服务或后台）用 `deploy/deploy.sh <镜像标签> --only registration|class|club [--now]`。它先拉镜像，再检查新镜像是不是只改了这一个服务：镜像里的 `dist/fingerprints.json` 记着每个服务的指纹，是这个服务运行时用到的所有东西的哈希（从它的入口沿 `import` 能走到的编译后文件、它读的校规、示例数据和后台页面、生产依赖、去掉版本号的 `package.json`、Node 的主版本，见 `src/tools/fingerprints.ts`）。其他每个服务在新镜像里的指纹，都要和它正在跑的镜像里的一样，而且它正在跑的就是 `.env` 写的那个镜像。有一个服务的指纹变了、有一个指纹读不到（比如镜像是加上指纹之前构建的）、或者有服务跑的不是 `.env` 写的镜像，它就拒绝，什么也不改，并提示用完整部署；没有跳过这个检查的选项。`src/shared` 里的改动（包括新的数据库迁移）、依赖或 Node 的升级都会让三个服务的指纹一起变，这时只能完整部署。检查通过后，它照常拉起 `postgres` 并备份；部署 `class` 时等上课服务空下来（`--now` 跳过）；然后只重建这一个服务并等到健康，最后把标签写进 `.env` 里它自己的 `REGISTRATION_TAG`、`CLASS_TAG` 或 `CLUB_TAG`（`compose.yml` 让这个服务用它，而不是 `IMAGE_TAG`）。别的服务和 Caddy 都不动，`IMAGE_TAG` 也不改。下一次完整部署会把这几行从 `.env` 里去掉，三个服务又用同一个 `IMAGE_TAG`。失败时它打印怎么把这个服务退回原来的标签。要第一次用这个模式，正在跑的版本必须已经带指纹，也就是先用完整部署上一个带指纹的版本。这个模式不换服务器上的 `deploy/`：新标签的 `deploy/` 和服务器上的不一样时，用完整部署。
+
 部署时还要注意：
 
 - 服务器上 `deploy/` 里的文件，要和部署的镜像标签出自同一个提交（`v1.0.0` 就是打了这个标签的提交，`sha-abc1234` 就是提交 `abc1234`）：compose 文件、脚本和镜像是配套的。
@@ -350,7 +352,7 @@ SystemMaxUse=2G
 
 然后运行 `systemctl restart systemd-journald`。`SystemMaxUse` 限制日志占用的空间。要加 `MaxFileSec=1day`，是因为 journald 删日志是整个文件整个文件地删，文件里最老的一条超过 `MaxRetentionSec` 就删掉整个文件，而它默认一个月才换一个新文件，这样一删就是一个月的日志，其中大多远不到 30 天；一天一个文件，日志就一天一天地删，删的时候差不多 30 天。Debian 和 Ubuntu 上，journald 默认还会把日志都转发给 syslog（`ForwardToSyslog=yes`）；装了 rsyslog 的话（Ubuntu 默认就装了），`/var/log/syslog` 里还有一份，按 `/etc/logrotate.d/rsyslog` 的规则保存（较新的版本是每周轮转、留 4 份旧的，约 5 周）。要做到日志只留 30 天，这一份也要管：改那里的轮转规则，或者在上面的文件里加一行 `ForwardToSyslog=no`，这样 `/var/log/syslog` 里就不再有 journald 转来的日志。
 
-`deploy/smoke-test.sh` 会构建镜像，用 `deploy/compose.local.yml`（本地镜像、示例配置、写死回复的大模型、`https://localhost`）起全套，检查健康检查、只有 `backup` 服务看得到 `backup.env`、代理、`deploy.sh`（包括换了新 `Caddyfile` 以后 Caddy 用上新的）和看门狗，最后把起的东西全部删掉。它需要 Docker，80 和 443 端口空闲（或设置 `HTTP_PORT` 和 `HTTPS_PORT`）。
+`deploy/smoke-test.sh` 会构建镜像，用 `deploy/compose.local.yml`（本地镜像、示例配置、写死回复的大模型、`https://localhost`）起全套，检查健康检查、只有 `backup` 服务看得到 `backup.env`、代理、`deploy.sh`（包括换了新 `Caddyfile` 以后 Caddy 用上新的，以及 `--only registration` 只重建报名服务）和看门狗，最后把起的东西全部删掉。它需要 Docker，80 和 443 端口空闲（或设置 `HTTP_PORT` 和 `HTTPS_PORT`）。
 
 ### 发信
 

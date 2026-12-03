@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Smoke test of the packaged school, on this machine or in CI: builds the image, starts everything with
 # compose.yml + compose.local.yml, checks the health checks, that only the backup service sees backup.env, and the
-# proxy, runs deploy.sh once, checks the watchdog, and removes everything it made. Needs Docker and curl; no sudo. Ports 80 and 443 must be free, or set
-# HTTP_PORT and HTTPS_PORT.
+# proxy, runs deploy.sh (in full, and for the registration service alone), checks the watchdog, and removes everything
+# it made. Needs Docker and curl; no sudo. Ports 80 and 443 must be free, or set HTTP_PORT and HTTPS_PORT.
 #   deploy/smoke-test.sh
 set -euo pipefail
 
@@ -62,6 +62,7 @@ bash -n "$here/deploy.sh"
 bash -n "$here/smoke-test.sh"
 bash -n "$here/env-tag.sh"
 bash -n "$here/test-env-tag.sh"
+bash -n "$here/test-deploy-one.sh"
 sh -n "$here/backup/backup.sh"
 sh -n "$here/backup/restore.sh"
 sh -n "$here/backup/entrypoint.sh"
@@ -69,6 +70,9 @@ bash -n "$here/backup/drill.sh"
 
 step "checking the .env tag rewrite"
 "$here/test-env-tag.sh"
+
+step "checking deploy.sh --only (one service on its own) and its gate, with a stand-in docker"
+"$here/test-deploy-one.sh"
 
 step "1/5 building the image and starting everything"
 compose build
@@ -172,6 +176,18 @@ echo "smoke: the proxy took the new Caddyfile"
 step "running deploy.sh again with the same files: the proxy keeps its config"
 (cd "$work" && COMPOSE_FILES="compose.yml compose.local.yml" SKIP_PULL=1 SKIP_BACKUP=1 COMPOSE_PROJECT_NAME="$project" ./deploy.sh local --now)
 expect_status 200 /smoke-caddyfile
+
+step "deploy.sh --only registration reads the fingerprints of the real image, and recreates registration alone"
+before_registration="$(compose ps -q registration)"
+before_class="$(compose ps -q class)"
+before_club="$(compose ps -q club)"
+(cd "$work" && COMPOSE_FILES="compose.yml compose.local.yml" SKIP_PULL=1 SKIP_BACKUP=1 COMPOSE_PROJECT_NAME="$project" ./deploy.sh local --only registration --now)
+[ "$(compose ps -q registration)" != "$before_registration" ] || fail "registration was not recreated"
+[ "$(compose ps -q class)" = "$before_class" ] || fail "class was recreated"
+[ "$(compose ps -q club)" = "$before_club" ] || fail "club was recreated"
+grep -qx 'REGISTRATION_TAG=local' "$work/.env" || fail "REGISTRATION_TAG was not written to .env"
+expect_status 200 /healthz
+expect_status 200 /healthz/class
 
 step "4/5 the watchdog restarts an unhealthy container, and leaves a stopped one alone"
 started_at() { docker inspect --format '{{.State.StartedAt}}' "$1"; }
