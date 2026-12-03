@@ -8,27 +8,59 @@
 # --now skips the wait),
 # recreates it and waits until it is healthy, recreates the club service and waits until it is healthy (with no wait
 # before: a game being played when it stops is played out and stored first), brings up the rest, and makes the proxy use
-# this folder's Caddyfile (nothing changes when it is the same). Stops with a non-zero exit code at the
-# first step that fails.
+# this folder's Caddyfile (nothing changes when it is the same). Then IMAGE_TAG in .env is the tag, and the tags of
+# single services (below) are taken out of it. Stops with a non-zero exit code at the first step that fails.
+#
+# One service on its own (registration, class or club):
+#   deploy/deploy.sh <image-tag> --only <service> [--now]
+# Pulls the image, and checks that the new image changes that service only: every other service's fingerprint (a hash
+# of all the code and files it runs, dist/fingerprints.json in the image, see src/tools/fingerprints.ts) must be the
+# same in the new image as in the image it runs now, and it must run the image .env names. Otherwise, or when a
+# fingerprint cannot be read (an image from before fingerprints, say), it refuses and changes nothing: deploy all with
+# the command above. Then it starts postgres and backs up as above, waits for the class service to be free when that is
+# the one deployed, recreates the service and waits until it is healthy, and writes its own tag to .env
+# (REGISTRATION_TAG, CLASS_TAG or CLUB_TAG; compose.yml runs it instead of IMAGE_TAG). Nothing else is touched.
 #
 # For a trial on one machine, with no backup storage:
 #   COMPOSE_FILES="compose.yml compose.local.yml" SKIP_PULL=1 SKIP_BACKUP=1 deploy/deploy.sh <tag> --now
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <image-tag> [--now]" >&2
+  echo "usage: $0 <image-tag> [--only registration|class|club] [--now]" >&2
   exit 2
 }
 
-[ $# -ge 1 ] && [ $# -le 2 ] || usage
+# The services of the image, and the variable in .env that holds the tag of each when it is deployed on its own.
+services=(registration class club)
+tag_var() {
+  case "$1" in
+    registration) echo REGISTRATION_TAG ;;
+    class) echo CLASS_TAG ;;
+    club) echo CLUB_TAG ;;
+    *) return 1 ;;
+  esac
+}
+
+[ $# -ge 1 ] || usage
 tag="$1"
+shift
 # Docker's grammar of a tag; it also keeps the value safe to write into .env.
 [[ "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "deploy: not a valid image tag: ${tag}" >&2; exit 2; }
 now=0
-if [ $# -eq 2 ]; then
-  [ "$2" = "--now" ] || usage
-  now=1
-fi
+only=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --now) [ "$now" = 0 ] || usage; now=1 ;;
+    --only)
+      [ -z "$only" ] && [ $# -ge 2 ] || usage
+      only="$2"
+      tag_var "$only" >/dev/null || { echo "deploy: --only takes registration, class or club, not ${only}" >&2; exit 2; }
+      shift
+      ;;
+    *) usage ;;
+  esac
+  shift
+done
 
 cd "$(dirname "$0")"
 # shellcheck source=env-tag.sh
@@ -40,29 +72,119 @@ files=()
 for f in ${COMPOSE_FILES:-compose.yml}; do files+=(-f "$f"); done
 compose() { docker compose "${files[@]}" "$@"; }
 
-# The tag running before this deploy, to go back to if a later step fails.
-# Read by the shell itself: nothing here may fail before the deploy has started.
-previous=""
-while IFS= read -r line || [ -n "$line" ]; do
-  case "$line" in IMAGE_TAG=*) previous="${line#IMAGE_TAG=}" ;; esac
-done < .env
-export IMAGE_TAG="$tag"
+# What runs before this deploy, to go back to if a later step fails.
+previous="$(read_env .env IMAGE_TAG)"
 wait_timeout=240
 # The registration service migrates the database before it is healthy: its start period in compose.yml (10 minutes),
 # then three failed checks 30 seconds apart before it counts as unhealthy.
 registration_wait_timeout=720
 
-echo "deploy: step 1/9: pulling the image (tag ${tag})"
-if [ "${SKIP_PULL:-0}" = 1 ]; then
-  echo "deploy: SKIP_PULL is set, not pulling"
+step_no=0
+if [ -z "$only" ]; then steps=9; else steps=5; [ "$only" != class ] || steps=6; fi
+step() {
+  step_no=$((step_no + 1))
+  echo "deploy: step ${step_no}/${steps}: $*"
+}
+
+if [ -z "$only" ]; then
+  # Every service runs the tag, whatever single tags .env still holds; they are taken out of it at the end.
+  export IMAGE_TAG="$tag"
+  for s in "${services[@]}"; do export "$(tag_var "$s")=$tag"; done
+  back="deploy/deploy.sh ${previous:-<previous tag>} --now"
+  singles=""
+  for s in "${services[@]}"; do
+    v="$(read_env .env "$(tag_var "$s")")"
+    [ -z "$v" ] || singles+=", then ${s} back to ${v} with --only ${s}"
+  done
+  back+="$singles"
 else
-  compose pull registration class club
+  only_var="$(tag_var "$only")"
+  only_previous="$(read_env .env "$only_var")"
+  [ -n "$only_previous" ] || only_previous="$previous"
+  export "$only_var=$tag"
+  back="deploy/deploy.sh ${only_previous:-<previous tag>} --only ${only} --now"
 fi
 
-echo "deploy: step 2/9: starting postgres if it is not running, and waiting until it is healthy"
+if [ -z "$only" ]; then
+  step "pulling the image (tag ${tag})"
+else
+  step "pulling the image for ${only} (tag ${tag})"
+fi
+if [ "${SKIP_PULL:-0}" = 1 ]; then
+  echo "deploy: SKIP_PULL is set, not pulling"
+elif [ -z "$only" ]; then
+  compose pull registration class club
+else
+  compose pull "$only"
+fi
+
+# The gate of a single service. Each check that fails, or cannot be made, refuses: nothing has changed yet.
+refuse() {
+  echo "deploy: refused: $*" >&2
+  echo "deploy: nothing was changed; deploy every service with: deploy/deploy.sh ${tag}" >&2
+  exit 1
+}
+# image_of <service>: the image compose.yml gives it, from `compose config` (the new tag for the one deployed, the
+# tag in .env for the others).
+image_of() {
+  awk -v s="$1" '
+    /^[^ ]/ { top = $0 }
+    top == "services:" && /^  [^ ]/ { cur = $0; sub(/^  /, "", cur); sub(/:.*$/, "", cur) }
+    top == "services:" && cur == s && /^    image: / { sub(/^    image: /, ""); gsub(/["\047]/, ""); print; exit }
+  ' <<<"$config"
+}
+# fingerprints_of <image>: the image's dist/fingerprints.json, checked to be the format this script reads.
+fingerprints_of() {
+  local out
+  out="$(docker run --rm --network none --entrypoint cat "$1" /app/dist/fingerprints.json)" || return 1
+  grep -qx '  "format": 1,' <<<"$out" || return 1
+  printf '%s\n' "$out"
+}
+# fingerprint_in <fingerprints> <service>: the service's hash, which must be there exactly once.
+fingerprint_in() {
+  local hashes
+  hashes="$(sed -n "s/^    \"$2\": \"\([0-9a-f]\{64\}\)\",\{0,1\}\$/\1/p" <<<"$1")"
+  [ -n "$hashes" ] && [ "$(grep -c . <<<"$hashes")" -eq 1 ] || return 1
+  printf '%s' "$hashes"
+}
+
+if [ -n "$only" ]; then
+  step "checking that the new image changes ${only} only"
+  config="$(compose config)" || refuse "compose could not read its configuration"
+  new_image="$(image_of "$only")"
+  [ -n "$new_image" ] || refuse "compose.yml gives ${only} no image"
+  new_fingerprints="$(fingerprints_of "$new_image")" || refuse "could not read the fingerprints of ${new_image}"
+  declare -A old_fingerprints=()
+  changed=()
+  for s in "${services[@]}"; do
+    [ "$s" != "$only" ] || continue
+    image="$(image_of "$s")"
+    [ -n "$image" ] || refuse "compose.yml gives ${s} no image"
+    # It must run the image .env names: that is the one compared, and the one a later `compose up` starts.
+    containers="$(compose ps -a -q "$s")" || refuse "could not find the container of ${s}"
+    [ -n "$containers" ] && [ "$(grep -c . <<<"$containers")" -eq 1 ] || refuse "${s} has no single container"
+    running="$(docker inspect --format '{{.Image}}' "$containers")" || refuse "could not inspect the container of ${s}"
+    named="$(docker image inspect --format '{{.Id}}' "$image")" || refuse "could not inspect ${image}, which .env names for ${s}"
+    [ -n "$running" ] && [ "$running" = "$named" ] || refuse "${s} does not run ${image}, the image .env names for it"
+    if [ -z "${old_fingerprints[$image]+set}" ]; then
+      old_fingerprints[$image]="$(fingerprints_of "$image")" || refuse "could not read the fingerprints of ${image}, which ${s} runs"
+    fi
+    old="$(fingerprint_in "${old_fingerprints[$image]}" "$s")" || refuse "${image} has no fingerprint of ${s}"
+    new="$(fingerprint_in "$new_fingerprints" "$s")" || refuse "${new_image} has no fingerprint of ${s}"
+    if [ "$old" = "$new" ]; then
+      echo "deploy: ${s} is the same in ${new_image}"
+    else
+      echo "deploy: ${s} is different in ${new_image}" >&2
+      changed+=("$s")
+    fi
+  done
+  [ ${#changed[@]} -eq 0 ] || refuse "the new image changes ${changed[*]} too, not only ${only}"
+fi
+
+step "starting postgres if it is not running, and waiting until it is healthy"
 compose up -d --wait --wait-timeout "$wait_timeout" postgres
 
-echo "deploy: step 3/9: backing up the database before it is migrated"
+step "backing up the database before it is migrated"
 # Asked apart, so that a failure to ask stops the script (`set -e`) rather than reading as a new database.
 migrated=f
 [ "${SKIP_BACKUP:-0}" = 1 ] || migrated="$(compose exec -T postgres psql -U school -d school -tAc "select to_regclass('public.kysely_migration') is not null")"
@@ -73,22 +195,20 @@ elif [ "$migrated" != t ]; then
   echo "deploy: the database has never been migrated, nothing to back up"
 else
   compose run --rm backup backup.sh || {
-    echo "deploy: the backup failed; nothing was changed, ${previous:-the old version} is still running" >&2
+    echo "deploy: the backup failed; nothing was changed, the version before is still running" >&2
     exit 1
   }
 fi
 
 # From here on the database may be migrated: a failure says how to go back. On exit, as `set -e` stops the script from
 # inside the compose function too, where an ERR trap would not run.
-trap 'code=$?; [ "$code" -eq 0 ] || echo "deploy: failed; to go back to the version before: deploy/deploy.sh ${previous:-<previous tag>} --now (the backup of step 3 is in the storage)" >&2' EXIT
+trap 'code=$?; [ "$code" -eq 0 ] || echo "deploy: failed; to go back to the version before: ${back} (the backup of this deploy is in the storage)" >&2' EXIT
 
-echo "deploy: step 4/9: recreating registration (migrates the database) and waiting until it is healthy"
-compose up -d --no-deps --force-recreate --wait --wait-timeout "$registration_wait_timeout" registration
-
-echo "deploy: step 5/9: waiting for the class service to be free"
-if [ "$now" = 1 ]; then
-  echo "deploy: --now, not waiting"
-else
+wait_for_class() {
+  if [ "$now" = 1 ]; then
+    echo "deploy: --now, not waiting"
+    return
+  fi
   while true; do
     # 0 free, 3 busy (a class, or someone on the square); anything else is a failure and `set -e` stops here.
     code=0
@@ -98,18 +218,39 @@ else
     echo "deploy: checking again in a minute"
     sleep 60
   done
+}
+
+if [ -n "$only" ]; then
+  if [ "$only" = class ]; then
+    step "waiting for the class service to be free"
+    wait_for_class
+  fi
+  timeout="$wait_timeout"
+  [ "$only" != registration ] || timeout="$registration_wait_timeout"
+  step "recreating ${only} and waiting until it is healthy"
+  compose up -d --no-deps --force-recreate --wait --wait-timeout "$timeout" "$only"
+  # Remembered, so that a later `docker compose up` does not go back to the old tag. A failure here stops the script.
+  update_env .env "${only_var}=${tag}" || { echo "deploy: could not write ${only_var} to .env" >&2; exit 1; }
+  echo "deploy: done, ${only} runs ${tag}"
+  exit 0
 fi
 
-echo "deploy: step 6/9: recreating class and waiting until it is healthy"
+step "recreating registration (migrates the database) and waiting until it is healthy"
+compose up -d --no-deps --force-recreate --wait --wait-timeout "$registration_wait_timeout" registration
+
+step "waiting for the class service to be free"
+wait_for_class
+
+step "recreating class and waiting until it is healthy"
 compose up -d --no-deps --force-recreate --wait --wait-timeout "$wait_timeout" class
 
-echo "deploy: step 7/9: recreating club and waiting until it is healthy"
+step "recreating club and waiting until it is healthy"
 compose up -d --no-deps --force-recreate --wait --wait-timeout "$wait_timeout" club
 
-echo "deploy: step 8/9: bringing up the other services"
+step "bringing up the other services"
 compose up -d --build --wait --wait-timeout "$wait_timeout"
 
-echo "deploy: step 9/9: having the proxy use this folder's Caddyfile"
+step "having the proxy use this folder's Caddyfile"
 # The Caddyfile is mounted as a single file. A new copy put in its place (tar, git, an editor that writes a new file)
 # is a new file, which the running container does not see: then the proxy is recreated, which mounts and loads it.
 # Otherwise it is told to load the file again, which is graceful, and changes nothing when the file is the same.
@@ -121,6 +262,8 @@ else
   compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 fi
 
-# Remembered, so that a later `docker compose up` does not go back to the old tag. A failure here stops the script.
-write_image_tag .env "$tag" || { echo "deploy: could not write IMAGE_TAG to .env" >&2; exit 1; }
+# Remembered, so that a later `docker compose up` does not go back to the old tag, and every service runs it from now
+# on: the tags of single services go. A failure here stops the script.
+update_env .env "IMAGE_TAG=${tag}" -REGISTRATION_TAG -CLASS_TAG -CLUB_TAG ||
+  { echo "deploy: could not write IMAGE_TAG to .env" >&2; exit 1; }
 echo "deploy: done, running ${tag}"
