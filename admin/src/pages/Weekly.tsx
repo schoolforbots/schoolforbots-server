@@ -35,7 +35,7 @@ import {
 import { useSchoolZone } from '../zone.js'
 import { StudentLink } from '../components/StudentLink.js'
 import { cardSurface } from '../components/ui/card.js'
-import { fieldClass } from '../components/ui/input.js'
+import { NativeSelect } from '../components/ui/native-select.js'
 import { cn } from '../lib/utils.js'
 
 // 每周复盘: one week, Monday to Sunday, in the six parts of the review (上课, 课程, 老师, 审核, 学生, 花费), as tables
@@ -589,9 +589,9 @@ function WeekPicker({
           <label className="shrink-0 text-sm font-medium whitespace-nowrap text-gray-700" htmlFor={pickerId}>
             看哪一周
           </label>
-          <select
+          <NativeSelect
             id={pickerId}
-            className={cn(fieldClass, 'flex-1 sm:w-80 sm:flex-none')}
+            className="flex-1 sm:w-80 sm:flex-none"
             value={shown}
             onChange={(event) => onPick(event.target.value)}
           >
@@ -601,7 +601,7 @@ function WeekPicker({
                 {monday !== current && notReviewed(monday) ? '（还没复盘）' : ''}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           {known && page.current && <Badge tone="blue">本周还没过完</Badge>}
           {known && !page.current && <Badge tone={reviewed ? 'green' : 'yellow'}>{reviewed ? '已复盘' : '还没复盘'}</Badge>}
           {known && page.current && asOf !== null && <span className="text-sm text-gray-700">{`截至 ${asOf}`}</span>}
