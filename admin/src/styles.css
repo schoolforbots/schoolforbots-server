@@ -72,6 +72,34 @@
   --color-hue-emerald-wash: #e8f6ef;
   /* Every other row of a table, a shade off white. */
   --color-row-stripe: #f9fafb;
+  /* The lines of the charts (components/LineChart.tsx), in this order, and the grey of any line past the seventh: the
+     teal, then Tailwind's amber-500, emerald-500, sky-500, pink-500, violet-500 and orange-600. The green and red of the
+     pages never draw a line. Their axes and gridlines are the greys above. */
+  --color-chart-1: #167d8d;
+  --color-chart-2: #f59e0b;
+  --color-chart-3: #10b981;
+  --color-chart-4: #0ea5e9;
+  --color-chart-5: #ec4899;
+  --color-chart-6: #8b5cf6;
+  --color-chart-7: #ea580c;
+  --color-chart-other: #5c5c5c;
+  /* A small line under a number that went the wrong way (ui.tsx Sparkline). */
+  --color-chart-worse: #e11d48;
+
+  /* The axis words of a small line under a number (ui.tsx Sparkline), and a lesson's body as it is read (lesson/Parts.tsx). */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-lesson: 0.9375rem;
+  --text-lesson--line-height: 1.9;
+
+  /* The shadows: a card at rest and under the pointer (.lift), a card or tile under the pointer (.ui-card, .tile), a
+     chart's readout, and the accent bar on the left of what is chosen (a lesson in the queue, a table row under the
+     pointer). */
+  --shadow-lift: 0 1px 2px rgb(1 7 54 / 0.06);
+  --shadow-lift-hover: 0 12px 28px -8px rgb(1 7 54 / 0.22), 0 4px 10px -4px rgb(1 7 54 / 0.12);
+  --shadow-raised: 0 6px 18px -8px rgb(7 27 43 / 0.25);
+  --shadow-readout: 0 2px 8px rgb(0 0 0 / 0.08);
+  --shadow-chosen: inset 3px 0 0 var(--color-accent);
 }
 
 /* Motion: how long things take to move, and how they ease. Every animation and transition on the pages takes one of
@@ -120,6 +148,13 @@
   --ring: var(--color-accent);
   /* A table's box is no taller than this; its rows scroll inside it under a head that stays (components/ui/table.tsx). */
   --table-max-height: 70vh;
+  /* The columns of a few layouts, for `grid-cols-(--cols-*)`: a lesson and its margin notes (lesson/Parts.tsx), the
+     review page's queue and the lesson (Review.tsx), a broadcast's details (Broadcasts.tsx), a line of the weekly
+     review (Weekly.tsx). */
+  --cols-lesson-margin: minmax(0, 1fr) 15rem;
+  --cols-review: 18.75rem minmax(0, 1fr);
+  --cols-details: 8rem 1fr;
+  --cols-weekly-line: 7.5rem minmax(0, 1fr) auto;
 }
 
 @theme inline {
@@ -177,12 +212,10 @@
 /* A card lifts under the pointer: a faint navy shadow, deeper while the pointer is on it, so the card being read
    stands out. The change is instant for those who ask for less motion. */
 .lift {
-  box-shadow: 0 1px 2px rgb(1 7 54 / 0.06);
+  box-shadow: var(--shadow-lift);
 }
 .lift:hover {
-  box-shadow:
-    0 12px 28px -8px rgb(1 7 54 / 0.22),
-    0 4px 10px -4px rgb(1 7 54 / 0.12);
+  box-shadow: var(--shadow-lift-hover);
 }
 @media (prefers-reduced-motion: no-preference) {
   .lift {
@@ -234,7 +267,7 @@
   background: var(--color-red-50);
 }
 .ui-table > tbody > tr:hover > :first-child {
-  box-shadow: inset 3px 0 0 var(--color-accent);
+  box-shadow: var(--shadow-chosen);
 }
 .table-box {
   border: 1px solid var(--color-gray-200);
@@ -261,7 +294,7 @@
 
 /* A card's head: a pale wash of the accent behind its title. */
 .card-head {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent-soft) 45%, white), #ffffff 75%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent-soft) 45%, var(--card)), var(--card) 75%);
 }
 
 /* Cards and tiles rise into place when a page opens, and lift a little under the pointer; nothing moves for someone
@@ -282,7 +315,7 @@
 }
 .ui-card:hover,
 .tile:hover {
-  box-shadow: 0 6px 18px -8px rgba(7, 27, 43, 0.25);
+  box-shadow: var(--shadow-raised);
 }
 @media (prefers-reduced-motion: reduce) {
   .card-in,
@@ -370,8 +403,8 @@
   padding: 8px 10px;
   border: 1px solid var(--color-gray-300);
   border-radius: var(--radius-lg);
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  background: var(--card);
+  box-shadow: var(--shadow-readout);
   font-size: 13px;
   pointer-events: none;
 }
@@ -473,7 +506,7 @@
 /* A stat tile: its hue along the top and washed behind it, fading to white, and its name in the hue. */
 .tile {
   border-top: 4px solid var(--tile);
-  background: linear-gradient(180deg, var(--tile-wash), #ffffff 70%);
+  background: linear-gradient(180deg, var(--tile-wash), var(--card) 70%);
 }
 .tile .tile-label {
   color: var(--tile);

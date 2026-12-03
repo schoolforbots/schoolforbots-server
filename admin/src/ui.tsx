@@ -508,7 +508,8 @@ export function Detail({ label, children }: { label: string; children: ReactNode
   )
 }
 
-const SPARK = { indigo: '#167d8d', green: '#059669', red: '#e11d48', gray: '#6b7280' }
+// The line's colour, from the theme (styles.css): the accent, or the red of a number that went the wrong way.
+const SPARK = { indigo: 'var(--color-accent)', red: 'var(--color-chart-worse)' }
 
 /**
  * A small daily line under a number, with its axes: the highest and lowest value on the left, the first and last day
@@ -539,17 +540,17 @@ export function Sparkline({
   const last = values[values.length - 1]!
   const svg = (
     <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="block h-12 w-full overflow-visible">
-      <line x1="0" x2={width} y1={height / 2} y2={height / 2} stroke="#e1e5e8" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
+      <line x1="0" x2={width} y1={height / 2} y2={height / 2} className="stroke-gray-200" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
       <polyline
         points={line}
         fill="none"
-        stroke={SPARK[tone]}
+        style={{ stroke: SPARK[tone] }}
         strokeWidth="2"
         strokeLinejoin="round"
         strokeLinecap="round"
         vectorEffect="non-scaling-stroke"
       />
-      <circle cx={x(values.length - 1)} cy={y(last)} r="2.5" fill={SPARK[tone]} />
+      <circle cx={x(values.length - 1)} cy={y(last)} r="2.5" style={{ fill: SPARK[tone] }} />
     </svg>
   )
   if (dates === undefined || format === undefined) return <div aria-hidden="true">{svg}</div>
@@ -558,7 +559,7 @@ export function Sparkline({
     return `${month}/${day}`
   }
   return (
-    <figure aria-hidden="true" className="text-[11px] leading-4 text-gray-500 tabular-nums">
+    <figure aria-hidden="true" className="text-2xs text-gray-500 tabular-nums">
       <div className="flex gap-1.5">
         <div className="flex flex-col justify-between text-right">
           <span>{format(high)}</span>

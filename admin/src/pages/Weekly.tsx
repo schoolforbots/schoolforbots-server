@@ -305,7 +305,7 @@ function droppedText(rule: SuggestedRule, outcome: { revoked: number; lifted: nu
 function Line({ at, text, senderId }: { at: string; text: string; senderId: number }) {
   const zone = useSchoolZone()
   return (
-    <li className="grid grid-cols-1 gap-1 py-2 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-baseline sm:gap-3">
+    <li className="grid grid-cols-1 gap-1 py-2 sm:grid-cols-(--cols-weekly-line) sm:items-baseline sm:gap-3">
       <span className="text-xs whitespace-nowrap text-gray-600 tabular-nums">{weekMoment(at, zone)}</span>
       <span className="text-gray-900 [overflow-wrap:anywhere]">{text}</span>
       <span className="justify-self-start whitespace-nowrap sm:justify-self-end">
@@ -464,7 +464,7 @@ function Moderation({ page, onDropped }: { page: WeeklyPage; onDropped: () => vo
           ) : (
             // Up to 200 lines: they scroll in a box of their own, which the keyboard can reach and scroll.
             <div
-              className="max-h-80 overflow-auto rounded-md border border-gray-200 px-3 focus-visible:outline-offset-[-2px]"
+              className="max-h-80 overflow-auto rounded-md border border-gray-200 px-3 focus-visible:-outline-offset-2"
               tabIndex={0}
               role="region"
               aria-labelledby={titleId}

@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { doudizhuPath, useLoad, type ClubDay, type ClubKey, type ClubStudent, type DoudizhuPage, type StatsDays } from '../api.js'
-import { LineChart, type Series } from '../components/LineChart.js'
+import { chartColor, LineChart, type Series } from '../components/LineChart.js'
 import { Empty, Failed, Loading, Reading } from '../components/States.js'
 import { CELL, DataTable, NUM, NumberTable, ROW_HEAD } from '../components/Tables.js'
 import { clockTime, count, dayName, percent, weekdayOf, weekMoment } from '../labels.js'
@@ -14,8 +14,6 @@ import { StudentLink } from '../components/StudentLink.js'
 /** The clubs, in the order of the tabs. A new club needs its own tab here and its own numbers below. */
 const CLUBS: { key: ClubKey; name: string }[] = [{ key: 'doudizhu', name: '斗地主社' }]
 const RANGES: StatsDays[] = [7, 30, 90]
-// The first colours of the school-data page's charts.
-const LINE_COLORS = ['#167d8d', '#f59e0b', '#10b981']
 
 const compactCount = (value: number) => new Intl.NumberFormat('zh-CN', { notation: 'compact' }).format(value)
 
@@ -231,7 +229,7 @@ function Charts({ series }: { series: ClubDay[] }) {
   const line = (key: string, name: string, k: number, values: number[]): Series => ({
     key,
     name,
-    color: LINE_COLORS[k] ?? '#5c5c5c',
+    color: chartColor(k),
     values,
   })
   const shared = { dates, markers: [], format: count, formatTick: compactCount, counts: true }

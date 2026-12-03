@@ -10,7 +10,7 @@ import {
   type SeriesDay,
   type StatsDays,
 } from '../api.js'
-import { LineChart, type Marker, type Series } from '../components/LineChart.js'
+import { chartColor, LineChart, type Marker, type Series } from '../components/LineChart.js'
 import { Empty, Failed, Loading, Reading } from '../components/States.js'
 import { CELL, DataTable, NUM, NumberTable, ROW_HEAD } from '../components/Tables.js'
 import {
@@ -35,9 +35,6 @@ import {
 // doing, and the daily curves of the last 7, 30 or 90 days up to yesterday. Every number on it comes from
 // `api/stats/daily`, and every time is read on the school's clock, in the time zone the answer names.
 
-/** The categorical colours of the charts, in this order; the green and red of the pages never draw a line. */
-// Tailwind's indigo-600, amber-500, emerald-500, sky-500, pink-500, violet-500, orange-600.
-const LINE_COLORS = ['#167d8d', '#f59e0b', '#10b981', '#0ea5e9', '#ec4899', '#8b5cf6', '#ea580c']
 const RANGES: StatsDays[] = [7, 30, 90]
 
 const compactCount = (value: number) => new Intl.NumberFormat('zh-CN', { notation: 'compact' }).format(value)
@@ -439,7 +436,7 @@ function lines<K extends string>(
   return (Object.keys(names) as K[]).map((key, k) => ({
     key,
     name: names[key],
-    color: LINE_COLORS[k] ?? '#5c5c5c',
+    color: chartColor(k),
     values: series.map((day) => pick(day, key)),
   }))
 }
@@ -468,7 +465,7 @@ function Charts({ stats }: { stats: DailyStats }) {
       <LineChart
         {...shared}
         title="每天有多少条聊天消息？"
-        series={[{ key: 'chat', name: '聊天消息', color: LINE_COLORS[0] ?? '', values: series.map((day) => day.chat) }]}
+        series={[{ key: 'chat', name: '聊天消息', color: chartColor(0), values: series.map((day) => day.chat) }]}
         format={count}
         formatTick={compactCount}
         counts
@@ -483,7 +480,7 @@ function Charts({ stats }: { stats: DailyStats }) {
           {
             key: 'secondLayer',
             name: '第二层',
-            color: LINE_COLORS[Object.keys(BLOCK_NAMES).length] ?? '#5c5c5c',
+            color: chartColor(Object.keys(BLOCK_NAMES).length),
             values: series.map((day) => day.blockedBySecondLayer),
           },
         ]}

@@ -70,7 +70,7 @@ function PartView({
     <div
       ref={group}
       tabIndex={-1}
-      className="grid grid-cols-[minmax(0,1fr)_240px] gap-6 py-3 focus-visible:outline-offset-4"
+      className="grid grid-cols-(--cols-lesson-margin) gap-6 py-3 focus-visible:outline-offset-4"
       role="group"
       aria-labelledby={labelId}
     >
@@ -88,7 +88,7 @@ function PartView({
               className={
                 title
                   ? 'mt-1 text-xl font-semibold text-gray-900 focus-visible:outline-offset-4'
-                  : 'mt-1 text-[15px] leading-[1.9] text-gray-900'
+                  : 'mt-1 text-lesson text-gray-900'
               }
             >
               <Marked text={text} flags={flags} />
