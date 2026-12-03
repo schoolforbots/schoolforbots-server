@@ -68,9 +68,9 @@ function DayList({
               <button
                 type="button"
                 className={
-                  'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-offset-[-2px] ' +
+                  'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:-outline-offset-2 ' +
                   (chosen
-                    ? 'bg-accent-soft/50 text-gray-900 shadow-[inset_3px_0_0_var(--color-accent)]'
+                    ? 'bg-accent-soft/50 text-gray-900 shadow-chosen'
                     : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900')
                 }
                 data-slot={key}

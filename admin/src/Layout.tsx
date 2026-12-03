@@ -224,7 +224,7 @@ export function Layout({ onLoggedOut, account = ADMIN }: { onLoggedOut: () => vo
               <span className="text-sm font-semibold text-white">机器人网校 · 后台</span>
             </div>
           )}
-          <header className="flex min-h-[60px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-4 py-3 md:px-6">
+          <header className="flex min-h-15 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-4 py-3 md:px-6">
             <h1 id={titleId} className="text-xl font-bold text-gray-900 md:text-2xl">
               {shown?.name ?? '没有可以打开的页面'}
             </h1>

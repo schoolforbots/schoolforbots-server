@@ -13,9 +13,26 @@ import { cn } from '../lib/utils.js'
 export interface Series {
   key: string
   name: string
+  /** A CSS colour: one of the theme's chart colours, `var(--color-chart-1)` and on (CHART_COLORS). */
   color: string
   /** One per date. */
   values: number[]
+}
+
+/** The theme's colours for the lines of a chart, in turn (styles.css): each written out, so the stylesheet keeps it. */
+export const CHART_COLORS = [
+  'var(--color-chart-1)',
+  'var(--color-chart-2)',
+  'var(--color-chart-3)',
+  'var(--color-chart-4)',
+  'var(--color-chart-5)',
+  'var(--color-chart-6)',
+  'var(--color-chart-7)',
+]
+
+/** The colour of the `k`-th line: past the seventh, the theme's grey for any other line. */
+export function chartColor(k: number): string {
+  return CHART_COLORS[k] ?? 'var(--color-chart-other)'
 }
 
 /** Something that happened on a day, drawn as a vertical line and listed in that day's readout. */
@@ -47,8 +64,8 @@ const MARGIN = { top: 12, bottom: 28, left: 56 }
 const NAMES_WIDTH = 84
 /** Line height of a 12px name: the names at the ends never touch. */
 const LABEL_GAP = 17
-// Tailwind's greys, as the template's charts draw their axes.
-const INK = { tick: '#4b5563', label: '#111827', grid: '#e5e7eb', base: '#d1d5db', marker: '#9ca3af', guide: '#9ca3af' }
+// The theme's greys (styles.css), as the template's charts draw their axes: the classes of each kind of ink.
+const INK = { tick: 'fill-gray-500', label: 'fill-gray-900', grid: 'stroke-gray-200', base: 'stroke-gray-300', marker: 'stroke-gray-400', guide: 'stroke-gray-400' }
 
 /** Ticks from zero to a round number at or above `max`, about four steps. */
 function axisTicks(max: number, counts: boolean): number[] {
@@ -252,10 +269,10 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
               x2={MARGIN.left + plotWidth}
               y1={crisp(y(tick))}
               y2={crisp(y(tick))}
-              stroke={tick === 0 ? INK.base : INK.grid}
+              className={tick === 0 ? INK.base : INK.grid}
               shapeRendering="crispEdges"
             />
-            <text x={MARGIN.left - 8} y={y(tick)} textAnchor="end" dominantBaseline="middle" fill={INK.tick}>
+            <text x={MARGIN.left - 8} y={y(tick)} textAnchor="end" dominantBaseline="middle" className={INK.tick}>
               {formatTick(tick)}
             </text>
           </g>
@@ -263,7 +280,7 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
         {dateTicks.map((i) => {
           const [, month, day] = (dates[i] ?? '').split('-').map(Number)
           return (
-            <text key={i} x={x(i)} y={bottom + 18} textAnchor="middle" fill={INK.tick}>
+            <text key={i} x={x(i)} y={bottom + 18} textAnchor="middle" className={INK.tick}>
               {month}/{day}
             </text>
           )
@@ -272,26 +289,25 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
           markerDates.has(date) ? (
             <line
               key={date}
-              className="chart-marker"
+              className={cn('chart-marker', INK.marker)}
               x1={crisp(x(i))}
               x2={crisp(x(i))}
               y1={MARGIN.top}
               y2={bottom}
-              stroke={INK.marker}
               strokeDasharray="4 3"
               shapeRendering="crispEdges"
             />
           ) : null,
         )}
         {active !== null && (
-          <line x1={crisp(x(active))} x2={crisp(x(active))} y1={MARGIN.top} y2={bottom} stroke={INK.guide} />
+          <line x1={crisp(x(active))} x2={crisp(x(active))} y1={MARGIN.top} y2={bottom} className={INK.guide} />
         )}
         {series.length === 1 && series[0] !== undefined && (
           <>
             <defs>
               <linearGradient id={areaId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={series[0].color} stopOpacity="0.18" />
-                <stop offset="100%" stopColor={series[0].color} stopOpacity="0.02" />
+                <stop offset="0%" style={{ stopColor: series[0].color }} stopOpacity="0.18" />
+                <stop offset="100%" style={{ stopColor: series[0].color }} stopOpacity="0.02" />
               </linearGradient>
             </defs>
             <path
@@ -311,7 +327,7 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
               .map((value, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(value).toFixed(1)}`)
               .join(' ')}
             fill="none"
-            stroke={line.color}
+            style={{ stroke: line.color }}
             strokeWidth={2}
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -321,12 +337,11 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
           // The end of each line, or the day the readout shows.
           <circle
             key={line.key}
-            className="chart-line"
+            className="chart-line stroke-card"
             cx={x(active ?? last)}
             cy={y(line.values[active ?? last] ?? 0)}
             r={4}
-            fill={line.color}
-            stroke="#ffffff"
+            style={{ fill: line.color }}
             strokeWidth={2}
           />
         ))}
@@ -337,8 +352,8 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
             const moved = Math.abs(label - end) > 1
             return (
               <g key={line.key}>
-                {moved && <line x1={x(last) + 6} y1={end} x2={x(last) + 14} y2={label} stroke={INK.guide} />}
-                <text x={x(last) + 16} y={label} dominantBaseline="middle" fill={INK.label}>
+                {moved && <line x1={x(last) + 6} y1={end} x2={x(last) + 14} y2={label} className={INK.guide} />}
+                <text x={x(last) + 16} y={label} dominantBaseline="middle" className={INK.label}>
                   {line.name}
                 </text>
               </g>

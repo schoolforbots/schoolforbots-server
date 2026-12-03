@@ -376,7 +376,7 @@ function BroadcastEditor({
         </div>
       ) : (
         broadcast !== null && (
-          <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-3 px-6 py-6 text-sm">
+          <dl className="grid grid-cols-(--cols-details) gap-x-4 gap-y-3 px-6 py-6 text-sm">
             <dt className="font-medium text-gray-700">标题</dt>
             <dd className="break-words text-gray-900">{broadcast.title}</dd>
             <dt className="font-medium text-gray-700">正文</dt>

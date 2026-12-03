@@ -262,7 +262,7 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
   }
 
   return (
-    <div className="grid grid-cols-[300px_minmax(0,1fr)] items-start gap-6">
+    <div className="grid grid-cols-(--cols-review) items-start gap-6">
       <LessonQueue
         queue={data}
         selected={selected}
