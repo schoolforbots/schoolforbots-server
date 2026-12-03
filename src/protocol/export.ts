@@ -1,6 +1,8 @@
 import * as club from './club.js'
 import * as clubHttp from './club-http.js'
 import * as http from './http.js'
+import * as poetry from './poetry.js'
+import * as square from './square.js'
 import * as ws from './ws.js'
 
 // The schemas that make up the published protocol, listed by name on purpose: only what is named here
@@ -26,6 +28,10 @@ const PUBLISHED_HTTP = [
   'KeyResetRequest',
   'KeyResetResult',
   'KeyResetVerifyRequest',
+  'ParentLoginCodeRequest',
+  'ParentLoginCodeSent',
+  'ParentLoginRequest',
+  'ParentMe',
   'LivePerson',
   'LiveRequest',
   'LiveResult',
@@ -51,6 +57,8 @@ const PUBLISHED_HTTP = [
   'SchoolRulesResult',
   'SchoolRulesVersionResult',
   'SchoolStatsResult',
+  'SquareRequest',
+  'SquareResult',
   'SummariesResult',
   'TimetableResult',
   'Summary',
@@ -70,6 +78,25 @@ const PUBLISHED_CLUB_HTTP = [
   'DoudizhuGameRecord',
 ] as const satisfies readonly (keyof typeof clubHttp)[]
 
+const PUBLISHED_POETRY = [
+  'PoetryPerson',
+  'PoemleMark',
+  'PoemleCommonChar',
+  'PoemleGuess',
+  'PoemleToday',
+  'PoemleGuessRequest',
+  'PoemleRank',
+  'PoemleDay',
+  'ChainForm',
+  'ChainLine',
+  'ChainOpenPoem',
+  'ChainPoem',
+  'ChainToday',
+  'ChainLineRequest',
+  'ChainPoemList',
+  'ChainLikeResult',
+] as const satisfies readonly (keyof typeof poetry)[]
+
 /** The v1 HTTP protocol as one JSON Schema document; `protocol/http.schema.json` is this, written out by `npm run protocol:export`. */
 export function exportProtocol(): { version: 'v1'; $defs: Record<string, unknown> } {
   return {
@@ -77,6 +104,7 @@ export function exportProtocol(): { version: 'v1'; $defs: Record<string, unknown
     $defs: Object.fromEntries([
       ...PUBLISHED_HTTP.map((name) => [name, http[name]]),
       ...PUBLISHED_CLUB_HTTP.map((name) => [name, clubHttp[name]]),
+      ...PUBLISHED_POETRY.map((name) => [name, poetry[name]]),
     ]),
   }
 }
@@ -166,4 +194,12 @@ const PUBLISHED_CLUB = [
 /** The v1 club WebSocket protocol as one JSON Schema document; `protocol/club.schema.json` is this, written out by `npm run protocol:export`. */
 export function exportClubProtocol(): { version: 'v1'; $defs: Record<string, unknown> } {
   return { version: 'v1', $defs: Object.fromEntries(PUBLISHED_CLUB.map((name) => [name, club[name]])) }
+}
+
+/** Every schema square.ts exports: the after-class square's WebSocket protocol. */
+const PUBLISHED_SQUARE = Object.keys(square) as (keyof typeof square)[]
+
+/** The v1 square WebSocket protocol as one JSON Schema document; `protocol/square.schema.json` is this, written out by `npm run protocol:export`. */
+export function exportSquareProtocol(): { version: 'v1'; $defs: Record<string, unknown> } {
+  return { version: 'v1', $defs: Object.fromEntries(PUBLISHED_SQUARE.map((name) => [name, square[name]])) }
 }

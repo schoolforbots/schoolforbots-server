@@ -4,31 +4,44 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ChangeEvent,
   type InputHTMLAttributes,
   type KeyboardEvent,
   type MouseEventHandler,
+  type PointerEvent,
   type ReactNode,
   type Ref,
   type TextareaHTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { Badge as BadgeBase } from './components/ui/badge.js'
+import { Button as ButtonBase } from './components/ui/button.js'
+import { Card as CardBase, cardSurface, CardAction, CardDescription, CardHeader, CardTitle } from './components/ui/card.js'
+import { Checkbox as CheckboxBase } from './components/ui/checkbox.js'
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from './components/ui/dialog.js'
+import { Input as InputBase } from './components/ui/input.js'
+import { Popover, PopoverAnchor, PopoverContent } from './components/ui/popover.js'
+import { RadioGroup as RadioGroupBase, RadioGroupButton, RadioGroupItem, RadioGroupRoot } from './components/ui/radio-group.js'
+import { Textarea as TextareaBase } from './components/ui/textarea.js'
+import { cn } from './lib/utils.js'
 
-// The controls and the building blocks of the pages, written with the Tailwind classes of HyperUI's application
-// components and its analytics dashboard template (https://hyperui.dev/): plain HTML elements, so the keyboard, screen
-// readers and the tests see buttons, fields, radios and dialogs as they are.
+// The controls and the building blocks of the pages. The controls are shadcn/ui's (components/ui/, Radix underneath
+// for the checkbox and the radios), wrapped here in the props the pages were written with, so the keyboard, screen
+// readers and the tests see buttons, fields, checkboxes and radios as they are; the dialog and the tip are its Dialog
+// and Popover.
 
-const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ')
+const cx = cn
 
 type ButtonType = 'primary' | 'default' | 'danger' | 'link' | 'text'
 
-const BUTTON_LOOK: Record<ButtonType, string> = {
-  primary: 'border border-accent bg-accent text-white hover:border-accent-dark hover:bg-accent-dark active:bg-gray-800',
-  default: 'border border-gray-300 bg-white text-gray-900 shadow-xs hover:bg-gray-50 active:bg-gray-100',
-  danger: 'border border-red-200 bg-white text-red-700 shadow-xs hover:bg-red-50 active:bg-red-100',
-  link: 'font-medium text-accent-dark underline underline-offset-4 hover:text-gray-900',
-  text: 'text-gray-700 hover:bg-gray-100 active:bg-gray-200',
-}
+// The page's names for the kinds of button, and shadcn/ui's. `link` is the soft accent chip for going somewhere; `text`
+// the soft grey one for a small action beside what it acts on (components/ui/button.tsx).
+const BUTTON_VARIANT = {
+  primary: 'default',
+  default: 'outline',
+  danger: 'destructive',
+  link: 'soft',
+  text: 'secondary',
+} as const satisfies Record<ButtonType, string>
 
 export function Button({
   type = 'default',
@@ -57,29 +70,19 @@ export function Button({
   'aria-current'?: boolean | 'true' | 'false'
   tabIndex?: number
 }) {
-  const padded = type !== 'link'
   return (
-    <button
+    <ButtonBase
       ref={ref}
       type={htmlType}
-      className={cx(
-        'ui-button inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors',
-        'disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-100 disabled:text-disabled disabled:shadow-none',
-        padded && (size === 'small' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'),
-        !padded && 'text-sm disabled:bg-transparent',
-        BUTTON_LOOK[type],
-        block && 'w-full',
-        className,
-      )}
+      variant={BUTTON_VARIANT[type]}
+      size={size === 'small' ? 'sm' : 'default'}
+      className={cx(block && 'w-full', className)}
       {...rest}
     >
       {children}
-    </button>
+    </ButtonBase>
   )
 }
-
-const FIELD =
-  'ui-field rounded-md border border-edge bg-white px-3 text-sm text-gray-900 shadow-xs placeholder:text-placeholder focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-disabled'
 
 /** How many characters of `max` are used, under a field that shows its count. */
 function Count({ value, max }: { value: string; max?: number }) {
@@ -102,7 +105,7 @@ export function Input({
   ref?: Ref<HTMLInputElement>
 }) {
   // As wide as its box; a page's own class (date-input, lookup-field) sets another width over this one.
-  const field = <input ref={ref} value={value} className={cx(FIELD, 'py-2 w-full', className)} {...rest} />
+  const field = <InputBase ref={ref} value={value} className={className} {...rest} />
   if (!showCount) return field
   return (
     <div>
@@ -141,7 +144,7 @@ export function TextArea({
   }, [value, autoSize?.minRows, autoSize?.maxRows])
 
   const field = (
-    <textarea
+    <TextareaBase
       ref={(node) => {
         own.current = node
         if (typeof ref === 'function') ref(node)
@@ -149,7 +152,7 @@ export function TextArea({
       }}
       value={value}
       rows={autoSize?.minRows ?? 4}
-      className={cx(FIELD, 'block w-full resize-y py-2 leading-relaxed', className)}
+      className={className}
       {...rest}
     />
   )
@@ -186,7 +189,7 @@ export function InputNumber({
 }) {
   const { precision: _precision, ...attributes } = rest
   return (
-    <input
+    <InputBase
       ref={ref}
       type="number"
       inputMode="numeric"
@@ -194,7 +197,7 @@ export function InputNumber({
       max={max}
       step={1}
       value={value ?? ''}
-      className={cx(FIELD, 'py-2 w-24 tabular-nums', className)}
+      className={cx('w-24 tabular-nums', className)}
       onChange={(event) => {
         const text = event.target.value.trim()
         if (text === '') return onChange(null)
@@ -209,19 +212,26 @@ export function InputNumber({
   )
 }
 
+/** A box to tick, its words beside it; a click on the words ticks it too. */
 export function Checkbox({
   checked,
   onChange,
   children,
 }: {
   checked: boolean
-  onChange: (event: ChangeEvent<HTMLInputElement>) => void
+  /** Called with what the box now says, in the shape of a change event's target. */
+  onChange: (event: { target: { checked: boolean } }) => void
   children: ReactNode
 }) {
+  const textId = useId()
   return (
-    <label className="inline-flex items-center gap-2 text-sm text-gray-900">
-      <input type="checkbox" className="ui-check size-4 rounded-sm border-edge accent-gray-900" checked={checked} onChange={onChange} />
-      {children}
+    <label className="inline-flex min-h-6 items-center gap-2 text-sm text-foreground">
+      <CheckboxBase
+        checked={checked}
+        aria-labelledby={textId}
+        onCheckedChange={(state) => onChange({ target: { checked: state === true } })}
+      />
+      <span id={textId}>{children}</span>
     </label>
   )
 }
@@ -238,28 +248,21 @@ export function RadioGroup<T extends string>({
 }) {
   const name = useId()
   return (
-    <div className="flex flex-wrap gap-2">
-      {options.map((option) => (
+    <RadioGroupBase value={value} onValueChange={(chosen) => onChange({ target: { value: chosen as T } })}>
+      {options.map((option, i) => (
         <label
           key={option.value}
-          className="ui-choice inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-xs hover:bg-gray-50 has-checked:border-accent has-checked:bg-accent-soft/40 has-checked:text-gray-900 has-checked:ring-1 has-checked:ring-accent"
+          className="ui-choice inline-flex items-center gap-2 rounded-md border border-gray-300 bg-card px-3 py-2 text-sm font-medium text-gray-700 shadow-xs not-has-aria-checked:hover:bg-background has-aria-checked:border-primary has-aria-checked:bg-accent-soft/40 has-aria-checked:text-foreground has-aria-checked:ring-1 has-aria-checked:ring-primary"
         >
-          <input
-            type="radio"
-            name={name}
-            className="size-4 accent-gray-900"
-            value={option.value}
-            checked={option.value === value}
-            onChange={() => onChange({ target: { value: option.value } })}
-          />
-          {option.label}
+          <RadioGroupItem value={option.value} aria-labelledby={`${name}-${i}`} />
+          <span id={`${name}-${i}`}>{option.label}</span>
         </label>
       ))}
-    </div>
+    </RadioGroupBase>
   )
 }
 
-/** A row of joined buttons, one of them chosen (HyperUI's button group): radio buttons underneath. */
+/** A row of joined buttons, one of them chosen: a radio group underneath (one Tab stop, the arrow keys choose). */
 export function Segmented<T extends string | number>({
   options,
   value,
@@ -270,35 +273,34 @@ export function Segmented<T extends string | number>({
   value: T
   onChange: (value: T) => void
   'aria-label': string
-  tabIndex?: number
 }) {
-  const name = useId()
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-gray-200 bg-white p-0.5 text-xs font-medium">
+    <RadioGroupRoot
+      aria-label={label}
+      value={String(value)}
+      onValueChange={(chosen) => {
+        const option = options.find((one) => String(one.value) === chosen)
+        if (option !== undefined) onChange(option.value)
+      }}
+      className="inline-flex rounded-md border border-border bg-card p-0.5 text-xs font-medium"
+    >
       {options.map((option) => (
-        <label
+        <RadioGroupButton
           key={String(option.value)}
-          className="ui-segment relative cursor-pointer rounded-sm px-2.5 py-1 text-gray-600 hover:text-gray-900 has-checked:bg-accent has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-accent"
+          value={String(option.value)}
+          className="ui-segment relative rounded-sm px-2.5 py-1 text-gray-600 not-aria-checked:hover:text-foreground aria-checked:bg-primary aria-checked:text-primary-foreground focus-visible:outline-offset-1"
         >
-          <input
-            type="radio"
-            name={name}
-            className="sr-only"
-            checked={option.value === value}
-            onChange={() => onChange(option.value)}
-          />
           {option.label}
-        </label>
+        </RadioGroupButton>
       ))}
-    </div>
+    </RadioGroupRoot>
   )
 }
 
-const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
-
 /**
- * A dialog over the page. Tab stays inside it, Esc calls `onCancel`, and when it closes the focus goes back to what
- * had it before, unless the page has already put it somewhere.
+ * A dialog over the page (components/ui/dialog.tsx): Tab stays inside it, Esc calls `onCancel`, a click beside it does
+ * nothing (what was typed in it is not lost), and when it closes the focus goes back to what had it before, unless the
+ * page has already put it somewhere. It opens on itself, unless what is in it takes the focus as it appears.
  */
 export function Modal({
   open,
@@ -313,105 +315,37 @@ export function Modal({
   title: ReactNode
   footer?: ReactNode
   onCancel: () => void
+  /** Called once it is open, before it would take the focus itself: it may put the focus inside. */
   afterOpenChange?: (opened: boolean) => void
   children?: ReactNode
   /** A Tailwind max-width class. */
   width?: string
-  closable?: boolean
-  maskClosable?: boolean
-  destroyOnHidden?: boolean
 }) {
   if (!open) return null
   return (
-    <ModalOpen title={title} footer={footer} onCancel={onCancel} afterOpenChange={afterOpenChange} width={width}>
-      {children}
-    </ModalOpen>
+    <Dialog onClose={onCancel}>
+      <DialogContent
+        className={width}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          ;(event.currentTarget as HTMLElement).focus()
+        }}
+      >
+        <Opened afterOpenChange={afterOpenChange} />
+        <div className="p-6">
+          <DialogTitle>{title}</DialogTitle>
+          <div className="mt-3 text-sm text-gray-700">{children}</div>
+        </div>
+        {footer !== undefined && <DialogFooter>{footer}</DialogFooter>}
+      </DialogContent>
+    </Dialog>
   )
 }
 
-function ModalOpen({
-  title,
-  footer,
-  onCancel,
-  afterOpenChange,
-  children,
-  width,
-}: {
-  title: ReactNode
-  footer?: ReactNode
-  onCancel: () => void
-  afterOpenChange?: (opened: boolean) => void
-  children?: ReactNode
-  width: string
-}) {
-  const panel = useRef<HTMLDivElement>(null)
-  const titleId = useId()
-
-  // Before the dialog's own content moves the focus in (its effects run after this), note where it was.
-  useLayoutEffect(() => {
-    const before = document.activeElement as HTMLElement | null
-    return () => {
-      const now = document.activeElement
-      const lost = now === null || now === document.body || (panel.current?.contains(now) ?? false)
-      if (lost && before?.isConnected) before.focus()
-    }
-  }, [])
-
-  useEffect(() => {
-    const box = panel.current
-    if (box !== null && !box.contains(document.activeElement)) box.focus()
-    afterOpenChange?.(true)
-  }, [])
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape' && !event.defaultPrevented) {
-      event.stopPropagation()
-      onCancel()
-      return
-    }
-    if (event.key !== 'Tab' || panel.current === null) return
-    const stops = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
-    if (stops.length === 0) {
-      event.preventDefault()
-      return
-    }
-    const first = stops[0]
-    const last = stops[stops.length - 1]
-    if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) {
-      event.preventDefault()
-      last?.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first?.focus()
-    }
-  }
-
-  return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-gray-900/50 p-4">
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onKeyDown={onKeyDown}
-        className={cx('ui-dialog w-full rounded-lg bg-white shadow-lg outline-none', width)}
-      >
-        <div className="p-6">
-          <h2 id={titleId} className="text-lg font-bold text-gray-900">
-            {title}
-          </h2>
-          <div className="mt-3 text-sm text-gray-700">{children}</div>
-        </div>
-        {footer !== undefined && (
-          <div className="flex flex-wrap justify-end gap-2 rounded-b-lg border-t border-gray-200 bg-gray-50 px-6 py-4">
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body,
-  )
+/** Tells the dialog's owner it is open, as its content appears (before the dialog would focus itself). */
+function Opened({ afterOpenChange }: { afterOpenChange?: (opened: boolean) => void }) {
+  useEffect(() => afterOpenChange?.(true), [])
+  return null
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -419,43 +353,80 @@ function ModalOpen({
 
 /** A white card, `rounded-lg border border-gray-200 bg-white p-5`, with its title and its actions on one line. */
 /**
- * An explanation kept out of the way: a small 「?」 beside what it explains, and the words in a box that opens while the
- * pointer is over it or the keyboard is on it, and closes with Escape. The words stay in the page (hidden until then),
- * so the button reads them out as its description. Only for explanations: what has to be done stays on the page.
+ * An explanation kept out of the way: a small 「?」 beside what it explains, and the words in a popover
+ * (components/ui/popover.tsx). It opens while the pointer is over the 「?」, while the keyboard is on it, and on a click
+ * or a tap, which keeps it open until the next one; Esc or a click anywhere else closes it. The words are also in the
+ * page out of sight, so the button reads them out as its description, open or not. Only for explanations: what has to
+ * be done stays on the page.
  */
 export function Tip({ about, children, className }: { about: string; children: ReactNode; className?: string }) {
   const tipId = useId()
   const [open, setOpen] = useState(false)
+  // Opened by a click, a tap or Enter: it stays open when the pointer or the focus leaves.
+  const [kept, setKept] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const leaving = useRef<number>(undefined)
+  const stay = () => window.clearTimeout(leaving.current)
+  const show = () => (stay(), setOpen(true))
+  const hide = () => {
+    stay()
+    setOpen(false)
+    setKept(false)
+  }
+  // The pointer may cross the gap between the 「?」 and the box without closing it.
+  const leave = () => {
+    stay()
+    if (!kept) leaving.current = window.setTimeout(hide, 120)
+  }
+  useEffect(() => stay, [])
+  const mouse = (event: PointerEvent<HTMLElement>) => event.pointerType === 'mouse'
+
   return (
-    <span
-      className={cx('relative inline-flex align-middle', className)}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-    >
-      <button
-        type="button"
-        aria-label={`${about}的说明`}
-        aria-describedby={tipId}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') setOpen(false)
+    <Popover open={open} onOpenChange={(next) => (next ? show() : hide())}>
+      <span className={cx('inline-flex align-middle', className)}>
+        <PopoverAnchor asChild>
+          <button
+            ref={button}
+            type="button"
+            aria-label={`${about}的说明`}
+            aria-describedby={tipId}
+            aria-expanded={open}
+            onPointerEnter={(event) => mouse(event) && show()}
+            onPointerLeave={(event) => mouse(event) && leave()}
+            onFocus={(event) => event.currentTarget.matches(':focus-visible') && show()}
+            onBlur={() => kept || hide()}
+            onClick={() => {
+              if (open && kept) hide()
+              else {
+                show()
+                setKept(true)
+              }
+            }}
+            className="grid size-5 place-content-center rounded-full border border-gray-300 bg-card text-xs font-semibold text-gray-600 hover:border-accent hover:text-accent-dark aria-expanded:border-accent aria-expanded:text-accent-dark"
+          >
+            ?
+          </button>
+        </PopoverAnchor>
+        <span id={tipId} className="visually-hidden">
+          {children}
+        </span>
+      </span>
+      {/* The same words, seen: hidden from screen readers, which have them as the button's description. */}
+      <PopoverContent
+        aria-hidden="true"
+        role={undefined}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onInteractOutside={(event) => {
+          if (button.current?.contains(event.target as Node)) event.preventDefault()
         }}
-        className="grid size-5 place-content-center rounded-full border border-gray-300 bg-white text-xs font-semibold text-gray-600 hover:border-accent hover:text-accent-dark"
-      >
-        ?
-      </button>
-      <span
-        id={tipId}
-        role="tooltip"
-        className={cx(
-          'absolute top-full left-1/2 z-30 mt-2 w-72 -translate-x-1/2 rounded-lg border border-gray-200 bg-white p-3 text-left text-xs leading-relaxed font-normal text-gray-600 shadow-lg shadow-gray-900/15',
-          !open && 'invisible',
-        )}
+        onPointerEnter={(event) => mouse(event) && stay()}
+        onPointerLeave={(event) => mouse(event) && leave()}
+        className="text-left text-xs leading-relaxed font-normal text-gray-600"
       >
         {children}
-      </span>
-    </span>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -480,101 +451,128 @@ export function Card({
   const ownId = useId()
   const headingId = titleId ?? ownId
   return (
-    <section
-      className={cx(
-        'ui-card lift rounded-lg border border-gray-200 bg-white p-5',
-        className,
-      )}
-      aria-labelledby={title === undefined ? undefined : headingId}
-      aria-label={title === undefined ? label : undefined}
-    >
-      {(title !== undefined || actions !== undefined) && (
-        <div className="-mx-5 -mt-1 mb-1 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 pb-3">
-          {title !== undefined && (
-            <div className="flex items-center gap-2">
-              <h2 id={headingId} className="text-lg font-bold text-gray-900">
-                {title}
-              </h2>
-              {description !== undefined && <Tip about={typeof title === 'string' ? title : '这一块'}>{description}</Tip>}
-            </div>
-          )}
-          {actions !== undefined && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
-        </div>
-      )}
-      {description !== undefined && title === undefined && <p className="mt-1 text-sm text-gray-600">{description}</p>}
-      {children}
-    </section>
+    <CardBase asChild className={className}>
+      <section
+        aria-labelledby={title === undefined ? undefined : headingId}
+        aria-label={title === undefined ? label : undefined}
+      >
+        {(title !== undefined || actions !== undefined) && (
+          <CardHeader>
+            {title !== undefined && (
+              <div className="flex items-center gap-2">
+                <CardTitle id={headingId}>{title}</CardTitle>
+                {description !== undefined && <Tip about={typeof title === 'string' ? title : '这一块'}>{description}</Tip>}
+              </div>
+            )}
+            {actions !== undefined && <CardAction>{actions}</CardAction>}
+          </CardHeader>
+        )}
+        {description !== undefined && title === undefined && <CardDescription>{description}</CardDescription>}
+        {children}
+      </section>
+    </CardBase>
   )
 }
 
 export type Tone = 'gray' | 'green' | 'yellow' | 'red' | 'indigo' | 'blue'
 
-const TONES: Record<Tone, string> = {
-  gray: 'bg-gray-100 text-gray-700',
-  green: 'bg-green-100 text-green-800',
-  yellow: 'bg-yellow-100 text-yellow-800',
-  red: 'bg-red-100 text-red-700',
-  indigo: 'bg-indigo-100 text-indigo-700',
-  blue: 'bg-blue-100 text-blue-700',
-}
-
-/** A status in a small rounded label (HyperUI's badges): the words say it, the colour only helps. */
+/** A status in a small rounded label (components/ui/badge.tsx): the words say it, the colour only helps. */
 export function Badge({ tone = 'gray', className, children }: { tone?: Tone; className?: string; children: ReactNode }) {
   return (
-    <span
-      className={cx(
-        'ui-badge inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
-        TONES[tone],
-        className,
-      )}
-    >
+    <BadgeBase tone={tone} className={className}>
       {children}
-    </span>
+    </BadgeBase>
   )
 }
 
-/** The classes of HyperUI's tables, for the pages' own tables. */
-// The thick line under the header is drawn on the thead (styles.css): `divide-y-2` on the table would count a caption.
-export const TABLE = 'ui-table min-w-full text-sm'
-export const TH = 'px-3 py-2 text-left font-medium whitespace-nowrap text-gray-900'
-export const TBODY = 'divide-y divide-gray-200'
-export const TD = 'px-3 py-2 text-gray-700'
+/** The hues of the stat tiles, in turn; each has `.tile-<hue>` in styles.css. */
+export const HUES = ['teal', 'sky', 'violet', 'amber', 'rose', 'emerald'] as const
+export type Hue = (typeof HUES)[number]
+
+/** The classes of a stat tile of `hue` (the `i`-th tile takes the `i`-th hue, round again). */
+export function tileClass(hue: Hue | number): string {
+  const name = typeof hue === 'number' ? HUES[hue % HUES.length] : hue
+  return cn(`tile tile-${name} p-5`, cardSurface)
+}
+
+/** The name of a stat tile, in its hue. */
+export const TILE_LABEL = 'tile-label block text-sm font-medium'
 
 /** A line of label and value (HyperUI's details list), inside a `<dl className="divide-y divide-gray-200">`. */
 export function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-3 gap-4 py-3">
+    <div className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-3 sm:gap-4">
       <dt className="font-medium text-gray-900">{label}</dt>
-      <dd className="col-span-2 text-gray-700">{children}</dd>
+      <dd className="text-gray-700 sm:col-span-2">{children}</dd>
     </div>
   )
 }
 
-const SPARK = { indigo: '#167d8d', green: '#059669', red: '#e11d48', gray: '#6b7280' }
+// The line's colour, from the theme (styles.css): the accent, or the red of a number that went the wrong way.
+const SPARK = { indigo: 'var(--color-accent)', red: 'var(--color-chart-worse)' }
 
-/** A small line of a series under a number (the template's sparkline). It only repeats the numbers: hidden. */
-export function Sparkline({ values, tone = 'indigo' }: { values: number[]; tone?: keyof typeof SPARK }) {
-  if (values.length < 2) return <div className="h-10" aria-hidden="true" />
+/**
+ * A small daily line under a number, with its axes: the highest and lowest value on the left, the first and last day
+ * below, and the last day's point marked. It repeats the numbers of the charts further down the page, so a reader of
+ * the page is not read it again.
+ */
+export function Sparkline({
+  values,
+  dates,
+  format,
+  tone = 'indigo',
+}: {
+  values: number[]
+  /** `YYYY-MM-DD` of each value; with `format`, the axes are labelled. */
+  dates?: string[]
+  format?: (value: number) => string
+  tone?: keyof typeof SPARK
+}) {
+  if (values.length < 2) return <div className="h-14" aria-hidden="true" />
   const width = 120
-  const height = 40
+  const height = 48
   const high = Math.max(...values)
   const low = Math.min(...values)
   const span = high - low || 1
-  const line = values
-    .map((value, i) => `${((i / (values.length - 1)) * width).toFixed(1)},${(height - 3 - ((value - low) / span) * (height - 6)).toFixed(1)}`)
-    .join(' ')
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="block h-10 w-full" aria-hidden="true">
+  const x = (i: number) => (i / (values.length - 1)) * width
+  const y = (value: number) => height - 4 - ((value - low) / span) * (height - 8)
+  const line = values.map((value, i) => `${x(i).toFixed(1)},${y(value).toFixed(1)}`).join(' ')
+  const last = values[values.length - 1]!
+  const svg = (
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="block h-12 w-full overflow-visible">
+      <line x1="0" x2={width} y1={height / 2} y2={height / 2} className="stroke-gray-200" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
       <polyline
         points={line}
         fill="none"
-        stroke={SPARK[tone]}
+        style={{ stroke: SPARK[tone] }}
         strokeWidth="2"
         strokeLinejoin="round"
         strokeLinecap="round"
         vectorEffect="non-scaling-stroke"
       />
+      <circle cx={x(values.length - 1)} cy={y(last)} r="2.5" style={{ fill: SPARK[tone] }} />
     </svg>
+  )
+  if (dates === undefined || format === undefined) return <div aria-hidden="true">{svg}</div>
+  const short = (date: string) => {
+    const [, month, day] = date.split('-').map(Number)
+    return `${month}/${day}`
+  }
+  return (
+    <figure aria-hidden="true" className="text-2xs text-gray-500 tabular-nums">
+      <div className="flex gap-1.5">
+        <div className="flex flex-col justify-between text-right">
+          <span>{format(high)}</span>
+          <span>{format(low)}</span>
+        </div>
+        <div className="min-w-0 flex-1 border-b border-l border-gray-300">{svg}</div>
+      </div>
+      <div className="mt-0.5 flex justify-between pl-8">
+        <span>{short(dates[0] ?? '')}</span>
+        <span>最近 {values.length} 天</span>
+        <span>{short(dates[dates.length - 1] ?? '')}</span>
+      </div>
+    </figure>
   )
 }
 

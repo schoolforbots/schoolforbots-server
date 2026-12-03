@@ -190,7 +190,7 @@ test('loadEnv requires DATABASE_URL and fills defaults', () => {
     mailFrom: '机器人网校 <no-reply@example.com>', moderationDataDir: 'data/moderation',
     configPath: 'config/school.json', schoolRulesDir: 'school-rules', registrationPort: 8080, trustProxy: false,
     classPort: 8081, classTimelineSpeed: 1,
-    promptsDir: 'data/prompts', operatorEmail: null, admin: null, llmFake: false, devAssignOnVerify: false,
+    promptsDir: 'data/prompts', poetryDir: 'data/poetry', operatorEmail: null, admin: null, llmFake: false, devAssignOnVerify: false,
   })
 })
 
@@ -220,7 +220,7 @@ test('loadEnv reads overrides', () => {
     mail: { transport: 'smtp', smtpUrl: 'smtp://mail:25' }, mailFrom: 'a <a@b.c>',
     moderationDataDir: '/m', configPath: '/c.json', schoolRulesDir: '/r', registrationPort: 9090, trustProxy: true,
     classPort: 9091, classTimelineSpeed: 60,
-    promptsDir: 'data/prompts', operatorEmail: null, admin: null, llmFake: false, devAssignOnVerify: false,
+    promptsDir: 'data/prompts', poetryDir: 'data/poetry', operatorEmail: null, admin: null, llmFake: false, devAssignOnVerify: false,
   })
   expect(loadEnv({ DATABASE_URL: 'postgres://x', SMTP_URL: 'smtp://mail:25', TRUST_PROXY: '0' }).trustProxy).toBe(false)
 })
@@ -655,7 +655,7 @@ describe('loadClassEnv', () => {
 })
 
 describe('loadClubEnv', () => {
-  test('reads only what the club service uses: no mail, model or moderation settings', () => {
+  test('reads only what the club service uses: no mail or model settings', () => {
     expect(() => loadClubEnv({})).toThrow(/DATABASE_URL/)
     expect(loadClubEnv({ DATABASE_URL: 'postgres://x' })).toEqual({
       databaseUrl: 'postgres://x',
@@ -663,6 +663,8 @@ describe('loadClubEnv', () => {
       configPath: 'config/school.json',
       trustProxy: false,
       clubPort: 8082,
+      moderationDataDir: 'data/moderation',
+      poetryDir: 'data/poetry',
     })
     // What would stop the other services is none of its business.
     const others = { MAIL_TRANSPORT: 'sendmail', SMTP_URL: '', CLASS_TIMELINE_SPEED: 'fast', LLM_FAKE: '1', NODE_ENV: 'production' }
@@ -678,6 +680,8 @@ describe('loadClubEnv', () => {
         DATABASE_STATEMENT_TIMEOUT_MS: '0',
         DATABASE_LOCK_TIMEOUT_MS: '2500',
         TRUST_PROXY: '1',
+        MODERATION_DATA_DIR: '/m',
+        POETRY_DIR: '/p',
       }),
     ).toEqual({
       databaseUrl: 'postgres://x',
@@ -685,6 +689,8 @@ describe('loadClubEnv', () => {
       configPath: '/c.json',
       trustProxy: true,
       clubPort: 9092,
+      moderationDataDir: '/m',
+      poetryDir: '/p',
     })
     expect(loadClubEnv({ DATABASE_URL: 'postgres://x', TRUST_PROXY: '0' }).trustProxy).toBe(false)
     expect(loadClubEnv({ DATABASE_URL: 'postgres://x', CLUB_PORT: '', SCHOOL_CONFIG: '' })).toMatchObject({
@@ -884,7 +890,14 @@ test('the example config has the model, lesson generation, switch and revocation
   expect(c.lessonGeneration.direction).toHaveLength(3)
   expect(c.teacherAi).toEqual({ questionSampleSize: 30, answerLeadSeconds: 60, commentTimeoutSeconds: 20 })
   expect(c.secondLayer).toEqual({ implementation: 'llm', batchMillis: 1500, timeoutSeconds: 10, blocksPerStudentPerLesson: 5 })
-  expect(c.switchDefaults).toEqual({ teacherLlm: true, secondLayerTeacher: true, secondLayerChat: false })
+  expect(c.switchDefaults).toEqual({
+    teacherLlm: true,
+    secondLayerTeacher: true,
+    secondLayerChat: false,
+    square: true,
+    clubDoudizhu: true,
+    clubPoetry: true,
+  })
   expect(c.switchRefreshSeconds).toBe(5)
   expect(c.revocationWindowDays).toBe(30)
 })

@@ -8,6 +8,7 @@ import { createClubService, type ClubService } from '../../src/club/service.js'
 import type { SchoolConfig } from '../../src/shared/config.js'
 import type { Maintenance, MaintenanceWatch } from '../../src/shared/maintenance.js'
 import type { Database, StudentStatus } from '../../src/shared/schema.js'
+import type { SwitchName } from '../../src/shared/switches.js'
 import { createTestClock } from '../helpers/clock.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
@@ -74,6 +75,8 @@ interface Harness {
   clock: ReturnType<typeof createTestClock>
   game: FakeGame
   maintenance: ReturnType<typeof maintenanceSwitch>
+  /** The runtime switches the service reads, all on until a test turns one off. */
+  switchedOff: Set<SwitchName>
   internalErrors: number
   logs: ReturnType<typeof captureLogs>
   destroy(): Promise<void>
@@ -105,12 +108,14 @@ async function start(
   const clock = createTestClock(p.now ?? T0)
   const game = fakeGame({ decks: [QUICK_DECK], firstBidder: 0, ...p.game?.(db) })
   const maintenance = maintenanceSwitch()
+  const switchedOff = new Set<SwitchName>()
   const harness: Harness = {
     service: undefined as never,
     config,
     clock,
     game,
     maintenance,
+    switchedOff,
     internalErrors: 0,
     logs,
     async destroy() {
@@ -125,6 +130,7 @@ async function start(
     game,
     wordLists: exampleWordLists,
     maintenance,
+    switches: { isOn: (name) => !switchedOff.has(name) },
     logger: { level: 'info', stream: logs.stream },
     onInternalError: () => void harness.internalErrors++,
   })
@@ -322,6 +328,31 @@ describe('closing by the timetable', () => {
     const student = await addStudent()
     const client = await connect(student.key)
     expect(await hello(client)).toEqual({ type: 'closing', reason: 'club_closed', message: '社团暂时关闭了，什么时候开放另行通知。' })
+  })
+
+  test('its runtime switch turned off: those inside are sent away at the next tick, and nobody comes in until it is on', async () => {
+    const s = await start()
+    const a = await member()
+    await exchange(a.client, { type: 'room.create', visibility: 'public', bots: true })
+
+    // The poetry club's switch is not this club's.
+    s.switchedOff.add('clubPoetry')
+    await s.service.tick()
+    expect(s.game.sessions[0]!.over).toBe(false)
+
+    s.switchedOff.add('clubDoudizhu')
+    await s.service.tick()
+    const got = await untilClosing(a.client)
+    expect(s.game.sessions[0]!.over).toBe(true)
+    expect(got.at(-1)).toEqual({ type: 'closing', reason: 'club_closed', message: '社团暂时关闭了，什么时候开放另行通知。' })
+    const student = await addStudent()
+    const refused = await connect(student.key)
+    expect(await hello(refused)).toMatchObject({ type: 'closing', reason: 'club_closed' })
+
+    s.switchedOff.delete('clubDoudizhu')
+    await s.service.tick()
+    const back = await connect(student.key)
+    expect((await hello(back)).type).toBe('welcome')
   })
 })
 

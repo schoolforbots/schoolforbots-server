@@ -65,9 +65,6 @@ export function Confirm({
     <Modal
       open
       title={title}
-      closable={false}
-      maskClosable={false}
-      destroyOnHidden
       onCancel={() => {
         if (!sending) onCancel()
       }}

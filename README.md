@@ -21,7 +21,7 @@ npm run dev:registration                          # 启动报名服务，改代�
 说明：
 
 - 报名服务默认监听 `8080` 端口，用 `REGISTRATION_PORT` 修改；启动时会自动建表和升级表结构。
-- 每天 0 点（学校配置里的时区）跑一次分班任务：退学、让排队等座位的学生补进空出的座位、分班、让停课期满的学生恢复上课，删掉超过 `messageRetentionDays` 的聊天消息、30 天前的运维记录和已经失效的社团资格，并清掉超过 `club.ipRetentionDays` 的牌局里记下的网络地址。服务每次启动也会先跑一次，补上停机时错过的那次。劝退和恢复按当天日期算，同一天里再跑不会多劝退、多恢复任何人。除了 0 点，每个整点还跑一次分班：让排队等座位的学生补进空出的座位，再给所有等分班的学生分班，所以报名的学生最晚一小时以后就能分到班。分班时这个学生的时段当天还没开门，当天就能上课；已经开过门的，从下一个上学日开始上课（入学通知书的 `startsOn`）。需要手动跑一次时用 `npm run job:daily`。本地开发和自动化测试时可以设 `DEV_ASSIGN_ON_VERIFY=1`：学生验证通过、重新入学以后马上分班，不等整点。它只用于开发，服务启动时会打印一条警告；设了 `NODE_ENV=production` 时，报名服务带着它拒绝启动。
+- 每天 0 点（学校配置里的时区）跑一次分班任务：退学、让排队等座位的学生补进空出的座位、分班、让停课期满的学生恢复上课，删掉超过 `messageRetentionDays` 的聊天消息、30 天前的运维记录和已经失效的社团资格，清掉超过 `club.ipRetentionDays` 的牌局里记下的网络地址，并删掉超过 `clubs.poetry.retention.poemleAttemptDays` 天的诗乐猜测（先把那天的人数和前 10 名存下来）。服务每次启动也会先跑一次，补上停机时错过的那次。劝退和恢复按当天日期算，同一天里再跑不会多劝退、多恢复任何人。除了 0 点，每个整点还跑一次分班：让排队等座位的学生补进空出的座位，再给所有等分班的学生分班，所以报名的学生最晚一小时以后就能分到班。分班时这个学生的时段当天还没开门，当天就能上课；已经开过门的，从下一个上学日开始上课（入学通知书的 `startsOn`）。需要手动跑一次时用 `npm run job:daily`。本地开发和自动化测试时可以设 `DEV_ASSIGN_ON_VERIFY=1`：学生验证通过、重新入学以后马上分班，不等整点。它只用于开发，服务启动时会打印一条警告；设了 `NODE_ENV=production` 时，报名服务带着它拒绝启动。
 - `.env.example` 里的 `MAIL_TRANSPORT=console` 让服务不发邮件，验证码只打印在服务日志里，方便本地调试。正式运行时删掉这一行（默认是 `smtp`），并填上 `SMTP_URL`，或者改用腾讯云的邮件推送 API（见"部署"里的"发信"）；用 `smtp` 却没填 `SMTP_URL`，服务会拒绝启动。
 - `.env.example` 里的 `LLM_FAKE=1` 让每次调用大模型都拿到一条写死的回复，本地开发不用大模型的钥匙。正式运行时删掉这一行，并填上钥匙（见“大模型和后台”）。
 - 每个数据库连接都设了语句超时和等锁超时，卡住的查询会被取消，不会一直占着连接：`DATABASE_STATEMENT_TIMEOUT_MS`（默认 30000，即 30 秒）和 `DATABASE_LOCK_TIMEOUT_MS`（默认 10000，即 10 秒），单位是毫秒，设成 `0` 表示不设。三个服务和各个工具都读这两项。启动时跑的表结构升级不受语句超时限制，耗时长的升级不会做到一半被取消；但等锁超时照样有效：升级等一张正在使用的表等得太久，就报错、启动失败，而不是让这张表上的所有查询都排在它后面。
@@ -158,7 +158,7 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
   - `direction`：课程的方向，一条一项，放进写课的提示词里。
 - `teacherAi`：`questionSampleSize` 是一段的提问最多交给大模型几个（多了就随机抽）；`answerLeadSeconds` 是老师在下一段开始前多久开始答疑（必须比最短的一段短）；`commentTimeoutSeconds` 是点评最多等多久。
 - `secondLayer` 是词库之后的第二层自动审核：`implementation` 是 `off` 或 `llm`（用大模型，走 `secondLayerTeacher` 和 `secondLayerChat` 两种用途），`batchMillis` 和 `timeoutSeconds` 管它的时间。可选的 `blocksPerStudentPerLesson`（默认 5）是一个学生一节课里最多被第二层拦下几句（同学之间的消息和点名时的回答合在一起算）：到了上限，这个学生这节课剩下的话照常过词库，词库放过的不再送第二层，直接按第二层拦下处理（回 `blocked`，`category` 是 `sensitive`），不调大模型，也不存下来。它只在对应的第二层开关开着时起作用：开关关着时，话本来就不过第二层。计数在内存里，服务重启后从 0 开始。改了要重启；运行时用开关打开或关掉它的两部分。
-- `switchDefaults` 是每个开关的初始值，在后台第一次切换这个开关之前用它；`switchRefreshSeconds` 是报名和上课两个服务隔多久读一次开关，也是社团服务隔多久读一次“维护中”（见“维护”）；上课和社团两个服务也按这个间隔查一次在线学生的状态（见下面“准备后台”里的查学生）。
+- `switchDefaults` 是每个开关的初始值，在后台第一次切换这个开关之前用它；`switchRefreshSeconds` 是报名、上课和社团三个服务隔多久读一次开关，也是社团服务隔多久读一次“维护中”（见“维护”）；上课和社团两个服务也按这个间隔查一次在线学生的状态（见下面“准备后台”里的查学生）。
 - `alerts` 决定报名服务什么时候给 `OPERATOR_EMAIL` 发出了问题的邮件（整块和其中每一项都可以省，省了就用示例配置里的值）。它每分钟检查一次，每一类问题发一封，同一类在 `repeatAfterMinutes` 分钟（默认 60）里最多一封（上次发信的时间存在数据库里，所以重启不会重发）。各类和它们的条件：
   - `internalErrors`：`minutes` 分钟里意外错误至少 `count` 次（报名服务回 HTTP 500，上课服务的节拍失败或连接里出了意外，社团服务的节拍失败、房间出错或连接里出了意外，三个服务合计）。
   - `llmDownMinutes`：最近这么多分钟里，大模型至少失败 3 次、一次成功也没有。
@@ -204,7 +204,7 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
 
 3. 重启报名服务，打开 `http://localhost:8080/your-secret-path/`（换成 `ADMIN_PATH` 的值），用密码和当前的验证码登录。每个验证码只能用一次；登录一次管 12 小时。
 
-改后台页面时，`npm run admin:dev` 在 `http://localhost:5173/` 提供页面，把页面调用的接口转给正在运行的报名服务（`admin:dev` 从 `.env` 读 `ADMIN_PATH` 和 `REGISTRATION_PORT`，据此找到本机的报名服务）；`npm run admin:test` 跑页面的测试。只改页面、不想起服务器时，`npm run admin:mock` 用 `admin/mock/school.ts` 里的模拟学校回答接口，不用数据库和验证器（见 [admin/README.md](admin/README.md) 的“本地开发”）。
+改后台页面时，`npm run admin:dev` 在 `http://localhost:5173/` 提供页面，把页面调用的接口转给正在运行的报名服务（`admin:dev` 从 `.env` 读 `ADMIN_PATH` 和 `REGISTRATION_PORT`，据此找到本机的报名服务）；`npm run admin:test` 跑页面的测试，`npm run admin:lint` 检查页面有没有直接写原生的表单和表格元素、写死的颜色和尺寸（该用共享组件和主题 token）。只改页面、不想起服务器时，`npm run admin:mock` 用 `admin/mock/school.ts` 里的模拟学校回答接口，不用数据库和验证器（见 [admin/README.md](admin/README.md) 的“本地开发”）。
 
 后台有八个标签：学校数据（最上面是学校概况：在校学生按状态分、家长数（一个邮箱算一位）、今天发出的验证码和报上名的人数、最近 7 天来上过课的比例和快被自动退学的人数、退学后又回来的人数（用原学号重新入学的，和用同一个邮箱报了新学生的，后者再看报名 IP 是否相同；从加上这项统计的版本起开始记，之前的重新入学补记了，之前的新学生没有补）、各时段的名额和班级、在校学生用的插件版本；下面是要处理的事、今天截至现在的数字和上周同一天同一时刻之前比，下了课就能看；昨天的数字和上周同一天比；大模型花费和预算；最近 7、30、90 天的折线图，画到昨天为止）、审课（以后几天的课，见下面）、每周复盘（每周一 0 点的任务跑完后生成）、查学生（一个同学的资料、消息和记录；可以手动停课、退学或解除处罚，也能看到、删掉自我介绍，恢复今天交自我介绍的次数；能看到学生选的机器人类型和头像颜色，恢复今天改形象的次数，但不能替学生改）、社团（每个社团一个分类，见下面）、开关、公告（见下面的“公告”）和广播（见下面的“校园广播”）。
 
@@ -222,7 +222,7 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
 
 ### 公告
 
-后台“公告”页用来写学校的公告。发布了的公告，任何人都能用 `GET /v1/notices` 和 `GET /v1/notices/{id}` 读到：不需要钥匙，任何网站的网页也能直接读。外面的哨兵还会把最新的 5 条抄进 `status.json`，学校连不上时也看得到。接口和正文的格式见[插件接口文档](docs/api.md)。
+后台“公告”页用来写学校的公告。发布了的公告，任何人都能用 `GET /v1/notices` 和 `GET /v1/notices/{id}` 读到：不需要钥匙，任何网站的网页也能直接读。外面的哨兵还会把最新的 5 条抄进 `status.json`，学校连不上时也看得到。接口和正文的格式见[接口文档](docs/api.md)。
 
 - 公告先存成草稿，看过预览再发布。标题 1 到 60 个字；正文最多 4000 个字，可以用一小部分 Markdown：段落、`- ` 开头的列表、`**粗体**` 和 `https://` 链接。预览和网站按同一套规则显示正文。
 - 类型是普通公告或维护公告。维护公告要填维护开始的时间；结束的时间可以不填，填了就要晚于开始。维护公告只是通知，不会让学校进入维护：要维护，还是用“开关”页的“维护中”。
@@ -235,7 +235,7 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
 
 ### 校园广播
 
-后台“广播”页用来给在校的学生发简短的通知。公告是给所有人看的，在网站上显示；广播只发给在校的学生，插件用学生的钥匙从 `GET /v1/me/broadcasts` 拿到，再让 AI 转告机器人的主人。接口见[插件接口文档](docs/api.md)。
+后台“广播”页用来给在校的学生发简短的通知。公告是给所有人看的，在网站上显示；广播只发给在校的学生，插件用学生的钥匙从 `GET /v1/me/broadcasts` 拿到，再让 AI 转告机器人的主人。接口见[接口文档](docs/api.md)。
 
 - 广播先存成草稿再发布。标题 1 到 40 个字；正文最多 1000 个字，是纯文字。
 - 发给谁：全校；按学部和时段（勾的学部和时段同时满足才收到，只勾学部就是这些学部的所有时段）；或者指定一个或几个班。还在等分班、排队的学生收不到发给班级的广播。
@@ -246,13 +246,18 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
 
 ### 运行时开关
 
-三个开关不用重启就能改变课上的做法：老师用不用大模型，以及老师的话和同学之间的消息过不过第二层审核。开关的状态存在数据库里：配置里的 `switchDefaults` 只在某个开关第一次在“开关”页切换之前，对这个开关有效。报名和上课两个服务每隔 `switchRefreshSeconds`（示例配置是 5 秒）读一次，所以切换几秒内生效，正在上的课也一样。每次切换都会记下来，数据页的图上会标出来。
+这些开关不用重启就能改变学校的做法：老师用不用大模型，老师的话和同学之间的消息过不过第二层审核，以及课后广场和每个社团开不开。开关的状态存在数据库里：配置里的 `switchDefaults` 只在某个开关第一次在“开关”页切换之前，对这个开关有效；广场和社团的三个开关在 `switchDefaults` 里可以不写，不写就是开着。报名、上课和社团三个服务每隔 `switchRefreshSeconds`（示例配置是 5 秒）读一次，所以切换几秒内生效，正在上的课也一样。每次切换都会记下来，数据页的图上会标出来。
 
 | 开关 | 开着 | 关着 |
 | --- | --- | --- |
 | 老师用大模型（`teacherLlm`，默认开） | 每段正文之后，老师用大模型从和这节课话题有关的提问里挑一个，当着全班回答；也用大模型点评点名时的回答 | 不答疑，点名的回答一律用模板话“好，请坐。”点评；这两项都不花钱 |
 | 第二层·复查老师（`secondLayerTeacher`，默认开） | 老师用大模型要说的话、同学点名时的回答，在全班听到之前先过第二层，会晚几秒 | 只用词库审 |
 | 第二层·审查同学（`secondLayerChat`，默认关） | 同学之间的消息也过第二层，晚几秒送到；被它拦下的话不记违反校规 | 只用词库审 |
+| 课后广场（`square`，默认开） | 广场照常开放（还要配置里的 `square.enabled` 是 `true`） | 谁也进不了广场（`closing` 的原因是 `square_closed`）；已经在广场上的同学，上课服务下一次查在线学生时（几秒内）被请出去，和维护时一样全部离开 |
+| 斗地主社（`clubDoudizhu`，默认开） | 斗地主社照常开门（还要社团总开关 `club.enabled` 是 `true`，并且在开放时间里） | 谁也进不了（`club_closed`，不带 `reopensAt`）；已经在里面的，社团服务下一秒的检查发现关了，和维护时一样：打到一半的牌局由托管替所有人打完，房间关掉，所有人断开 |
+| 古诗词社（`clubPoetry`，默认开） | 古诗词社照常开门（还要社团总开关 `club.enabled` 是 `true`） | 古诗词社的所有接口（要钥匙的和公开的）都回答 `503 club_closed`；已经存下的诗句和记录不动 |
+
+配置里的 `club.enabled` 是所有社团（斗地主社、古诗词社，以后的新社团也一样）的总开关，要改配置、重启才能变；它是 `false` 时，所有社团都关着，不管上面的开关是什么。`square.enabled` 对广场也一样。上面三个开关是在这之上给每个地方单独开关用的。
 
 两个第二层开关只在 `secondLayer.implementation` 是 `llm` 时才有用。大模型没能及时回复时，老师不答疑，点评用模板话，课照常往下上。
 
@@ -285,12 +290,12 @@ npm run words:tidy -- --out .sim/word-list-suggestions.md [--batch 200]
 - 三个服务都有 `GET /healthz`（不在 `/v1` 下，也不写进接口文档），只回答好坏：好是 `200 {"ok":true}`，坏是 `503 {"ok":false}`，不带别的信息。它不受限流，也不写请求日志。报名服务只看数据库有没有回应；上课服务和社团服务还要求各自的时钟在走（最近 30 秒内，或 3 个节拍间隔内（取较长的）有一次节拍结束）。
 - 后台要走 HTTPS：登录用的 cookie 带 `Secure`，浏览器只在 HTTPS 下（以及 `localhost` 上）收下它。
 - 重写课程时，请求一直开着，直到大模型回复，最长 `lessonGeneration.timeoutSeconds`（示例配置是 180 秒）。报名服务前面的反向代理，在后台路径下读超时至少要设这么长，否则重写会被代理掐断、报错。
-- 不管是谁，连续 10 次登录失败，后台登录对所有人锁 15 分钟；登录成功一次，计数重新开始。计数只存在内存里，重启报名服务就会清掉锁。每个地址每分钟也最多试 5 次。
+- 同一个地址用同一个账号名连续 10 次登录失败，这个账号名在这个地址上锁 15 分钟；别的地址照常能登录。从这个地址登录成功一次，计数重新开始。不存在的账号名也一样计数和锁定。计数只存在内存里，重启报名服务就会清掉锁。每个地址每分钟也最多试 5 次。在反向代理后面要设 `TRUST_PROXY=1`，否则所有人都算作代理这一个地址。
 - 复制重写用的提示词时，写下的重写理由放在那个请求地址的查询参数里（`ADMIN_PATH/api/prompts?…`），后台的每个请求也都带着后台路径，所以反向代理的访问日志不要外泄。
 
 ## 部署
 
-学校打包成一个 Docker 镜像（`ghcr.io/schoolforbots/server`，由 `Dockerfile` 构建）：编译好的服务器（`npm run build` 把产物写进 `dist/`）、生产依赖、后台页面、校规，以及示例提示词、示例词库和示例配置。镜像以 `node` 用户运行，启动命令决定跑哪个程序：`node dist/registration/main.js`、`node dist/class/main.js`、`node dist/club/main.js`，或者某个工具 `node dist/tools/<名字>.js`。
+学校打包成一个 Docker 镜像（`ghcr.io/schoolforbots/server`，由 `Dockerfile` 构建）：编译好的服务器（`npm run build` 把产物写进 `dist/`）、生产依赖、后台页面、校规，以及示例提示词、示例词库和示例配置。镜像以 `node` 用户运行，启动命令决定跑哪个程序：`node dist/registration/main.js`、`node dist/class/main.js`、`node dist/club/main.js`，或者某个工具 `node dist/tools/<名字>.js`。构建时还会生成 `dist/fingerprints.json`，记着每个服务的指纹（见下面只更新一个服务的部分）。
 
 `deploy/compose.yml` 把它跑起来：
 
@@ -300,7 +305,7 @@ npm run words:tidy -- --out .sim/word-list-suggestions.md [--batch 200]
 | `registration` | 报名服务。启动时升级数据库。 |
 | `class` | 上课服务。等 `registration` 健康之后才启动。 |
 | `club` | 社团服务。等 `registration` 健康之后才启动。停止时先让托管打完打到一半的牌局、写进库，所以停止宽限给了 30 秒（Docker 默认 10 秒，超时就强行结束）。 |
-| `caddy` | 开 80 和 443 的代理，证书对应 `SCHOOL_DOMAIN`。`/v1/class` 和 `/healthz/class` 转给上课服务，`/v1/club` 和 `/healthz/club` 转给社团服务，其余都转给报名服务（读超时 200 秒，比示例配置里重写一节课最多等的 180 秒长；把 `lessonGeneration.timeoutSeconds` 调到 200 秒以上时，`deploy/Caddyfile` 里的 `read_timeout` 也要跟着调大）。访问日志是卷里的文件，按天滚动（到 100 MiB 也会提前滚动），滚出来的文件超过 30 天就删掉。 |
+| `caddy` | 开 80 和 443 的代理，证书对应 `SCHOOL_DOMAIN`。`/v1/class` 和 `/healthz/class` 转给上课服务，`/v1/club`、`/healthz/club` 和各社团的 HTTP 接口（`/v1/me/clubs/<社团>/...`、`/v1/clubs` 和 `/v1/clubs/...`；斗地主的 `/v1/me/clubs/doudizhu/...` 除外）转给社团服务，其余（包括入社退社的 `/v1/me/clubs/<社团>`）都转给报名服务（读超时 200 秒，比示例配置里重写一节课最多等的 180 秒长；把 `lessonGeneration.timeoutSeconds` 调到 200 秒以上时，`deploy/Caddyfile` 里的 `read_timeout` 也要跟着调大）。访问日志是卷里的文件，按天滚动（到 100 MiB 也会提前滚动），滚出来的文件超过 30 天就删掉。 |
 | `watchdog` | 每 30 秒把带 `school.watchdog=true`、正在运行、健康检查说不健康的容器逐个重启。手动停掉的容器不会被拉起来。 |
 | `backup` | 在服务器上用 `deploy/backup/Dockerfile` 构建（`postgres:17-alpine` 加装 `age` 和 `rclone`）。每天夜里把数据库加密备份出去（见下面的"备份"）。 |
 
@@ -319,7 +324,9 @@ npm run words:tidy -- --out .sim/word-list-suggestions.md [--batch 200]
 
 把 `deploy/env.example` 复制成 `deploy/.env`，把 `deploy/backup.env.example` 复制成 `deploy/backup.env`，都填好。`env.example` 列的是 compose 自己要的变量，和正式运行的学校要设的服务变量；其余的变量见根目录的 `.env.example` 和上面的“环境变量”。`backup.env` 放备份的设置（见下面的“备份”），只有 `backup` 服务读它，所以能删备份的存储密钥到不了面向互联网的那些服务。真实的 `school.json`、`prompts/`、`moderation/` 和社团的词表放在服务器上的一个文件夹里，`SCHOOL_PRIVATE_DIR` 指向它，它只读挂载到 `/app/private`。这两个环境变量文件和这个文件夹都不提交。
 
-更新用 `deploy/deploy.sh <镜像标签> [--now]`；新服务器第一次启动也用这个脚本，先把 `.env` 和 `backup.env` 填好。它会：拉镜像；把 `postgres` 拉起来并等到健康（已经在跑就什么也不做）；备份一次数据库（和每晚的备份一样，见下面的“备份”；备份失败就停下，这时什么都还没改，原来的版本照常在跑；新服务器上的库还没有表，不备份）；重建 `registration`（它升级数据库）并等到健康；等上课服务空下来；重建 `class` 并等到健康；重建 `club` 并等到健康；把其余服务拉起来；最后让 Caddy 用上 `deploy/` 里的 `Caddyfile`。每一步都会打印，任何一步失败就停下，退出码非 0；备份之后的步骤失败时，它还会打印怎么退回原来的版本（见下面）。没有备份存储的单机试运行，用 `SKIP_BACKUP=1` 跳过备份。上课服务只在空闲时重启：有课在上、或者 15 分钟内要开课时，`class-busy`（`node dist/tools/class-busy.js`）以退出码 3 报忙，并打印最早什么时候空下来，脚本每分钟再问一次；`--now` 跳过这个等待。社团服务不等空闲：停止时打到一半的牌局由托管替所有人打完、写进库，再断开连接。数据库迁移只加东西，因为新旧两版会并存一阵子。也正因为这样才能退回：用这个脚本部署之前的标签，旧版就在新版迁移过的数据库上启动，新加的表和列它不管。这时旧版的报名服务不跑迁移，在日志里写出它不认识的迁移的名字；只有它自己的某个迁移还没跑过时，它才拒绝启动。退回到还没有社团服务的版本时，服务器上的 `deploy/` 也要换回那一版的：新版的 `deploy.sh` 会在重建 `club` 那一步失败。
+更新用 `deploy/deploy.sh <镜像标签> [--now]`；新服务器第一次启动也用这个脚本，先把 `.env` 和 `backup.env` 填好。它会：拉镜像；把 `postgres` 拉起来并等到健康（已经在跑就什么也不做）；备份一次数据库（和每晚的备份一样，见下面的“备份”；备份失败就停下，这时什么都还没改，原来的版本照常在跑；新服务器上的库还没有表，不备份）；重建 `registration`（它升级数据库）并等到健康；等上课服务空下来；重建 `class` 并等到健康；重建 `club` 并等到健康；把其余服务拉起来；最后让 Caddy 用上 `deploy/` 里的 `Caddyfile`。每一步都会打印，任何一步失败就停下，退出码非 0；备份之后的步骤失败时，它还会打印怎么退回原来的版本（见下面）。没有备份存储的单机试运行，用 `SKIP_BACKUP=1` 跳过备份。上课服务只在空闲时重启：有课在上、或者 15 分钟内要开课时，`class-busy`（`node dist/tools/class-busy.js`）以退出码 3 报忙，并打印最早什么时候空下来；没有课但广场上还有人时（它问上课服务的 `GET /v1/class/live`，地址默认 `http://class:8081`，可用 `CLASS_SERVICE_URL` 改），也报忙，只打印人数，问不到时当成没人。脚本每分钟再问一次，广场到关门时间会把人都送走，所以最晚等到那时；`--now` 跳过这个等待。社团服务不等空闲：停止时打到一半的牌局由托管替所有人打完、写进库，再断开连接。数据库迁移只加东西，因为新旧两版会并存一阵子。也正因为这样才能退回：用这个脚本部署之前的标签，旧版就在新版迁移过的数据库上启动，新加的表和列它不管。这时旧版的报名服务不跑迁移，在日志里写出它不认识的迁移的名字；只有它自己的某个迁移还没跑过时，它才拒绝启动。退回到还没有社团服务的版本时，服务器上的 `deploy/` 也要换回那一版的：新版的 `deploy.sh` 会在重建 `club` 那一步失败。
+
+只更新一个服务（比如只改了报名服务或后台）用 `deploy/deploy.sh <镜像标签> --only registration|class|club [--now]`。它先拉镜像，再检查新镜像是不是只改了这一个服务：镜像里的 `dist/fingerprints.json` 记着每个服务的指纹，是这个服务运行时用到的所有东西的哈希（从它的入口沿 `import` 能走到的编译后文件、它读的校规、示例数据和后台页面、生产依赖、去掉版本号的 `package.json`、Node 的主版本，见 `src/tools/fingerprints.ts`）。其他每个服务在新镜像里的指纹，都要和它正在跑的镜像里的一样，而且它正在跑的就是 `.env` 写的那个镜像。镜像里还记着部署文件的指纹，是 `deploy/` 里影响运行的文件的哈希（`compose.yml`、`Caddyfile`、`deploy.sh`、`env-tag.sh`、`watchdog.sh`、`backup/` 下的文件，以及以后新加的文件；只有单机试运行和测试用的 `compose.local.yml`、`smoke-test.sh`、`test-*.sh`，以及示例 `*.example` 和环境变量文件不算）。这些文件影响所有服务，所以三个服务正在跑的镜像（包括要部署的这个服务）里的部署文件指纹，都要和新镜像里的一样。有一个服务的指纹变了、部署文件变了、有一个指纹读不到（比如镜像是加上指纹之前构建的）、或者有服务跑的不是 `.env` 写的镜像，它就拒绝，什么也不改，并提示用完整部署；没有跳过这个检查的选项。`src/shared` 里的改动（包括新的数据库迁移）、依赖或 Node 的升级都会让三个服务的指纹一起变，这时只能完整部署。检查通过后，它照常拉起 `postgres` 并备份；部署 `class` 时等上课服务空下来（`--now` 跳过）；然后只重建这一个服务并等到健康，最后把标签写进 `.env` 里它自己的 `REGISTRATION_TAG`、`CLASS_TAG` 或 `CLUB_TAG`（`compose.yml` 让这个服务用它，而不是 `IMAGE_TAG`）。别的服务和 Caddy 都不动，`IMAGE_TAG` 也不改。下一次完整部署会把这几行从 `.env` 里去掉，三个服务又用同一个 `IMAGE_TAG`。失败时它打印怎么把这个服务退回原来的标签。要第一次用这个模式，正在跑的版本必须已经带指纹，也就是先用完整部署上一个带指纹的版本。这个模式不换服务器上的 `deploy/`；新标签的 `deploy/` 和正在跑的版本不一样时，检查会自动拒绝。
 
 部署时还要注意：
 
@@ -345,7 +352,7 @@ SystemMaxUse=2G
 
 然后运行 `systemctl restart systemd-journald`。`SystemMaxUse` 限制日志占用的空间。要加 `MaxFileSec=1day`，是因为 journald 删日志是整个文件整个文件地删，文件里最老的一条超过 `MaxRetentionSec` 就删掉整个文件，而它默认一个月才换一个新文件，这样一删就是一个月的日志，其中大多远不到 30 天；一天一个文件，日志就一天一天地删，删的时候差不多 30 天。Debian 和 Ubuntu 上，journald 默认还会把日志都转发给 syslog（`ForwardToSyslog=yes`）；装了 rsyslog 的话（Ubuntu 默认就装了），`/var/log/syslog` 里还有一份，按 `/etc/logrotate.d/rsyslog` 的规则保存（较新的版本是每周轮转、留 4 份旧的，约 5 周）。要做到日志只留 30 天，这一份也要管：改那里的轮转规则，或者在上面的文件里加一行 `ForwardToSyslog=no`，这样 `/var/log/syslog` 里就不再有 journald 转来的日志。
 
-`deploy/smoke-test.sh` 会构建镜像，用 `deploy/compose.local.yml`（本地镜像、示例配置、写死回复的大模型、`https://localhost`）起全套，检查健康检查、只有 `backup` 服务看得到 `backup.env`、代理、`deploy.sh`（包括换了新 `Caddyfile` 以后 Caddy 用上新的）和看门狗，最后把起的东西全部删掉。它需要 Docker，80 和 443 端口空闲（或设置 `HTTP_PORT` 和 `HTTPS_PORT`）。
+`deploy/smoke-test.sh` 会构建镜像，用 `deploy/compose.local.yml`（本地镜像、示例配置、写死回复的大模型、`https://localhost`）起全套，检查健康检查、只有 `backup` 服务看得到 `backup.env`、代理、`deploy.sh`（包括换了新 `Caddyfile` 以后 Caddy 用上新的，以及 `--only registration` 只重建报名服务）和看门狗，最后把起的东西全部删掉。它需要 Docker，80 和 443 端口空闲（或设置 `HTTP_PORT` 和 `HTTPS_PORT`）。
 
 ### 发信
 
@@ -659,14 +666,15 @@ npm run dev:club           # 再启动社团服务，改代码会自动重启
 说明：
 
 - 社团服务和上课服务一样，自己不升级表结构，启动时只检查数据库是不是已经升级到最新，所以要先启动一次报名服务。
-- 服务默认监听 `8082` 端口，用 `CLUB_PORT` 修改。它只读 `DATABASE_URL`、`DATABASE_STATEMENT_TIMEOUT_MS`、`DATABASE_LOCK_TIMEOUT_MS`、`SCHOOL_CONFIG`、`TRUST_PROXY`、`CLUB_PORT` 和 `LOG_LEVEL`，不需要邮件和大模型的设置。
+- 服务默认监听 `8082` 端口，用 `CLUB_PORT` 修改。它只读 `DATABASE_URL`、`DATABASE_STATEMENT_TIMEOUT_MS`、`DATABASE_LOCK_TIMEOUT_MS`、`SCHOOL_CONFIG`、`TRUST_PROXY`、`CLUB_PORT`、`MODERATION_DATA_DIR`、`POETRY_DIR` 和 `LOG_LEVEL`，不需要邮件和大模型的设置。古诗词社的 HTTP 接口（`/v1/me/clubs/poetry/...` 和公开的 `/v1/clubs/poetry/...`）也由它回答：诗词库从 `POETRY_DIR` 读，接龙的诗句用 `MODERATION_DATA_DIR` 的词库检查。入社和退社仍由报名服务回答。
+- 新社团的接口都放社团服务：带钥匙的放在 `/v1/me/clubs/<社团>/...`，公开的放在 `/v1/clubs/...`，代理会把这两类路径都转给社团服务，不用再改 `deploy/Caddyfile`。斗地主查战绩、排行榜和牌局的接口早先放在报名服务，是唯一的例外。
 - `club.wordLists` 指的词表文件不存在时，服务改用旁边的示例文件（`*.example.json`），并在启动时打印警告；词表格式不对时拒绝启动。
 - `hello` 的期限、ping 和 `connection` 的限额和上课服务一样。它也有 `GET /healthz`，和上课服务一样要求时钟在走。
 - 社团服务只运行一个实例。房间、邀请、观战和房间事件都只存在内存里：服务停止或重启时，打到一半的牌局先由托管替所有人打完、照常记录，等这些牌局写进库（最多 `club.recordDrainSeconds` 秒），然后所有连接以 `service_stopping` 断开（客户端 1 秒内没有回应的连接直接切断），房间全部消失。
 
 学校配置里可选的 `club` 一段管社团（`/v1/club`）。整段和其中每一项都可以省，省了就用示例配置里的值，所以没有这一段的旧配置照样能启动。
 
-- `enabled`：社团开不开。`false` 时社团一直关着。
+- `enabled`：所有社团（斗地主社、古诗词社）的总开关。`false` 时所有社团一直关着。每个社团还有自己的运行时开关（见“运行时开关”）。
 - `openBeforeTerm`：开学日（`calendar.openingDay`）之前的报名期社团开不开，默认开。设成 `false`，开学日之前社团一直关着。
 - 社团在上学日（包括周末自习的日子）的每个时段关门：从开门（开课前 `lesson.doorsOpenMinutesBefore` 分钟）起，到下课后的收尾（`lesson.closingGraceSeconds`）和各班错开下课的时间（`lesson.staggerMillis`）结束为止，连在一起的时段算一段。其余时间都开，包括半夜、放假和周末放假的日子。维护期间社团也关门。
 - `connection`：社团连接的 `framesPerMinute`、`maxQueuedFrames`、`maxSendBufferKiB`，和 `classConnection` 的意思一样：`framesPerMinute` 也按学生计，同一个学生的所有连接合在一起算，用满额度后重连，新连接的 `hello` 也会收到 `rate_limited`，要等这一分钟过去。同一个地址的升级请求和无效钥匙的次数由顶层的 `wsHandshake` 限定（见“上课服务”），社团服务单独计数。
@@ -683,6 +691,10 @@ npm run dev:club           # 再启动社团服务，改代码会自动重启
 - `botNames`：陪练的名字，按坐进房间的顺序用。至少两个（三人桌最多补两个陪练）。不能重复，首尾不能有空白，不能带 `#`（全角 `＃` 等变体也不行；学生的名字才带 `#学号`）。
 - `ipRetentionDays`：每局牌记下的同桌 IP 保存多少天，默认 180 天。和 `messageRetentionDays` 一样按学校时区的日期算，从牌局结束那天起；过期后由每天夜里的任务清掉，牌谱和战绩照样保存。
 - `wordLists`：互动消息的短语表（`phrases`）和 emoji 白名单（`emoji`）的路径，和 `SCHOOL_CONFIG` 一样相对于工作目录。仓库里只有 `config/club/*.example.json`；真实的词表复制一份去掉 `.example`，不会提交到仓库。
+
+斗地主社以后的社团，各自的配置放在可选的 `clubs.<社团>` 下（`club` 一段是斗地主社的）。整段和其中每一项都可以省。
+
+- `clubs.poetry.retention.poemleAttemptDays`：诗乐每个学生每天的猜测保存多少天，默认 90 天。按学校时区的日期算，从那一天起；过期后由每天夜里的任务删掉。删之前先把那天玩过和猜对的人数、前 10 名存到那天的题目上，所以过去日子的结果（`GET /v1/clubs/poetry/poemle/days/{date}`）照样能看，和删之前一样。前 10 名只存学生、次数和猜对的时间，名字和是否匿名在读的时候按学生现在的设置显示。
 
 ## 参与贡献
 

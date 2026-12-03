@@ -1,4 +1,5 @@
-import { Badge, Button, Card, Checkbox, Input, PageActions, RadioGroup, TABLE, TBODY, TD, TH, TextArea, type Tone } from '../ui.js'
+import { Badge, Button, Card, Checkbox, Input, PageActions, RadioGroup, TextArea, type Tone } from '../ui.js'
+import { CELL, DataTable } from '../components/Tables.js'
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   BROADCAST_CLASSES_PATH,
@@ -10,6 +11,7 @@ import {
   request,
   useLoad,
   withdrawBroadcast,
+  type Loaded,
   type ApiError,
   type BroadcastClass,
   type BroadcastContent,
@@ -19,7 +21,7 @@ import {
   type Slot,
 } from '../api.js'
 import { Confirm } from '../components/Confirm.js'
-import { Empty, Failed, Loading } from '../components/States.js'
+import { Empty, Failed, Loading, Reading } from '../components/States.js'
 import { useFocusOnMount } from '../focus.js'
 import {
   BROADCAST_IMPORTANCE_NAMES,
@@ -31,6 +33,7 @@ import {
 } from '../labels.js'
 import { useSchoolZone } from '../zone.js'
 import { Done, FormSection, LABEL, LabelWithTip, length, Problems, readTime, storable } from './Notices.js'
+import { cardSurface } from '../components/ui/card.js'
 
 // 广播: the campus broadcast, short notes to the students in school that their plugins fetch and pass on to the owners.
 // Drawn like the notices page: a table of every broadcast, newest first, and below it the one opened. A draft is
@@ -75,8 +78,8 @@ function BroadcastEditor({
 }: {
   /** Null for a new broadcast. */
   initial: BroadcastView | null
-  /** The classes that can be picked; undefined while they are read. */
-  classes: BroadcastClass[] | undefined
+  /** The classes that can be picked, as they are read. */
+  classes: Loaded<{ classes: BroadcastClass[] }>
   dirtyRef: { current: boolean }
   onChanged: () => void
   onDeleted: () => void
@@ -113,7 +116,9 @@ function BroadcastEditor({
       : readTime('截止时间', expires, zone)
 
   // The classes picked, as they are known: those of the broadcast, and those in the list.
-  const known = new Map<number, BroadcastClass>([...(initial?.classes ?? []), ...(classes ?? [])].map((c) => [c.id, c]))
+  const known = new Map<number, BroadcastClass>(
+    [...(initial?.classes ?? []), ...(classes.data?.classes ?? [])].map((c) => [c.id, c]),
+  )
   const pickedClasses = classIds.flatMap((id) => known.get(id) ?? [])
 
   const sameList = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((v, i) => v === b[i])
@@ -227,7 +232,7 @@ function BroadcastEditor({
   )
 
   return (
-    <section className="lift rounded-lg border border-gray-200 bg-white" aria-labelledby={ids.heading}>
+    <section className={cardSurface} aria-labelledby={ids.heading}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-6 py-4">
         <div className="flex items-center gap-3">
           <h2 id={ids.heading} ref={heading} tabIndex={-1} className="text-lg font-bold text-gray-900">
@@ -318,13 +323,20 @@ function BroadcastEditor({
             {scope === 'classes' && (
               <fieldset>
                 <legend className={LABEL}>班级</legend>
-                {classes === undefined ? (
-                  <p className="mt-1 text-sm text-gray-600">正在读取班级……</p>
-                ) : classes.length === 0 ? (
+                {classes.data === undefined && classes.error !== undefined ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-red-800" role="alert">
+                    <p>没能读取班级。{classes.error.message}</p>
+                    <Button size="small" onClick={classes.reload}>
+                      重新读取
+                    </Button>
+                  </div>
+                ) : classes.data === undefined ? (
+                  <Reading className="mt-1 text-sm text-gray-600">正在读取班级……</Reading>
+                ) : classes.data.classes.length === 0 ? (
                   <p className="mt-1 text-sm text-gray-600">还没有班级。</p>
                 ) : (
-                  <div className="mt-1 grid grid-cols-3 gap-2">
-                    {classes.map((c) => (
+                  <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {classes.data.classes.map((c) => (
                       <Checkbox
                         key={c.id}
                         checked={classIds.includes(c.id)}
@@ -334,7 +346,7 @@ function BroadcastEditor({
                               list,
                               c.id,
                               event.target.checked,
-                              classes.map((one) => one.id),
+                              (classes.data?.classes ?? []).map((one) => one.id),
                             ),
                           )
                         }
@@ -364,7 +376,7 @@ function BroadcastEditor({
         </div>
       ) : (
         broadcast !== null && (
-          <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-3 px-6 py-6 text-sm">
+          <dl className="grid grid-cols-(--cols-details) gap-x-4 gap-y-3 px-6 py-6 text-sm">
             <dt className="font-medium text-gray-700">标题</dt>
             <dd className="break-words text-gray-900">{broadcast.title}</dd>
             <dt className="font-medium text-gray-700">正文</dt>
@@ -461,43 +473,32 @@ function BroadcastEditor({
 function BroadcastList({ broadcasts, onOpen }: { broadcasts: BroadcastView[]; onOpen: (b: BroadcastView) => void }) {
   const zone = useSchoolZone()
   return (
-    <div className="mt-4 overflow-x-auto">
-      <table className={TABLE}>
-        <caption className="sr-only">广播</caption>
-        <thead>
-          <tr>
-            {['标题', '发给谁', '重要程度', '状态', '发布时间'].map((cell) => (
-              <th key={cell} scope="col" className={TH}>
-                {cell}
-              </th>
-            ))}
+    <div className="mt-4">
+      <DataTable caption="广播" quietCaption head={[{ label: '标题', min: '12rem', clamp: false }, { label: '发给谁', width: '9rem' }, { label: '重要程度', fit: true }, { label: '状态', fit: true }, { label: '发布时间', fit: true }]}>
+        {broadcasts.map((b) => (
+          <tr key={b.id}>
+            <td className={`${CELL} font-medium text-gray-900`}>
+              <span className="flex flex-wrap items-center gap-2">
+                <Button type="link" className="text-left whitespace-normal" onClick={() => onOpen(b)}>
+                  {/* Cut at three lines; the whole title is in the broadcast this opens. */}
+                  <span className="line-clamp-3 wrap-anywhere">{b.title}</span>
+                </Button>
+                {b.noticeId !== null && <Badge tone="blue">随公告发出</Badge>}
+              </span>
+            </td>
+            <td className={CELL}>{b.audience}</td>
+            <td className={CELL}>
+              {b.importance === 'important' ? <Badge tone="red">重要</Badge> : BROADCAST_IMPORTANCE_NAMES[b.importance]}
+            </td>
+            <td className={CELL}>
+              <Badge tone={STATUS_TONES[b.status]}>{BROADCAST_STATUS_NAMES[b.status]}</Badge>
+            </td>
+            <td className={`${CELL} whitespace-nowrap tabular-nums`}>
+              {b.publishedAt === null ? '还没发布' : moment(b.publishedAt, zone)}
+            </td>
           </tr>
-        </thead>
-        <tbody className={TBODY}>
-          {broadcasts.map((b) => (
-            <tr key={b.id} className="hover:bg-gray-50">
-              <td className={`${TD} font-medium text-gray-900`}>
-                <span className="flex flex-wrap items-center gap-2">
-                  <Button type="link" className="text-left whitespace-normal" onClick={() => onOpen(b)}>
-                    {b.title}
-                  </Button>
-                  {b.noticeId !== null && <Badge tone="blue">随公告发出</Badge>}
-                </span>
-              </td>
-              <td className={TD}>{b.audience}</td>
-              <td className={TD}>
-                {b.importance === 'important' ? <Badge tone="red">重要</Badge> : BROADCAST_IMPORTANCE_NAMES[b.importance]}
-              </td>
-              <td className={TD}>
-                <Badge tone={STATUS_TONES[b.status]}>{BROADCAST_STATUS_NAMES[b.status]}</Badge>
-              </td>
-              <td className={`${TD} whitespace-nowrap tabular-nums`}>
-                {b.publishedAt === null ? '还没发布' : moment(b.publishedAt, zone)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        ))}
+      </DataTable>
     </div>
   )
 }
@@ -556,7 +557,7 @@ export function Broadcasts() {
         <BroadcastEditor
           key={open.n}
           initial={open.broadcast}
-          classes={classes.data?.classes}
+          classes={classes}
           onChanged={read.reload}
           dirtyRef={dirty}
           onDeleted={() => {

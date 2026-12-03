@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { randomUUID } from 'node:crypto'
 import { applyPenalties, disciplineRecorder } from '../../src/class/discipline.js'
 import type { ActiveSession } from '../../src/class/runtime.js'
 import { excludeRule } from '../../src/discipline/revoke.js'
@@ -74,14 +75,14 @@ test('the student page has the profile, the class and the attendance', async () 
     id,
     ownerName: '小明',
     aiName: '豆豆',
-    email: 'xm@example.com',
+    email: 'x***@example.com',
     aiId: s.aiId,
     status: 'active',
     classId,
     className: expect.stringMatching(/班$/),
     suspendedUntil: null,
     registeredAt: s.createdAt.toISOString(),
-    registrationIp: '127.0.0.1',
+    registrationIp: '127.0.0.*',
     schoolRulesVersion: 'v1',
     lessonsAttended: 4,
     lastAttendedAt: '2026-11-03T12:30:00.000Z',
@@ -131,11 +132,14 @@ test('the messages are paged, newest first, with their moderation and plugin', a
     moderation: 'sensitive',
     matchedTerm: WORD,
     delivered: false,
-    ip: '10.0.0.1',
+    ip: '10.0.0.*',
     pluginType: 'test',
     pluginVersion: '1.2.3',
     createdAt: new Date(NOW.getTime() + 4000).toISOString(),
     sessionId,
+    place: null,
+    conversationId: null,
+    recipient: null,
   })
   expect(body.nextBefore).toBe(ids[3])
   const second = (await get(`api/students/${id}/messages?limit=2&before=${body.nextBefore}`)).json()
@@ -388,4 +392,102 @@ test('the admin deletes an intro and gives back the tries of the day, logging th
   const text = JSON.stringify(logs.entries())
   expect(text).toContain('delete_intro')
   expect(text).not.toContain('我是豆豆')
+})
+
+describe('searching for students', () => {
+  async function registration(p: { email: string; ownerName: string; aiName: string; createdAt: Date; verifiedAt?: Date }) {
+    await t.db
+      .insertInto('registrations')
+      .values({
+        email: p.email,
+        ownerName: p.ownerName,
+        aiName: p.aiName,
+        division: 'junior',
+        slot: 'evening',
+        referrerId: null,
+        aiId: randomUUID(),
+        pluginType: 'test',
+        pluginVersion: '0.0.0',
+        ip: '127.0.0.1',
+        codeHash: 'x',
+        expiresAt: new Date(p.createdAt.getTime() + 600_000),
+        createdAt: p.createdAt,
+        verifiedAt: p.verifiedAt ?? null,
+        schoolRulesVersion: null,
+        schoolRulesAgreedAt: null,
+      })
+      .execute()
+  }
+  const search = (q: string) => get(`api/students?q=${encodeURIComponent(q)}`)
+
+  test('finds a student by number, and names that hold the number', async () => {
+    const a = await activeStudent({ ownerName: '王老师', aiName: '小鱼' })
+    const b = await insertStudent(t.db, { ownerName: '李同学', aiName: `团子${a.id}`, status: 'pending' })
+    const res = await search(` ${a.id} `)
+    expect(res.statusCode).toBe(200)
+    const body = res.json()
+    expect(body.by).toBe('number')
+    expect(body.students.map((s: { id: number }) => s.id)).toEqual([a.id, b.id])
+    expect(body.students[0]).toMatchObject({ displayName: '王老师家的小鱼', status: 'active', className: expect.any(String) })
+    expect(body.students[1]).toMatchObject({ status: 'pending', className: null })
+  })
+
+  test('finds a part of the owner or AI name, the wildcards taken as themselves', async () => {
+    const a = await insertStudent(t.db, { ownerName: '陈阿姨', aiName: '小满' })
+    const b = await insertStudent(t.db, { ownerName: '赵工', aiName: '阿布' })
+    await insertStudent(t.db, { ownerName: '周先生', aiName: '芒果' })
+    const found = (await search('阿')).json()
+    expect(found.by).toBe('name')
+    expect(found.students.map((s: { id: number }) => s.id)).toEqual([a.id, b.id])
+    expect((await search('%')).json().students).toEqual([])
+    expect((await search('_')).json().students).toEqual([])
+  })
+
+  test('finds an address exactly as the registration reads it, its students together', async () => {
+    const a = await insertStudent(t.db, { email: 'one@example.com', aiName: '一号' })
+    const other = await insertStudent(t.db, { email: 'two@example.com', aiName: '二号' })
+    const b = await insertStudent(t.db, { email: 'one@example.com', aiName: '三号' })
+    const found = (await search('  One@Example.COM ')).json()
+    expect(found.by).toBe('email')
+    expect(found.students.map((s: { id: number }) => s.id)).toEqual([a.id, b.id])
+    expect(found.students.map((s: { id: number }) => s.id)).not.toContain(other.id)
+    expect((await search('one@example')).json().students).toEqual([])
+  })
+
+  test('groups the students of one address when a name finds several', async () => {
+    const a = await insertStudent(t.db, { email: 'a@example.com', aiName: '星星一' })
+    const b = await insertStudent(t.db, { email: 'b@example.com', aiName: '星星二' })
+    const c = await insertStudent(t.db, { email: 'a@example.com', aiName: '星星三' })
+    const found = (await search('星星')).json()
+    expect(found.students.map((s: { id: number }) => s.id)).toEqual([a.id, c.id, b.id])
+  })
+
+  test('lists registrations whose code was never entered, marking the ones that ran out', async () => {
+    await registration({ email: 'new@example.com', ownerName: '吴女士', aiName: '可乐', createdAt: new Date(NOW.getTime() - 60_000) })
+    await registration({ email: 'new@example.com', ownerName: '吴女士', aiName: '可乐', createdAt: new Date(NOW.getTime() - DAY) })
+    await registration({ email: 'new@example.com', ownerName: '吴女士', aiName: '雪碧', createdAt: new Date(NOW.getTime() - DAY), verifiedAt: NOW })
+    const found = (await search('new@example.com')).json()
+    expect(found.students).toEqual([])
+    expect(found.registrations).toEqual([
+      { displayName: '吴女士家的可乐', ownerName: '吴女士', aiName: '可乐', email: 'ne***@example.com', createdAt: new Date(NOW.getTime() - 60_000).toISOString(), expired: false },
+      expect.objectContaining({ expired: true }),
+    ])
+    expect((await search('可乐')).json().registrations).toHaveLength(2)
+  })
+
+  test('says how many it left out, and turns away an empty or long text', async () => {
+    for (let i = 0; i < 51; i++) await insertStudent(t.db, { aiName: `同名${i}` })
+    const found = (await search('同名')).json()
+    expect(found.students).toHaveLength(50)
+    expect(found.truncated).toBe(true)
+    for (const q of ['', '   ', 'x'.repeat(101)]) {
+      expect((await search(q)).json()).toMatchObject({ error: { code: 'invalid_request' } })
+    }
+    expect((await get('api/students')).statusCode).toBe(422)
+  })
+
+  test('does not log what was searched for', async () => {
+    await search('secret@example.com')
+    expect(JSON.stringify(logs.entries())).not.toContain('secret@example.com')
+  })
 })

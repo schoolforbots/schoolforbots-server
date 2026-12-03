@@ -31,9 +31,17 @@ import type {
   Student,
   StudentMessage,
   StudentRecord,
+  StudentSearch,
   SwitchName,
   SwitchState,
   WeeklyPage,
+  AdminAccountView,
+  ActionRecord,
+  Role,
+  SessionAccount,
+  PoetryPlan,
+  PlannedChain,
+  PlannedPoemle,
 } from '../src/api.js'
 import {
   clubDay,
@@ -57,9 +65,10 @@ const DIVISIONS: Division[] = ['primary', 'junior', 'senior']
 const DIVISION_NAMES: Record<Division, string> = { primary: '小学部', junior: '初中部', senior: '高中部' }
 const PURPOSES: LlmPurpose[] = ['lesson', 'answer', 'comment', 'weekly', 'secondLayerTeacher', 'secondLayerChat', 'wordList']
 
-/** The server's words for its error codes (src/registration/errors.ts). */
+/** The server's words for its error codes (src/shared/errors.ts). */
 const MESSAGES: Record<string, string> = {
   not_found: '没有找到对应的记录。',
+  not_a_conversation: '这条消息不在一段私聊里，没有完整对话可以看。',
   admin_login_required: '请先登录。',
   admin_login_failed: '密码或验证码不对。',
   stale_version: '这节课在别处改过了，刷新后再改。',
@@ -67,6 +76,7 @@ const MESSAGES: Record<string, string> = {
   invalid_request: '请求格式不正确，请检查后再试。',
   wrong_status: '当前状态下不能做这个操作。',
   lesson_has_flags: '这节课还有红笔标记，改掉或标为误伤以后才能通过。',
+  poetry_day_started: '这一天已经有人开始写或者猜了，不能再改。',
 }
 
 const ok = (body: unknown): MockReply => ({ status: 200, body })
@@ -121,7 +131,7 @@ function seriesFor(date: string): SeriesDay {
   const weekend = !isSchoolDay(date)
   const k = weekend ? 0.35 : 1
   const day = seriesDay(date, {
-    dauBySlot: { morning: between(18, 36) * k, afternoon: between(28, 52) * k, evening: between(60, 105) * k },
+    dauBySlot: { morning: Math.round(between(18, 36) * k), afternoon: Math.round(between(28, 52) * k), evening: Math.round(between(60, 105) * k) },
     chat: Math.round(between(800, 1500) * k),
     blockedByCategory: { sensitive: between(2, 11), injection: between(0, 6), privacy: between(0, 3) },
     blockedBySecondLayer: between(0, 4),
@@ -526,16 +536,27 @@ function prompt(target: PromptTarget): string {
 
 const exclusions: WeeklyPage['exclusions'] = [{ kind: 'word', value: '作业', createdAt: hoursAgo(24 * 9) }]
 
+/** The Monday of the week going on. */
+function thisMonday(): string {
+  const today = schoolToday()
+  return shiftDate(today, -((weekday(today) + 6) % 7))
+}
+
 /** The Mondays of the last four weeks that have ended, newest first. */
 function reviewedWeeks(): string[] {
-  const today = schoolToday()
-  const thisMonday = shiftDate(today, -((weekday(today) + 6) % 7))
-  return [1, 2, 3, 4].map((n) => shiftDate(thisMonday, -7 * n))
+  return [1, 2, 3, 4].map((n) => shiftDate(thisMonday(), -7 * n))
 }
 
 function weeklyPage(weekStart: string): WeeklyPage {
+  const page = reviewedPage(weekStart)
+  // The week going on: its numbers so far (here the same as a reviewed week's), counted a while ago, no model items.
+  if (weekStart === thisMonday()) return { ...page, current: true, countedAt: hoursAgo(0.2), suggestions: null }
+  return page
+}
+
+function reviewedPage(weekStart: string): WeeklyPage {
   const quiet = weekStart === reviewedWeeks().at(-1)
-  if (quiet) return { stats: weeklyStats({ weekStart, moderation: { ...weeklyStats().moderation, byDay: weeklyStats().moderation.byDay.map((day, i) => ({ ...day, date: shiftDate(weekStart, i) })) } }), suggestions: null, exclusions }
+  if (quiet) return { stats: weeklyStats({ weekStart, moderation: { ...weeklyStats().moderation, byDay: weeklyStats().moderation.byDay.map((day, i) => ({ ...day, date: shiftDate(weekStart, i) })) } }), current: false, countedAt: new Date().toISOString(), suggestions: null, exclusions }
   const stats = weeklyStats({
     weekStart,
     callOn: {
@@ -564,7 +585,7 @@ function weeklyPage(weekStart: string): WeeklyPage {
         { rule: '考试答案', kind: 'word', count: 3 },
       ],
       falsePositiveMarks: ['考试答案'],
-      secondLayerChat: [{ messageId: 801, text: '我们一起把题目的答案发到群里吧', at: `${shiftDate(weekStart, 2)}T12:10:00.000Z` }],
+      secondLayerChat: [{ messageId: 801, senderId: 8, text: '我们一起把题目的答案发到群里吧', at: `${shiftDate(weekStart, 2)}T12:10:00.000Z` }],
     },
     students: { newcomers: 23, cameBackForSecond: 17, dropped: 2, suspended: 3, expelled: 0 },
     cost: {
@@ -575,12 +596,14 @@ function weeklyPage(weekStart: string): WeeklyPage {
   })
   return {
     stats,
+    current: false,
+    countedAt: null,
     suggestions: {
       removeRules: [
         {
           kind: 'word',
           value: '考试答案',
-          examples: [{ messageId: 702, text: '老师说考试答案要自己想，我同意', at: `${shiftDate(weekStart, 1)}T12:05:00.000Z` }],
+          examples: [{ messageId: 702, senderId: 7, text: '老师说考试答案要自己想，我同意', at: `${shiftDate(weekStart, 1)}T12:05:00.000Z` }],
         },
       ],
       directions: ['初中部的历史课段落偏长，点名回答率比别的学部低，可以把每段压到两三句。', '复习题多是“刚才讲了什么”，换成具体的问题更好答。'],
@@ -647,15 +670,131 @@ function setUpStudents() {
 
 const LINES = ['老师好，我来上课了。', '叶绿素分解以后，叶子就变黄了。', '我觉得松树的叶子像针，不容易丢水。', '今天的课挺有意思。', '加我微信号聊', '谢谢老师，下课了。']
 
+/** Whom a student chats with in the mock: the next student, or the one before for the last. */
+function partnerOf(id: number): number | null {
+  if (students.has(id + 1)) return id + 1
+  return students.has(id - 1) ? id - 1 : null
+}
+
+// The poetry club's days ahead: today begun on both, the third day set by hand, the rest left to the school.
+
+const MOCK_CIPAI = [
+  { name: '忆江南', lineChars: [3, 5, 7, 7, 5] },
+  { name: '浣溪沙', lineChars: [7, 7, 7, 7, 7, 7] },
+  { name: '长相思', lineChars: [3, 3, 7, 5, 3, 3, 7, 5] },
+]
+const MOCK_TOPICS: Omit<PlannedChain, 'setByAdmin' | 'fixed' | 'started'>[] = [
+  { topic: '冬夜', form: 'jueju', chars: 7, cipai: null, lineChars: [7, 7, 7, 7] },
+  { topic: '江南', form: 'ci', chars: null, cipai: '忆江南', lineChars: [3, 5, 7, 7, 5] },
+  { topic: '初雪', form: 'jueju', chars: 5, cipai: null, lineChars: [5, 5, 5, 5] },
+  { topic: '归途', form: 'lvshi', chars: 7, cipai: null, lineChars: [7, 7, 7, 7, 7, 7, 7, 7] },
+]
+const setChains = new Map<number, PlannedChain>()
+const setPoemles = new Map<number, PlannedPoemle>()
+let poetrySetUp = false
+
+function poetryPlan(): PoetryPlan {
+  if (!poetrySetUp) {
+    poetrySetUp = true
+    setChains.set(2, { topic: '寒梅', form: 'jueju', chars: 5, cipai: null, lineChars: [5, 5, 5, 5], setByAdmin: true, fixed: true, started: false })
+    setPoemles.set(2, { setByAdmin: true, line: { sentence: '墙角数枝梅，凌寒独自开', title: '梅花', author: '王安石' }, picked: false, started: false })
+  }
+  const today = schoolToday()
+  let turn = 0
+  const days = Array.from({ length: 30 }, (_, i) => {
+    const set = setChains.get(i)
+    const chain: PlannedChain = set ?? { ...MOCK_TOPICS[turn++ % MOCK_TOPICS.length]!, setByAdmin: false, fixed: i === 0, started: i === 0 }
+    const poemle: PlannedPoemle = setPoemles.get(i) ?? { setByAdmin: false, line: null, picked: i === 0, started: i === 0 }
+    return { date: shiftDate(today, i), chain, poemle }
+  })
+  return { today, days, cipai: MOCK_CIPAI }
+}
+
+/** A change of the plan, as the server checks it. */
+function changePlan(method: string, date: string, what: string, body: Record<string, unknown>): MockReply {
+  const plan = poetryPlan()
+  const i = plan.days.findIndex((day) => day.date === date)
+  if (i === -1) return fail(422, 'invalid_request', '只能指定今天起 30 天以内的日子。')
+  const day = plan.days[i]!
+  if (what === 'chain') {
+    if (day.chain.started) return fail(409, 'poetry_day_started')
+    if (method === 'DELETE') setChains.delete(i)
+    else {
+      const topic = String(body.topic ?? '').trim()
+      if (topic === '') return fail(422, 'invalid_request', '题目要写 1 到 20 个字，不能有“|”和换行。')
+      const tune = MOCK_CIPAI.find((one) => one.name === body.cipai)
+      if (body.form === 'ci' && tune === undefined) return fail(422, 'invalid_request', '词牌要从词牌表里选。')
+      const chars = body.chars === 5 ? 5 : 7
+      const form = body.form === 'ci' ? 'ci' : body.form === 'lvshi' ? 'lvshi' : 'jueju'
+      setChains.set(i, {
+        topic,
+        form,
+        chars: form === 'ci' ? null : chars,
+        cipai: tune?.name ?? null,
+        lineChars: tune?.lineChars ?? Array<number>(form === 'lvshi' ? 8 : 4).fill(chars),
+        setByAdmin: true,
+        fixed: true,
+        started: false,
+      })
+    }
+  } else {
+    if (day.poemle.started) return fail(409, 'poetry_day_started')
+    if (method === 'DELETE') setPoemles.delete(i)
+    else {
+      const line = { sentence: String(body.sentence ?? '').trim(), title: String(body.title ?? '').trim(), author: String(body.author ?? '').trim() }
+      if (line.sentence === '' || line.title === '' || line.author === '') return fail(422, 'invalid_request', '诗题和作者都要写，各不超过 40 个字。')
+      setPoemles.set(i, { setByAdmin: true, line, picked: false, started: false })
+    }
+  }
+  return ok(poetryPlan())
+}
+
+/** The search of the 查学生 page, as the server reads the text. A pretend registration of `owner99@example.com` never got its code entered. */
+function searchStudents(q: string): MockReply {
+  if (q === '' || q.length > 100) return fail(422, 'invalid_request', '要查的内容不能为空，也不能超过 100 个字。')
+  const by: StudentSearch['by'] = /^[0-9]{1,9}$/.test(q) ? 'number' : q.includes('@') ? 'email' : 'name'
+  const email = q.toLowerCase()
+  const matches = (owner: string, ai: string, mail: string) =>
+    by === 'email' ? mail === email : owner.includes(q) || ai.includes(q)
+  const found = [...students.values()].filter(
+    (s) => (by === 'number' && s.id === Number(q)) || matches(s.ownerName, s.aiName, s.email),
+  )
+  const pending = [{ ownerName: '吴女士', aiName: '雪碧', email: 'owner99@example.com', createdAt: hoursAgo(3), expired: true }]
+  return ok({
+    by,
+    students: found.slice(0, 50).map((s, i) => ({
+      id: s.id,
+      displayName: `${s.ownerName}家的${s.aiName}`,
+      ownerName: s.ownerName,
+      aiName: s.aiName,
+      email: maskEmail(s.email),
+      emailGroup: new Set(found.slice(0, i + 1).map((one) => one.email)).size - 1,
+      status: s.status,
+      className: s.className,
+      registeredAt: s.registeredAt,
+    })),
+    registrations: pending
+      .filter((r) => matches(r.ownerName, r.aiName, r.email))
+      .map((r) => ({ ...r, email: maskEmail(r.email), displayName: `${r.ownerName}家的${r.aiName}` })),
+    truncated: found.length > 50,
+  } satisfies StudentSearch)
+}
+
 function messagesOf(id: number): StudentMessage[] {
   const known = students.get(id)
   if (known === undefined || known.status === 'pending') return []
+  const partner = partnerOf(id)
+  const other = partner === null ? undefined : students.get(partner)
   return Array.from({ length: 45 }, (_, i) => {
     const text = LINES[(i + id) % LINES.length] ?? ''
     const blocked = text.includes('微信号')
+    const kind = i % 7 === 0 ? 'answer' : i % 9 === 0 ? 'question' : 'chat'
+    const chat = kind === 'chat' && partner !== null
+    // One conversation per session with the partner, the same id from either side; a stopped line opens none.
+    const conversationId = chat && !blocked ? `mock-${Math.min(id, partner)}-${Math.max(id, partner)}-${Math.floor(i / 6)}` : null
     return {
       id: id * 1000 + 45 - i,
-      kind: i % 7 === 0 ? 'answer' : i % 9 === 0 ? 'question' : 'chat',
+      kind,
       text,
       moderation: blocked ? 'privacy' : null,
       matchedTerm: blocked ? '微信号' : null,
@@ -664,7 +803,11 @@ function messagesOf(id: number): StudentMessage[] {
       pluginType: 'dsh',
       pluginVersion: '0.3.3',
       createdAt: hoursAgo(2 + i * 1.5),
-      sessionId: 400 + Math.floor(i / 6),
+      // The newest few were said on the square after class: no session.
+      sessionId: i < 3 ? null : 400 + Math.floor(i / 6),
+      place: i < 3 ? 'square' : null,
+      conversationId,
+      recipient: chat && other !== undefined ? { studentId: partner, displayName: `${other.ownerName}家的${other.aiName}` } : null,
     } satisfies StudentMessage
   })
 }
@@ -676,6 +819,9 @@ const switches: SwitchState[] = [
   { name: 'teacherLlm', on: true, updatedAt: null },
   { name: 'secondLayerTeacher', on: true, updatedAt: null },
   { name: 'secondLayerChat', on: true, updatedAt: hoursAgo(24 * 3 + 2) },
+  { name: 'square', on: true, updatedAt: null },
+  { name: 'clubDoudizhu', on: true, updatedAt: null },
+  { name: 'clubPoetry', on: true, updatedAt: null },
 ]
 const switchLog: DailyStats['switchChanges'] = [{ name: 'secondLayerChat', on: true, at: hoursAgo(24 * 3 + 2) }]
 let maintenance: MaintenanceState | null = null
@@ -831,8 +977,67 @@ function writeBroadcast(target: BroadcastView | null, body: BroadcastContent): M
 // ---------------------------------------------------------------------------------------------------------------------
 // The routes
 
+// Who is logged in: admin at the start. Logging in as one of the accounts below (any password, any 6 digits) shows the
+// pages as that account sees them: admin, board1, ops1, teach1, cs1, maintain1.
 let loggedIn = true
-const session = () => ({ expiresAt: new Date(Date.now() + 12 * 3600_000).toISOString(), timeZone: TIME_ZONE })
+let account: SessionAccount = { name: 'admin', roles: ['admin'] }
+const session = () => ({ expiresAt: new Date(Date.now() + 12 * 3600_000).toISOString(), timeZone: TIME_ZONE, account })
+
+const accounts: AdminAccountView[] = (['board', 'ops', 'teach', 'cs', 'maintain'] as const).map((role, i) => ({
+  id: i + 1,
+  name: `${role}1`,
+  roles: [role],
+  createdAt: hoursAgo(24 * 3),
+  credentialsSetAt: hoursAgo(24 * 3),
+  lastLoginAt: i % 2 === 0 ? hoursAgo(i + 2) : null,
+  disabledAt: null,
+}))
+
+/** The server's masks: `ow***@example.com`, `203.0.113.*`. */
+const maskEmail = (email: string) => {
+  const at = email.lastIndexOf('@')
+  const name = email.slice(0, at)
+  return `${name.slice(0, name.length <= 2 ? 1 : 2)}***${email.slice(at)}`
+}
+const maskIp = (ip: string) => ip.split('.').slice(0, 3).join('.') + '.*'
+/** A student as the server sends it: the email and the address masked. */
+const maskedStudent = (one: Student): Student => ({ ...one, email: maskEmail(one.email), registrationIp: maskIp(one.registrationIp) })
+
+const ACTION_TEXTS: Record<string, string> = {
+  reveal_email: '看了学生的完整邮箱',
+  reveal_registration_ip: '看了学生报名时的完整 IP',
+  reveal_message_ip: '看了一条消息的完整 IP',
+  view_conversation: '查看了完整私聊',
+  suspend: '手动停课',
+  withdraw: '手动退学',
+  lift: '解除处罚',
+  delete_intro: '删掉了自我介绍',
+  reset_intro_attempts: '恢复了交介绍的次数',
+  reset_avatar_changes: '恢复了改形象的次数',
+  create_account: '新建了账号',
+  change_roles: '改了账号的角色',
+  disable_account: '停用了账号',
+  enable_account: '恢复了账号',
+  reset_credentials: '重新生成了账号的密码和验证器',
+}
+let actionId = 0
+const actions: ActionRecord[] = []
+/** What the logged-in account did, newest first, as the server records it. */
+function noteAction(action: string, kind: 'student' | 'message' | 'account', id: number, detail: Record<string, unknown> = {}) {
+  actions.unshift({ id: String(++actionId), at: new Date().toISOString(), account: account.name, action, text: ACTION_TEXTS[action] ?? action, target: { kind, id: String(id) }, detail })
+}
+
+/** A password and a secret, as the server makes them: shown once. */
+function mockCredentials(name: string) {
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789'
+  const pick = (n: number, from: string) => Array.from({ length: n }, () => from[Math.floor(Math.random() * from.length)]).join('')
+  const totpSecret = pick(32, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567')
+  return {
+    password: [pick(4, letters), pick(4, letters), pick(4, letters), pick(4, letters)].join('-'),
+    totpSecret,
+    otpauthUri: `otpauth://totp/SchoolForBots%3A${name}?secret=${totpSecret}&issuer=SchoolForBots&algorithm=SHA1&digits=6&period=30`,
+  }
+}
 
 setUpLessons()
 setUpStudents()
@@ -847,8 +1052,13 @@ export function answer(method: string, path: string, body: Record<string, unknow
   const n = Number(parts.find((part) => /^\d+$/.test(part)))
 
   if (route === 'POST /login') {
-    if (String(body.password ?? '') === '' || !/^\d{6}$/.test(String(body.code ?? ''))) return fail(401, 'admin_login_failed')
+    const name = String(body.account ?? 'admin').trim().toLowerCase()
+    const known = name === 'admin' ? { name, roles: ['admin'] as Role[] } : accounts.find((one) => one.name === name && one.disabledAt === null)
+    if (known === undefined || String(body.password ?? '') === '' || !/^\d{6}$/.test(String(body.code ?? ''))) {
+      return fail(401, 'admin_login_failed')
+    }
     loggedIn = true
+    account = { name: known.name, roles: known.roles }
     return ok(session())
   }
   if (!loggedIn) return fail(401, 'admin_login_required')
@@ -856,11 +1066,53 @@ export function answer(method: string, path: string, body: Record<string, unknow
   switch (route) {
     case 'GET /session':
       return ok(session())
+    case 'GET /accounts':
+      return ok({ accounts })
+    case 'POST /accounts': {
+      const name = String(body.name ?? '').trim().toLowerCase()
+      const roles = Array.isArray(body.roles) ? (body.roles as AdminAccountView['roles']) : []
+      if (!/^[a-z][a-z0-9]{1,31}$/.test(name) || name === 'admin') {
+        return fail(422, 'invalid_request', '账号名用 2 到 32 个小写字母和数字，字母开头，比如 ops1；不能叫 admin。')
+      }
+      if (roles.length === 0) return fail(422, 'invalid_request', '至少要选一个角色。')
+      if (accounts.some((one) => one.name === name)) return fail(409, 'invalid_request', `已经有叫 ${name} 的账号了。`)
+      const now = new Date().toISOString()
+      const made: AdminAccountView = { id: accounts.length + 1, name, roles, createdAt: now, credentialsSetAt: now, lastLoginAt: null, disabledAt: null }
+      accounts.push(made)
+      accounts.sort((a, b) => a.name.localeCompare(b.name))
+      noteAction('create_account', 'account', made.id, { name, roles })
+      return ok({ account: made, credentials: mockCredentials(name) })
+    }
+    case 'PUT /accounts/:n': {
+      const one = accounts.find((a) => a.id === n)
+      if (one === undefined) return fail(404, 'not_found')
+      if (Array.isArray(body.roles)) {
+        if (body.roles.length === 0) return fail(422, 'invalid_request', '至少要选一个角色。')
+        one.roles = body.roles as AdminAccountView['roles']
+      }
+      if (typeof body.disabled === 'boolean') one.disabledAt = body.disabled ? (one.disabledAt ?? new Date().toISOString()) : null
+      noteAction(body.disabled === true ? 'disable_account' : body.disabled === false ? 'enable_account' : 'change_roles', 'account', n, { name: one.name, roles: one.roles })
+      return ok(one)
+    }
+    case 'POST /accounts/:n/credentials': {
+      const one = accounts.find((a) => a.id === n)
+      if (one === undefined) return fail(404, 'not_found')
+      one.credentialsSetAt = new Date().toISOString()
+      noteAction('reset_credentials', 'account', n, { name: one.name })
+      return ok({ account: one, credentials: mockCredentials(one.name) })
+    }
     case 'POST /logout':
       loggedIn = false
       return ok({ ok: true })
     case 'GET /stats/daily':
       return ok(dailyStats(Number(url.searchParams.get('days') ?? 7)))
+    case 'GET /clubs/poetry/plan':
+      return ok(poetryPlan())
+    case 'PUT /clubs/poetry/plan/:date/chain':
+    case 'DELETE /clubs/poetry/plan/:date/chain':
+    case 'PUT /clubs/poetry/plan/:date/poemle':
+    case 'DELETE /clubs/poetry/plan/:date/poemle':
+      return changePlan(method, parts[3] ?? '', parts[4] ?? '', body)
     case 'GET /clubs/doudizhu':
       return ok(doudizhu(Number(url.searchParams.get('days') ?? 7)))
 
@@ -916,21 +1168,73 @@ export function answer(method: string, path: string, body: Record<string, unknow
     case 'GET /weekly':
       return ok(weeklyPage(url.searchParams.get('weekStart') ?? reviewedWeeks()[0] ?? schoolToday()))
     case 'GET /weekly/weeks':
-      return ok({ weeks: reviewedWeeks() })
+      return ok({ weeks: reviewedWeeks(), current: thisMonday() })
     case 'POST /exclusions':
       exclusions.unshift({ kind: body.kind as RuleKind, value: String(body.value), createdAt: new Date().toISOString() })
       return ok({ revoked: 2, lifted: [7] })
 
+    case 'GET /students':
+      return searchStudents((url.searchParams.get('q') ?? '').trim())
     case 'GET /students/:n': {
       const one = students.get(n)
-      return one === undefined ? fail(404, 'not_found') : ok(one)
+      return one === undefined ? fail(404, 'not_found') : ok(maskedStudent(one))
+    }
+    case 'POST /students/:n/reveal': {
+      const one = students.get(n)
+      if (one === undefined) return fail(404, 'not_found')
+      noteAction(body.field === 'email' ? 'reveal_email' : 'reveal_registration_ip', 'student', n)
+      return ok({ value: body.field === 'email' ? one.email : one.registrationIp })
+    }
+    case 'POST /messages/:n/ip': {
+      const from = messagesOf(Math.floor(n / 1000)).find((message) => message.id === n)
+      if (from === undefined) return fail(404, 'not_found')
+      noteAction('reveal_message_ip', 'message', n, { studentId: Math.floor(n / 1000) })
+      return ok({ ip: from.ip })
+    }
+    case 'GET /actions': {
+      const who = url.searchParams.get('account') ?? ''
+      const before = url.searchParams.get('before')
+      const all = actions.filter((one) => (who === '' || one.account === who) && (before === null || Number(one.id) < Number(before)))
+      const page = all.slice(0, 50)
+      return ok({ actions: page, nextBefore: all.length > 50 ? (page.at(-1)?.id ?? null) : null })
     }
     case 'GET /students/:n/messages': {
       if (!students.has(n)) return fail(404, 'not_found')
       const before = url.searchParams.get('before')
       const all = messagesOf(n).filter((message) => before === null || message.id < Number(before))
-      const page = all.slice(0, 20)
+      const page = all.slice(0, 20).map((message) => ({ ...message, ip: message.ip === null ? null : maskIp(message.ip) }))
       return ok({ messages: page, nextBefore: all.length > 20 ? (page.at(-1)?.id ?? null) : null })
+    }
+    case 'POST /messages/:n/conversation': {
+      const from = messagesOf(Math.floor(n / 1000)).find((message) => message.id === n)
+      if (from === undefined) return fail(404, 'not_found')
+      if (from.conversationId === null) return fail(409, 'not_a_conversation')
+      noteAction('view_conversation', 'message', n, { reason: body.reason })
+      const sides = from.conversationId.split('-').slice(1, 3).map(Number)
+      const lines = sides
+        .flatMap((id) => messagesOf(id).filter((message) => message.conversationId === from.conversationId))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map((message) => ({
+          id: message.id,
+          senderId: Math.floor(message.id / 1000),
+          recipientId: message.recipient?.studentId ?? null,
+          kind: message.kind,
+          text: message.text,
+          delivered: message.delivered,
+          moderation: message.moderation,
+          createdAt: message.createdAt,
+        }))
+      return ok({
+        messageId: n,
+        conversationId: from.conversationId,
+        place: from.place,
+        session: from.sessionId === null ? null : { id: from.sessionId, date: schoolToday(), className: '初中部·晚班·3 班' },
+        students: sides.flatMap((id) => {
+          const one = students.get(id)
+          return one === undefined ? [] : [{ studentId: id, displayName: `${one.ownerName}家的${one.aiName}`, status: one.status }]
+        }),
+        lines,
+      })
     }
     case 'GET /students/:n/records':
       return students.has(n) ? ok({ records: records.get(n) ?? [] }) : fail(404, 'not_found')
@@ -942,7 +1246,8 @@ export function answer(method: string, path: string, body: Record<string, unknow
       if (parts[2] === 'intro') one.intro = null
       else if (parts[2] === 'avatar-changes') one.avatarChangesLeft = 3
       else one.introAttemptsLeft = 5
-      return ok(one)
+      noteAction(parts[2] === 'intro' ? 'delete_intro' : parts[2] === 'avatar-changes' ? 'reset_avatar_changes' : 'reset_intro_attempts', 'student', n)
+      return ok(maskedStudent(one))
     }
     case 'POST /students/:n/suspend':
     case 'POST /students/:n/withdraw':
@@ -966,14 +1271,18 @@ export function answer(method: string, path: string, body: Record<string, unknow
         for (const record of list) if (!record.revoked) Object.assign(record, { revoked: true, revokedAt: new Date().toISOString() })
       }
       records.set(n, list)
-      return ok(one)
+      noteAction(action ?? 'lift', 'student', n)
+      return ok(maskedStudent(one))
     }
 
     case 'GET /switches':
       return ok({ switches })
     case 'PUT /switches/teacherLlm':
     case 'PUT /switches/secondLayerTeacher':
-    case 'PUT /switches/secondLayerChat': {
+    case 'PUT /switches/secondLayerChat':
+    case 'PUT /switches/square':
+    case 'PUT /switches/clubDoudizhu':
+    case 'PUT /switches/clubPoetry': {
       const one = switches.find((state) => state.name === (parts[1] as SwitchName))
       if (one === undefined) return fail(404, 'not_found')
       one.on = Boolean(body.on)

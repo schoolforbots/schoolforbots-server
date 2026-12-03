@@ -1,29 +1,8 @@
 import { sql, type Kysely } from 'kysely'
-import { Migrator, type MigrationProvider } from 'kysely/migration'
+import { Migrator } from 'kysely/migration'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
-import * as m0001 from '../../src/shared/migrations/0001_init.js'
-import * as m0002 from '../../src/shared/migrations/0002_key_reset_decoys.js'
-import * as m0003 from '../../src/shared/migrations/0003_student_queue_time.js'
-import * as m0004 from '../../src/shared/migrations/0004_class_service.js'
-import * as m0005 from '../../src/shared/migrations/0005_school_rules_agreement.js'
-import * as m0006 from '../../src/shared/migrations/0006_ai_id.js'
-import * as m0007 from '../../src/shared/migrations/0007_llm.js'
-import * as m0008 from '../../src/shared/migrations/0008_admin_discipline.js'
-import * as m0009 from '../../src/shared/migrations/0009_llm_cached_tokens.js'
-import * as m0010 from '../../src/shared/migrations/0010_call_on_checks.js'
-import * as m0011 from '../../src/shared/migrations/0011_maintenance.js'
-import * as m0012 from '../../src/shared/migrations/0012_ops.js'
-import * as m0013 from '../../src/shared/migrations/0013_club_members.js'
-import * as m0014 from '../../src/shared/migrations/0014_doudizhu_games.js'
-import * as m0015 from '../../src/shared/migrations/0015_reinstated_at.js'
-import * as m0016 from '../../src/shared/migrations/0016_notices.js'
-import * as m0017 from '../../src/shared/migrations/0017_last_moved_at.js'
-import * as m0018 from '../../src/shared/migrations/0018_student_returns.js'
-import * as m0019 from '../../src/shared/migrations/0019_broadcasts.js'
-import * as m0020 from '../../src/shared/migrations/0020_self_intro.js'
-import * as m0021 from '../../src/shared/migrations/0021_avatar.js'
-import * as m0022 from '../../src/shared/migrations/0022_live_anonymous.js'
 import type { Database } from '../../src/shared/schema.js'
+import { migrationProvider as provider } from '../../src/shared/db.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertClass, insertLesson, insertSession, insertStudent } from '../helpers/factories.js'
 
@@ -399,35 +378,6 @@ describe('class service tables', () => {
 })
 
 describe('undoing and redoing 0004', () => {
-  const provider: MigrationProvider = {
-    async getMigrations() {
-      return {
-        '0001_init': m0001,
-        '0002_key_reset_decoys': m0002,
-        '0003_student_queue_time': m0003,
-        '0004_class_service': m0004,
-        '0005_school_rules_agreement': m0005,
-        '0006_ai_id': m0006,
-      '0007_llm': m0007,
-      '0008_admin_discipline': m0008,
-      '0009_llm_cached_tokens': m0009,
-      '0010_call_on_checks': m0010,
-      '0011_maintenance': m0011,
-      '0012_ops': m0012,
-      '0013_club_members': m0013,
-      '0014_doudizhu_games': m0014,
-      '0015_reinstated_at': m0015,
-      '0016_notices': m0016,
-      '0017_last_moved_at': m0017,
-      '0018_student_returns': m0018,
-      '0019_broadcasts': m0019,
-      '0020_self_intro': m0020,
-      '0021_avatar': m0021,
-      '0022_live_anonymous': m0022,
-      }
-    },
-  }
-
   let t: Awaited<ReturnType<typeof createTestDb>>
   let migrator: Migrator
 

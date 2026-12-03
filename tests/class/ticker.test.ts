@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { startTicker, type Ticker } from '../../src/class/ticker.js'
+import { startTicker, type Ticker } from '../../src/shared/ticker.js'
 
 describe('Ticker.lastFinishedAt', () => {
   let ticker: Ticker | undefined

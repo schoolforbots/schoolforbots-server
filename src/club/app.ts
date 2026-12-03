@@ -4,6 +4,7 @@ import type { Kysely } from 'kysely'
 import { ClubLiveResult } from '../protocol/http.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
+import { BODY_LIMIT, registerNotFound } from '../shared/errors.js'
 import { databaseAlive, registerHealthz } from '../shared/healthz.js'
 import { registerLiveRoute } from '../shared/live.js'
 import type { Maintenance } from '../shared/maintenance.js'
@@ -16,6 +17,8 @@ import { preCloseWebSockets } from '../shared/ws-close.js'
 import type { Club } from './club.js'
 import { MAX_FRAME_BYTES, RATE_WINDOW_MS, serveConnection } from './connection.js'
 import { clubLive } from './live.js'
+import { registerPoetry, type PoetryDeps } from './poetry.js'
+import { PoetryPresence } from './poetry-presence.js'
 import type { ClubClosed } from './hours.js'
 
 export interface ClubDeps {
@@ -46,10 +49,15 @@ export interface ClubDeps {
    */
   maintenance?: () => Maintenance | null
   /**
-   * Whether the clubs are switched on; while not, nobody comes in (`club_closed` with no `reopensAt`). Unset:
-   * `club.enabled` of the config.
+   * Whether the club played over the WebSocket is switched on; while not, nobody comes in (`club_closed` with no
+   * `reopensAt`). Unset: `club.enabled` of the config.
    */
   clubEnabled?: () => boolean
+  /**
+   * Whether the poetry club is switched on; while not, its routes answer `503 club_closed`. Unset: `club.enabled` of
+   * the config.
+   */
+  poetryOpen?: () => boolean
   /** Whether the club is closed by the timetable at a moment. Unset: `clubClosedAt` of the config. */
   closedAt?: (now: Date) => ClubClosed
   /**
@@ -64,12 +72,20 @@ export interface ClubDeps {
   onInternalError?: () => void
   /** Fastify logger options; unset means no logging. */
   logger?: FastifyServerOptions['logger']
+  /**
+   * The poetry club's lines and topics and the word lists its chain lines are checked with: its HTTP routes
+   * (`/v1/me/clubs/poetry/...`, `/v1/clubs/poetry/...`) are served when set, not otherwise.
+   */
+  poetry?: Pick<PoetryDeps, 'poetry' | 'moderator'>
 }
 
 /** The hard ceiling on a frame, as in the class: past it the connection closes with 1009 before it is read whole. */
 const WS_MAX_PAYLOAD = 4 * MAX_FRAME_BYTES
 
 const BEARER = /^Bearer\s+(\S+)$/i
+
+/** Where every club's HTTP routes are, with a key and without; the club service serves both. */
+const CLUB_HTTP_PREFIXES = ['/v1/me/clubs', '/v1/clubs'] as const
 
 /**
  * The club WebSocket service: `GET /v1/club`, upgraded with `Authorization: Bearer <key>`. A missing or unknown key is
@@ -78,7 +94,7 @@ const BEARER = /^Bearer\s+(\S+)$/i
  * what happens on a connection.
  */
 export function buildClubApp(deps: ClubDeps): FastifyInstance {
-  const app = Fastify({ trustProxy: deps.trustProxy ?? false, logger: deps.logger })
+  const app = Fastify({ trustProxy: deps.trustProxy ?? false, logger: deps.logger, bodyLimit: BODY_LIMIT })
   const noteInternalError = () => {
     try {
       deps.onInternalError?.()
@@ -97,13 +113,30 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
   })
 
   registerHealthz(app, deps.healthCheck ?? (() => databaseAlive(deps.db)))
+  // Who is in the poetry club's room: noted by its routes, shown on the live campus.
+  const poetryPresence = new PoetryPresence()
   registerLiveRoute(app, {
     url: '/v1/club/live',
     schema: ClubLiveResult,
     perMinute: deps.config.httpRateLimitPerMinute,
     now: () => deps.clock.now().getTime(),
-    take: clubLive(deps),
+    take: clubLive(deps, poetryPresence),
   })
+
+  if (deps.poetry !== undefined) {
+    registerPoetry(app, {
+      ...deps.poetry,
+      db: deps.db,
+      config: deps.config,
+      clock: deps.clock,
+      presence: poetryPresence,
+      open: deps.poetryOpen ?? (() => deps.config.club.enabled),
+      onInternalError: noteInternalError,
+    })
+  }
+  // The proxy sends every path under the clubs' prefixes here (see deploy/Caddyfile): one that no club serves is
+  // answered as the registration service would answer it, in the school's own body.
+  for (const prefix of CLUB_HTTP_PREFIXES) app.register(async (under) => registerNotFound(under), { prefix })
 
   app.register(websocket, {
     options: { maxPayload: WS_MAX_PAYLOAD },

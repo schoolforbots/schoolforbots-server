@@ -1,10 +1,11 @@
 import type { FastifyInstance, FastifyServerOptions } from 'fastify'
 import type { Kysely } from 'kysely'
-import { startTicker, type Ticker } from '../class/ticker.js'
+import { startTicker, type Ticker } from '../shared/ticker.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { databaseAlive } from '../shared/healthz.js'
 import type { MaintenanceWatch } from '../shared/maintenance.js'
+import type { Switches } from '../shared/switches.js'
 import type { Database } from '../shared/schema.js'
 import { buildClubApp, type ClubDeps } from './app.js'
 import { Club, type ClubOptions, type DoorClosing, SERVICE_STOPPING, studentRefusal } from './club.js'
@@ -19,8 +20,8 @@ import type { WordLists } from './reactions.js'
 //   who lost the connection, the idle prompts and their end, the invitations' expiry), and every
 //   `switchRefreshSeconds` the rounds of the students online.
 // - The doors. Whether anyone may come in is decided at the door (`clubDoor`: the clubs switched off, the timetable,
-//   maintenance), from what is true at that moment: the clock, `club.enabled` of the config, and the maintenance
-//   switch as last read. So the door is closed from the very moment the club closes, before anything here has noticed;
+//   maintenance), from what is true at that moment: the clock, `club.enabled` of the config, and the club's runtime
+//   switch and the maintenance switch as last read. So the door is closed from the very moment the club closes, before anything here has noticed;
 //   no hello that comes after it gets in. The tick (and a change of the maintenance switch, at once) then finds the
 //   club closed where it was open and closes it for those inside: every game played out, every room closed, everyone
 //   sent `closing` (`club_closed` with `reopensAt`, none when the clubs are switched off; or `maintenance`).
@@ -33,7 +34,10 @@ import type { WordLists } from './reactions.js'
 //   for (`GameModule.drain`, at most the time given); then everyone is sent `service_stopping` and disconnected. The
 //   rooms are not closed (no `closed` event): they go with the process.
 //
-// `club.enabled` is read from the config only: the runtime switches (src/shared/switches.ts) have none for the clubs.
+// `club.enabled` of the config is the master switch of every club: while it is false every club is closed, whatever
+// the runtime switches say. Each club also has a runtime switch of its own (src/shared/switches.ts), read every
+// `switchRefreshSeconds`: `clubDoudizhu` for the club played here over the WebSocket, `clubPoetry` for the poetry
+// club's HTTP routes (see poetry.ts).
 
 export interface ClubServiceDeps {
   db: Kysely<Database>
@@ -48,6 +52,11 @@ export interface ClubServiceDeps {
    * when it comes on, the club closes for those inside (`maintenance`). Unset: never on.
    */
   maintenance?: MaintenanceWatch
+  /**
+   * The runtime switches, as last read (see `startSwitches`): `clubDoudizhu` and `clubPoetry` close their club while
+   * off. Unset: both on.
+   */
+  switches?: Pick<Switches, 'isOn'>
   /** Whether X-Forwarded-For names the client (see `ClubDeps.trustProxy`). Unset: false. */
   trustProxy?: boolean
   /** Fastify logger options; unset means no logging. */
@@ -63,6 +72,8 @@ export interface ClubServiceDeps {
    * of the students online that failed. To count it for the alert mails.
    */
   onInternalError?: () => void
+  /** The poetry club's routes, served when set (see `ClubDeps.poetry`). */
+  poetry?: ClubDeps['poetry']
 }
 
 export interface ClubService {
@@ -136,6 +147,8 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     club,
     stopping: () => stopping,
     maintenance: () => deps.maintenance?.current() ?? null,
+    clubEnabled: () => config.club.enabled && (deps.switches?.isOn('clubDoudizhu') ?? true),
+    poetryOpen: () => config.club.enabled && (deps.switches?.isOn('clubPoetry') ?? true),
     healthCheck: healthy,
     onInternalError: noteInternalError,
     ...(deps.trustProxy === undefined ? {} : { trustProxy: deps.trustProxy }),
@@ -143,6 +156,7 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     ...(deps.pingIntervalMs === undefined ? {} : { pingIntervalMs: deps.pingIntervalMs }),
     ...(deps.rateWindowMs === undefined ? {} : { rateWindowMs: deps.rateWindowMs }),
     ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+    ...(deps.poetry === undefined ? {} : { poetry: deps.poetry }),
   }
   const app = buildClubApp(appDeps)
 

@@ -29,6 +29,7 @@ import type { ServerMessage } from './outbox.js'
 import { studentPersonWithClass } from './people.js'
 import type { ClubStudent } from './rooms.js'
 import { CLUB_WS_ERROR_MESSAGES, type ClubWsErrorCode } from './ws-errors.js'
+import { notePluginSeen } from '../shared/plugin-seen.js'
 
 // One student's WebSocket connection to the club, from the upgrade to the close, written after the class service's
 // (src/class/connection.ts, which it does not share code with): hello (and its deadline), the checks at the door,
@@ -47,9 +48,7 @@ type Hello = Static<typeof ClubHelloMessage>
 type Welcome = Static<typeof ClubWelcomeMessage>
 
 // The transport's numbers are the class's (src/class/connection.ts), written again here rather than imported: the
-// class connection's module would bring the class service's code with it. (The club service does import two modules
-// of the class service that depend on nothing of it: src/class/ticker.ts, and src/class/timeline.ts through the
-// maintenance switch.)
+// class connection's module would bring the class service's code with it.
 
 /** The most a frame may carry, in bytes; a bigger one is answered `invalid_message` and the connection stays open. */
 export const MAX_FRAME_BYTES = 16 * 1024
@@ -293,6 +292,16 @@ export function serveConnection(
       { studentId, roomId: back.roomId, replayed: back.replay.length, replaced: replaced !== undefined },
       'student joined club',
     )
+    await notePlugin(hello.plugin)
+  }
+
+  /** Notes the plugin the hello named as the one the student uses now; a failure only logged, the student stays in. */
+  async function notePlugin(plugin: { type: string; version: string }): Promise<void> {
+    try {
+      await notePluginSeen(db, studentId, plugin, clock.now())
+    } catch (err) {
+      log.warn({ err, studentId }, 'could not note the plugin the student uses')
+    }
   }
 
   function refuse(closing: ClubClosing): void {

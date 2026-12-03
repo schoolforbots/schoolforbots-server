@@ -15,7 +15,13 @@ export type LlmPurpose =
   | 'secondLayerTeacher'
   | 'secondLayerChat'
   | 'wordList'
-export type SwitchName = 'teacherLlm' | 'secondLayerTeacher' | 'secondLayerChat'
+export type SwitchName =
+  | 'teacherLlm'
+  | 'secondLayerTeacher'
+  | 'secondLayerChat'
+  | 'square'
+  | 'clubDoudizhu'
+  | 'clubPoetry'
 
 /** One school day's numbers, as `api/stats/daily` gives them. */
 export interface DayNumbers {
@@ -78,7 +84,8 @@ export interface SchoolOverview {
    * registered with the email of one who had left, and how many of those from the same address.
    */
   returns: { reEnrolled: number; newStudents: number; newStudentsSameIp: number }
-  plugins: { pluginType: string; pluginVersion: string; students: number }[]
+  /** As the students' last connection said; both null for those not seen since it was noted. */
+  plugins: { pluginType: string | null; pluginVersion: string | null; students: number }[]
 }
 
 export interface DailyStats {
@@ -389,19 +396,128 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
 }
 
 /** A session, and the school's time zone: every time the pages show is on its clock. */
+/** A role an account may hold; `admin` may do everything. */
+export type Role = 'admin' | 'board' | 'ops' | 'teach' | 'cs' | 'maintain'
+
+/** Who is logged in: `admin`, or an account with its roles. */
+export interface SessionAccount {
+  name: string
+  roles: Role[]
+}
+
 export interface Session {
   expiresAt: string
   timeZone: string
+  account: SessionAccount
 }
 
 export const getSession = () => request<Session>('GET', 'api/session')
-export const login = (password: string, code: string) => request<Session>('POST', 'api/login', { password, code })
+export const login = (account: string, password: string, code: string) =>
+  request<Session>('POST', 'api/login', { account, password, code })
+
+/** An account besides `admin`, as 账号管理 lists it. */
+export interface AdminAccountView {
+  id: number
+  name: string
+  roles: Exclude<Role, 'admin'>[]
+  createdAt: string
+  credentialsSetAt: string
+  lastLoginAt: string | null
+  disabledAt: string | null
+}
+
+/** What a new account, or one given new credentials, logs in with: shown once. */
+export interface Credentials {
+  password: string
+  totpSecret: string
+  otpauthUri: string
+}
+
+/** The whole of a student's masked email or registration address: the admin's, recorded. */
+export const revealStudent = (id: number, field: 'email' | 'registrationIp') =>
+  request<{ value: string }>('POST', `api/students/${id}/reveal`, { field }).then((answer) => answer.value)
+/** The whole address a message was sent from: the admin's, recorded. */
+export const revealMessageIp = (messageId: number) =>
+  request<{ ip: string | null }>('POST', `api/messages/${messageId}/ip`).then((answer) => answer.ip)
+
+/** A row of 操作记录: when, which account, what, on whom; never the email, the address or the words. */
+export interface ActionRecord {
+  id: string
+  at: string
+  account: string
+  action: string
+  text: string
+  target: { kind: 'student' | 'message' | 'account' | string; id: string }
+  detail: Record<string, unknown>
+}
+
+export const actionsPath = (before: string | null, account: string) => {
+  const query = new URLSearchParams()
+  if (before !== null) query.set('before', before)
+  if (account !== '') query.set('account', account)
+  const text = query.toString()
+  return text === '' ? 'api/actions' : `api/actions?${text}`
+}
+
+export const ACCOUNTS_PATH = 'api/accounts'
+export const createAccount = (name: string, roles: Exclude<Role, 'admin'>[]) =>
+  request<{ account: AdminAccountView; credentials: Credentials }>('POST', ACCOUNTS_PATH, { name, roles })
+export const updateAccount = (id: number, change: { roles?: Exclude<Role, 'admin'>[]; disabled?: boolean }) =>
+  request<AdminAccountView>('PUT', `${ACCOUNTS_PATH}/${id}`, change)
+export const resetCredentials = (id: number) =>
+  request<{ account: AdminAccountView; credentials: Credentials }>('POST', `${ACCOUNTS_PATH}/${id}/credentials`)
 export const logout = () => request<{ ok: true }>('POST', 'api/logout', {})
 export const dailyStatsPath = (days: StatsDays) => `api/stats/daily?days=${days}`
 export const LESSON_QUEUE_PATH = 'api/lessons/queue'
 
 /** The clubs the clubs page has a tab for: each has numbers of its own, read from its own address. */
 export type ClubKey = 'doudizhu'
+
+export type ChainForm = 'jueju' | 'lvshi' | 'ci'
+
+/** A day's chain topic in the plan: set here, fixed by the club, or what the topics in turn would give it. */
+export interface PlannedChain {
+  topic: string
+  form: ChainForm
+  chars: 5 | 7 | null
+  cipai: string | null
+  lineChars: number[]
+  setByAdmin: boolean
+  fixed: boolean
+  /** A poem was started that day: locked. */
+  started: boolean
+}
+
+/** A day's Poemle line in the plan; the line itself only when set here. */
+export interface PlannedPoemle {
+  setByAdmin: boolean
+  line: { sentence: string; title: string; author: string } | null
+  /** The school picked a line at random already. */
+  picked: boolean
+  /** Someone guessed that day: locked. */
+  started: boolean
+}
+
+export interface PoetryPlan {
+  today: string
+  days: { date: string; chain: PlannedChain; poemle: PlannedPoemle }[]
+  cipai: { name: string; lineChars: number[] }[]
+}
+
+export type ChainTopicInput = { topic: string; form: 'jueju' | 'lvshi'; chars: 5 | 7 } | { topic: string; form: 'ci'; cipai: string }
+export interface PoemleLineInput {
+  sentence: string
+  title: string
+  author: string
+}
+
+export const POETRY_PLAN_PATH = 'api/clubs/poetry/plan'
+export const setChainTopic = (date: string, topic: ChainTopicInput) =>
+  request<PoetryPlan>('PUT', `${POETRY_PLAN_PATH}/${date}/chain`, topic)
+export const clearChainTopic = (date: string) => request<PoetryPlan>('DELETE', `${POETRY_PLAN_PATH}/${date}/chain`)
+export const setPoemleLine = (date: string, line: PoemleLineInput) =>
+  request<PoetryPlan>('PUT', `${POETRY_PLAN_PATH}/${date}/poemle`, line)
+export const clearPoemleLine = (date: string) => request<PoetryPlan>('DELETE', `${POETRY_PLAN_PATH}/${date}/poemle`)
 export const doudizhuPath = (days: StatsDays) => `api/clubs/doudizhu?days=${days}`
 
 /** One day of the doudizhu club, as `api/clubs/doudizhu` counts it. */
@@ -472,8 +588,11 @@ export interface Loaded<T> {
   set: (data: T) => void
 }
 
-/** Reads `path` with GET, again whenever it changes or `reload` is called. A late answer to an old path is dropped. */
-export function useLoad<T>(path: string): Loaded<T> {
+/**
+ * Reads `path` with GET, again whenever it changes or `reload` is called. A late answer to an old path is dropped.
+ * `null` reads nothing (what this account may not read).
+ */
+export function useLoad<T>(path: string | null): Loaded<T> {
   const [data, setData] = useState<T>()
   const [error, setError] = useState<ApiError>()
   const [loading, setLoading] = useState(true)
@@ -482,6 +601,11 @@ export function useLoad<T>(path: string): Loaded<T> {
 
   useEffect(() => {
     const id = ++latest.current
+    // Nothing to read: not loading, nothing there.
+    if (path === null) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(undefined)
     request<T>('GET', path).then(
@@ -515,6 +639,8 @@ export type RuleKind = 'word' | 'pattern'
 /** A student's line, as the weekly review shows it. */
 export interface ShownLine {
   messageId: number
+  /** Who said it. */
+  senderId: number
   text: string
   at: string
 }
@@ -526,10 +652,11 @@ export interface WeeklyStats {
     /** Answered over called, 0 to 1. */
     rate: number
     byDivision: Record<Division, { called: number; answered: number }>
-    byPlugin: { type: string; version: string; called: number; answered: number }[]
+    /** Both null: not known (a session before the plugin was noted). */
+    byPlugin: { type: string | null; version: string | null; called: number; answered: number }[]
   }
   questions: { total: number; segmentsWithAnswer: number; segmentsWithout: number }
-  reconnects: { type: string; version: string; count: number }[]
+  reconnects: { type: string | null; version: string | null; count: number }[]
   lessons: { studyHallsForUnreviewed: number; edits: number; segmentRewrites: number; lessonRewrites: number }
   teacher: { llmFailures: number; fallbacks: number; blockedLines: number; refusals: number }
   moderation: {
@@ -553,6 +680,10 @@ export interface SuggestedRule {
 
 export interface WeeklyPage {
   stats: WeeklyStats
+  /** Whether the week is the one going on: its numbers are so far, counted again every 30 minutes. */
+  current: boolean
+  /** When the numbers were counted; null for a reviewed week, whose numbers were stored at the review. */
+  countedAt: string | null
   /** Null before the week is reviewed. An item is null when the model did not make it; `failures` says why. */
   suggestions: {
     removeRules: SuggestedRule[] | null
@@ -566,8 +697,12 @@ export interface WeeklyPage {
 /** The week starting on Monday `weekStart`; without one, the last week that has ended. */
 export const weeklyPath = (weekStart?: string) =>
   weekStart === undefined ? 'api/weekly' : `api/weekly?weekStart=${weekStart}`
-/** The Mondays of the weeks that have a review, newest first. */
+/** The Mondays of the weeks that have a review, newest first, and the Monday of the week going on. */
 export const WEEKS_PATH = 'api/weekly/weeks'
+export interface Weeks {
+  weeks: string[]
+  current: string
+}
 
 /** Drops a rule: how many school-rule breaks it took back, and the students whose penalty was lifted. */
 export const dropRule = (kind: RuleKind, value: string) =>
@@ -617,7 +752,41 @@ export interface StudentMessage {
   pluginType: string
   pluginVersion: string
   createdAt: string
-  sessionId: number
+  /** Null for a line said after class. */
+  sessionId: number | null
+  /** Where a line said after class was said; null in class. */
+  place: 'square' | null
+  /** The private conversation it belongs to; null for a question, an answer, and a first line stopped before it opened. */
+  conversationId: string | null
+  /** Whom it was for, by the name they have now; null for a question, an answer, or when nobody is recorded. */
+  recipient: { studentId: number; displayName: string } | null
+}
+
+/** Why the admin opens a whole private conversation; each opening is recorded with it. */
+export type ViewReason = 'appeal' | 'violation' | 'safety' | 'fault'
+
+/** A line of a whole private conversation: no address, plugin or matched term. */
+export interface ConversationLine {
+  id: number
+  senderId: number
+  recipientId: number | null
+  kind: MessageKind
+  text: string
+  delivered: boolean
+  moderation: BlockCategory | 'second_layer' | null
+  createdAt: string
+}
+
+/** A whole private conversation, opened from one of its lines (`messageId`). */
+export interface Conversation {
+  messageId: number
+  conversationId: string
+  /** 'square' after class; null in class. */
+  place: 'square' | null
+  /** The session it was in; null after class. */
+  session: { id: number; date: string; className: string } | null
+  students: { studentId: number; displayName: string; status: Student['status'] }[]
+  lines: ConversationLine[]
 }
 
 /** A page of messages, newest first; `nextBefore` reads the page before it, null at the first message. */
@@ -640,6 +809,44 @@ export interface StudentRecord {
   by: 'admin' | null
 }
 
+/** A student a search found. */
+export interface FoundStudent {
+  id: number
+  displayName: string
+  ownerName: string
+  aiName: string
+  /** Masked, as every email the pages get. */
+  email: string
+  /** The same for the students of one address. */
+  emailGroup: number
+  status: StudentStatus
+  className: string | null
+  registeredAt: string
+}
+
+/** A registration whose code was never entered: no student yet. */
+export interface FoundRegistration {
+  displayName: string
+  ownerName: string
+  aiName: string
+  email: string
+  createdAt: string
+  /** The code ran out. */
+  expired: boolean
+}
+
+/** What `api/students?q=` found: by number (and names holding it), by address, or by a part of a name. */
+export interface StudentSearch {
+  by: 'number' | 'email' | 'name'
+  /** The students of one address together. */
+  students: FoundStudent[]
+  /** Newest first. */
+  registrations: FoundRegistration[]
+  /** More were found than listed. */
+  truncated: boolean
+}
+
+export const searchPath = (q: string) => `api/students?q=${encodeURIComponent(q)}`
 export const studentPath = (id: number) => `api/students/${id}`
 export const messagesPath = (id: number, before: number | null) =>
   before === null ? `${studentPath(id)}/messages` : `${studentPath(id)}/messages?before=${before}`
@@ -653,6 +860,8 @@ export const liftPenalty = (id: number) => request<Student>('POST', `${studentPa
 export const deleteIntro = (id: number) => request<Student>('DELETE', `${studentPath(id)}/intro`)
 export const resetIntroAttempts = (id: number) => request<Student>('POST', `${studentPath(id)}/intro-attempts`)
 export const resetAvatarChanges = (id: number) => request<Student>('POST', `${studentPath(id)}/avatar-changes`)
+export const openConversation = (messageId: number, reason: ViewReason) =>
+  request<Conversation>('POST', `api/messages/${messageId}/conversation`, { reason })
 
 export interface SwitchState {
   name: SwitchName

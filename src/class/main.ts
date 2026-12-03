@@ -75,6 +75,7 @@ async function main(): Promise<void> {
     trustProxy: env.trustProxy,
     logger: { level: process.env.LOG_LEVEL ?? 'info' },
     model: { llm, prompts, secondLayer, switches },
+    switches,
     maintenance,
     onInternalError: noteInternalError,
   })

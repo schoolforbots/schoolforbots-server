@@ -16,6 +16,8 @@ import { CopyPrompt } from './CopyPrompt.js'
 import { PasteDialog } from './PasteDialog.js'
 import { TopicDialog } from './TopicDialog.js'
 import { REFUSAL, slotTone } from './lesson/look.js'
+import { cardSurface } from './ui/card.js'
+import { cn } from '../lib/utils.js'
 
 // The left side of the review page: the lesson days from today on, oldest first, three divisions each, every one
 // saying where its lesson stands. A slot is chosen with a click, or with ↑ and ↓ once the list has focus: the list is
@@ -63,12 +65,13 @@ function DayList({
             <li key={key}>
               {/* As the template's sidebar: the chosen one on grey, with a dark bar on its left (not colour alone). The
                   badge says where its lesson stands: green settled, red marks or a failure, yellow to review. */}
+              {/* eslint-disable-next-line no-restricted-syntax -- a row of the sidebar list, not a button: Button's look does not fit, and the list moves its focus with the arrow keys */}
               <button
                 type="button"
                 className={
-                  'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-offset-[-2px] ' +
+                  'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:-outline-offset-2 ' +
                   (chosen
-                    ? 'bg-accent-soft/50 text-gray-900 shadow-[inset_3px_0_0_var(--color-accent)]'
+                    ? 'bg-accent-soft/50 text-gray-900 shadow-chosen'
                     : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900')
                 }
                 data-slot={key}
@@ -144,7 +147,7 @@ export function LessonQueue({
 
   return (
     <section
-      className="sticky top-6 flex max-h-[calc(100vh-3rem)] flex-col lift rounded-lg border border-gray-200 bg-white"
+      className={cn(cardSurface, 'sticky top-6 flex max-h-[calc(100vh-3rem)] flex-col')}
       aria-labelledby={titleId}
     >
       {/* The page's own action, in the header (the template's "New report"). */}

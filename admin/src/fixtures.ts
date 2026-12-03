@@ -174,7 +174,11 @@ export function lessonDetail(lesson: Partial<LessonDetail> = {}): LessonDetail {
   return detail
 }
 
-export const SESSION: Session = { expiresAt: '2026-11-04T12:00:00.000Z', timeZone: 'Asia/Shanghai' }
+export const SESSION: Session = {
+  expiresAt: '2026-11-04T12:00:00.000Z',
+  timeZone: 'Asia/Shanghai',
+  account: { name: 'admin', roles: ['admin'] },
+}
 
 /** A week of nothing: every number zero, Monday 26 October to Sunday 1 November. */
 export function weeklyStats(stats: Partial<WeeklyStats> = {}): WeeklyStats {
@@ -222,7 +226,7 @@ export function weeklyStats(stats: Partial<WeeklyStats> = {}): WeeklyStats {
 
 /** The weekly page of a week not reviewed yet, nothing dropped, unless `page` says otherwise. */
 export function weeklyPage(page: Partial<WeeklyPage> = {}): WeeklyPage {
-  return { stats: weeklyStats(), suggestions: null, exclusions: [], ...page }
+  return { stats: weeklyStats(), current: false, countedAt: null, suggestions: null, exclusions: [], ...page }
 }
 
 /** Student 12, in class, nothing against them. */
@@ -264,6 +268,9 @@ export function studentMessage(id: number, fields: Partial<StudentMessage> = {})
     pluginVersion: '1.2.0',
     createdAt: '2026-11-03T12:10:00.000Z',
     sessionId: 40,
+    place: null,
+    conversationId: null,
+    recipient: null,
     ...fields,
   }
 }
@@ -283,7 +290,7 @@ export function studentRecord(id: number, fields: Partial<StudentRecord> = {}): 
   }
 }
 
-/** The three switches as a fresh school has them: the defaults, never switched. */
+/** The switches as a fresh school has them: the defaults, never switched. */
 export function switches(states: Partial<Record<SwitchState['name'], Partial<SwitchState>>> = {}): {
   switches: SwitchState[]
 } {
@@ -291,6 +298,9 @@ export function switches(states: Partial<Record<SwitchState['name'], Partial<Swi
     { name: 'teacherLlm', on: true, updatedAt: null },
     { name: 'secondLayerTeacher', on: true, updatedAt: null },
     { name: 'secondLayerChat', on: false, updatedAt: null },
+    { name: 'square', on: true, updatedAt: null },
+    { name: 'clubDoudizhu', on: true, updatedAt: null },
+    { name: 'clubPoetry', on: true, updatedAt: null },
   ]
   return { switches: defaults.map((state) => ({ ...state, ...states[state.name] })) }
 }

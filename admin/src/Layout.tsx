@@ -1,18 +1,18 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { LESSON_QUEUE_PATH, lessonsToReview, logout, useLoad, type ApiError, type LessonQueue } from './api.js'
-import { Clubs } from './pages/Clubs.js'
-import { Data } from './pages/Data.js'
-import { Notices } from './pages/Notices.js'
-import { Broadcasts } from './pages/Broadcasts.js'
-import { Review } from './pages/Review.js'
-import { Students } from './pages/Students.js'
-import { Switches } from './pages/Switches.js'
-import { Weekly } from './pages/Weekly.js'
-import { Button, PAGE_ACTIONS_ID, Tip } from './ui.js'
+import { LESSON_QUEUE_PATH, lessonsToReview, logout, useLoad, type ApiError, type LessonQueue, type SessionAccount } from './api.js'
+import { DESKTOP, useMedia, WIDE } from './media.js'
+import { GROUPS, MOVED, pagesFor, ROLE_NAMES, type AdminPage } from './pages.js'
+import { navigate, routePath, useRoute } from './route.js'
+import { Badge, Button, PAGE_ACTIONS_ID, Tip } from './ui.js'
+import { cardSurface } from './components/ui/card.js'
+import { Dialog, DialogTitle, SheetContent } from './components/ui/dialog.js'
+import { cn } from './lib/utils.js'
 
 // The frame of the admin pages, after HyperUI's analytics dashboard template: the school's name and the pages down a
-// navy sidebar, the open one in teal, the operator and logging out at its foot; on the right, a header with the page's
-// name and its main actions (PageActions), and the page itself on the light grey.
+// navy sidebar, in their groups (`pages.tsx`), the open one in teal, the account and logging out at its foot; on the
+// right, a header with the page's name and its main actions (PageActions), and the page itself on the light grey.
+// Narrower than `WIDE`, the sidebar slides in from the left as a sheet (components/ui/dialog.tsx), opened by a menu
+// button at the top; on a phone, a page that changes things says to open it on a computer. The open page is in the address (`route.ts`).
 
 /** The school's name, at the top of the navy sidebar (`onNavy`) and over the login card. */
 export function Brand({ onNavy = false }: { onNavy?: boolean }) {
@@ -35,64 +35,14 @@ export function Brand({ onNavy = false }: { onNavy?: boolean }) {
   )
 }
 
-/** The pages, in the order of the sidebar. */
-const PAGES = [
-  { key: 'data', name: '学校数据' },
-  { key: 'review', name: '审课' },
-  { key: 'weekly', name: '每周复盘' },
-  { key: 'students', name: '查学生' },
-  { key: 'clubs', name: '社团' },
-  { key: 'switches', name: '开关' },
-  { key: 'notices', name: '公告' },
-  { key: 'broadcasts', name: '广播' },
-] as const
-
-type Tab = (typeof PAGES)[number]['key']
-
-const isTab = (key: string): key is Tab => PAGES.some((page) => page.key === key)
-
-/** The open page, kept in the address (`#review`), so a reload or a new login comes back to it. */
-function useTab(): [Tab, (tab: Tab) => void] {
-  const fromAddress = () => {
-    const key = window.location.hash.slice(1)
-    return isTab(key) ? key : 'data'
-  }
-  const [tab, setTab] = useState<Tab>(fromAddress)
-
-  useEffect(() => {
-    const follow = () => setTab(fromAddress())
-    window.addEventListener('hashchange', follow)
-    return () => window.removeEventListener('hashchange', follow)
-  }, [])
-
-  const open = (next: Tab) => {
-    window.history.replaceState(null, '', `#${next}`)
-    setTab(next)
-  }
-  return [tab, open]
-}
-
-function NavItem({
-  page,
-  current,
-  badge,
-  onOpen,
-}: {
-  page: (typeof PAGES)[number]
-  current: boolean
-  badge?: string
-  onOpen: () => void
-}) {
+function NavItem({ page, current, badge, onOpen }: { page: AdminPage; current: boolean; badge?: string; onOpen: () => void }) {
   return (
     <li>
       <a
-        href={`#${page.key}`}
+        href={routePath(page.key)}
         aria-current={current ? 'page' : undefined}
         aria-label={badge === undefined ? undefined : `${page.name} · ${badge}`}
-        onClick={(event) => {
-          event.preventDefault()
-          onOpen()
-        }}
+        onClick={onOpen}
         className={
           'flex items-center justify-between gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ' +
           (current ? 'bg-accent text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white')
@@ -100,17 +50,73 @@ function NavItem({
       >
         {page.name}
         {badge !== undefined && (
-          <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">{badge}</span>
+          <Badge tone="red" className="px-2">
+            {badge}
+          </Badge>
         )}
       </a>
     </li>
   )
 }
 
-export function Layout({ onLoggedOut }: { onLoggedOut: () => void }) {
-  const [tab, setTab] = useTab()
-  const queue = useLoad<LessonQueue>(LESSON_QUEUE_PATH)
+/** The sidebar's pages under the names of their groups; a group with no page the account may open is left out. */
+function Nav({
+  pages,
+  current,
+  badges,
+  onOpen,
+}: {
+  pages: AdminPage[]
+  current: string
+  badges: Record<string, string | undefined>
+  onOpen: () => void
+}) {
+  return (
+    <nav aria-label="后台页面" className="mt-6 space-y-5">
+      {GROUPS.map((group) => {
+        const inGroup = pages.filter((page) => page.group === group.key)
+        if (inGroup.length === 0) return null
+        return (
+          <div key={group.key}>
+            <p id={`nav-${group.key}`} className="px-4 text-xs font-medium tracking-wide text-gray-400">
+              {group.name}
+            </p>
+            <ul aria-labelledby={`nav-${group.key}`} className="mt-1 space-y-1">
+              {inGroup.map((page) => (
+                <NavItem key={page.key} page={page} current={page.key === current} badge={badges[page.key]} onOpen={onOpen} />
+              ))}
+            </ul>
+          </div>
+        )
+      })}
+    </nav>
+  )
+}
+
+/** A page that changes things, opened on a phone: what it is, and to open it on a computer. */
+function OnComputer({ page }: { page: AdminPage }) {
+  return (
+    <div className={cn(cardSurface, 'p-5 text-sm text-gray-700')} role="status">
+      <p className="font-medium text-gray-900">“{page.name}”这一页要改东西，请用电脑打开。</p>
+      <p className="mt-2">手机上只能看只读的页面。</p>
+    </div>
+  )
+}
+
+const ADMIN: SessionAccount = { name: 'admin', roles: ['admin'] }
+
+export function Layout({ onLoggedOut, account = ADMIN }: { onLoggedOut: () => void; account?: SessionAccount }) {
+  const roles = account.roles
+  const route = useRoute()
+  const wide = useMedia(WIDE)
+  const desktop = useMedia(DESKTOP)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const pages = pagesFor(roles)
+  const page = pages.find((one) => one.key === route.page)
+  const shown = page ?? pages[0]
   const titleId = useId()
+  // 审课's count, and the list 审课 and 排课 show: read only for an account that may open them.
+  const queue = useLoad<LessonQueue>(pages.some((one) => one.key === 'review') ? LESSON_QUEUE_PATH : null)
   // The count beside 审课; a list that could not be read says so, rather than looking like nothing to review.
   let reviewBadge: string | undefined
   if (queue.data !== undefined) {
@@ -119,11 +125,24 @@ export function Layout({ onLoggedOut }: { onLoggedOut: () => void }) {
   } else if (queue.error !== undefined && !queue.loading) reviewBadge = '待审数没读到'
   const [leaving, setLeaving] = useState(false)
   const [leaveFailure, setLeaveFailure] = useState<string>()
-  const page = PAGES.find((one) => one.key === tab) ?? PAGES[0]
+
+  // An address with no page, or one this account may not open, goes to the first page it may; an old page's address
+  // goes to where it is now.
+  useEffect(() => {
+    if (page !== undefined) return
+    const moved = pages.find((one) => one.key === MOVED[route.page])
+    const to = moved ?? shown
+    if (to !== undefined) navigate(to.key, [], true)
+  }, [page, shown, pages, route.page])
 
   useEffect(() => {
-    document.title = `${page.name} · 机器人网校后台`
-  }, [page.name])
+    if (shown !== undefined) document.title = `${shown.name} · 机器人网校后台`
+  }, [shown])
+
+  // The menu closes once the window is wide enough for the sidebar.
+  useEffect(() => {
+    if (wide) setMenuOpen(false)
+  }, [wide])
 
   async function leave() {
     setLeaving(true)
@@ -137,65 +156,83 @@ export function Layout({ onLoggedOut }: { onLoggedOut: () => void }) {
     }
   }
 
-  const content: Record<Tab, ReactNode> = {
-    data: <Data onGoReview={() => setTab('review')} />,
-    review: <Review queue={queue} />,
-    weekly: <Weekly />,
-    students: <Students />,
-    clubs: <Clubs />,
-    switches: <Switches />,
-    notices: <Notices />,
-    broadcasts: <Broadcasts />,
+  const sidebar = (
+    <>
+      <div className="p-4">
+        <Brand onNavy />
+        <Nav pages={pages} current={shown?.key ?? ''} badges={{ review: reviewBadge }} onOpen={() => setMenuOpen(false)} />
+      </div>
+      <div className="sticky inset-x-0 bottom-0 mt-auto border-t border-gray-800 bg-gray-900 p-4">
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-content-center rounded-full bg-accent text-sm font-semibold text-white uppercase">
+            {account.name.slice(0, 1)}
+          </span>
+          <p className="min-w-0 flex-1 text-sm text-white">
+            <strong className="block truncate font-medium">{account.name}</strong>
+            <span className="block truncate text-xs text-gray-300">{roles.map((role) => ROLE_NAMES[role]).join('、')}</span>
+          </p>
+        </div>
+        {leaveFailure !== undefined && (
+          <p className="mt-3 text-xs text-white" role="alert">
+            {leaveFailure}
+          </p>
+        )}
+        <Button className="mt-3" block size="small" onClick={leave} disabled={leaving}>
+          {leaving ? '正在退出' : '退出登录'}
+        </Button>
+      </div>
+    </>
+  )
+
+  let content: ReactNode
+  if (shown === undefined) content = <p className="text-sm text-gray-700">这个账号还没有能打开的页面，请找管理员。</p>
+  else if (shown.editing && !desktop) content = <OnComputer page={shown} />
+  else {
+    const may = (key: string) => pages.some((one) => one.key === key)
+    content = <div key={shown.key}>{shown.render({ queue, rest: page === undefined ? [] : route.rest, may })}</div>
   }
 
   return (
     <div className="flex min-h-screen bg-gray-50">
-      <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col justify-between overflow-y-auto nav-dark bg-gray-900">
-        <div className="p-4">
-          <Brand onNavy />
-          <nav aria-label="后台页面" className="mt-6">
-            <ul className="space-y-1">
-              {PAGES.map((one) => (
-                <NavItem
-                  key={one.key}
-                  page={one}
-                  current={one.key === tab}
-                  onOpen={() => setTab(one.key)}
-                  badge={one.key === 'review' ? reviewBadge : undefined}
-                />
-              ))}
-            </ul>
-          </nav>
-        </div>
-        <div className="sticky inset-x-0 bottom-0 border-t border-gray-800 bg-gray-900 p-4">
-          <div className="flex items-center gap-2">
-            <span aria-hidden="true" className="grid size-10 place-content-center rounded-full bg-gray-800 text-sm font-medium text-white">
-              运
-            </span>
-            <p className="flex min-w-0 flex-1 items-center gap-2 text-sm text-white">
-              <strong className="font-medium">运营者</strong>
-              <Tip about="运营者">学校只有这一个后台账号。</Tip>
-            </p>
-          </div>
-          {leaveFailure !== undefined && (
-            <p className="mt-3 text-xs text-white" role="alert">
-              {leaveFailure}
-            </p>
-          )}
-          <Button className="mt-3" block size="small" onClick={leave} disabled={leaving}>
-            {leaving ? '正在退出' : '退出登录'}
-          </Button>
-        </div>
-      </aside>
+      {wide ? (
+        <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col justify-between overflow-y-auto nav-dark bg-gray-900">
+          {sidebar}
+        </aside>
+      ) : (
+        menuOpen && (
+          <Dialog onClose={() => setMenuOpen(false)}>
+            <SheetContent id="menu" className="overflow-y-auto nav-dark bg-gray-900">
+              <div className="flex items-center justify-between gap-2 px-4 pt-3">
+                <DialogTitle className="text-sm font-semibold text-white">菜单</DialogTitle>
+                <Button size="small" onClick={() => setMenuOpen(false)}>
+                  关闭菜单
+                </Button>
+              </div>
+              {sidebar}
+            </SheetContent>
+          </Dialog>
+        )
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex min-h-[60px] items-center justify-between gap-4 border-b border-gray-200 bg-white px-6 py-3">
-          <h1 id={titleId} className="text-2xl font-bold text-gray-900">
-            {page.name}
-          </h1>
-          <div id={PAGE_ACTIONS_ID} className="flex flex-wrap items-center justify-end gap-2" />
-        </header>
-        <main aria-labelledby={titleId} className="w-full flex-1 px-6 py-5">
-          <div key={tab}>{content[tab]}</div>
+        {/* Narrower than the sidebar needs, the menu bar and the page's header stay at the top as the page scrolls. */}
+        <div className={wide ? undefined : 'sticky top-0 z-30 shadow-sm'}>
+          {!wide && (
+            <div className="flex items-center gap-3 bg-gray-900 px-4 py-2">
+              <Button size="small" aria-expanded={menuOpen} aria-controls="menu" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}>
+                菜单
+              </Button>
+              <span className="text-sm font-semibold text-white">机器人网校 · 后台</span>
+            </div>
+          )}
+          <header className="flex min-h-15 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-4 py-3 md:px-6">
+            <h1 id={titleId} className="text-xl font-bold text-gray-900 md:text-2xl">
+              {shown?.name ?? '没有可以打开的页面'}
+            </h1>
+            <div id={PAGE_ACTIONS_ID} className="flex flex-wrap items-center justify-end gap-2" />
+          </header>
+        </div>
+        <main aria-labelledby={titleId} className="w-full min-w-0 flex-1 px-4 py-5 md:px-6">
+          {content}
         </main>
       </div>
     </div>

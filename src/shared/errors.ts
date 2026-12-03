@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'email_undeliverable'
   | 'mail_unavailable'
   | 'not_found'
+  | 'not_a_conversation'
   | 'already_verified'
   | 'code_invalid'
   | 'code_expired'
@@ -31,17 +32,34 @@ export type ErrorCode =
   | 'school_rules_outdated'
   | 'not_eligible'
   | 'not_member'
+  | 'club_closed'
+  | 'poemle_guess'
+  | 'poemle_finished'
+  | 'poemle_attempt'
+  | 'poemle_day_over'
+  | 'chain_line_invalid'
+  | 'chain_line_blocked'
+  | 'chain_line_taken'
+  | 'chain_line_repeated'
+  | 'chain_daily_limit'
+  | 'not_logged_in'
+  | 'forbidden_origin'
+  | 'like_closed'
   | 'rate_limited'
+  | 'payload_too_large'
   | 'admin_login_required'
   | 'admin_login_failed'
   | 'admin_locked'
   | 'admin_csrf'
+  | 'admin_forbidden'
   | 'stale_version'
   | 'lesson_locked'
   | 'lesson_has_flags'
   | 'lesson_format'
   | 'topic_refused'
   | 'not_a_lesson_day'
+  | 'poetry_day_started'
+  | 'poetry_files_unreadable'
   | 'llm_unavailable'
 
 /** Chinese text the plugin can show to the owner as is. */
@@ -59,6 +77,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   email_undeliverable: '这个邮箱暂时收不到邮件，请检查地址或稍后再试。',
   mail_unavailable: '邮件暂时发不出去，请稍后再试。',
   not_found: '没有找到对应的记录。',
+  not_a_conversation: '这条消息不在一段私聊里，没有完整对话可以看。',
   already_verified: '这次报名已经验证过了。',
   code_invalid: '验证码不对，请重新输入。',
   code_expired: '验证码已经过期，请重新获取。',
@@ -74,19 +93,46 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   school_rules_outdated: '校规已经更新，请阅读并同意新版后再试。',
   not_eligible: '只有在读、已经分到班级的学生才能入社。',
   not_member: '入社以后才能看排行榜。',
+  club_closed: '这个社团暂时关闭了，什么时候开放另行通知。',
+  poemle_guess: '猜的句子字数不对，或者有汉字以外的字。',
+  poemle_finished: '今天的诗乐已经结束了（猜对了或者次数用完了），明天再来吧。',
+  poemle_attempt: '猜的次数对不上，请先查一下今天的进度再猜。',
+  poemle_day_over: '这一天的诗乐已经过去了，今天换了一句，请先查一下今天的题再猜。',
+  chain_line_invalid: '这一句的字数不对，或者有汉字以外的字。',
+  chain_line_blocked: '这一句没有通过审核，请换一句。',
+  chain_line_taken: '这一句已经有人写了，或者这首诗已经变了，请先看一下最新的诗再写。',
+  chain_line_repeated: '这首诗里已经有一模一样的一句了，请换一句。',
+  chain_daily_limit: '今天已经写过一句了，一天只能写一句，明天再来。',
   rate_limited: '请求太频繁了，请稍后再试。',
+  payload_too_large: '请求的内容太大了。',
   admin_login_required: '请先登录。',
   admin_login_failed: '密码或验证码不对。',
   admin_locked: '失败次数太多，登录已暂时锁定，请稍后再试。',
   admin_csrf: '请求缺少必要的头。',
+  admin_forbidden: '这个账号不能用这一项。',
   stale_version: '这节课在别处改过了，刷新后再改。',
   lesson_locked: '这节课已经开课，不能再改。',
   lesson_has_flags: '这节课还有红笔标记，改掉或标为误伤以后才能通过。',
   lesson_format: '课程内容不符合格式要求。',
   topic_refused: '这一天不能指定题目。',
   not_a_lesson_day: '这一天不上课。',
+  poetry_day_started: '这一天已经有人开始写或者猜了，不能再改。',
+  poetry_files_unreadable: '古诗词社的题库文件读不出来，现在排不了题目。改好服务器上的题库文件，再重启报名服务。',
+  not_logged_in: '还没有登录，或者登录已经过期，请用报名邮箱重新登录。',
+  forbidden_origin: '这个请求只能从学校网站发出。',
+  like_closed: '这首诗的点赞已经截止了：只能在它开写那天起的 3 天内点赞。',
   llm_unavailable: '大模型暂时调不通，稍后再试，或者改用手动粘贴。',
 }
+
+/**
+ * The most a request body may have, in bytes, on every route of the three services: well above the largest the plugins
+ * and the website send (an introduction, a registration, a chain line). Past it the request is answered
+ * `413 payload_too_large` before the body is read whole. A route that takes more sets its own (`LARGE_BODY_LIMIT`).
+ */
+export const BODY_LIMIT = 64 * 1024
+
+/** The limit of the few admin routes that take a whole lesson: pasting one, or editing a part of it. */
+export const LARGE_BODY_LIMIT = 1024 * 1024
 
 /** `resend_too_soon` when the mailbox has had its codes for the last 24 hours, rather than one a moment ago. */
 export const DAILY_MAIL_CAP_MESSAGE = '24 小时内给这个邮箱发的验证码已经到上限了，请过几个小时、最晚一天以后再试。'
@@ -100,6 +146,7 @@ export const ADMIN_ERROR_CODES = [
   'admin_login_failed',
   'admin_locked',
   'admin_csrf',
+  'admin_forbidden',
   'stale_version',
   'lesson_locked',
   'lesson_has_flags',
@@ -107,6 +154,9 @@ export const ADMIN_ERROR_CODES = [
   'topic_refused',
   'not_a_lesson_day',
   'llm_unavailable',
+  'not_a_conversation',
+  'poetry_day_started',
+  'poetry_files_unreadable',
 ] as const satisfies readonly ErrorCode[]
 
 export class ApiError extends Error {
@@ -146,9 +196,30 @@ function errorBody(code: string, message: string, extra: Record<string, unknown>
  * and anything else as a 500 whose details stay in the server log (`onInternalError` is called for each of those).
  */
 export function registerErrorHandler(app: FastifyInstance, opts: { onInternalError?: () => void } = {}): void {
+  registerApiErrorHandler(app, opts)
+
+  registerNotFound(app)
+}
+
+/** Unknown paths (under the scope's prefix) answered `404 not_found` in the standard body. */
+export function registerNotFound(app: FastifyInstance): void {
+  app.setNotFoundHandler((_request, reply) => {
+    return reply.status(404).send(errorBody('not_found', ERROR_MESSAGES.not_found))
+  })
+}
+
+/**
+ * The error answers alone, without the 404 for unknown paths: for routes served in a scope of another service (the
+ * poetry club's in the club service), so they answer as they would here.
+ */
+export function registerApiErrorHandler(app: FastifyInstance, opts: { onInternalError?: () => void } = {}): void {
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
       return reply.status(error.status).send(errorBody(error.code, error.message, error.extra))
+    }
+    // A body past the route's limit (`BODY_LIMIT`), told apart from the other 4xx Fastify answers.
+    if ((error as { code?: unknown }).code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+      return reply.status(413).send(errorBody('payload_too_large', ERROR_MESSAGES.payload_too_large))
     }
 
     const status = (error as { statusCode?: unknown }).statusCode
@@ -163,9 +234,5 @@ export function registerErrorHandler(app: FastifyInstance, opts: { onInternalErr
       // Noting the error must not change the answer.
     }
     return reply.status(500).send(errorBody('internal_error', '服务器出了点问题，请稍后再试。'))
-  })
-
-  app.setNotFoundHandler((_request, reply) => {
-    return reply.status(404).send(errorBody('not_found', ERROR_MESSAGES.not_found))
   })
 }

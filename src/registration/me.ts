@@ -20,10 +20,10 @@ import type { Division, SchoolConfig, Slot } from '../shared/config.js'
 import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
 import type { StudentStatus } from '../shared/schema.js'
 import type { RegistrationDeps } from './app.js'
-import { requireStudent, studentOf, type StudentRow } from './auth.js'
+import { requireStudent, studentOf, type StudentRow } from '../shared/auth.js'
 import { isAiSeatViolation, seatsOfEmail, slotHasWaitlist, slotOccupancy } from './capacity.js'
 import { assignQueuedNow } from './daily-job.js'
-import { ApiError, invalidNameError } from './errors.js'
+import { ApiError, invalidNameError } from '../shared/errors.js'
 import { introAttemptsLeft } from './intro.js'
 import { avatarChangesLeft } from './avatar.js'
 import { LOOKS_COLUMNS, looksOf } from '../shared/avatar.js'
@@ -82,6 +82,7 @@ export function meRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
           intro: student.intro,
           introAttemptsLeft: introAttemptsLeft(student, localDate(deps.clock.now(), deps.config.timezone)),
           liveAnonymous: student.liveAnonymous,
+          squareEnabled: student.squareEnabled,
           ...looksOf(student),
           avatarChangesLeft: avatarChangesLeft(student, localDate(deps.clock.now(), deps.config.timezone)),
         }

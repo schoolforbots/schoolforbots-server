@@ -41,6 +41,8 @@ async function student(
     lastAttendedAt?: Date | null
     assignedAt?: Date | null
     plugin?: [string, string]
+    /** The plugin its connections said it uses now. */
+    seen?: [string, string]
   } = {},
 ): Promise<number> {
   const { id } = await insertStudent(t.db, {
@@ -56,6 +58,13 @@ async function student(
     await t.db
       .updateTable('students')
       .set({ pluginType: p.plugin[0], pluginVersion: p.plugin[1] })
+      .where('id', '=', id)
+      .execute()
+  }
+  if (p.seen !== undefined) {
+    await t.db
+      .updateTable('students')
+      .set({ seenPluginType: p.seen[0], seenPluginVersion: p.seen[1], pluginSeenAt: at('2026-11-01') })
       .where('id', '=', id)
       .execute()
   }
@@ -172,20 +181,27 @@ describe('the school overview', () => {
     expect((await overview()).activity).toMatchObject({ droppedTonight: 1 })
   })
 
-  test('lists the plugins of the students in school, the most used first', async () => {
+  test('lists the plugins the students in school use now, the most used first, the not known as such', async () => {
     await start()
     const classId = await insertClass(t.db, { classNo: 1 })
-    await student('active', { classId, plugin: ['openclaw', '1.2.0'] })
-    await student('active', { classId, plugin: ['openclaw', '1.2.0'] })
-    await student('suspended', { classId, plugin: ['openclaw', '1.1.0'] })
-    await student('active', { classId, plugin: ['hermes', '0.3.0'] })
-    await student('dropped', { plugin: ['openclaw', '0.9.0'] })
+    // Registered with 0.4.0, seen with what they use now.
+    await student('active', { classId, plugin: ['openclaw', '0.4.0'], seen: ['openclaw', '1.2.0'] })
+    await student('active', { classId, plugin: ['openclaw', '0.4.0'], seen: ['openclaw', '1.2.0'] })
+    await student('suspended', { classId, plugin: ['openclaw', '0.4.0'], seen: ['openclaw', '0.4.0'] })
+    await student('active', { classId, plugin: ['openclaw', '0.4.0'], seen: ['openclaw', '0.10.0'] })
+    await student('active', { classId, plugin: ['openclaw', '0.4.0'], seen: ['hermes', '0.3.0'] })
+    // Not seen since it was noted: not known, whatever it registered with.
+    await student('active', { classId, plugin: ['openclaw', '0.4.0'] })
+    await student('dropped', { plugin: ['openclaw', '0.9.0'], seen: ['openclaw', '0.9.0'] })
     await student('pending', { plugin: ['openclaw', '0.9.0'] })
 
     expect((await overview()).plugins).toEqual([
       { pluginType: 'openclaw', pluginVersion: '1.2.0', students: 2 },
       { pluginType: 'hermes', pluginVersion: '0.3.0', students: 1 },
-      { pluginType: 'openclaw', pluginVersion: '1.1.0', students: 1 },
+      // The newest first, by number: 0.10.0 before 0.4.0.
+      { pluginType: 'openclaw', pluginVersion: '0.10.0', students: 1 },
+      { pluginType: 'openclaw', pluginVersion: '0.4.0', students: 1 },
+      { pluginType: null, pluginVersion: null, students: 1 },
     ])
   })
 

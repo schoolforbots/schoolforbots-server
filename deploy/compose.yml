@@ -6,13 +6,16 @@ x-logging: &logging
   # The server's journald keeps the logs; how long is set there, not here.
   driver: journald
 
+# The image: IMAGE_TAG in .env, the version of the school. A service deployed on its own (deploy.sh <tag> --only
+# <service>) runs the tag in its own REGISTRATION_TAG, CLASS_TAG or CLUB_TAG instead, until the next full deploy takes
+# them out of .env again.
+#
 # Memory limits: one service that leaks is stopped (and restarted) on its own, before the machine runs out and the
 # kernel picks something to kill, the database perhaps. Each is well above what the service was seen to use at its
 # busiest (1200 students in class and 900 in the club at once, a lesson with 4000 students), and no swap is allowed on
 # top of it (memswap_limit), so a leak ends there rather than paging the whole machine slow. The heap of each Node
 # service stays well below its limit, so it collects its garbage harder before the limit is reached.
 x-service: &service
-  image: ghcr.io/schoolforbots/server:${IMAGE_TAG:?set IMAGE_TAG in .env}
   env_file: .env
   # PID 1 of its own: a TERM while the service is still starting reaches it, rather than being ignored.
   init: true
@@ -25,6 +28,7 @@ x-service: &service
     SCHOOL_CONFIG: /app/private/school.json
     PROMPTS_DIR: /app/private/prompts
     MODERATION_DATA_DIR: /app/private/moderation
+    POETRY_DIR: /app/private/poetry
   volumes:
     - ${SCHOOL_PRIVATE_DIR:?set SCHOOL_PRIVATE_DIR in .env}:/app/private:ro
   restart: unless-stopped
@@ -54,6 +58,7 @@ services:
   # Migrates the database when it starts, and serves the admin pages.
   registration:
     <<: *service
+    image: ghcr.io/schoolforbots/server:${REGISTRATION_TAG:-${IMAGE_TAG:?set IMAGE_TAG in .env}}
     command: ['node', 'dist/registration/main.js']
     environment:
       <<: *service-environment
@@ -76,6 +81,7 @@ services:
   # Waits for the migrations of the registration service before it starts.
   class:
     <<: *service
+    image: ghcr.io/schoolforbots/server:${CLASS_TAG:-${IMAGE_TAG:?set IMAGE_TAG in .env}}
     command: ['node', 'dist/class/main.js']
     environment:
       <<: *service-environment
@@ -97,6 +103,7 @@ services:
   # every service has to stop, so it gets longer than Docker's default 10 seconds before it is killed.
   club:
     <<: *service
+    image: ghcr.io/schoolforbots/server:${CLUB_TAG:-${IMAGE_TAG:?set IMAGE_TAG in .env}}
     command: ['node', 'dist/club/main.js']
     environment:
       <<: *service-environment

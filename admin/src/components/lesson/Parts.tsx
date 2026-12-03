@@ -70,12 +70,12 @@ function PartView({
     <div
       ref={group}
       tabIndex={-1}
-      className="grid grid-cols-[minmax(0,1fr)_240px] gap-6 py-3 focus-visible:outline-offset-4"
+      className="grid grid-cols-(--cols-lesson-margin) gap-6 py-3 focus-visible:outline-offset-4"
       role="group"
       aria-labelledby={labelId}
     >
       <div className="min-w-0">
-        <p id={labelId} className="text-xs font-medium text-gray-500">
+        <p id={labelId} className="inline-flex rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-700">
           {label}
         </p>
         {editing ? (
@@ -88,7 +88,7 @@ function PartView({
               className={
                 title
                   ? 'mt-1 text-xl font-semibold text-gray-900 focus-visible:outline-offset-4'
-                  : 'mt-1 text-[15px] leading-[1.9] text-gray-900'
+                  : 'mt-1 text-lesson text-gray-900'
               }
             >
               <Marked text={text} flags={flags} />
@@ -98,7 +98,7 @@ function PartView({
                 ref={opener}
                 type="text"
                 size="small"
-                className="mt-1 -ml-3"
+                className="mt-2"
                 disabled={writing}
                 onClick={() => open({ what: 'edit', part })}
               >

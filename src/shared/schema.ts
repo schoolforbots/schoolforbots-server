@@ -1,8 +1,7 @@
 import type { ColumnType, Generated } from 'kysely'
 import type { ModerationCategory } from '../moderation/moderator.js'
-import type { StoredSuggestions } from '../weekly/review.js'
-import type { StoredStats } from '../weekly/stats.js'
 import type { Division, Slot } from './config.js'
+import type { StoredStats, StoredSuggestions } from './weekly-types.js'
 
 export type StudentStatus = 'pending' | 'waitlisted' | 'active' | 'suspended' | 'dropped' | 'expelled'
 
@@ -77,8 +76,16 @@ export interface StudentsTable {
   status: StudentStatus
   classId: number | null
   aiId: string
+  /** The plugin it registered with; never changed since. */
   pluginType: string
   pluginVersion: string
+  /**
+   * The plugin it uses now, as its last connection to the class, the square or the club said, and when that was
+   * written (migration 0031); all null for a student not seen since.
+   */
+  seenPluginType: Generated<string | null>
+  seenPluginVersion: Generated<string | null>
+  pluginSeenAt: Generated<Date | null>
   referrerId: number | null
   keyHash: string
   registrationIp: string
@@ -112,6 +119,8 @@ export interface StudentsTable {
   introAttemptsOn: string | null
   /** Whether the live campus shows the student without a name or student number (PATCH /v1/me/live). */
   liveAnonymous: Generated<boolean>
+  /** Whether the owner lets the student go to the after-class square (`PATCH /v1/me/square`). */
+  squareEnabled: Generated<boolean>
   /** The robot type the owner chose (`AI_TYPES`); `deepseek` when none was chosen. */
   aiType: Generated<string>
   /** The avatar's background color (`AVATAR_COLORS`); null for the type's default. */
@@ -365,9 +374,88 @@ export interface BroadcastsTable {
 /** A student's membership of a club, from `joinedAt` on. Leaving deletes the row. */
 export interface ClubMembersTable {
   studentId: number
-  /** The club's id (`ClubId` in src/protocol/club.ts); only `doudizhu` so far. */
+  /** The club's id (`MemberClubId` in src/protocol/club-http.ts): `doudizhu` or `poetry`. */
   club: string
   joinedAt: Date
+}
+
+/** The Poemle line of a day (`YYYY-MM-DD`), picked when first asked for: as written, and its characters alone. */
+export interface PoemleDaysTable {
+  date: string
+  sentence: string
+  answer: string
+  title: string
+  author: string
+  createdAt: Date
+  /** Set in the admin ahead of the day (migration 0033); the line may be one the bank does not have. */
+  setByAdmin: Generated<boolean>
+  /**
+   * The day's results, kept when the nightly job deleted its guesses (migration 0036): all four set, or all null on a
+   * day whose guesses are still there.
+   */
+  archivedPlayers: number | null
+  archivedSolvers: number | null
+  archivedTop: Json<PoemleTopEntry[]> | null
+  archivedAt: Date | null
+}
+
+/** One of a Poemle day's ten best, as kept on the day: the student, how many guesses it took them, and when they solved it. */
+export interface PoemleTopEntry {
+  studentId: number
+  guesses: number
+  /** ISO 8601. */
+  solvedAt: string
+}
+
+/** A student's Poemle guesses of a day, in order (characters only), and when they solved it, if they did. */
+export interface PoemleAttemptsTable {
+  date: string
+  studentId: number
+  guesses: JsonWithDefault<string[]>
+  solvedAt: Date | null
+  updatedAt: Date
+}
+
+/**
+ * A chain piece, written under the topic of its day, `lineCount` lines: a poem (`jueju`, `lvshi`), `chars` characters a
+ * line, or a ci (`ci`) to the tune `cipai`, whose lines have `lineChars` characters each. `lineChars` is null on rows
+ * written before ci came (all poems): their lines have `chars` each.
+ */
+export interface ChainPoemsTable {
+  id: Generated<number>
+  date: string
+  topic: string
+  chars: number | null
+  form: 'jueju' | 'lvshi' | 'ci'
+  cipai: Generated<string | null>
+  lineChars: Generated<number[] | null>
+  lineCount: number
+  startedAt: Date
+  completedAt: Date | null
+}
+
+/** The chain topic of a day, fixed the first time the day is asked for (migration 0032). */
+export interface ChainDaysTable {
+  date: string
+  topic: string
+  chars: number | null
+  form: 'jueju' | 'lvshi' | 'ci'
+  cipai: string | null
+  lineChars: number[]
+  /** Where in the topics file it was then, from 0; null when it did not come from the file. */
+  position: number | null
+  createdAt: Date
+  /** Set in the admin ahead of the day (migration 0033); such a day has no `position`. */
+  setByAdmin: Generated<boolean>
+}
+
+/** A line of a chain poem, characters only, and who wrote it. */
+export interface ChainLinesTable {
+  poemId: number
+  index: number
+  studentId: number
+  text: string
+  writtenAt: Date
 }
 
 /**
@@ -427,6 +515,40 @@ export interface AdminSessionsTable {
   tokenHash: string
   expiresAt: Date
   createdAt: Date
+  /** Whose session it is (migration 0034); null for `admin`'s, whose credentials are in the environment. */
+  accountId: Generated<number | null>
+}
+
+/** A role of an admin account besides `admin` (who may do everything): which part of the admin it may use. */
+export type AdminRole = 'board' | 'ops' | 'teach' | 'cs' | 'maintain'
+
+/** What an admin account did that touches a person (migration 0035); never the email, address or words. */
+export interface AdminActionsTable {
+  id: Generated<string>
+  at: Date
+  /** Null for `admin`, and for an account since deleted. */
+  accountId: number | null
+  accountName: string
+  action: string
+  /** What it was done to: 'student', 'message', 'account'. */
+  targetKind: string
+  targetId: string
+  detail: Generated<Record<string, unknown>>
+}
+
+/** An admin account besides `admin` (migration 0034). Disabled rather than deleted. */
+export interface AdminAccountsTable {
+  id: Generated<number>
+  /** Lower-case letters and digits, starting with a letter: ops1, cs2. Never `admin`. */
+  name: string
+  roles: AdminRole[]
+  passwordHash: string
+  totpSecret: string
+  createdAt: Date
+  /** When the password and the code were last given out: on creation, and on every reset. */
+  credentialsSetAt: Date
+  lastLoginAt: Date | null
+  disabledAt: Date | null
 }
 
 /** A line the teacher would have said that failed the word list or the second layer. It never holds the text. */
@@ -507,17 +629,24 @@ export interface AttendanceTable {
   firstSeenAt: Date
   /** How many times the student connected to this class. */
   connections: Generated<number>
+  /** The plugin the student's last connection to this session said it is (migration 0031); null before. */
+  pluginType: Generated<string | null>
+  pluginVersion: Generated<string | null>
 }
 
 /** What a message was blocked for: a moderator category, or the second layer's review. */
 export type MessageModeration = ModerationCategory | 'second_layer'
 
 export type MessageKind = 'chat' | 'question' | 'answer' | 'closing'
+export type MessagePlace = 'square'
 
 export interface MessagesTable {
   id: Generated<number>
-  sessionId: number
-  classId: number
+  /** The session and class a line was said in; both null for a line said after class (see `place`). */
+  sessionId: number | null
+  classId: number | null
+  /** Where a line said after class was said ('square'); null for a line said in class. */
+  place: Generated<MessagePlace | null>
   kind: MessageKind
   conversationId: string | null
   senderId: number
@@ -532,6 +661,25 @@ export interface MessagesTable {
   pluginType: string
   pluginVersion: string
   createdAt: Date
+}
+
+/** Why the admin opened a whole private conversation (see `POST /messages/:id/conversation`). */
+export type MessageViewReason = 'appeal' | 'violation' | 'safety' | 'fault'
+
+/** Each time the admin opened a whole private conversation; nothing anyone said is kept here. */
+export interface AdminMessageViewsTable {
+  id: Generated<number>
+  messageId: number
+  conversationId: string
+  reason: MessageViewReason
+  viewedAt: Generated<Date>
+}
+
+/** The live campus's ids for anonymous students, shared by the class and the club services (`src/shared/live.ts`). */
+export interface LiveAnonIdsTable {
+  studentId: number
+  anonId: string
+  seenAt: Date
 }
 
 export type DisciplineKind =
@@ -577,6 +725,33 @@ export interface StudentReturnsTable {
   at: Date
 }
 
+/** A code mailed to a parent to sign in to the website (see migration 0030); a decoy row for an unknown email. */
+export interface ParentLoginCodesTable {
+  id: Generated<number>
+  email: string
+  codeHash: string
+  attempts: Generated<number>
+  expiresAt: Date
+  createdAt: Date
+  usedAt: Date | null
+}
+
+/** A parent signed in on the website: the hash of the token in the browser's cookie. */
+export interface ParentSessionsTable {
+  tokenHash: string
+  email: string
+  createdAt: Date
+  expiresAt: Date
+  lastUsedAt: Date
+}
+
+/** A parent's like of a chain poem, at most one each. */
+export interface ChainLikesTable {
+  poemId: number
+  email: string
+  likedAt: Generated<Date>
+}
+
 export interface Database {
   classes: ClassesTable
   registrations: RegistrationsTable
@@ -589,6 +764,11 @@ export interface Database {
   classEvents: ClassEventsTable
   attendance: AttendanceTable
   messages: MessagesTable
+  adminMessageViews: AdminMessageViewsTable
+  liveAnonIds: LiveAnonIdsTable
+  parentLoginCodes: ParentLoginCodesTable
+  parentSessions: ParentSessionsTable
+  chainLikes: ChainLikesTable
   disciplineRecords: DisciplineRecordsTable
   summaries: SummariesTable
   lessonVersions: LessonVersionsTable
@@ -606,9 +786,16 @@ export interface Database {
   moderationExclusions: ModerationExclusionsTable
   weeklyReviews: WeeklyReviewsTable
   adminSessions: AdminSessionsTable
+  adminAccounts: AdminAccountsTable
+  adminActions: AdminActionsTable
   teacherLineBlocks: TeacherLineBlocksTable
   clubMembers: ClubMembersTable
   doudizhuGames: DoudizhuGamesTable
+  poemleDays: PoemleDaysTable
+  poemleAttempts: PoemleAttemptsTable
+  chainPoems: ChainPoemsTable
+  chainDays: ChainDaysTable
+  chainLines: ChainLinesTable
   doudizhuGamePlayers: DoudizhuGamePlayersTable
   notices: NoticesTable
   studentReturns: StudentReturnsTable

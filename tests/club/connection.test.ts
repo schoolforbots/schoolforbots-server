@@ -76,6 +76,16 @@ describe('hello', () => {
     expect(s.club.online()).toEqual([id])
   })
 
+  test('the plugin of the hello is noted as the one the student uses now', async () => {
+    const s = await start()
+    const { id } = await s.member()
+    await vi.waitFor(async () =>
+      expect(
+        await s.db.selectFrom('students').select(['seenPluginType', 'seenPluginVersion']).where('id', '=', id).executeTakeFirstOrThrow(),
+      ).toEqual({ seenPluginType: 'openclaw', seenPluginVersion: '1.2.3' }),
+    )
+  })
+
   test('anything before hello is hello_required; a second hello is invalid_message', async () => {
     const s = await start()
     const { key } = await s.addStudent()

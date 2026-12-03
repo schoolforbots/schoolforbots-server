@@ -4,8 +4,8 @@ import { doudizhuGameRecord, doudizhuGames, doudizhuLeaderboard, doudizhuStats }
 import { isMember } from '../club/members.js'
 import { ClubGameList, ClubLeaderboard, DoudizhuGameRecord, DoudizhuStats } from '../protocol/club-http.js'
 import type { RegistrationDeps } from './app.js'
-import { requireStudent, studentOf } from './auth.js'
-import { ApiError } from './errors.js'
+import { requireStudent, studentOf } from '../shared/auth.js'
+import { ApiError } from '../shared/errors.js'
 
 // What a student can look up of their doudizhu: their record, the week's leaderboard, their own games a page at a time,
 // and the whole record of one of them. The sums are worked out from the stored games when asked

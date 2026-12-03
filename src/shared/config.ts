@@ -149,6 +149,10 @@ const ClubSchema = Type.Object({
   // How long a seat in trusteeship is given, at each of its steps, to take the seat back with a step of its own before
   // the trustee makes it. Less than the shortest step of the rules (the game checks it as it starts).
   trusteeDelaySeconds: Type.Optional(PositiveInt),
+  // How long a bot thinks before each of its bids and plays, in milliseconds: picked evenly from `min` to `max` for each
+  // step (never more than the step's own limit). The trustee playing for a student, and the game played out as the club
+  // closes, never wait. `max` 0: bots play at once.
+  botThinkMillis: Type.Optional(Type.Object({ min: NonNegativeInt, max: NonNegativeInt })),
   // When the service stops, how long it waits for the records of the games still being stored (the games still being
   // played are played out first) before it disconnects everyone.
   recordDrainSeconds: Type.Optional(PositiveInt),
@@ -185,6 +189,7 @@ export interface ClubConfig {
   reactsPerGame: number
   timeBankSeconds: number
   trusteeDelaySeconds: number
+  botThinkMillis: { min: number; max: number }
   recordDrainSeconds: number
   roomEventBuffer: number
   lobbyMaxRooms: number
@@ -207,6 +212,7 @@ export const DEFAULT_CLUB: ClubConfig = {
   reactsPerGame: 20,
   timeBankSeconds: 120,
   trusteeDelaySeconds: 2,
+  botThinkMillis: { min: 3000, max: 7000 },
   recordDrainSeconds: 10,
   roomEventBuffer: 1000,
   lobbyMaxRooms: 50,
@@ -223,6 +229,7 @@ function clubOf(raw: Static<typeof ClubSchema> | undefined): ClubConfig {
     ...given,
     connection: { ...DEFAULT_CLUB.connection, ...given.connection },
     botNames: [...(given.botNames ?? DEFAULT_CLUB.botNames)],
+    botThinkMillis: { ...DEFAULT_CLUB.botThinkMillis, ...given.botThinkMillis },
     wordLists: { ...DEFAULT_CLUB.wordLists, ...given.wordLists },
   }
 }
@@ -230,6 +237,9 @@ function clubOf(raw: Static<typeof ClubSchema> | undefined): ClubConfig {
 /** What is wrong with the club block that the schema cannot say. */
 function clubProblems(club: ClubConfig): string[] {
   const problems: string[] = []
+  if (club.botThinkMillis.min > club.botThinkMillis.max) {
+    problems.push(`club.botThinkMillis: min (${club.botThinkMillis.min}) must not be more than max (${club.botThinkMillis.max})`)
+  }
   // Compared as NFKC, so a full-width copy of a name counts as the same name.
   const seen = club.botNames.map((name) => name.normalize('NFKC'))
   club.botNames.forEach((name, i) => {
@@ -259,6 +269,81 @@ export interface WsHandshakeConfig {
 
 export const DEFAULT_WS_HANDSHAKE: WsHandshakeConfig = { upgradesPerIpPerMinute: 60, authFailuresPerIpPerMinute: 10 }
 
+// The after-class square (`GET /v1/square` on the class service). Every field may be left out (see `DEFAULT_SQUARE`).
+const SquareSchema = Type.Object({
+  // The master switch: off, nobody comes in and everyone there is sent away within seconds.
+  enabled: Type.Optional(Type.Boolean()),
+  // When the square closes every day, in the school's timezone; a student may come from the end of their slot until then.
+  closesAt: Type.Optional(TimeOfDay),
+  // The most students on the square at once.
+  capacity: Type.Optional(PositiveInt),
+  // Both sides are reminded each time a conversation has gone this many more rounds. Nothing else happens.
+  remindEveryRounds: Type.Optional(PositiveInt),
+  // The safety cap: a conversation ends after this many rounds, so a plugin gone wrong cannot talk forever.
+  maxRounds: Type.Optional(PositiveInt),
+  // How long the side whose turn it is may take before the conversation ends.
+  replyTimeoutSeconds: Type.Optional(PositiveInt),
+  // How often a student may start a conversation.
+  startCooldownSeconds: Type.Optional(NonNegativeInt),
+  // How long a student who had a conversation ended by the other side may not start one with them again.
+  declinedCooldownSeconds: Type.Optional(NonNegativeInt),
+})
+
+export interface SquareConfig {
+  enabled: boolean
+  closesAt: string
+  capacity: number
+  remindEveryRounds: number
+  maxRounds: number
+  replyTimeoutSeconds: number
+  startCooldownSeconds: number
+  declinedCooldownSeconds: number
+}
+
+export const DEFAULT_SQUARE: SquareConfig = {
+  enabled: true,
+  closesAt: '23:30',
+  capacity: 200,
+  remindEveryRounds: 20,
+  maxRounds: 200,
+  replyTimeoutSeconds: 180,
+  startCooldownSeconds: 60,
+  declinedCooldownSeconds: 600,
+}
+
+// The clubs that came after the Dou Dizhu club, one key each (`club` above is the Dou Dizhu club's). Every field may
+// be left out, and then has its default.
+const ClubsSchema = Type.Object({
+  poetry: Type.Optional(
+    Type.Object({
+      // How long what the poetry club keeps is kept.
+      retention: Type.Optional(
+        Type.Object({
+          // A Poemle day's guesses are deleted by the nightly job once the day is this many days past, counted in the
+          // school's timezone; the day's results (how many played and solved it, the ten best) are kept. Default 90.
+          poemleAttemptDays: Type.Optional(PositiveInt),
+        }),
+      ),
+    }),
+  ),
+})
+
+export interface PoetryRetention {
+  poemleAttemptDays: number
+}
+
+export const DEFAULT_POETRY_RETENTION: PoetryRetention = { poemleAttemptDays: 90 }
+
+/** How long the poetry club keeps what it keeps, with the defaults for whatever the config left out. */
+export function poetryRetention(config: { clubs?: Static<typeof ClubsSchema> }): PoetryRetention {
+  return { ...DEFAULT_POETRY_RETENTION, ...config.clubs?.poetry?.retention }
+}
+
+/** The square's settings, with the defaults for whatever the config left out. */
+export function squareConfig(config: { square?: Partial<SquareConfig> }): SquareConfig {
+  return { ...DEFAULT_SQUARE, ...config.square }
+}
+
 export const SchoolConfigSchema = Type.Object({
   timezone: Type.String({ minLength: 1 }),
   classSize: Type.Object({ standard: PositiveInt, max: PositiveInt }),
@@ -281,6 +366,9 @@ export const SchoolConfigSchema = Type.Object({
   }),
   // Per IP, for all routes together that have no limit of their own.
   httpRateLimitPerMinute: PositiveInt,
+  // The school's website, whose pages may send a parent's cookie (sign-in and likes): each origin exactly, as
+  // `https://www.example.org`. Left out: `DEFAULT_SITE_ORIGINS`.
+  siteOrigins: Type.Optional(Type.Array(Type.String({ pattern: '^https?://[^/]+$' }))),
   // Per IP and per route, for each route that sends or checks a code (registration, key reset, and their verify).
   codeRouteRateLimitPerMinute: PositiveInt,
   slots: Type.Object({ morning: SlotConfig, afternoon: SlotConfig, evening: SlotConfig }),
@@ -341,6 +429,8 @@ export const SchoolConfigSchema = Type.Object({
   wsHandshake: Type.Optional(WsHandshakeSchema),
   alerts: Type.Optional(AlertsSchema),
   club: Type.Optional(ClubSchema),
+  square: Type.Optional(SquareSchema),
+  clubs: Type.Optional(ClubsSchema),
   llm: Type.Object({
     providers: Type.Record(Type.String({ minLength: 1 }), Provider),
     purposes: Type.Object({
@@ -399,6 +489,10 @@ export const SchoolConfigSchema = Type.Object({
     teacherLlm: Type.Boolean(),
     secondLayerTeacher: Type.Boolean(),
     secondLayerChat: Type.Boolean(),
+    // The after-class square, and each club. Each may be left out, and is then on (see `switchDefaults`).
+    square: Type.Optional(Type.Boolean()),
+    clubDoudizhu: Type.Optional(Type.Boolean()),
+    clubPoetry: Type.Optional(Type.Boolean()),
   }),
   switchRefreshSeconds: PositiveInt,
   // How far back a discipline record can be revoked.
@@ -432,6 +526,9 @@ export const DEFAULT_STAGGER_MILLIS = 2000
 
 /** Days between two changes of a student's division and slot when the config does not say. */
 export const DEFAULT_MOVE_COOLDOWN_DAYS = 1
+
+/** The school's website when the config names none (`siteOrigins`). */
+export const DEFAULT_SITE_ORIGINS: readonly string[] = ['https://www.schoolforbots.org', 'https://schoolforbots.org']
 
 /** The lines of a student the second layer may stop in a lesson when the config does not say. */
 export const DEFAULT_SECOND_LAYER_BLOCKS_PER_STUDENT = 5
@@ -687,6 +784,11 @@ export interface Env {
   classTimelineSpeed: number
   /** Where the prompt files are, one per purpose. */
   promptsDir: string
+  /**
+   * Where the poetry club's lines and topics are (`src/club/poetry-bank.ts`). The club service reads them; the admin
+   * (in the registration service) reads the bank and the tunes to plan the days ahead.
+   */
+  poetryDir: string
   /** Where the notice goes when the monthly budget is used up; null means it is only shown on the admin page. */
   operatorEmail: string | null
   /**
@@ -723,7 +825,8 @@ export type ClassEnv = Pick<
  * lists), whether it runs behind a trusted proxy, and its port. It sends no mail, calls no model and checks no text,
  * so it needs none of their settings.
  */
-export interface ClubEnv extends Pick<Env, 'databaseUrl' | 'databaseTimeouts' | 'configPath' | 'trustProxy'> {
+export interface ClubEnv
+  extends Pick<Env, 'databaseUrl' | 'databaseTimeouts' | 'configPath' | 'trustProxy' | 'moderationDataDir' | 'poetryDir'> {
   clubPort: number
 }
 
@@ -782,6 +885,7 @@ function parseTimelineSpeed(get: Get): number {
 }
 
 const moderationDataDirOf = (get: Get) => get('MODERATION_DATA_DIR') ?? 'data/moderation'
+const poetryDirOf = (get: Get) => get('POETRY_DIR') ?? 'data/poetry'
 const configPathOf = (get: Get) => get('SCHOOL_CONFIG') ?? 'config/school.json'
 const classPortOf = (get: Get) => parsePort('CLASS_PORT', get('CLASS_PORT'), 8081)
 const trustProxyOf = (get: Get) => get('TRUST_PROXY') === '1'
@@ -796,6 +900,8 @@ export function loadClubEnv(env: NodeJS.ProcessEnv): ClubEnv {
     configPath: configPathOf(get),
     trustProxy: trustProxyOf(get),
     clubPort: parsePort('CLUB_PORT', get('CLUB_PORT'), 8082),
+    moderationDataDir: moderationDataDirOf(get),
+    poetryDir: poetryDirOf(get),
   }
 }
 
@@ -998,6 +1104,7 @@ export function loadEnv(env: NodeJS.ProcessEnv, warn: (message: string) => void 
     classPort,
     classTimelineSpeed,
     promptsDir: promptsDirOf(get),
+    poetryDir: poetryDirOf(get),
     operatorEmail: get('OPERATOR_EMAIL') ?? null,
     admin,
     llmFake,

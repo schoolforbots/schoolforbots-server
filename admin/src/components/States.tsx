@@ -1,9 +1,35 @@
+import { cn } from '../lib/utils.js'
 import { Button } from '../ui.js'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 // The three states every page has besides its data, after HyperUI's empty states: centred in the card, a quiet
 // round mark, the words, and the one thing to do next. Each says what is going on and, where there is one, what to
-// do next. No spinner: the page has no motion, and the words say it.
+// do next. No spinner: the page has no motion, and the words say it. The words of a read under way wait a moment
+// (`LOADING_DELAY`) before they show, so a quick answer does not flash them; their place is kept meanwhile, so nothing
+// moves when they come.
+
+/** How long a read goes before the page says it is reading. */
+export const LOADING_DELAY = 250
+
+/** False until `LOADING_DELAY` has passed since the caller first showed. */
+export function useLoadingShown(): boolean {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShown(true), LOADING_DELAY)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return shown
+}
+
+/** A short line saying something is being read (inside a card, beside data already shown), after `LOADING_DELAY`. */
+export function Reading({ className, children }: { className?: string; children: ReactNode }) {
+  const shown = useLoadingShown()
+  return (
+    <p className={cn(className, !shown && 'invisible')} role="status">
+      {children}
+    </p>
+  )
+}
 
 function Mark({ tone }: { tone: 'gray' | 'red' }) {
   return (
@@ -27,9 +53,11 @@ function Mark({ tone }: { tone: 'gray' | 'red' }) {
 
 /** While `what` is read: 正在读取学校数据. */
 export function Loading({ what }: { what: string }) {
+  const shown = useLoadingShown()
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-10 text-center" role="status">
-      <p className="text-sm text-gray-600">正在读取{what}</p>
+      {/* Hidden (and not read out) rather than left out, so the space is there before the words. */}
+      <p className={'text-sm text-gray-600' + (shown ? '' : ' invisible')}>正在读取{what}</p>
     </div>
   )
 }

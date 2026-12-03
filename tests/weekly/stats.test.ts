@@ -90,8 +90,13 @@ async function callOn(sessionId: number, n: number, studentId: number, answered:
   if (answered) await event(sessionId, `answer-${n}`, { kind: 'answer', studentId, displayName: '某某', text: '答案' })
 }
 
-async function attend(sessionId: number, studentId: number, connections = 1): Promise<void> {
-  await db.insertInto('attendance').values({ sessionId, studentId, firstSeenAt: new Date(), connections }).execute()
+/** The student attended the session, connecting `connections` times; with `plugin`, the one they said they use. */
+async function attend(sessionId: number, studentId: number, connections = 1, plugin?: [string, string]): Promise<void> {
+  const [pluginType, pluginVersion] = plugin ?? [null, null]
+  await db
+    .insertInto('attendance')
+    .values({ sessionId, studentId, firstSeenAt: new Date(), connections, pluginType, pluginVersion })
+    .execute()
 }
 
 async function message(
@@ -156,9 +161,10 @@ test('the week is counted number by number, Monday to Sunday in school time', as
   const p1 = await newClass('primary')
   const s1 = await newClass('senior')
 
-  const a = await student({ plugin: ['openclaw', '1.0'] })
-  const b = await student({ plugin: ['openclaw', '1.1'] })
-  const c = await student({ plugin: ['other', '2.0'] })
+  // Registered with other plugins than the ones they came to class with: the numbers go by the latter.
+  const a = await student({ plugin: ['openclaw', '0.1'] })
+  const b = await student({ plugin: ['openclaw', '0.1'] })
+  const c = await student({ plugin: ['other', '0.1'] })
   // Newcomers: first put in a class this week (they joined the queue once, when they registered).
   const n1 = await student({ createdAt: at('2026-10-20'), assignedAt: at(WEEK, '01:00:00') })
   const n2 = await student({ createdAt: at('2026-10-25'), assignedAt: at('2026-10-27', '00:30:00') })
@@ -200,11 +206,11 @@ test('the week is counted number by number, Monday to Sunday in school time', as
   await event(nextMonday, 'qa-1#2', { kind: 'qa' })
 
   // Attendance, with the times each student connected.
-  await attend(tue, a, 3)
-  await attend(tue, b, 1)
+  await attend(tue, a, 3, ['openclaw', '1.0'])
+  await attend(tue, b, 1, ['openclaw', '1.10'])
   await attend(tue, n1)
   await attend(tue, n2)
-  await attend(wedPrimary, c, 2)
+  await attend(wedPrimary, c, 2, ['other', '2.0'])
   await attend(wedJunior, n1)
   await attend(nextMonday, a, 5)
   await attend(nextMonday, n2)
@@ -298,16 +304,18 @@ test('the week is counted number by number, Monday to Sunday in school time', as
     },
     byPlugin: [
       { type: 'openclaw', version: '1.0', called: 1, answered: 1 },
-      { type: 'openclaw', version: '1.1', called: 1, answered: 0 },
+      // By number: 1.10 after 1.0 (and after 1.9, were there one).
+      { type: 'openclaw', version: '1.10', called: 1, answered: 0 },
       { type: 'other', version: '2.0', called: 1, answered: 1 },
     ],
   })
   expect(stats.questions).toEqual({ total: 3, segmentsWithAnswer: 3, segmentsWithout: 7 })
+  // Those who came before the plugin was noted: not known, last.
   expect(stats.reconnects).toEqual([
     { type: 'openclaw', version: '1.0', count: 2 },
     { type: 'other', version: '2.0', count: 1 },
-    { type: 'openclaw', version: '1.1', count: 0 },
-    { type: 'test', version: '0.0.0', count: 0 },
+    { type: 'openclaw', version: '1.10', count: 0 },
+    { type: null, version: null, count: 0 },
   ])
   expect(stats.lessons).toEqual({ studyHallsForUnreviewed: 2, edits: 2, segmentRewrites: 1, lessonRewrites: 1 })
   expect(stats.teacher).toEqual({ llmFailures: 3, fallbacks: 1, blockedLines: 2, refusals: 2 })

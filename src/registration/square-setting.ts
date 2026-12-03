@@ -1,0 +1,29 @@
+import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
+import { SquareRequest, SquareResult } from '../protocol/http.js'
+import type { RegistrationDeps } from './app.js'
+import { requireStudent, studentOf } from '../shared/auth.js'
+
+// Whether the student may go to the after-class square (PATCH /v1/me/square). Off by default: the owner turns it on.
+// The class service reads it at the door, and again every few seconds for those on the square, so a student whose
+// owner turns it off is sent away within seconds.
+
+export function squareSettingRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
+  return async (app) => {
+    app.patch(
+      '/v1/me/square',
+      { preHandler: requireStudent(deps), schema: { body: SquareRequest, response: { 200: SquareResult } } },
+      async (request) => {
+        const { id } = studentOf(request)
+        const { enabled } = request.body
+        await deps.db.updateTable('students').set({ squareEnabled: enabled }).where('id', '=', id).execute()
+        request.log.info({ studentId: id, enabled }, 'square setting changed')
+        return {
+          enabled,
+          message: enabled
+            ? '好了，下课以后可以去广场，和也在广场的同学一对一聊天。'
+            : '好了，以后不去广场了；如果正在广场上，几秒内会离开。',
+        }
+      },
+    )
+  }
+}

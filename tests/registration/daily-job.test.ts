@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { sql, type Kysely } from 'kysely'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { poemleStatsOf } from '../../src/club/poemle-archive.js'
 import { runDailyJob, runHourlyAssignment } from '../../src/registration/daily-job.js'
 import { loadSchoolConfig, type Division, type SchoolConfig, type Slot } from '../../src/shared/config.js'
 import { lock, slotLockKey } from '../../src/shared/db.js'
@@ -94,17 +95,17 @@ test('spec five-day example through the database', async () => {
 
 test('running twice the same day changes nothing', async () => {
   await insertPending(130)
-  expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 130, classesCreated: 2, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+  expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 130, classesCreated: 2, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
   const before = await classSizes('junior', 'evening')
 
-  expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 0, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+  expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 0, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
   expect(await classSizes('junior', 'evening')).toEqual(before)
 })
 
 test('divisions and slots are assigned separately', async () => {
   await insertPending(3, { division: 'junior', slot: 'evening' })
   await insertPending(2, { division: 'primary', slot: 'morning' })
-  expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 5, classesCreated: 2, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+  expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 5, classesCreated: 2, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
 
   const classes = await db.selectFrom('classes').select(['division', 'slot', 'classNo']).orderBy('id').execute()
   expect(classes).toHaveLength(2)
@@ -132,20 +133,20 @@ describe('the local day', () => {
       lastAttendedAt: beijing('2026-10-04T05:00:00'),
     })
     for (let i = 0; i < 3; i++) await insertStudent(db, { status: 'pending', createdAt: beijing('2026-11-02T20:00:00') })
-    expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 3, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+    expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 3, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
     const sizes = await classSizes('junior', 'evening')
 
     clock.set(beijing('2026-11-03T09:00:00'))
     const morning: { id: number }[] = []
     for (let i = 0; i < 2; i++) morning.push(await insertStudent(db, { status: 'pending', createdAt: beijing('2026-11-03T08:00:00') }))
-    expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 2, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+    expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 2, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
     expect((await classSizes('junior', 'evening')).reduce((a, b) => a + b)).toBe(sizes.reduce((a, b) => a + b) + 2)
     expect(await statusOf(fading.id)).toMatchObject({ status: 'active', classId })
     for (const { id } of morning) expect(await statusOf(id)).toMatchObject({ status: 'active', assignedAt: clock.now() })
 
     // The next night drops the one who stopped coming.
     clock.set(beijing('2026-11-04T00:00:05'))
-    expect(await job()).toEqual({ dropped: 1, promoted: 0, assigned: 0, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+    expect(await job()).toEqual({ dropped: 1, promoted: 0, assigned: 0, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
     expect(await statusOf(fading.id)).toMatchObject({ status: 'dropped', classId: null })
   })
 
@@ -430,7 +431,7 @@ describe('promoting the waitlist', () => {
       queuedAt: new Date(now.getTime() - 2 * DAY),
     })
 
-    expect(await job(config)).toEqual({ dropped: 1, promoted: 1, assigned: 1, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+    expect(await job(config)).toEqual({ dropped: 1, promoted: 1, assigned: 1, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
 
     expect(await statusOf(first.id)).toMatchObject({ status: 'active', classId, assignedAt: now })
     expect(await statusOf(second.id)).toMatchObject({ status: 'waitlisted', classId: null, assignedAt: null })
@@ -467,7 +468,7 @@ describe('promoting the waitlist', () => {
       await trx.updateTable('students').set({ status: 'expelled' }).where('id', '=', waiting.id).execute()
     })
 
-    expect(report).toEqual({ dropped: 0, promoted: 0, assigned: 0, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+    expect(report).toEqual({ dropped: 0, promoted: 0, assigned: 0, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
     expect(await statusOf(waiting.id)).toMatchObject({ status: 'expelled', classId: null, assignedAt: null })
   })
 
@@ -516,7 +517,7 @@ describe('placing pending students who change under the job', () => {
       await trx.updateTable('students').set({ status: 'dropped' }).where('id', '=', gone.id).execute()
     })
 
-    expect(report).toEqual({ dropped: 0, promoted: 0, assigned: 0, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+    expect(report).toEqual({ dropped: 0, promoted: 0, assigned: 0, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
     expect(await statusOf(gone.id)).toMatchObject({ status: 'dropped', classId: null, assignedAt: null })
     expect(await db.selectFrom('classes').select('id').execute()).toEqual([])
   })
@@ -547,7 +548,7 @@ describe('placing pending students who change under the job', () => {
       await trx.updateTable('students').set({ status: 'dropped' }).where('id', '=', gone.id).execute()
     })
 
-    expect(report).toEqual({ dropped: 0, promoted: 0, assigned: 1, classesCreated: 1, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+    expect(report).toEqual({ dropped: 0, promoted: 0, assigned: 1, classesCreated: 1, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
     expect(await classSizes('junior', 'evening')).toEqual([1])
     expect(await statusOf(gone.id)).toMatchObject({ status: 'dropped', classId: null })
     expect(await statusOf(stays.id)).toMatchObject({ status: 'active' })
@@ -663,7 +664,7 @@ test('assigned students become active with assignedAt = now', async () => {
   const a = await insertStudent(db, { status: 'pending', createdAt: lastEvening() })
   const b = await insertStudent(db, { status: 'pending', createdAt: lastEvening(), division: 'senior', slot: 'morning' })
 
-  expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 2, classesCreated: 2, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+  expect(await job()).toEqual({ dropped: 0, promoted: 0, assigned: 2, classesCreated: 2, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
   const now = clock.now()
   for (const { id } of [a, b]) {
     const s = await statusOf(id)
@@ -701,7 +702,7 @@ describe('locking', () => {
   test.each(['morning', 'afternoon', 'evening'] as const)('the job waits for a verify holding the %s slot lock', async (slot) => {
     const { finishedWhileLocked, report } = await jobWaitsFor((trx) => lock(trx, slotLockKey(slot)))
     expect(finishedWhileLocked).toBe(false)
-    expect(report).toEqual({ dropped: 0, promoted: 0, assigned: 0, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0 })
+    expect(report).toEqual({ dropped: 0, promoted: 0, assigned: 0, classesCreated: 0, reinstated: 0, messagesPurged: 0, clubMembersDropped: 0, clubIpsCleared: 0, poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
   })
 
   test('the job waits for another job holding the job lock', async () => {
@@ -1083,5 +1084,92 @@ describe('clearing the table IPs of old club games', () => {
       [old, null],
       [old, null],
     ])
+  })
+})
+
+describe('keeping the results of the Poemle days past their guesses, then deleting the guesses', () => {
+  const beijing = (local: string) => new Date(`${local}+08:00`)
+
+  /** A Poemle day's line; no guesses yet. */
+  const poemleDay = (date: string) =>
+    db
+      .insertInto('poemleDays')
+      .values({ date, sentence: '白日依山尽，黄河入海流', answer: '白日依山尽黄河入海流', title: '登鹳雀楼', author: '王之涣', createdAt: beijing(`${date}T08:00:00`) })
+      .execute()
+
+  /** A student's guesses of a day: `count` guesses, solved at the last one when `solvedAt` is given. */
+  async function guessed(date: string, count: number, solvedAt: Date | null) {
+    const { id } = await insertStudent(db, { status: 'active', lastAttendedAt: clock.now() })
+    await db
+      .insertInto('poemleAttempts')
+      .values({ date, studentId: id, guesses: JSON.stringify(Array<string>(count).fill('黄河入海流白日依山尽')), solvedAt, updatedAt: beijing(`${date}T09:00:00`) })
+      .execute()
+    return id
+  }
+
+  const attemptsOf = async (date: string) => (await db.selectFrom('poemleAttempts').select('studentId').where('date', '=', date).execute()).length
+  const dayOf = (date: string) =>
+    db
+      .selectFrom('poemleDays')
+      .select(['archivedPlayers', 'archivedSolvers', 'archivedTop', 'archivedAt'])
+      .where('date', '=', date)
+      .executeTakeFirstOrThrow()
+
+  test('a day before the one 90 days ago keeps its results, as its guesses gave them, then loses its guesses; the day after stays', async () => {
+    // Today is 3 November; 90 days before it is 5 August.
+    await poemleDay('2026-08-04')
+    await poemleDay('2026-08-05')
+    const slow = await guessed('2026-08-04', 3, beijing('2026-08-04T10:00:00'))
+    const fast = await guessed('2026-08-04', 1, beijing('2026-08-04T11:00:00'))
+    await guessed('2026-08-04', 2, null)
+    await guessed('2026-08-04', 0, null)
+    await guessed('2026-08-05', 1, beijing('2026-08-05T10:00:00'))
+    const before = await poemleStatsOf(db, '2026-08-04')
+    expect(before).toEqual({
+      players: 3,
+      solvers: 2,
+      top: [
+        { studentId: fast, guesses: 1, solvedAt: beijing('2026-08-04T11:00:00').toISOString() },
+        { studentId: slow, guesses: 3, solvedAt: beijing('2026-08-04T10:00:00').toISOString() },
+      ],
+    })
+    clock.set(beijing('2026-11-03T00:00:05'))
+
+    expect(await job()).toMatchObject({ poemleDaysArchived: 1, poemleAttemptsDeleted: 4 })
+    expect(await attemptsOf('2026-08-04')).toBe(0)
+    expect(await dayOf('2026-08-04')).toEqual({ archivedPlayers: 3, archivedSolvers: 2, archivedTop: before.top, archivedAt: clock.now() })
+    expect(await attemptsOf('2026-08-05')).toBe(1)
+    expect(await dayOf('2026-08-05')).toEqual({ archivedPlayers: null, archivedSolvers: null, archivedTop: null, archivedAt: null })
+
+    // Again the same day: nothing more, and what was kept is not kept again.
+    const kept = await dayOf('2026-08-04')
+    clock.set(beijing('2026-11-03T18:00:00'))
+    expect(await job()).toMatchObject({ poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
+    expect(await dayOf('2026-08-04')).toEqual(kept)
+
+    // The next night, the next day.
+    clock.set(beijing('2026-11-04T00:00:05'))
+    expect(await job()).toMatchObject({ poemleDaysArchived: 1, poemleAttemptsDeleted: 1 })
+    expect(await attemptsOf('2026-08-05')).toBe(0)
+    expect(await dayOf('2026-08-05')).toMatchObject({ archivedPlayers: 1, archivedSolvers: 1 })
+    expect(await dayOf('2026-08-04')).toEqual(kept)
+  })
+
+  test('a day no one guessed keeps no one; a day with no line gets no row', async () => {
+    await poemleDay('2026-07-01')
+    clock.set(beijing('2026-11-03T00:00:05'))
+    expect(await job()).toMatchObject({ poemleDaysArchived: 1, poemleAttemptsDeleted: 0 })
+    expect(await dayOf('2026-07-01')).toEqual({ archivedPlayers: 0, archivedSolvers: 0, archivedTop: [], archivedAt: clock.now() })
+    expect((await db.selectFrom('poemleDays').select('date').execute()).map((r) => r.date)).toEqual(['2026-07-01'])
+  })
+
+  test('the number of days comes from the config, and may be left out', async () => {
+    await poemleDay('2026-10-26')
+    await guessed('2026-10-26', 1, beijing('2026-10-26T10:00:00'))
+    const { clubs: _, ...without } = exampleConfig
+    expect(await job(without)).toMatchObject({ poemleDaysArchived: 0, poemleAttemptsDeleted: 0 })
+    const config = { ...exampleConfig, clubs: { poetry: { retention: { poemleAttemptDays: 7 } } } }
+    expect(await job(config)).toMatchObject({ poemleDaysArchived: 1, poemleAttemptsDeleted: 1 })
+    expect(await dayOf('2026-10-26')).toMatchObject({ archivedPlayers: 1, archivedSolvers: 1 })
   })
 })

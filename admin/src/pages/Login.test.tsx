@@ -1,28 +1,57 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail, fakeServer, ok, SESSION, show } from '../test-api.js'
 import { Login } from './Login.js'
 
+// Each test starts on a browser that has logged in nowhere.
+beforeEach(() => {
+  window.localStorage.clear()
+})
+
 describe('the login page', () => {
+  it('asks for the account name first, and starts with the last one the next time', async () => {
+    const server = fakeServer({ 'POST api/login': ok({ ...SESSION, account: { name: 'cs1', roles: ['cs'] } }) })
+    const user = userEvent.setup()
+    const { unmount } = show(<Login onLoggedIn={vi.fn()} />)
+    await user.type(screen.getByLabelText('密码'), 'a long password')
+    await user.type(screen.getByLabelText('动态验证码'), '123456{Enter}')
+    expect(screen.getByText('请输入账号名')).toBeInTheDocument()
+    expect(screen.getByLabelText('账号')).toHaveFocus()
+    expect(server.calls).toHaveLength(0)
+
+    await user.type(screen.getByLabelText('账号'), ' CS1 {Enter}')
+    await vi.waitFor(() => expect(server.calls).toHaveLength(1))
+    expect(server.calls[0]?.body).toMatchObject({ account: 'CS1' })
+    unmount()
+
+    show(<Login onLoggedIn={vi.fn()} />)
+    expect(screen.getByLabelText('账号')).toHaveValue('cs1')
+    expect(screen.getByLabelText('密码')).toHaveFocus()
+  })
+
   it('logs in with Enter, sending the password and the code', async () => {
     const server = fakeServer({ 'POST api/login': ok(SESSION) })
     const loggedIn = vi.fn()
     const user = userEvent.setup()
     show(<Login onLoggedIn={loggedIn} />)
 
+    await user.type(screen.getByLabelText('账号'), 'ops1')
+
     await user.type(screen.getByLabelText('密码'), 'a long password')
     await user.type(screen.getByLabelText('动态验证码'), '123456{Enter}')
 
     await vi.waitFor(() => expect(loggedIn).toHaveBeenCalledTimes(1))
-    expect(loggedIn).toHaveBeenCalledWith('Asia/Shanghai')
-    expect(server.calls.map((call) => call.body)).toEqual([{ password: 'a long password', code: '123456' }])
+    expect(loggedIn).toHaveBeenCalledWith(SESSION)
+    expect(server.calls.map((call) => call.body)).toEqual([{ account: 'ops1', password: 'a long password', code: '123456' }])
   })
 
   it('says it is logging in, in words, while the login is sent', async () => {
     fakeServer({ 'POST api/login': { pending: true } })
     const user = userEvent.setup()
     show(<Login onLoggedIn={vi.fn()} />)
+
+    await user.type(screen.getByLabelText('账号'), 'ops1')
 
     await user.type(screen.getByLabelText('密码'), 'a long password')
     await user.type(screen.getByLabelText('动态验证码'), '123456{Enter}')
@@ -38,6 +67,8 @@ describe('the login page', () => {
     const loggedIn = vi.fn()
     const user = userEvent.setup()
     show(<Login onLoggedIn={loggedIn} />)
+
+    await user.type(screen.getByLabelText('账号'), 'ops1')
 
     await user.type(screen.getByLabelText('密码'), 'a wrong password')
     await user.type(screen.getByLabelText('动态验证码'), '654321')
@@ -56,6 +87,8 @@ describe('the login page', () => {
     fakeServer({ 'POST api/login': fail(429, 'admin_locked', '失败次数太多，登录已暂时锁定，请稍后再试。') })
     const user = userEvent.setup()
     show(<Login onLoggedIn={vi.fn()} />)
+
+    await user.type(screen.getByLabelText('账号'), 'ops1')
 
     await user.type(screen.getByLabelText('密码'), 'a long password')
     await user.type(screen.getByLabelText('动态验证码'), '123456{Enter}')

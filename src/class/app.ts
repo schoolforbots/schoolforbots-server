@@ -4,6 +4,7 @@ import type { Kysely } from 'kysely'
 import type { Moderator } from '../moderation/moderator.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
+import { BODY_LIMIT } from '../shared/errors.js'
 import { ClassLiveResult } from '../protocol/http.js'
 import { databaseAlive, registerHealthz } from '../shared/healthz.js'
 import { registerLiveRoute } from '../shared/live.js'
@@ -26,6 +27,8 @@ import type { LessonHooks } from './hooks.js'
 import type { MemoryHub } from './hub.js'
 import { classLive } from './live.js'
 import type { ClassRuntime } from './runtime.js'
+import { serveSquareConnection } from '../square/connection.js'
+import type { Square } from '../square/square.js'
 
 export interface ClassDeps {
   db: Kysely<Database>
@@ -75,6 +78,11 @@ export interface ClassDeps {
    */
   maintenance?: () => Maintenance | null
   /**
+   * Whether the square is switched on: `square.enabled` of the config and the `square` runtime switch. While not,
+   * nobody comes onto it (`square_closed`). Unset: `square.enabled` of the config.
+   */
+  squareOn?: () => boolean
+  /**
    * True when the service runs behind a reverse proxy whose X-Forwarded-For can be trusted: the address a student's
    * messages are kept with is then the client's that the proxy names, not the proxy's. Unset: false.
    */
@@ -86,6 +94,11 @@ export interface ClassDeps {
    * for the alert mails. Unset: nobody is told.
    */
   onInternalError?: () => void
+  /**
+   * The after-class square (`GET /v1/square`, see src/square/). Unset: the route is not there, and the live campus
+   * shows the square closed and empty.
+   */
+  square?: Square
   /** Fastify logger options; unset means no logging. */
   logger?: FastifyServerOptions['logger']
 }
@@ -106,7 +119,7 @@ const BEARER = /^Bearer\s+(\S+)$/i
  * what happens on a connection.
  */
 export function buildClassApp(deps: ClassDeps): FastifyInstance {
-  const app = Fastify({ trustProxy: deps.trustProxy ?? false, logger: deps.logger })
+  const app = Fastify({ trustProxy: deps.trustProxy ?? false, logger: deps.logger, bodyLimit: BODY_LIMIT })
   const ctx: ConnectionContext = {
     deps,
     announced: new WeakSet(),
@@ -187,6 +200,66 @@ export function buildClassApp(deps: ClassDeps): FastifyInstance {
           serveConnection(ctx, socket, { student, ip: inetAddress(request.ip), log: request.log })
         } catch (err) {
           request.log.error({ err }, 'class connection failed')
+          noteInternalError()
+          socket.close(1011)
+        }
+      },
+    )
+
+    const square = deps.square
+    if (square === undefined) return
+    // The square's frames, counted apart from the class's, with the same limit.
+    const squareFrames = new RateWindow<number>({
+      limit: deps.config.classConnection.framesPerMinute,
+      windowMs: deps.rateWindowMs ?? RATE_WINDOW_MS,
+    })
+    // The same door as the class's: the handshake guard, then the key.
+    const squareStudents = new WeakMap<FastifyRequest, number>()
+    scope.get(
+      '/v1/square',
+      {
+        websocket: true,
+        onRequest: async (request, reply) => {
+          if (!handshakes.admit(request.ip, performance.now())) {
+            return reply
+              .code(429)
+              .header('retry-after', String(handshakes.retryAfterSeconds))
+              .send(HANDSHAKE_RATE_LIMITED)
+          }
+          const key = BEARER.exec(request.headers.authorization ?? '')?.[1]
+          const student =
+            key === undefined
+              ? undefined
+              : await deps.db.selectFrom('students').select('id').where('keyHash', '=', hashSecret(key)).executeTakeFirst()
+          if (student === undefined) {
+            handshakes.failed(request.ip, performance.now())
+            return reply.code(401).send({ error: { code: 'unauthorized', message: '钥匙无效，请检查后再试。' } })
+          }
+          squareStudents.set(request, student.id)
+        },
+      },
+      (socket, request) => {
+        const studentId = squareStudents.get(request)
+        try {
+          if (studentId === undefined) throw new Error('The upgrade reached the handler without a student')
+          serveSquareConnection(
+            {
+              db: deps.db,
+              config: deps.config,
+              clock: deps.clock,
+              square,
+              helloTimeoutMs: deps.helloTimeoutMs,
+              pingIntervalMs: deps.pingIntervalMs,
+              stopping: deps.stopping,
+              maintenance: deps.maintenance,
+              ...(deps.squareOn === undefined ? {} : { squareOn: deps.squareOn }),
+              onInternalError: deps.onInternalError,
+            },
+            socket,
+            { studentId, ip: inetAddress(request.ip), log: request.log, frames: squareFrames },
+          )
+        } catch (err) {
+          request.log.error({ err }, 'square connection failed')
           noteInternalError()
           socket.close(1011)
         }

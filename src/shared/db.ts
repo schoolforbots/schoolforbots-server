@@ -1,5 +1,5 @@
 import { CamelCasePlugin, Kysely, PostgresDialect, sql, type Expression, type ExpressionBuilder } from 'kysely'
-import { Migrator, type MigrationProvider } from 'kysely/migration'
+import { Migrator, type Migration, type MigrationProvider } from 'kysely/migration'
 import pg from 'pg'
 import { DEFAULT_DATABASE_TIMEOUTS, type DatabaseTimeouts, type Division, type Slot } from './config.js'
 import * as m0001 from './migrations/0001_init.js'
@@ -24,6 +24,19 @@ import * as m0019 from './migrations/0019_broadcasts.js'
 import * as m0020 from './migrations/0020_self_intro.js'
 import * as m0021 from './migrations/0021_avatar.js'
 import * as m0022 from './migrations/0022_live_anonymous.js'
+import * as m0023 from './migrations/0023_square_messages.js'
+import * as m0024 from './migrations/0024_square_enabled.js'
+import * as m0026 from './migrations/0026_poetry_club.js'
+import * as m0027 from './migrations/0027_admin_message_views.js'
+import * as m0028 from './migrations/0028_live_anon_ids.js'
+import * as m0029 from './migrations/0029_chain_cipai.js'
+import * as m0030 from './migrations/0030_parent_login.js'
+import * as m0031 from './migrations/0031_plugin_seen.js'
+import * as m0032 from './migrations/0032_chain_days.js'
+import * as m0033 from './migrations/0033_poetry_plans.js'
+import * as m0034 from './migrations/0034_admin_accounts.js'
+import * as m0035 from './migrations/0035_admin_actions.js'
+import * as m0036 from './migrations/0036_poemle_day_archive.js'
 import type { Database } from './schema.js'
 
 export type { Database, StudentStatus } from './schema.js'
@@ -62,33 +75,56 @@ export function createDb(
   })
 }
 
-// Listed in code (not read from a directory) so it works unchanged from src, tsx and a bundle.
-const provider: MigrationProvider = {
+/**
+ * Every migration, oldest first, under the name `kysely_migration` records. Listed in code (not read from a directory)
+ * so it works unchanged from src, tsx and a bundle; the tests read it from here, and `tests/shared/migration-list.test.ts`
+ * checks that it names every file of `migrations/` in order. A new migration is imported above and added at the end.
+ */
+export const MIGRATIONS: Readonly<Record<string, Migration>> = {
+  '0001_init': m0001,
+  '0002_key_reset_decoys': m0002,
+  '0003_student_queue_time': m0003,
+  '0004_class_service': m0004,
+  '0005_school_rules_agreement': m0005,
+  '0006_ai_id': m0006,
+  '0007_llm': m0007,
+  '0008_admin_discipline': m0008,
+  '0009_llm_cached_tokens': m0009,
+  '0010_call_on_checks': m0010,
+  '0011_maintenance': m0011,
+  '0012_ops': m0012,
+  '0013_club_members': m0013,
+  '0014_doudizhu_games': m0014,
+  '0015_reinstated_at': m0015,
+  '0016_notices': m0016,
+  '0017_last_moved_at': m0017,
+  '0018_student_returns': m0018,
+  '0019_broadcasts': m0019,
+  '0020_self_intro': m0020,
+  '0021_avatar': m0021,
+  '0022_live_anonymous': m0022,
+  '0023_square_messages': m0023,
+  '0024_square_enabled': m0024,
+  '0026_poetry_club': m0026,
+  '0027_admin_message_views': m0027,
+  '0028_live_anon_ids': m0028,
+  '0029_chain_cipai': m0029,
+  '0030_parent_login': m0030,
+  '0031_plugin_seen': m0031,
+  '0032_chain_days': m0032,
+  '0033_poetry_plans': m0033,
+  '0034_admin_accounts': m0034,
+  '0035_admin_actions': m0035,
+  '0036_poemle_day_archive': m0036,
+}
+
+/** The names of `MIGRATIONS`, oldest first. */
+export const MIGRATION_NAMES: readonly string[] = Object.keys(MIGRATIONS)
+
+/** `MIGRATIONS` as Kysely's migrator takes them; the tests that migrate down and up again use it too. */
+export const migrationProvider: MigrationProvider = {
   async getMigrations() {
-    return {
-      '0001_init': m0001,
-      '0002_key_reset_decoys': m0002,
-      '0003_student_queue_time': m0003,
-      '0004_class_service': m0004,
-      '0005_school_rules_agreement': m0005,
-      '0006_ai_id': m0006,
-      '0007_llm': m0007,
-      '0008_admin_discipline': m0008,
-      '0009_llm_cached_tokens': m0009,
-      '0010_call_on_checks': m0010,
-      '0011_maintenance': m0011,
-      '0012_ops': m0012,
-      '0013_club_members': m0013,
-      '0014_doudizhu_games': m0014,
-      '0015_reinstated_at': m0015,
-      '0016_notices': m0016,
-      '0017_last_moved_at': m0017,
-      '0018_student_returns': m0018,
-      '0019_broadcasts': m0019,
-      '0020_self_intro': m0020,
-      '0021_avatar': m0021,
-      '0022_live_anonymous': m0022,
-    }
+    return { ...MIGRATIONS }
   },
 }
 
@@ -102,7 +138,7 @@ async function executedMigrations(db: Kysely<Database>): Promise<string[]> {
 
 /** The migrations of this version the database has not run. */
 async function pendingMigrations(db: Kysely<Database>): Promise<string[]> {
-  const migrations = await new Migrator({ db, provider }).getMigrations()
+  const migrations = await new Migrator({ db, provider: migrationProvider }).getMigrations()
   return migrations.filter((m) => m.executedAt === undefined).map((m) => m.name)
 }
 
@@ -117,7 +153,7 @@ async function pendingMigrations(db: Kysely<Database>): Promise<string[]> {
  * and starts, provided every migration it knows has run; otherwise it throws.
  */
 export async function migrateToLatest(db: Kysely<Database>): Promise<void> {
-  const known = new Set(Object.keys(await provider.getMigrations()))
+  const known = new Set(MIGRATION_NAMES)
   const unknown = (await executedMigrations(db)).filter((name) => !known.has(name))
   if (unknown.length > 0) {
     const pending = await pendingMigrations(db)
@@ -137,7 +173,7 @@ export async function migrateToLatest(db: Kysely<Database>): Promise<void> {
   const { error } = await db.connection().execute(async (conn) => {
     await sql`set statement_timeout = 0`.execute(conn)
     try {
-      return await new Migrator({ db: conn, provider }).migrateToLatest()
+      return await new Migrator({ db: conn, provider: migrationProvider }).migrateToLatest()
     } finally {
       // Back to the pool's setting before the connection goes back to the pool.
       await sql`reset statement_timeout`.execute(conn)

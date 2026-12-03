@@ -65,6 +65,34 @@ test('the page, its assets and any other page of the front end are served, api/ 
   expect(api.body).not.toContain('front end')
 })
 
+test('the page is never cached, the assets are served with their type and validators, and a dotfile among them is not', async () => {
+  const dist = builtFrontEnd()
+  writeFileSync(join(dist, 'assets', 'app.css'), 'body{}')
+  writeFileSync(join(dist, 'assets', '.hidden'), 'not for the web')
+  t = await buildAdminTestApp({ distDir: dist })
+  for (const path of ['/', '/lessons']) {
+    const page = await t.app.inject({ method: 'GET', url: `${TEST_ADMIN_PATH}${path}` })
+    expect(page.statusCode, path).toBe(200)
+    expect(page.headers['content-type'], path).toBe('text/html; charset=utf-8')
+    expect(page.headers['cache-control'], path).toBe('no-store')
+  }
+  for (const [path, type] of [
+    ['/assets/app.js', 'application/javascript; charset=utf-8'],
+    ['/assets/app.css', 'text/css; charset=utf-8'],
+  ] as const) {
+    const asset = await t.app.inject({ method: 'GET', url: `${TEST_ADMIN_PATH}${path}` })
+    expect(asset.statusCode, path).toBe(200)
+    expect(asset.headers['content-type'], path).toBe(type)
+    expect(asset.headers['cache-control'], path).toBe('public, max-age=0')
+    expect(asset.headers.etag, path).toBeTruthy()
+    expect(asset.headers['last-modified'], path).toBeTruthy()
+    expect(asset.headers['x-content-type-options'], path).toBe('nosniff')
+  }
+  const hidden = await t.app.inject({ method: 'GET', url: `${TEST_ADMIN_PATH}/assets/.hidden` })
+  expect(hidden.statusCode).toBe(404)
+  expect(hidden.body).not.toContain('not for the web')
+})
+
 test('without a built front end the page is a Chinese notice', async () => {
   t = await buildAdminTestApp({ distDir: join(tmpdir(), 'no-such-admin-dist') })
   for (const url of [`${TEST_ADMIN_PATH}/`, `${TEST_ADMIN_PATH}/lessons`]) {

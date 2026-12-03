@@ -112,11 +112,11 @@ describe('login', () => {
     })
     const expiresAt = new Date(t.clock.now().getTime() + 12 * 3600_000).toISOString()
     // The school's time zone comes with the session: the pages show every time on the school's clock.
-    expect(res.json()).toEqual({ expiresAt, timeZone: 'Asia/Shanghai' })
+    expect(res.json()).toEqual({ expiresAt, timeZone: 'Asia/Shanghai', account: { name: 'admin', roles: ['admin'] } })
 
     const session = await t.app.inject({ method: 'GET', url: t.url('api/session'), headers: { cookie: `sfb_admin=${cookie.value}` } })
     expect(session.statusCode).toBe(200)
-    expect(session.json()).toEqual({ expiresAt, timeZone: 'Asia/Shanghai' })
+    expect(session.json()).toEqual({ expiresAt, timeZone: 'Asia/Shanghai', account: { name: 'admin', roles: ['admin'] } })
   })
 
   test('only the hash of the token is stored', async () => {
@@ -163,45 +163,66 @@ describe('login', () => {
     expect((await t.login({ remoteAddress: '10.9.9.9' })).statusCode).toBe(200)
   })
 
-  test('ten wrong logins in a row lock the login for 15 minutes, even for the right ones; a success resets the count', async () => {
+  test('ten wrong logins in a row from one address lock it out for 15 minutes, even for the right ones; a success resets the count', async () => {
     t = await buildAdminTestApp()
-    let n = 0
-    const wrong = () => t.login({ password: 'wrong', remoteAddress: `10.1.0.${n++}` })
+    const fromA = t.loginsFrom('10.1.0.1')
     // nine failures, one success: the count starts again
-    for (let i = 0; i < 9; i++) expect((await wrong()).statusCode).toBe(401)
-    expect((await t.login({ remoteAddress: `10.1.0.${n++}` })).statusCode).toBe(200)
-    for (let i = 0; i < 9; i++) expect((await wrong()).statusCode).toBe(401)
-    // the tenth failure
-    expect((await wrong()).statusCode).toBe(401)
+    for (let i = 0; i < 9; i++) expect((await fromA({ password: 'wrong' })).statusCode).toBe(401)
+    expect((await fromA()).statusCode).toBe(200)
+    for (let i = 0; i < 9; i++) expect((await fromA({ password: 'wrong' })).statusCode).toBe(401)
+    // the tenth failure; the lock starts here
+    expect((await fromA({ password: 'wrong' })).statusCode).toBe(401)
 
-    const locked = await t.login({ remoteAddress: `10.1.0.${n++}` })
-    expect(locked.statusCode).toBe(429)
+    // a minute and a second on (the limit of logins per address), still locked
+    const locked = await fromA()
+    expect([locked.statusCode, locked.json().error.code]).toEqual([429, 'admin_locked'])
     expect(locked.json().error.message).toContain('锁定')
     expect(locked.cookies).toEqual([])
 
-    t.clock.advance(14 * 60_000)
-    expect((await t.login({ remoteAddress: `10.1.0.${n++}` })).statusCode).toBe(429)
-    t.clock.advance(60_000 + 1)
-    expect((await t.login({ remoteAddress: `10.1.0.${n++}` })).statusCode).toBe(200)
+    t.clock.advance(13 * 60_000)
+    expect((await fromA()).json().error?.code).toBe('admin_locked')
+    t.clock.advance(59_000 + 1)
+    expect((await fromA()).statusCode).toBe(200)
+  })
+
+  test('wrong logins from one address do not lock out another: the right password and code still log in from there', async () => {
+    t = await buildAdminTestApp()
+    const fromA = t.loginsFrom('10.6.0.1')
+    for (let i = 0; i < 10; i++) expect((await fromA({ password: 'wrong' })).statusCode).toBe(401)
+    expect((await fromA()).json().error?.code).toBe('admin_locked')
+
+    expect((await t.login({ remoteAddress: '10.6.0.2' })).statusCode).toBe(200)
+    // and A stays locked
+    expect((await fromA()).json().error?.code).toBe('admin_locked')
+  })
+
+  test('wrong logins spread over many addresses lock out none of them', async () => {
+    t = await buildAdminTestApp()
+    for (let i = 0; i < 20; i++) expect((await t.login({ password: 'wrong', remoteAddress: `10.7.0.${i}` })).statusCode).toBe(401)
+    expect((await t.login({ remoteAddress: '10.7.0.0' })).statusCode).toBe(200)
   })
 
   test('the locked login does not check the password, so it cannot be used to guess it', async () => {
     t = await buildAdminTestApp()
-    for (let i = 0; i < 10; i++) await t.login({ password: 'wrong', remoteAddress: `10.2.0.${i}` })
-    const right = await t.login({ remoteAddress: '10.2.1.1' })
-    expect(right.statusCode).toBe(429)
+    const fromA = t.loginsFrom('10.2.0.1')
+    for (let i = 0; i < 10; i++) await fromA({ password: 'wrong' })
+    const right = await fromA()
+    expect([right.statusCode, right.json().error.code]).toEqual([429, 'admin_locked'])
     expect(await t.db.selectFrom('adminSessions').selectAll().execute()).toEqual([])
   })
 
-  test('a code that has logged in is refused the second time, as a failure, and so is an older one', async () => {
+  test('a code that has logged in is refused the second time, from any address, as a failure, and so is an older one', async () => {
     t = await buildAdminTestApp()
     const at = t.clock.now()
     const code = (ms: number) => totpNow(TEST_TOTP_SECRET, new Date(at.getTime() + ms))
     expect((await t.login({ code: code(0), remoteAddress: '10.4.0.1' })).statusCode).toBe(200)
 
-    const again = await t.login({ code: code(0), remoteAddress: '10.4.0.2' })
-    expect(again.statusCode).toBe(401)
-    expect(again.cookies).toEqual([])
+    // the same code again, from the same address and from another
+    for (const remoteAddress of ['10.4.0.1', '10.4.0.2']) {
+      const again = await t.login({ code: code(0), remoteAddress })
+      expect(again.statusCode).toBe(401)
+      expect(again.cookies).toEqual([])
+    }
     expect((await t.login({ code: code(-30_000), remoteAddress: '10.4.0.3' })).statusCode).toBe(401)
     expect(await t.db.selectFrom('adminSessions').selectAll().execute()).toHaveLength(1)
 
@@ -211,12 +232,12 @@ describe('login', () => {
 
   test('a refused replay counts towards the lock', async () => {
     t = await buildAdminTestApp()
-    expect((await t.login({ remoteAddress: '10.5.0.0' })).statusCode).toBe(200)
+    const at = t.clock.now()
+    const fromA = t.loginsFrom('10.5.0.1')
+    expect((await fromA({ code: totpNow(TEST_TOTP_SECRET, at) })).statusCode).toBe(200)
     // the same code, ten times: the code is right but used
-    for (let i = 1; i <= 10; i++) {
-      expect((await t.login({ code: totpNow(TEST_TOTP_SECRET, t.clock.now()), remoteAddress: `10.5.0.${i}` })).statusCode).toBe(401)
-    }
-    expect((await t.login({ code: totpNow(TEST_TOTP_SECRET, new Date(t.clock.now().getTime() + 30_000)), remoteAddress: '10.5.1.1' })).statusCode).toBe(429)
+    for (let i = 1; i <= 10; i++) expect((await fromA({ code: totpNow(TEST_TOTP_SECRET, at) })).statusCode).toBe(401)
+    expect((await fromA()).json().error?.code).toBe('admin_locked')
   })
 
   test('a code of the neighbouring step is accepted, and one of two steps away is not', async () => {

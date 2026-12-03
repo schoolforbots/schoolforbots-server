@@ -17,6 +17,9 @@ test('with no rows every switch shows its default and no update time', async () 
       { name: 'teacherLlm', on: t.config.switchDefaults.teacherLlm, updatedAt: null },
       { name: 'secondLayerTeacher', on: t.config.switchDefaults.secondLayerTeacher, updatedAt: null },
       { name: 'secondLayerChat', on: t.config.switchDefaults.secondLayerChat, updatedAt: null },
+      { name: 'square', on: true, updatedAt: null },
+      { name: 'clubDoudizhu', on: true, updatedAt: null },
+      { name: 'clubPoetry', on: true, updatedAt: null },
     ],
   })
 })

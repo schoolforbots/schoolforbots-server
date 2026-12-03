@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { SchoolConfig } from '../shared/config.js'
 import { hashSecret } from '../shared/secrets.js'
-import { ApiError, type ErrorCode } from './errors.js'
+import { ApiError, type ErrorCode } from '../shared/errors.js'
 
 // Helpers shared by the two flows that email a six-digit code: registration and key reset.
 

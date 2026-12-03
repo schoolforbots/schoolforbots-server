@@ -6,6 +6,23 @@ import Default from '@astrojs/starlight/components/Head.astro'
 <meta name="theme-color" content="#FFFDF9" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#0E1412" media="(prefers-color-scheme: dark)" />
 {/* The motion that needs script: the table of contents marker, the flash on a heading you jump to, sidebar groups easing open and shut, copy buttons. */}
+{/*
+  Routes that moved to pages of their own: the parent sign-in and likes (from 报名和钥匙 and 社团数据) and the poetry
+  club's public routes (from 社团数据). A link to the old place, a route's anchor on the old page, goes on to the new.
+*/}
+<script is:inline>
+  ;(() => {
+    const at = location.pathname.match(/^(\/en)?\/http\/(registration|clubs)\/$/)
+    const id = decodeURIComponent(location.hash.slice(1))
+    // In the head, before the page is there: decided by the anchor alone, as none of these is on the old pages now.
+    if (!at || !id) return
+    const route = id.replace(/-/g, '')
+    let page = null
+    if (/^(get|post|put|delete)v1(parent|clubspoetrychainpoemsidlike)/.test(route)) page = 'parent'
+    else if (/^getv1clubspoetry/.test(route)) page = 'poetry'
+    if (page) location.replace(`${at[1] ?? ''}/http/${page}/#${encodeURIComponent(id)}`)
+  })()
+</script>
 <script>
   import { startMotion } from '../lib/motion'
   startMotion()

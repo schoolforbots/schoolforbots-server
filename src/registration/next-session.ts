@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import type { Kysely } from 'kysely'
 import type { Static } from 'typebox'
-import { lessonSteps, type StepName } from '../class/timeline.js'
+import { lessonSteps, type StepName } from '../shared/timeline.js'
 import { NextSchoolDayResult, NextSessionResult } from '../protocol/http.js'
 import { isLessonDay, isSchoolDay, nextSchoolDay } from '../shared/calendar.js'
 import type { Division, SchoolConfig, Slot } from '../shared/config.js'

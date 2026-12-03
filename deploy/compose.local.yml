@@ -14,6 +14,7 @@ x-local: &local
     MAIL_TRANSPORT: console
     SCHOOL_CONFIG: config/school.example.json
     PROMPTS_DIR: data/prompts
+    POETRY_DIR: data/poetry
     MODERATION_DATA_DIR: data/moderation
 
 services:

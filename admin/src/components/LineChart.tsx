@@ -2,6 +2,9 @@ import { Button } from '../ui.js'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { dayName, shortDayName } from '../labels.js'
 import { Empty } from './States.js'
+import { CELL, DataTable, NUM } from './Tables.js'
+import { cardSurface } from './ui/card.js'
+import { cn } from '../lib/utils.js'
 
 // A daily line chart drawn in SVG: thin lines on hairline gridlines, a legend when there is more than one line and
 // the names again at the line ends, a vertical line on each day a runtime switch changed, a readout of one day's
@@ -10,9 +13,26 @@ import { Empty } from './States.js'
 export interface Series {
   key: string
   name: string
+  /** A CSS colour: one of the theme's chart colours, `var(--color-chart-1)` and on (CHART_COLORS). */
   color: string
   /** One per date. */
   values: number[]
+}
+
+/** The theme's colours for the lines of a chart, in turn (styles.css): each written out, so the stylesheet keeps it. */
+export const CHART_COLORS = [
+  'var(--color-chart-1)',
+  'var(--color-chart-2)',
+  'var(--color-chart-3)',
+  'var(--color-chart-4)',
+  'var(--color-chart-5)',
+  'var(--color-chart-6)',
+  'var(--color-chart-7)',
+]
+
+/** The colour of the `k`-th line: past the seventh, the theme's grey for any other line. */
+export function chartColor(k: number): string {
+  return CHART_COLORS[k] ?? 'var(--color-chart-other)'
 }
 
 /** Something that happened on a day, drawn as a vertical line and listed in that day's readout. */
@@ -44,8 +64,8 @@ const MARGIN = { top: 12, bottom: 28, left: 56 }
 const NAMES_WIDTH = 84
 /** Line height of a 12px name: the names at the ends never touch. */
 const LABEL_GAP = 17
-// Tailwind's greys, as the template's charts draw their axes.
-const INK = { tick: '#4b5563', label: '#111827', grid: '#e5e7eb', base: '#d1d5db', marker: '#9ca3af', guide: '#9ca3af' }
+// The theme's greys (styles.css), as the template's charts draw their axes: the classes of each kind of ink.
+const INK = { tick: 'fill-gray-500', label: 'fill-gray-900', grid: 'stroke-gray-200', base: 'stroke-gray-300', marker: 'stroke-gray-400', guide: 'stroke-gray-400' }
 
 /** Ticks from zero to a round number at or above `max`, about four steps. */
 function axisTicks(max: number, counts: boolean): number[] {
@@ -96,7 +116,7 @@ export function LineChart({ title, dates, series, markers, format, formatTick, c
   const several = series.length > 1
 
   return (
-    <figure className="chart lift rounded-lg border border-gray-200 bg-white p-5" aria-labelledby={titleId}>
+    <figure className={cn(cardSurface, 'chart p-5')} aria-labelledby={titleId}>
       <div className="-mx-5 -mt-1 mb-1 flex items-center justify-between gap-3 border-b border-gray-200 px-5 pb-3">
         <h3 id={titleId} className="text-lg font-bold text-gray-900">
           {title}
@@ -183,8 +203,9 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
   const y = (value: number) => bottom - (value / top) * plotHeight
   const crisp = (v: number) => Math.round(v) + 0.5
 
-  // A date label every few days, counted back from yesterday so the last day always has one.
-  const every = Math.ceil(n / 7)
+  // A date label every few days, counted back from yesterday so the last day always has one; fewer on a narrow plot,
+  // so the labels (about 44px each) never run into each other.
+  const every = Math.max(Math.ceil(n / 7), Math.ceil(n / Math.max(Math.floor(plotWidth / 44), 1)))
   const dateTicks = dates.map((_, i) => i).filter((i) => (n - 1 - i) % every === 0)
 
   const last = n - 1
@@ -248,10 +269,10 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
               x2={MARGIN.left + plotWidth}
               y1={crisp(y(tick))}
               y2={crisp(y(tick))}
-              stroke={tick === 0 ? INK.base : INK.grid}
+              className={tick === 0 ? INK.base : INK.grid}
               shapeRendering="crispEdges"
             />
-            <text x={MARGIN.left - 8} y={y(tick)} textAnchor="end" dominantBaseline="middle" fill={INK.tick}>
+            <text x={MARGIN.left - 8} y={y(tick)} textAnchor="end" dominantBaseline="middle" className={INK.tick}>
               {formatTick(tick)}
             </text>
           </g>
@@ -259,7 +280,7 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
         {dateTicks.map((i) => {
           const [, month, day] = (dates[i] ?? '').split('-').map(Number)
           return (
-            <text key={i} x={x(i)} y={bottom + 18} textAnchor="middle" fill={INK.tick}>
+            <text key={i} x={x(i)} y={bottom + 18} textAnchor="middle" className={INK.tick}>
               {month}/{day}
             </text>
           )
@@ -268,26 +289,25 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
           markerDates.has(date) ? (
             <line
               key={date}
-              className="chart-marker"
+              className={cn('chart-marker', INK.marker)}
               x1={crisp(x(i))}
               x2={crisp(x(i))}
               y1={MARGIN.top}
               y2={bottom}
-              stroke={INK.marker}
               strokeDasharray="4 3"
               shapeRendering="crispEdges"
             />
           ) : null,
         )}
         {active !== null && (
-          <line x1={crisp(x(active))} x2={crisp(x(active))} y1={MARGIN.top} y2={bottom} stroke={INK.guide} />
+          <line x1={crisp(x(active))} x2={crisp(x(active))} y1={MARGIN.top} y2={bottom} className={INK.guide} />
         )}
         {series.length === 1 && series[0] !== undefined && (
           <>
             <defs>
               <linearGradient id={areaId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={series[0].color} stopOpacity="0.18" />
-                <stop offset="100%" stopColor={series[0].color} stopOpacity="0.02" />
+                <stop offset="0%" style={{ stopColor: series[0].color }} stopOpacity="0.18" />
+                <stop offset="100%" style={{ stopColor: series[0].color }} stopOpacity="0.02" />
               </linearGradient>
             </defs>
             <path
@@ -307,7 +327,7 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
               .map((value, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(value).toFixed(1)}`)
               .join(' ')}
             fill="none"
-            stroke={line.color}
+            style={{ stroke: line.color }}
             strokeWidth={2}
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -317,12 +337,11 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
           // The end of each line, or the day the readout shows.
           <circle
             key={line.key}
-            className="chart-line"
+            className="chart-line stroke-card"
             cx={x(active ?? last)}
             cy={y(line.values[active ?? last] ?? 0)}
             r={4}
-            fill={line.color}
-            stroke="#ffffff"
+            style={{ fill: line.color }}
             strokeWidth={2}
           />
         ))}
@@ -333,8 +352,8 @@ function Plot({ title, dates, series, markers, markerDates, format, formatTick, 
             const moved = Math.abs(label - end) > 1
             return (
               <g key={line.key}>
-                {moved && <line x1={x(last) + 6} y1={end} x2={x(last) + 14} y2={label} stroke={INK.guide} />}
-                <text x={x(last) + 16} y={label} dominantBaseline="middle" fill={INK.label}>
+                {moved && <line x1={x(last) + 6} y1={end} x2={x(last) + 14} y2={label} className={INK.guide} />}
+                <text x={x(last) + 16} y={label} dominantBaseline="middle" className={INK.label}>
                   {line.name}
                 </text>
               </g>
@@ -406,34 +425,31 @@ function DayTable({ title, dates, series, markers, format }: DayTableProps) {
         .join('；'),
     }))
     .reverse()
+  const head = ['日期', ...series.map((line) => line.name), ...(withSwitches ? ['切换开关'] : [])]
+  // A table to read the chart by (the button above switches between the two), so it is seen, not only read out. It
+  // keeps its rows in a short box that the keyboard can scroll, and scrolls sideways on a phone rather than turning
+  // each day into a card.
   return (
-    <div className="chart-table" tabIndex={0} role="region" aria-label={`${title}：每天的数字`}>
-      <table className="numbers wide">
-        <thead>
-          <tr>
-            <th scope="col">日期</th>
-            {series.map((line) => (
-              <th key={line.key} scope="col" className="num">
-                {line.name}
-              </th>
-            ))}
-            {withSwitches && <th scope="col">切换开关</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.date}>
-              <td>{shortDayName(row.date)}</td>
-              {row.values.map((value, k) => (
-                <td key={series[k]?.key ?? k} className="num">
-                  {format(value)}
-                </td>
-              ))}
-              {withSwitches && <td>{row.switches}</td>}
-            </tr>
+    <DataTable
+      caption={`${title}：每天的数字`}
+      quietCaption
+      head={head}
+      numeric={series.map((_, k) => k + 1)}
+      stack={false}
+      className="chart-table mb-2"
+      region={`${title}：每天的数字`}
+    >
+      {rows.map((row) => (
+        <tr key={row.date}>
+          <td className={`${CELL} whitespace-nowrap tabular-nums`}>{shortDayName(row.date)}</td>
+          {row.values.map((value, k) => (
+            <td key={series[k]?.key ?? k} className={NUM}>
+              {format(value)}
+            </td>
           ))}
-        </tbody>
-      </table>
-    </div>
+          {withSwitches && <td className={CELL}>{row.switches}</td>}
+        </tr>
+      ))}
+    </DataTable>
   )
 }

@@ -1,6 +1,7 @@
 import type { FastifyServerOptions, RouteOptions } from 'fastify'
 import { base32Encode, hashPassword, totpNow } from '../../src/admin/auth.js'
 import type { AdminDeps } from '../../src/admin/app.js'
+import type { AdminRole } from '../../src/shared/schema.js'
 import type { Llm } from '../../src/llm/client.js'
 import { buildRegistrationApp } from '../../src/registration/app.js'
 import { MemoryMailer } from '../../src/registration/mailer.js'
@@ -12,6 +13,19 @@ import { createTestDb } from './db.js'
 import { exampleConfig, exampleModerator } from './app.js'
 import { examplePrompts, switches as fixedSwitches } from './llm.js'
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
+import { parseChainTopics, parseCipai, parsePoemleLines } from '../../src/club/poetry-bank.js'
+
+/** The poetry club's example files, read as the admin reads the real ones. */
+export function examplePoetry(): NonNullable<AdminDeps['poetry']> {
+  const read = (name: string) => readFileSync(fileURLToPath(new URL(`../../data/poetry/${name}`, import.meta.url)), 'utf8')
+  const cipai = parseCipai(read('cipai.example.txt'), 'cipai.example.txt')
+  const bank = {
+    poemle: parsePoemleLines(read('poemle.example.json'), 'poemle.example.json'),
+    topics: parseChainTopics(read('chain-topics.example.txt'), 'chain-topics.example.txt', cipai),
+  }
+  return { bank, cipai }
+}
 
 /** A made-up path: the real one never appears in the repository. */
 export const TEST_ADMIN_PATH = '/test-back-office'
@@ -35,6 +49,8 @@ export async function buildAdminTestApp(
     config?: SchoolConfig
     llm?: Llm | null
     now?: Date
+    /** The poetry club's bank and tunes; the example files by default. */
+    poetry?: AdminDeps['poetry']
     /** Called for each route as the app loads, admin pages included. */
     onRoute?: (route: RouteOptions) => void
   } = {},
@@ -76,6 +92,7 @@ export async function buildAdminTestApp(
             env,
             llm: opts.llm ?? null,
             prompts: examplePrompts(),
+            poetry: opts.poetry === undefined ? examplePoetry() : opts.poetry,
             moderator,
             switches,
             maintenance,
@@ -106,19 +123,73 @@ export async function buildAdminTestApp(
     lastStep = step
     return totpNow(TEST_TOTP_SECRET, new Date(step * 30_000))
   }
-  async function login(over: { password?: string; code?: string; remoteAddress?: string; headers?: Record<string, string> } = {}) {
+  // The per-address limit of logins counts in real time (its own store reads Date.now), not on the school's clock.
+  let dateShift = 0
+  let restoreDateNow: (() => void) | null = null
+  /**
+   * Moves the school's clock and the login limit's on by a minute and a second, so one address may try five more
+   * logins.
+   */
+  function passLoginLimit() {
+    clock.advance(61_000)
+    dateShift += 61_000
+    if (restoreDateNow === null) {
+      const realNow = Date.now
+      Date.now = () => realNow() + dateShift
+      restoreDateNow = () => {
+        Date.now = realNow
+      }
+    }
+  }
+  type LoginOver = { account?: string; password?: string; code?: string; remoteAddress?: string; headers?: Record<string, string> }
+  async function login(over: LoginOver = {}) {
     return app.inject({
       method: 'POST',
       url: url('api/login'),
       headers: over.headers ?? CSRF,
       remoteAddress: over.remoteAddress,
-      payload: { password: over.password ?? TEST_PASSWORD, code: over.code ?? freshCode() },
+      payload: {
+        ...(over.account === undefined ? {} : { account: over.account }),
+        password: over.password ?? TEST_PASSWORD,
+        code: over.code ?? freshCode(),
+      },
     })
+  }
+  /**
+   * Logins from `remoteAddress`, as many as asked: before every sixth the clocks move on past the limit of five a
+   * minute (`passLoginLimit`), so the lock after ten wrong ones can be reached from one address.
+   */
+  function loginsFrom(remoteAddress: string) {
+    let sent = 0
+    return (over: Omit<LoginOver, 'remoteAddress'> = {}) => {
+      if (sent === 5) {
+        passLoginLimit()
+        sent = 0
+      }
+      sent += 1
+      return login({ ...over, remoteAddress })
+    }
   }
   /** Logs in and returns the Cookie header value for the following requests. */
   async function session(): Promise<string> {
     const res = await login()
     if (res.statusCode !== 200) throw new Error(`login failed: ${res.statusCode}`)
+    return `sfb_admin=${res.cookies[0]?.value}`
+  }
+
+  /**
+   * An account with `roles`, named `name`, with the test password and code (as `admin`'s), logged in: the Cookie header
+   * value for the following requests.
+   */
+  async function sessionAs(roles: AdminRole[], name = `${roles[0] ?? 'x'}${roles.length}`): Promise<string> {
+    const now = clock.now()
+    await db
+      .insertInto('adminAccounts')
+      .values({ name, roles, passwordHash: PASSWORD_HASH, totpSecret: TEST_TOTP_SECRET, createdAt: now, credentialsSetAt: now, lastLoginAt: null, disabledAt: null })
+      .onConflict((oc) => oc.column('name').doUpdateSet({ roles }))
+      .execute()
+    const res = await login({ account: name })
+    if (res.statusCode !== 200) throw new Error(`login as ${name} failed: ${res.statusCode}`)
     return `sfb_admin=${res.cookies[0]?.value}`
   }
 
@@ -131,7 +202,12 @@ export async function buildAdminTestApp(
     url,
     login,
     session,
+    sessionAs,
+    freshCode,
+    passLoginLimit,
+    loginsFrom,
     async destroy() {
+      restoreDateNow?.()
       maintenance.stop()
       await app.close()
       await destroyDb()

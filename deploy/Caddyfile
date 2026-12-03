@@ -25,6 +25,11 @@
 		reverse_proxy class:8081
 	}
 
+	# The after-class square (WebSocket), served by the class service.
+	handle /v1/square {
+		reverse_proxy class:8081
+	}
+
 	# What an outside check asks the class service.
 	handle /healthz/class {
 		rewrite * /healthz
@@ -38,6 +43,18 @@
 
 	# The club service's half of the live campus, to anyone.
 	handle /v1/club/live {
+		reverse_proxy club:8082
+	}
+
+	# Every club's HTTP API is served by the club service: `/v1/me/clubs/<club>/...` with a key and `/v1/clubs/...`
+	# without, so a new club's routes need no line here. Two things stay with the registration service: joining and
+	# leaving a club (`/v1/me/clubs/<club>` itself, which the pattern below does not match), and the Dou Dizhu club's
+	# records, leaderboard and past games, which were there before this rule. That exception comes first.
+	handle /v1/me/clubs/doudizhu/* {
+		reverse_proxy registration:8080
+	}
+	@clubApi path_regexp ^/v1/(me/clubs/[^/]+/|clubs(/|$))
+	handle @clubApi {
 		reverse_proxy club:8082
 	}
 

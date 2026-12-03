@@ -1,8 +1,8 @@
 import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
 import type { FastifyPluginAsync } from 'fastify'
 import { Type } from 'typebox'
-import { ApiError } from '../registration/errors.js'
-import { isSwitchName, setSwitch, SWITCH_NAMES, type SwitchName } from '../shared/switches.js'
+import { ApiError } from '../shared/errors.js'
+import { isSwitchName, setSwitch, switchDefaults, SWITCH_NAMES, type SwitchName } from '../shared/switches.js'
 import type { AdminDeps } from './app.js'
 
 interface SwitchRow {
@@ -14,9 +14,10 @@ interface SwitchRow {
 /** Every switch, read from the database (not the service's own copy, which is up to a few seconds old). */
 async function readSwitches({ db, config }: AdminDeps): Promise<SwitchRow[]> {
   const rows = await db.selectFrom('switches').select(['name', 'on', 'updatedAt']).execute()
+  const defaults = switchDefaults(config)
   return SWITCH_NAMES.map((name) => {
     const row = rows.find((r) => r.name === name)
-    return { name, on: row?.on ?? config.switchDefaults[name], updatedAt: row ? row.updatedAt.toISOString() : null }
+    return { name, on: row?.on ?? defaults[name], updatedAt: row ? row.updatedAt.toISOString() : null }
   })
 }
 

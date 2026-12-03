@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Checks write_image_tag (env-tag.sh): the rewrite works and keeps the file's mode and inode, a forced failure leaves
-# the .env byte for byte as it was with no leftovers, and deploy.sh stops on it. No Docker needed.
+# Checks update_env and write_image_tag (env-tag.sh): the rewrite works (setting, adding and taking out lines) and
+# keeps the file's mode and inode, a forced failure leaves the .env byte for byte as it was with no leftovers, and
+# deploy.sh stops on it. No Docker needed.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 # shellcheck source=env-tag.sh
@@ -26,6 +27,23 @@ echo "test-env-tag: appends the line when there is none"
 printf 'A=1\n' > "$work/.env2"
 write_image_tag "$work/.env2" v3 || fail "append failed"
 [ "$(cat "$work/.env2")" = "$(printf 'A=1\nIMAGE_TAG=v3')" ] || fail "wrong appended content"
+
+echo "test-env-tag: sets and takes out several lines in one rewrite"
+printf 'A=1\nIMAGE_TAG=v1\nCLASS_TAG=v0\nB=2\nCLUB_TAG=v0' > "$work/.env3"
+update_env "$work/.env3" IMAGE_TAG=v4 -CLASS_TAG -CLUB_TAG -REGISTRATION_TAG || fail "the full-deploy rewrite failed"
+[ "$(cat "$work/.env3")" = "$(printf 'A=1\nIMAGE_TAG=v4\nB=2')" ] || fail "wrong content after the full-deploy rewrite"
+update_env "$work/.env3" REGISTRATION_TAG=v5 || fail "adding a single tag failed"
+[ "$(cat "$work/.env3")" = "$(printf 'A=1\nIMAGE_TAG=v4\nB=2\nREGISTRATION_TAG=v5')" ] || fail "wrong content after adding a single tag"
+printf 'A=1' > "$work/.env4"
+update_env "$work/.env4" CLASS_TAG=v6 || fail "appending after a last line without its newline failed"
+[ "$(cat "$work/.env4")" = "$(printf 'A=1\nCLASS_TAG=v6')" ] || fail "the appended line ran into the last one"
+cp "$work/.env3" "$work/before3"
+for bad in 'IMAGE_TAG=a|b' 'IMAGE_TAG=' 'lower=v1' 'NOEQUALS' '-bad-name'; do
+  update_env "$work/.env3" "$bad" && fail "update_env took ${bad}"
+  cmp "$work/.env3" "$work/before3" || fail "update_env changed .env for ${bad}"
+done
+[ "$(read_env "$work/.env3" REGISTRATION_TAG)" = v5 ] || fail "read_env did not read REGISTRATION_TAG"
+[ -z "$(read_env "$work/.env3" CLASS_TAG)" ] || fail "read_env read a missing CLASS_TAG"
 
 echo "test-env-tag: a failing sed leaves .env untouched and returns non-zero"
 cp "$work/.env" "$work/before"

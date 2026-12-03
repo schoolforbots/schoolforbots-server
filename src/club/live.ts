@@ -4,16 +4,17 @@ import type { ClubLiveResult } from '../protocol/http.js'
 import { AnonIds, byShownOrder, livePeople } from '../shared/live.js'
 import type { ClubDeps } from './app.js'
 import { clubDoor } from './connection.js'
+import type { PoetryPresence } from './poetry-presence.js'
 
 // The club service's half of the live campus (`GET /v1/club/live`): who is in the doudizhu club, at which table or in
-// the lobby. Where they are only: no cards, no plays, no scores, no room ids (they are how an invitation is answered)
+// the lobby, and who is in the poetry club's room (see poetry-presence.js). Where they are only: no cards, no plays, no scores, no room ids (they are how an invitation is answered)
 // and no invitations.
 
 type Snapshot = Static<typeof ClubLiveResult>
 
 /** Takes the club service's snapshots; one `AnonIds`, and one table id for each room, for all of them. */
-export function clubLive(deps: ClubDeps): (now: number) => Promise<Snapshot> {
-  const anonIds = new AnonIds()
+export function clubLive(deps: ClubDeps, poetry?: PoetryPresence): (now: number) => Promise<Snapshot> {
+  const anonIds = new AnonIds(deps.db)
   const tableIds = new Map<string, string>()
   return async (now) => {
     const { club } = deps
@@ -32,7 +33,12 @@ export function clubLive(deps: ClubDeps): (now: number) => Promise<Snapshot> {
       ]),
     )
     const lobby = club.online().filter((id) => !atTables.has(id))
-    const people = await livePeople(deps.db, [...atTables, ...lobby], anonIds, now)
+    // A student connected to the doudizhu club is shown there, not in the poetry club too.
+    const connected = new Set([...atTables, ...lobby])
+    const inPoetry = poetry?.here(now) ?? { jielong: [], poemle: [] }
+    const jielong = inPoetry.jielong.filter((id) => !connected.has(id))
+    const poemle = inPoetry.poemle.filter((id) => !connected.has(id))
+    const people = await livePeople(deps.db, [...connected, ...jielong, ...poemle], anonIds, now)
     const shown = (ids: number[]) => ids.flatMap((id) => people.get(id) ?? []).sort(byShownOrder)
 
     return {
@@ -53,6 +59,7 @@ export function clubLive(deps: ClubDeps): (now: number) => Promise<Snapshot> {
         waiting: shown(r.waiting),
         spectators: shown(r.spectators),
       })),
+      poetry: { jielong: shown(jielong), poemle: shown(poemle) },
     }
   }
 }

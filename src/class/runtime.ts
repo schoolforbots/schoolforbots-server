@@ -16,7 +16,7 @@ import type { Hub } from './hub.js'
 import { isSchoolDay, planSession } from './planning.js'
 import { chunkIntros, markIntroduced, newcomersOf } from './intros.js'
 import * as teacher from './teacher.js'
-import { classDelayMs, lessonSteps, type StepName } from './timeline.js'
+import { classDelayMs, lessonSteps, type StepName } from '../shared/timeline.js'
 
 /**
  * A class session from the moment its doors open until it closes. Its times are the timetable's: the steps of the

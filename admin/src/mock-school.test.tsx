@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LessonDetail, LessonQueue, NoticeView } from './api.js'
+import type { LessonDetail, LessonQueue, NoticeView, PoetryPlan, StudentSearch } from './api.js'
 import { answer } from '../mock/school.js'
 
 // The pretend school of `npm run admin:mock` answers as the server does, so the pages can be worked on against it.
@@ -43,5 +43,49 @@ describe('the mock school', () => {
   it('answers what it does not know with not_found', () => {
     expect(answer('GET', 'students/999')).toMatchObject({ status: 404, body: { error: { code: 'not_found' } } })
     expect(answer('GET', 'no/such/path').status).toBe(404)
+  })
+})
+
+describe('the mock school poetry plan', () => {
+  it('sets and clears a day, and will not change a day begun', () => {
+    answer('POST', 'login', { password: 'x', code: '123456' })
+    const plan = answer('GET', 'clubs/poetry/plan').body as PoetryPlan
+    expect(plan.days).toHaveLength(30)
+    const [today, tomorrow] = [plan.days[0]!.date, plan.days[1]!.date]
+    expect(answer('PUT', `clubs/poetry/plan/${today}/chain`, { topic: '雪', form: 'jueju', chars: 5 })).toMatchObject({
+      status: 409,
+      body: { error: { code: 'poetry_day_started' } },
+    })
+    const set = answer('PUT', `clubs/poetry/plan/${tomorrow}/chain`, { topic: '江南', form: 'ci', cipai: '长相思' }).body as PoetryPlan
+    expect(set.days[1]!.chain).toMatchObject({ topic: '江南', cipai: '长相思', setByAdmin: true })
+    const cleared = answer('DELETE', `clubs/poetry/plan/${tomorrow}/chain`).body as PoetryPlan
+    expect(cleared.days[1]!.chain.setByAdmin).toBe(false)
+    const line = answer('PUT', `clubs/poetry/plan/${tomorrow}/poemle`, { sentence: '山中无甲子', title: '答人', author: '太上隐者' }).body as PoetryPlan
+    expect(line.days[1]!.poemle.line).toEqual({ sentence: '山中无甲子', title: '答人', author: '太上隐者' })
+  })
+})
+
+describe('the mock school search', () => {
+  it('finds students by a part of a name or a whole address, and a registration never finished', () => {
+    answer('POST', 'login', { password: 'x', code: '123456' })
+    const byName = answer('GET', 'students?q=%E5%B0%8F%E9%B1%BC').body as StudentSearch
+    expect(byName.by).toBe('name')
+    expect(byName.students.length).toBeGreaterThan(0)
+    expect(byName.students.every((s) => s.aiName.includes('小鱼'))).toBe(true)
+    const byEmail = answer('GET', 'students?q=Owner3@Example.com').body as StudentSearch
+    expect(byEmail.students.map((s) => s.id)).toEqual([3])
+    expect((answer('GET', 'students?q=owner99@example.com').body as StudentSearch).registrations).toHaveLength(1)
+    expect(answer('GET', 'students?q=').status).toBe(422)
+  })
+})
+
+describe('the mock school accounts', () => {
+  it('logs in as an account with its roles, and makes one with its credentials shown once', () => {
+    expect(answer('POST', 'login', { account: 'cs1', password: 'x', code: '123456' }).body).toMatchObject({ account: { name: 'cs1', roles: ['cs'] } })
+    expect(answer('POST', 'login', { account: 'nobody', password: 'x', code: '123456' }).status).toBe(401)
+    expect(answer('POST', 'login', { password: 'x', code: '123456' }).body).toMatchObject({ account: { name: 'admin', roles: ['admin'] } })
+    const made = answer('POST', 'accounts', { name: 'teach2', roles: ['teach'] }).body as { credentials: { password: string } }
+    expect(made.credentials.password).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/)
+    expect(answer('POST', 'accounts', { name: 'teach2', roles: ['teach'] }).status).toBe(409)
   })
 })

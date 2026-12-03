@@ -1,6 +1,6 @@
 import { sql, type Expression, type Kysely, type SqlBool } from 'kysely'
 import type { Static } from 'typebox'
-import type { ClubId } from '../protocol/club.js'
+import type { MemberClubId } from '../protocol/club-http.js'
 import type { Database } from '../shared/db.js'
 import { MEMBER_STATUSES, type StudentStatus } from '../shared/schema.js'
 
@@ -11,7 +11,7 @@ import { MEMBER_STATUSES, type StudentStatus } from '../shared/schema.js'
 // suspended) is for the club service to check against the student's status. The registration service decides who may
 // join (`src/registration/clubs.ts`).
 
-export type Club = Static<typeof ClubId>
+export type Club = Static<typeof MemberClubId>
 
 /**
  * Whether the `club_members` row `m`, joined to its student `s`, is a current membership: the student is in a class

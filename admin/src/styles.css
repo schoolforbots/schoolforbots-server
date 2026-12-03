@@ -3,7 +3,7 @@
 /* The admin pages are written with Tailwind in the components, after HyperUI's application components and its
    analytics dashboard template. What stays here: the theme (colours written out for the contrast test), the base
    rules, and the few things utility classes do not reach (the charts' SVG and readout, the red pen, the notice body
-   as the website shows it). Desktop only: the page keeps 1200px and scrolls sideways below that. */
+   as the website shows it). The pages fit a phone too: the frame folds the sidebar into a menu (Layout.tsx). */
 
 @theme {
   /* The system fonts admin dashboards use: Segoe UI or San Francisco for Latin letters and figures, and Microsoft
@@ -56,13 +56,129 @@
   --color-indigo-700: #4338ca;
   --color-blue-100: #dbeafe;
   --color-blue-700: #1d4ed8;
+  /* The hues of the stat tiles (ui.tsx tileClass): each a strong shade for the tile's top edge and its name, and a
+     pale wash behind it. The names are 4.5:1 or more on their wash. */
+  --color-hue-teal: #0f5f6b;
+  --color-hue-teal-wash: #e7f4f6;
+  --color-hue-sky: #0b5a8a;
+  --color-hue-sky-wash: #e8f3fb;
+  --color-hue-violet: #5b3aa8;
+  --color-hue-violet-wash: #f1edfb;
+  --color-hue-amber: #8a4a07;
+  --color-hue-amber-wash: #fdf3e3;
+  --color-hue-rose: #9f1d47;
+  --color-hue-rose-wash: #fceef2;
+  --color-hue-emerald: #0f6447;
+  --color-hue-emerald-wash: #e8f6ef;
+  /* Every other row of a table, a shade off white. */
+  --color-row-stripe: #f9fafb;
+  /* The lines of the charts (components/LineChart.tsx), in this order, and the grey of any line past the seventh: the
+     teal, then Tailwind's amber-500, emerald-500, sky-500, pink-500, violet-500 and orange-600. The green and red of the
+     pages never draw a line. Their axes and gridlines are the greys above. */
+  --color-chart-1: #167d8d;
+  --color-chart-2: #f59e0b;
+  --color-chart-3: #10b981;
+  --color-chart-4: #0ea5e9;
+  --color-chart-5: #ec4899;
+  --color-chart-6: #8b5cf6;
+  --color-chart-7: #ea580c;
+  --color-chart-other: #5c5c5c;
+  /* A small line under a number that went the wrong way (ui.tsx Sparkline). */
+  --color-chart-worse: #e11d48;
+
+  /* The axis words of a small line under a number (ui.tsx Sparkline), and a lesson's body as it is read (lesson/Parts.tsx). */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-lesson: 0.9375rem;
+  --text-lesson--line-height: 1.9;
+
+  /* The shadows: a card at rest and under the pointer (.lift), a card or tile under the pointer (.ui-card, .tile), a
+     chart's readout, and the accent bar on the left of what is chosen (a lesson in the queue, a table row under the
+     pointer). */
+  --shadow-lift: 0 1px 2px rgb(1 7 54 / 0.06);
+  --shadow-lift-hover: 0 12px 28px -8px rgb(1 7 54 / 0.22), 0 4px 10px -4px rgb(1 7 54 / 0.12);
+  --shadow-raised: 0 6px 18px -8px rgb(7 27 43 / 0.25);
+  --shadow-readout: 0 2px 8px rgb(0 0 0 / 0.08);
+  --shadow-chosen: inset 3px 0 0 var(--color-accent);
+}
+
+/* Motion: how long things take to move, and how they ease. Every animation and transition on the pages takes one of
+   these: a control answering the pointer (micro), a dialog, popover or menu coming and going (overlay; out quicker
+   than in), the side menu sliding (sheet), and the cards rising when a page opens (page). The overlays' animations are
+   the `animate-*` below, which components/ui/ puts on `data-[state=open]` and `data-[state=closed]`. For someone who
+   asked for less motion, the overlays only fade (their keyframes, at the end of this file). */
+@theme static {
+  --duration-micro: 150ms;
+  --duration-overlay-in: 200ms;
+  --duration-overlay-out: 150ms;
+  --duration-sheet: 250ms;
+  --duration-page: 240ms;
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-standard: ease-out;
+
+  --animate-overlay-in: overlay-in var(--duration-overlay-in) var(--ease-enter) both;
+  --animate-overlay-out: overlay-out var(--duration-overlay-out) var(--ease-exit) both;
+  --animate-dialog-in: dialog-in var(--duration-overlay-in) var(--ease-enter) both;
+  --animate-dialog-out: dialog-out var(--duration-overlay-out) var(--ease-exit) both;
+  --animate-popover-in: popover-in var(--duration-overlay-in) var(--ease-enter) both;
+  --animate-popover-out: popover-out var(--duration-overlay-out) var(--ease-exit) both;
+  --animate-sheet-in: sheet-in var(--duration-sheet) var(--ease-enter) both;
+  --animate-sheet-out: sheet-out var(--duration-overlay-out) var(--ease-exit) both;
+}
+
+/* shadcn/ui's names for the colours (components/ui/), each one of the palette above; the contrast test reads them
+   too. shadcn's own `--accent` (a hover fill) is not given: `accent` here is the teal, which shadcn calls `--primary`
+   and `--ring`. Only a light theme. */
+:root {
+  --background: var(--color-gray-50);
+  --foreground: var(--color-gray-900);
+  --card: var(--color-white);
+  --card-foreground: var(--color-gray-900);
+  --primary: var(--color-accent);
+  --primary-hover: var(--color-accent-dark);
+  --primary-foreground: var(--color-white);
+  --secondary: var(--color-gray-50);
+  --secondary-foreground: var(--color-gray-800);
+  --muted: var(--color-gray-100);
+  --muted-foreground: var(--color-gray-600);
+  --destructive: var(--color-red-700);
+  --border: var(--color-gray-200);
+  --input: var(--color-edge);
+  --ring: var(--color-accent);
+  /* A table's box is no taller than this; its rows scroll inside it under a head that stays (components/ui/table.tsx). */
+  --table-max-height: 70vh;
+  /* The columns of a few layouts, for `grid-cols-(--cols-*)`: a lesson and its margin notes (lesson/Parts.tsx), the
+     review page's queue and the lesson (Review.tsx), a broadcast's details (Broadcasts.tsx), a line of the weekly
+     review (Weekly.tsx). */
+  --cols-lesson-margin: minmax(0, 1fr) 15rem;
+  --cols-review: 18.75rem minmax(0, 1fr);
+  --cols-details: 8rem 1fr;
+  --cols-weekly-line: 7.5rem minmax(0, 1fr) auto;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 }
 
 @layer base {
   body {
-    min-width: 1200px;
-    background: var(--color-gray-50);
-    color: var(--color-gray-900);
+    background: var(--background);
+    color: var(--foreground);
     font-size: 16px;
     line-height: 1.6;
   }
@@ -96,22 +212,120 @@
 /* A card lifts under the pointer: a faint navy shadow, deeper while the pointer is on it, so the card being read
    stands out. The change is instant for those who ask for less motion. */
 .lift {
-  box-shadow: 0 1px 2px rgb(1 7 54 / 0.06);
+  box-shadow: var(--shadow-lift);
 }
 .lift:hover {
-  box-shadow:
-    0 12px 28px -8px rgb(1 7 54 / 0.22),
-    0 4px 10px -4px rgb(1 7 54 / 0.12);
+  box-shadow: var(--shadow-lift-hover);
 }
 @media (prefers-reduced-motion: no-preference) {
   .lift {
-    transition: box-shadow 150ms ease-out;
+    transition: box-shadow var(--duration-micro) var(--ease-standard);
   }
 }
 
-/* HyperUI's tables: a thick line under the header (ui.tsx TABLE). */
-.ui-table > thead {
-  border-bottom: 2px solid var(--color-gray-200);
+/* The tables (components/ui/table.tsx): a tinted head on a firm line, rows striped and lit under the pointer (an accent
+   edge on their first cell), so a long row is followed across without slipping to the next. A table with a caption
+   sits in a box of its own, and its caption is a title with a mark, so two tables in one card are told apart at a
+   glance. In its box the head stays at the top while the rows scroll, and the first column, which names the row, stays
+   at the left while the columns scroll: both are painted with their row's colour, so nothing shows through them. */
+.ui-table > thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-gray-50);
+  /* The firm line under the head, drawn on the cells so it stays with them. */
+  box-shadow: inset 0 -2px 0 var(--color-gray-300);
+  font-weight: 600;
+  color: var(--color-gray-800);
+}
+.ui-table > thead th:first-child {
+  left: 0;
+  z-index: 3;
+}
+.ui-table > tbody > tr {
+  background: var(--card);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-table > tbody > tr {
+    transition: background-color var(--duration-micro) var(--ease-standard);
+  }
+}
+.ui-table > tbody > tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: inherit;
+}
+.ui-table:not(.ui-table-plain) > tbody > tr:nth-child(even) {
+  background: var(--color-row-stripe);
+}
+.ui-table > tbody > tr:hover {
+  background: color-mix(in srgb, var(--color-accent-soft) 35%, var(--card));
+}
+/* A line that was stopped: pale red, whatever its stripe. */
+.ui-table > tbody > tr.row-blocked {
+  background: var(--color-red-50);
+}
+.ui-table > tbody > tr:hover > :first-child {
+  box-shadow: var(--shadow-chosen);
+}
+.table-box {
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
+}
+.ui-table-scroll {
+  max-height: var(--table-max-height);
+}
+.table-box > .ui-table > caption {
+  padding: 0.625rem 0.75rem 0;
+  margin: 0;
+}
+/* A caption stays a caption (above its table, not between the head and the rows): its mark is an inline dot. */
+.table-caption::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.5rem;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  vertical-align: 0.1em;
+}
+
+/* A card's head: a pale wash of the accent behind its title. */
+.card-head {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent-soft) 45%, var(--card)), var(--card) 75%);
+}
+
+/* Cards and tiles rise into place when a page opens, and lift a little under the pointer; nothing moves for someone
+   who asked for less motion. */
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.card-in,
+.tile {
+  animation: card-in var(--duration-page) var(--ease-standard) both;
+}
+.ui-card:hover,
+.tile:hover {
+  box-shadow: var(--shadow-raised);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-in,
+  .tile {
+    animation: none;
+  }
+  .ui-button,
+  .ui-table > tbody > tr {
+    transition: none;
+  }
 }
 
 /* Out of sight, still read out: a live region with nothing to say yet. */
@@ -132,10 +346,16 @@
   color: var(--color-red-pen);
 }
 
+/* The curves two a row, one a row below a laptop's width: a chart needs room to be read. */
 .charts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+@media (min-width: 1280px) {
+  .charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 /* While another range is read, the lines of the one shown fade; the words keep their full contrast. */
 .stale .chart-line {
@@ -183,8 +403,8 @@
   padding: 8px 10px;
   border: 1px solid var(--color-gray-300);
   border-radius: var(--radius-lg);
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  background: var(--card);
+  box-shadow: var(--shadow-readout);
   font-size: 13px;
   pointer-events: none;
 }
@@ -219,20 +439,9 @@
   padding-top: 4px;
   border-top: 1px solid var(--color-gray-200);
 }
+/* A chart's numbers, read instead of its lines: a shorter box than other tables, so the chart's card keeps its size. */
 .chart-table {
-  max-height: 248px;
-  margin-bottom: 8px;
-  overflow: auto;
-  font-variant-numeric: tabular-nums;
-}
-.chart-table th,
-.chart-table td {
-  white-space: nowrap;
-}
-.chart-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  --table-max-height: 15.5rem;
 }
 
 /* The red pen: wavy red lines under the words and red notes in the margin, in the page's own font. */
@@ -272,45 +481,6 @@
 .date-input {
   width: auto;
 }
-/* Tables of numbers (the weekly review, a student's messages and record): the caption names the table, hairlines
-   between rows, numbers on the right in figures of one width. */
-.numbers {
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-.numbers caption {
-  margin-bottom: 6px;
-  font-weight: 600;
-  text-align: left;
-}
-.numbers th,
-.numbers td {
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--color-gray-200);
-  text-align: left;
-  vertical-align: top;
-}
-.numbers th:first-child,
-.numbers td:first-child {
-  padding-left: 0;
-}
-.numbers thead th {
-  border-bottom-color: var(--color-gray-300);
-  color: var(--color-gray-600);
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.numbers tbody th {
-  font-weight: 400;
-}
-.numbers .num {
-  text-align: right;
-  white-space: nowrap;
-}
-.numbers.wide {
-  width: 100%;
-}
 .notice-body {
   overflow-wrap: anywhere;
 }
@@ -332,3 +502,210 @@
   list-style: disc;
 }
 
+
+/* A stat tile: its hue along the top and washed behind it, fading to white, and its name in the hue. */
+.tile {
+  border-top: 4px solid var(--tile);
+  background: linear-gradient(180deg, var(--tile-wash), var(--card) 70%);
+}
+.tile .tile-label {
+  color: var(--tile);
+}
+.tile-teal { --tile: var(--color-hue-teal); --tile-wash: var(--color-hue-teal-wash); }
+.tile-sky { --tile: var(--color-hue-sky); --tile-wash: var(--color-hue-sky-wash); }
+.tile-violet { --tile: var(--color-hue-violet); --tile-wash: var(--color-hue-violet-wash); }
+.tile-amber { --tile: var(--color-hue-amber); --tile-wash: var(--color-hue-amber-wash); }
+.tile-rose { --tile: var(--color-hue-rose); --tile-wash: var(--color-hue-rose-wash); }
+.tile-emerald { --tile: var(--color-hue-emerald); --tile-wash: var(--color-hue-emerald-wash); }
+
+/* A section's heading on a page: a short bar of the accent before it. */
+main section > h2.text-xl,
+main section > div > h2.text-xl {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+main section > h2.text-xl::before,
+main section > div > h2.text-xl::before {
+  content: '';
+  width: 4px;
+  height: 1.1em;
+  border-radius: 2px;
+  background: var(--color-accent);
+  flex: none;
+}
+
+/* A readout with no day to show keeps the size of the hidden, rather than its own width beside the chart's edge. */
+.chart-readout.visually-hidden {
+  min-width: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+}
+
+/* A wide table keeps its least width (components/Tables.tsx) on a screen wide enough for one, and scrolls in its box. */
+@media (min-width: 768px) {
+  .ui-table-wide {
+    min-width: var(--table-min, 32rem);
+  }
+}
+
+/* On a phone: each row a card, each cell on a line of its own with its column's name before it, the head hidden
+   (it is still read out from the cells' names). */
+@media (max-width: 767px) {
+  .table-box:has(> .ui-table-stack) {
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+  /* Cards do not scroll: nothing in them stays put. */
+  .ui-table-stack > thead th,
+  .ui-table-stack > tbody > tr > :first-child {
+    position: static;
+  }
+  .ui-table-stack,
+  .ui-table-stack > tbody,
+  .ui-table-stack > tbody > tr,
+  .ui-table-stack > tbody > tr > td,
+  .ui-table-stack > tbody > tr > th {
+    display: block;
+    width: 100%;
+  }
+  .ui-table-stack > caption {
+    display: block;
+    padding: 0 0 0.5rem;
+  }
+  .ui-table-stack > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ui-table-stack > tbody {
+    border: 0;
+  }
+  .ui-table-stack > tbody > tr {
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.25rem;
+    border: 1px solid var(--color-gray-200);
+    border-left: 3px solid var(--color-accent-soft);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+  }
+  .ui-table.ui-table-stack:not(.ui-table-plain) > tbody > tr:nth-child(even) {
+    background: var(--card);
+  }
+  .ui-table-stack > tbody > tr:hover > :first-child {
+    box-shadow: none;
+  }
+  .ui-table-stack > tbody > tr > td,
+  .ui-table-stack > tbody > tr > th {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.375rem 0.75rem;
+    text-align: right;
+    white-space: normal;
+    min-width: 0;
+  }
+  .ui-table-stack > tbody > tr > [data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    max-width: 45%;
+    text-align: left;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-gray-600);
+  }
+  .ui-table-stack > tbody > tr > [data-label='']::before {
+    content: none;
+  }
+  /* A cell with nothing to say (a button column) keeps its buttons to the right. */
+  .ui-table-stack > tbody > tr > [data-label=''] {
+    justify-content: flex-end;
+  }
+}
+
+/* The overlays' ways in and out (the `animate-*` of the motion tokens at the top). Kept out of `@theme`, which would
+   put them after the ones for less motion below, and so over them. */
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes overlay-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes popover-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes sheet-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+/* Less motion: the overlays come and go by fading only, nothing slides or grows. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes dialog-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes popover-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes popover-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes sheet-out {
+    to {
+      opacity: 0;
+    }
+  }
+}

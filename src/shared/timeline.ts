@@ -1,4 +1,4 @@
-import type { SchoolConfig } from '../shared/config.js'
+import type { SchoolConfig } from './config.js'
 
 export type StepName =
   | 'doors'

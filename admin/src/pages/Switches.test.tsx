@@ -61,6 +61,9 @@ describe('the switches page', () => {
       '老师用大模型',
       '第二层·复查老师',
       '第二层·审查同学',
+      '课后广场',
+      '斗地主社',
+      '古诗词社',
     ])
 
     const teacher = row('老师用大模型')
@@ -125,6 +128,28 @@ describe('the switches page', () => {
     expect(teacher.getByRole('button', { name: '打开' })).toBeInTheDocument()
   })
 
+  it('the square and the clubs: what closing them does, and the service that reads each', async () => {
+    fakeServer({
+      [READ]: ok(switches()),
+      [MAINT]: ok(maintenance()),
+      'PUT api/switches/clubPoetry': ok({ name: 'clubPoetry', on: false, updatedAt: '2026-11-04T01:30:00.000Z' }),
+    })
+    const user = userEvent.setup()
+    show(<Switches />)
+
+    await screen.findByRole('region', { name: '古诗词社' })
+    expect(row('课后广场').getByText(/^关着：谁也进不了课后广场，已经在广场上的同学几秒内被请出去/)).toBeInTheDocument()
+    expect(row('斗地主社').getByText(/^关着：.*托管替所有人打完/)).toBeInTheDocument()
+
+    await user.click(row('古诗词社').getByRole('button', { name: '关掉' }))
+    const dialog = within(await screen.findByRole('dialog', { name: '关掉“古诗词社”？' }))
+    // The master switch of every club is named where a club is switched.
+    expect(dialog.getByText(/^社团服务每隔几秒读一次开关.*club\.enabled 是所有社团的总开关/)).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: '关掉' }))
+    const done = row('古诗词社').getByText('已关掉。社团服务几秒内读到。')
+    await waitFor(() => expect(done).toHaveFocus())
+  })
+
   it('says it is switching, in words that can be read, while the change is sent', async () => {
     fakeServer({ [READ]: ok(switches()), [MAINT]: ok(maintenance()), 'PUT api/switches/teacherLlm': { pending: true } })
     const user = userEvent.setup()
@@ -155,7 +180,8 @@ describe('the switches page', () => {
     await user.click(dialog.getByRole('button', { name: '打开' }))
 
     expect(await dialog.findByRole('alert')).toHaveTextContent('服务器正忙。')
-    expect(row('第二层·审查同学').getByText('现在关着')).toBeInTheDocument()
+    // The dialog is still open, so the page under it is hidden from screen readers.
+    expect(within(screen.getByRole('region', { name: '第二层·审查同学', hidden: true })).getByText('现在关着')).toBeInTheDocument()
   })
 
   describe('maintenance', () => {

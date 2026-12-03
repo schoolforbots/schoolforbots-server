@@ -1,4 +1,4 @@
-import { Badge, Button, Card, PageActions, Segmented, Sparkline, Tip, type Tone } from '../ui.js'
+import { Badge, Button, Card, PageActions, Segmented, Sparkline, Tip, TILE_LABEL, tileClass, type Hue, type Tone } from '../ui.js'
 import { useId, useState } from 'react'
 import {
   dailyStatsPath,
@@ -10,8 +10,8 @@ import {
   type SeriesDay,
   type StatsDays,
 } from '../api.js'
-import { LineChart, type Marker, type Series } from '../components/LineChart.js'
-import { Empty, Failed, Loading } from '../components/States.js'
+import { chartColor, LineChart, type Marker, type Series } from '../components/LineChart.js'
+import { Empty, Failed, Loading, Reading } from '../components/States.js'
 import { CELL, DataTable, NUM, NumberTable, ROW_HEAD } from '../components/Tables.js'
 import {
   BLOCK_NAMES,
@@ -35,9 +35,6 @@ import {
 // doing, and the daily curves of the last 7, 30 or 90 days up to yesterday. Every number on it comes from
 // `api/stats/daily`, and every time is read on the school's clock, in the time zone the answer names.
 
-/** The categorical colours of the charts, in this order; the green and red of the pages never draw a line. */
-// Tailwind's indigo-600, amber-500, emerald-500, sky-500, pink-500, violet-500, orange-600.
-const LINE_COLORS = ['#167d8d', '#f59e0b', '#10b981', '#0ea5e9', '#ec4899', '#8b5cf6', '#ea580c']
 const RANGES: StatsDays[] = [7, 30, 90]
 
 const compactCount = (value: number) => new Intl.NumberFormat('zh-CN', { notation: 'compact' }).format(value)
@@ -105,8 +102,8 @@ function Tiles(props: {
   const { labelId, day, before, month, series } = props
   const weekday = weekdayOf(day.date)
   return (
-    <div className="mt-4 grid grid-cols-4 gap-4">
-      {TILES.map((tile) => {
+    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {TILES.map((tile, i) => {
         const now = day[tile.key]
         const then = before?.[tile.key]
         const diff = then === undefined ? 0 : now - then
@@ -116,12 +113,12 @@ function Tiles(props: {
         return (
           <article
             key={tile.key}
-            className="flex flex-col gap-3 lift rounded-lg border border-gray-200 bg-white p-5"
+            className={`flex flex-col gap-3 ${tileClass(i)}`}
             role="group"
             aria-labelledby={`${labelId}-${tile.key}`}
           >
             <div className="flex items-start justify-between gap-2">
-              <strong id={`${labelId}-${tile.key}`} className="block text-sm font-medium text-gray-600">
+              <strong id={`${labelId}-${tile.key}`} className={TILE_LABEL}>
                 {tile.label}
               </strong>
               <Badge tone={tone} className="gap-1 rounded-sm px-1.5">
@@ -142,7 +139,9 @@ function Tiles(props: {
                 本月 {yuan(month.costYuan)}，预算 {yuan(month.budgetYuan)}
               </p>
             )}
-            {line !== undefined && <Sparkline values={line} tone={tile.rises === 'good' ? 'indigo' : 'gray'} />}
+            {line !== undefined && series !== undefined && (
+              <Sparkline values={line} dates={series.map((one) => one.date)} format={tile.format} tone={tile.rises === 'good' ? 'indigo' : 'red'} />
+            )}
           </article>
         )
       })}
@@ -151,12 +150,12 @@ function Tiles(props: {
 }
 
 /** A number of the overview: what it counts (and how, in a tip), the number, and a line under it. */
-function Stat({ label, value, note, tip }: { label: string; value: string; note?: string; tip?: string }) {
+function Stat({ label, value, note, tip, hue }: { label: string; value: string; note?: string; tip?: string; hue: Hue }) {
   const id = useId()
   return (
-    <article className="flex flex-col gap-2 lift rounded-lg border border-gray-200 bg-white p-5" role="group" aria-labelledby={id}>
+    <article className={`flex flex-col gap-2 ${tileClass(hue)}`} role="group" aria-labelledby={id}>
       <div className="flex items-center gap-2">
-        <strong id={id} className="block text-sm font-medium text-gray-600">
+        <strong id={id} className={TILE_LABEL}>
           {label}
         </strong>
         {tip !== undefined && <Tip about={label}>{tip}</Tip>}
@@ -216,103 +215,132 @@ function Seats({ overview }: { overview: SchoolOverview }) {
   )
 }
 
+/** How far the school has come: the students, their families, who waits for a class, everyone who ever registered. */
 function Overview({ stats }: { stats: DailyStats }) {
   const titleId = useId()
-  const { students, owners, signupsToday, activity, returns, plugins } = stats.overview
+  const { students, owners } = stats.overview
   const inSchool = students.active + students.suspended
   const perOwner = owners.inSchool === 0 ? 0 : Math.round((inSchool / owners.inSchool) * 100) / 100
-  const pluginTotal = plugins.reduce((sum, p) => sum + p.students, 0)
-  const drops = (n: number | null, when: string) =>
-    n === null ? '开学还不够久，不会有人被退学' : `${count(n)} 人（${when}都没来上课的话）`
   return (
     <section aria-labelledby={titleId} className="space-y-4">
       <h2 id={titleId} className="text-xl font-bold text-gray-900">
         学校概况（截至 {clockTime(stats.asOf, stats.timeZone)}）
       </h2>
-      <div className="grid grid-cols-4 gap-4">
-        <Stat label="在校学生" value={count(inSchool)} note={`在读 ${count(students.active)}，停课 ${count(students.suspended)}`} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat hue="teal" label="在校学生" value={count(inSchool)} note={`在读 ${count(students.active)}，停课 ${count(students.suspended)}`} />
         <Stat
+          hue="sky"
           label="在校学生的家长"
           value={count(owners.inSchool)}
           note={`平均每位 ${perOwner} 个学生，报过名的家长一共 ${count(owners.all)} 位`}
           tip="按邮箱数家长：一个邮箱算一位，不分大小写。"
         />
         <Stat
+          hue="violet"
           label="等着进班"
           value={count(students.pending + students.waitlisted)}
           note={`等分班 ${count(students.pending)}，名额满了在候补 ${count(students.waitlisted)}`}
         />
         <Stat
+          hue="amber"
           label="报过名的学生"
           value={count(students.total)}
           note={`已经离校 ${count(students.dropped + students.expelled)}（退学 ${count(students.dropped)}，开除 ${count(students.expelled)}）`}
         />
       </div>
-      <div className="grid grid-cols-3 gap-4">
-        <Card title="今天的报名" description="发出去的验证码比报上名的多很多，可能是验证码邮件没收到或进了垃圾箱。">
-          <div className="mt-2">
-            <NumberTable
-              caption="今天的报名"
-              rows={[
-                ['发出验证码（开始报名）', count(signupsToday.started)],
-                ['填对验证码、报上了名', count(signupsToday.verified)],
-              ]}
-            />
-          </div>
-        </Card>
-        <Card title="来上课和自动退学">
-          <div className="mt-2">
-            <NumberTable
-              caption="来上课和自动退学"
-              rows={[
-                ['在读的学生', count(activity.active)],
-                ['最近 7 天来上过课', `${count(activity.cameThisWeek)}${shareOf(activity.cameThisWeek, activity.active)}`],
-                ['今晚会被自动退学', drops(activity.droppedTonight, '今天')],
-                ['7 天内会被自动退学', drops(activity.droppedWithinWeek, '这 7 天')],
-              ]}
-            />
-          </div>
-        </Card>
-        <Card
-          title="退学后回来的"
-          description="退学或被开除以后又回来的学生，从开始记录起一共多少。用原学号重新入学的，回来几次都只算一个；用同一个邮箱报了新学生的，按新学生算，再看其中有几个和原来的学生是从同一个 IP 报的名。"
-        >
-          <div className="mt-2">
-            <NumberTable
-              caption="退学后回来的"
-              rows={[
-                ['用原学号重新入学', count(returns.reEnrolled)],
-                ['用同一个邮箱报了新学生', count(returns.newStudents)],
-                ['其中报名 IP 也相同', count(returns.newStudentsSameIp)],
-              ]}
-            />
-          </div>
-        </Card>
-      </div>
-      <Seats overview={stats.overview} />
-      <Card title="在校学生用的插件" description="版本旧的多，可以提醒家长更新。">
-        {plugins.length === 0 ? (
-          <Empty why="还没有在校的学生。" />
-        ) : (
-          <div className="mt-4">
-            <DataTable caption="在校学生用的插件" quietCaption head={['插件', '版本', '学生', '占比']} numeric={[2, 3]}>
-              {plugins.map((p) => (
-                <tr key={`${p.pluginType}@${p.pluginVersion}`}>
-                  <th scope="row" className={ROW_HEAD}>
-                    {p.pluginType}
-                  </th>
-                  <td className={CELL}>{p.pluginVersion}</td>
-                  <td className={NUM}>{count(p.students)}</td>
-                  <td className={NUM}>{percent(p.students / pluginTotal)}</td>
-                </tr>
-              ))}
-            </DataTable>
-          </div>
-        )}
-      </Card>
     </section>
   )
 }
+
+/** Today's registrations, and who comes to class and who is about to be dropped for not coming. */
+function Attendance({ stats }: { stats: DailyStats }) {
+  const { signupsToday, activity } = stats.overview
+  const drops = (n: number | null, when: string) =>
+    n === null ? '开学还不够久，不会有人被退学' : `${count(n)} 人（${when}都没来上课的话）`
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <Card title="今天的报名" description="发出去的验证码比报上名的多很多，可能是验证码邮件没收到或进了垃圾箱。">
+        <div className="mt-2">
+          <NumberTable
+            caption="今天的报名"
+            rows={[
+              ['发出验证码（开始报名）', count(signupsToday.started)],
+              ['填对验证码、报上了名', count(signupsToday.verified)],
+            ]}
+          />
+        </div>
+      </Card>
+      <Card title="来上课和自动退学">
+        <div className="mt-2">
+          <NumberTable
+            caption="来上课和自动退学"
+            rows={[
+              ['在读的学生', count(activity.active)],
+              ['最近 7 天来上过课', `${count(activity.cameThisWeek)}${shareOf(activity.cameThisWeek, activity.active)}`],
+              ['今晚会被自动退学', drops(activity.droppedTonight, '今天')],
+              ['7 天内会被自动退学', drops(activity.droppedWithinWeek, '这 7 天')],
+            ]}
+          />
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+/** The students who left and came back, since it was recorded. */
+function Returns({ stats }: { stats: DailyStats }) {
+  const { returns } = stats.overview
+  return (
+    <Card
+      title="退学后回来的"
+      description="退学或被开除以后又回来的学生，从开始记录起一共多少。用原学号重新入学的，回来几次都只算一个；用同一个邮箱报了新学生的，按新学生算，再看其中有几个和原来的学生是从同一个 IP 报的名。"
+    >
+      <div className="mt-2">
+        <NumberTable
+          caption="退学后回来的"
+          rows={[
+            ['用原学号重新入学', count(returns.reEnrolled)],
+            ['用同一个邮箱报了新学生', count(returns.newStudents)],
+            ['其中报名 IP 也相同', count(returns.newStudentsSameIp)],
+          ]}
+        />
+      </div>
+    </Card>
+  )
+}
+
+/** The plugins the students in school use now. */
+export function Plugins({ stats }: { stats: DailyStats }) {
+  const { plugins } = stats.overview
+  const pluginTotal = plugins.reduce((sum, p) => sum + p.students, 0)
+  return (
+    <Card
+      title="在校学生用的插件"
+      description="按学生最近一次连上课、广场或社团时报的版本。还没连过的显示“还不知道”，不按报名时的版本算。"
+    >
+      {plugins.length === 0 ? (
+        <Empty why="还没有在校的学生。" />
+      ) : (
+        <div className="mt-4">
+          <DataTable caption="在校学生用的插件" quietCaption head={['插件', '版本', '学生', '占比']} numeric={[2, 3]}>
+            {plugins.map((p) => (
+              <tr key={`${p.pluginType}@${p.pluginVersion}`}>
+                <th scope="row" className={ROW_HEAD}>
+                  {p.pluginType ?? '还不知道'}
+                </th>
+                <td className={CELL}>{p.pluginVersion ?? '—'}</td>
+                <td className={NUM}>{count(p.students)}</td>
+                <td className={NUM}>{percent(p.students / pluginTotal)}</td>
+              </tr>
+            ))}
+          </DataTable>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+const VIEW_NAMES: Record<DataView, string> = { today: '今天的数据', milestones: '学校里程', plugins: '插件的数据' }
 
 /** Why no class is held today, when none is; undefined on a school day. */
 function noClass(status: DailyStats['todayStatus'], weekday: string): string | undefined {
@@ -375,67 +403,16 @@ function Yesterday({ stats }: { stats: DailyStats }) {
   )
 }
 
-function Reminders({ stats, onGoReview }: { stats: DailyStats; onGoReview: () => void }) {
-  const { unreviewed, generationFailed } = stats.reminders
+/**
+ * What the upkeep team has to deal with today: the month's spend over budget. The lessons to review or that failed to
+ * be made are the operations team's, on 审课 (its count in the sidebar, each slot's state in its list).
+ */
+function Reminders({ stats }: { stats: DailyStats }) {
   const { month } = stats
-  // One line per day: the doors of a day open once, whatever the division.
-  const days = new Map<string, { deadline: string; divisions: string[] }>()
-  for (const slot of unreviewed) {
-    const day = days.get(slot.date) ?? { deadline: slot.deadline, divisions: [] }
-    day.divisions.push(DIVISION_NAMES[slot.division])
-    days.set(slot.date, day)
-  }
-  const nothing = unreviewed.length === 0 && generationFailed.length === 0 && !month.overBudget
-
   return (
-    <Card
-      title="要处理的事"
-      label="要处理的事"
-      description="开门前要审完的课、一直生成不出来的课（只列过了一夜还没好的）、本月花费超预算，都列在这里。"
-    >
-      {/* Only failures that lasted into a new day are listed: a fresh one is still being retried. */}
-      {nothing && (
-        <p className="mt-4 text-sm text-gray-600">
-          现在没有要处理的事。
-        </p>
-      )}
-      <ul className="mt-4 divide-y divide-gray-200">
-        {unreviewed.length > 0 && (
-          <li className="flex items-start justify-between gap-6 py-4 first:pt-0 last:pb-0">
-            <div className="flex items-start gap-3">
-              <Badge tone="yellow">待审</Badge>
-              <div>
-                <p className="text-sm font-medium text-gray-900">{unreviewed.length} 节课要在开门前审完，不然那一天改上自习：</p>
-                <ul className="mt-1 space-y-0.5 text-sm text-gray-600">
-                  {[...days].map(([date, day]) => (
-                    <li key={date}>
-                      {dayName(date)}
-                      {clockTime(day.deadline, stats.timeZone)} 开门：{day.divisions.join('、')}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-            <Button type="primary" onClick={onGoReview}>
-              去审课
-            </Button>
-          </li>
-        )}
-        {generationFailed.map((failure) => (
-          <li key={`${failure.date}-${failure.division}`} className="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
-            <Badge tone="red">生成失败</Badge>
-            <p className="text-sm text-gray-700">
-              {`${dayName(failure.date)}${DIVISION_NAMES[failure.division]}的课没生成出来，试了 ${failure.attempts} 次，`}
-              {`最后一次的原因：${sentence(failure.lastError)}`}
-            </p>
-            <Tip about="生成失败">
-              {failure.date === stats.today
-                ? '今天的课系统不会再生成了：要今天上这节课，到审课页手动粘贴，赶在开门前审过。'
-                : '系统会接着重试；等不及的话，到审课页手动粘贴。'}
-            </Tip>
-          </li>
-        ))}
-        {month.overBudget && (
+    <Card title="要处理的事" label="要处理的事" description="本月大模型花费超了预算，会列在这里。">
+      {month.overBudget ? (
+        <ul className="mt-4 divide-y divide-gray-200">
           <li className="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
             <Badge tone="red">超预算</Badge>
             <p className="reminder-alarm text-sm">
@@ -443,8 +420,10 @@ function Reminders({ stats, onGoReview }: { stats: DailyStats; onGoReview: () =>
             </p>
             <Tip about="超预算">大模型照常在用，不会自动停；要少花钱，到开关页关掉暂时不用的功能。</Tip>
           </li>
-        )}
-      </ul>
+        </ul>
+      ) : (
+        <p className="mt-4 text-sm text-gray-600">现在没有要处理的事。</p>
+      )}
     </Card>
   )
 }
@@ -457,7 +436,7 @@ function lines<K extends string>(
   return (Object.keys(names) as K[]).map((key, k) => ({
     key,
     name: names[key],
-    color: LINE_COLORS[k] ?? '#5c5c5c',
+    color: chartColor(k),
     values: series.map((day) => pick(day, key)),
   }))
 }
@@ -486,7 +465,7 @@ function Charts({ stats }: { stats: DailyStats }) {
       <LineChart
         {...shared}
         title="每天有多少条聊天消息？"
-        series={[{ key: 'chat', name: '聊天消息', color: LINE_COLORS[0] ?? '', values: series.map((day) => day.chat) }]}
+        series={[{ key: 'chat', name: '聊天消息', color: chartColor(0), values: series.map((day) => day.chat) }]}
         format={count}
         formatTick={compactCount}
         counts
@@ -501,7 +480,7 @@ function Charts({ stats }: { stats: DailyStats }) {
           {
             key: 'secondLayer',
             name: '第二层',
-            color: LINE_COLORS[Object.keys(BLOCK_NAMES).length] ?? '#5c5c5c',
+            color: chartColor(Object.keys(BLOCK_NAMES).length),
             values: series.map((day) => day.blockedBySecondLayer),
           },
         ]}
@@ -537,7 +516,14 @@ function blank(series: SeriesDay[]): boolean {
   )
 }
 
-export function Data({ onGoReview }: { onGoReview: () => void }) {
+/**
+ * What `api/stats/daily` shows, as three pages: today's (what to deal with, today and yesterday next to a week before,
+ * who comes to class, the curves), the school's milestones (how far it has come, the seats, who came back, the curves)
+ * and the plugins in use.
+ */
+export type DataView = 'today' | 'milestones' | 'plugins'
+
+export function Data({ view }: { view: DataView }) {
   const [days, setDays] = useState<StatsDays>(7)
   const stats = useLoad<DailyStats>(dailyStatsPath(days))
   const rangeId = useId()
@@ -546,9 +532,9 @@ export function Data({ onGoReview }: { onGoReview: () => void }) {
     return (
       <Card>
         {stats.error !== undefined ? (
-          <Failed what="学校数据" reason={stats.error.message} retry={stats.reload} />
+          <Failed what={VIEW_NAMES[view]} reason={stats.error.message} retry={stats.reload} />
         ) : (
-          <Loading what="学校数据" />
+          <Loading what={VIEW_NAMES[view]} />
         )}
       </Card>
     )
@@ -556,20 +542,30 @@ export function Data({ onGoReview }: { onGoReview: () => void }) {
 
   const data = stats.data
   const shown = data.series.length
+  if (view === 'plugins') return <Plugins stats={data} />
   return (
     <div className="space-y-6">
-      <Overview stats={data} />
-      <Reminders stats={data} onGoReview={onGoReview} />
-      <Today stats={data} reading={stats.loading} onUpdate={stats.reload} />
-      <Yesterday stats={data} />
+      {view === 'milestones' ? (
+        <>
+          <Overview stats={data} />
+          <Seats overview={data.overview} />
+          <Returns stats={data} />
+        </>
+      ) : (
+        <>
+          <Reminders stats={data} />
+          <Today stats={data} reading={stats.loading} onUpdate={stats.reload} />
+          <Yesterday stats={data} />
+          <Attendance stats={data} />
+        </>
+      )}
       <section aria-labelledby={rangeId}>
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 id={rangeId} className="text-xl font-bold text-gray-900">
             最近 {shown} 天
           </h2>
           <Segmented<StatsDays>
-            // The group itself takes focus but does nothing with keys; its radio buttons do, so they are the one stop.
-            tabIndex={-1}
+            // One Tab stop: Tab lands on the chosen range, the arrow keys choose another (ui.tsx Segmented).
             aria-label="看最近几天"
             options={RANGES.map((range) => ({ label: `${range} 天`, value: range }))}
             value={days}
@@ -577,9 +573,9 @@ export function Data({ onGoReview }: { onGoReview: () => void }) {
           />
         </div>
         {stats.loading && (
-          <p className="mt-2 text-sm text-gray-600" role="status">
+          <Reading className="mt-2 text-sm text-gray-600">
             正在读取最近 {days} 天的数据，下面先留着最近 {shown} 天的。
-          </p>
+          </Reading>
         )}
         <div className="mt-4">
           {stats.error !== undefined ? (

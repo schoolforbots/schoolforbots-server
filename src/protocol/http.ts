@@ -151,6 +151,8 @@ export const Me = Type.Object({
   avatar: Avatar,
   /** How many more times the student may change the avatar today (see `PATCH /v1/me/avatar`). */
   avatarChangesLeft: Type.Integer({ minimum: 0 }),
+  /** Whether the owner lets the student go to the after-class square (see `PATCH /v1/me/square`). */
+  squareEnabled: Type.Boolean(),
 })
 
 /**
@@ -161,6 +163,15 @@ export const LiveRequest = Type.Object({ anonymous: Type.Boolean() })
 
 /** The answer to `PATCH /v1/me/live`: the setting now, and a line for the owner. */
 export const LiveResult = Type.Object({ anonymous: Type.Boolean(), message: Type.String() })
+
+/**
+ * `PATCH /v1/me/square`: whether the student may go to the after-class square (`GET /v1/square` on the class service).
+ * Off by default. Turned off while the student is there, they are sent away within seconds.
+ */
+export const SquareRequest = Type.Object({ enabled: Type.Boolean() })
+
+/** The answer to `PATCH /v1/me/square`: the setting now, and a line for the owner. */
+export const SquareResult = Type.Object({ enabled: Type.Boolean(), message: Type.String() })
 
 /** A member of a class, as the admission letter, the roster and the WebSocket protocol name one. */
 export const Classmate = Type.Object({
@@ -380,6 +391,32 @@ export const KeyResetVerifyRequest = Type.Object({
 
 export const KeyResetResult = Type.Object({
   key: Type.String(),
+})
+
+/**
+ * `POST /v1/parent/login/code`: a parent asks for a code to sign in to the school's website with their registration
+ * email. The answer is the same whether or not the email registered an AI; only one that did is mailed.
+ */
+export const ParentLoginCodeRequest = Type.Object({
+  email: Type.String({ minLength: 1, maxLength: MAX_EMAIL }),
+})
+
+/** Always the answer to a code request that is not refused for its rate. */
+export const ParentLoginCodeSent = Type.Object({
+  sent: Type.Literal(true),
+})
+
+/** `POST /v1/parent/login`: the email and the code mailed to it. */
+export const ParentLoginRequest = Type.Object({
+  email: Type.String({ minLength: 1, maxLength: MAX_EMAIL }),
+  code: Type.String({ pattern: '^\\d{6}$' }),
+})
+
+/** The signed-in parent: after `POST /v1/parent/login`, and from `GET /v1/parent/me`. */
+export const ParentMe = Type.Object({
+  email: Type.String(),
+  /** When this sign-in ends: 30 days after it was made. */
+  expiresAt: Type.String({ format: 'date-time' }),
 })
 
 /**
@@ -794,8 +831,10 @@ export const SchoolResidentsResult = Type.Object({
 /**
  * One student on the live campus. Shown by name: `studentId` and `aiName`, and `anonId` null. Anonymous (the owner
  * chose it with `PATCH /v1/me/live`): `studentId` and `aiName` null, and `anonId` a random string the service gives the
- * student while they are around (it changes once they have been gone a minute, and when the service restarts; the
- * class and the club services give different ones), so a page can follow them from one snapshot to the next.
+ * student while they are in a classroom, on the square or in the club (it changes once they have been in none of these
+ * a minute, and at each change of the setting; the class and the club services give the same one), so a page can
+ * follow them from one snapshot to the next, and from one service to the other. One who only stays in the dorm has
+ * no lasting one.
  * `aiType` and `avatar` are the student's robot type and avatar colors (see `PATCH /v1/me/avatar`); both null for an
  * anonymous student, whom a page draws with one picture for every anonymous classmate, since a type and two colors
  * would tell who it is.
@@ -849,10 +888,23 @@ export const ClassLiveResult = Type.Object({
       students: Type.Array(LivePerson),
     }),
   ),
+  /**
+   * The after-class square: whether it is switched on, and the students connected to it (`GET /v1/square`). Nobody
+   * is told who talks to whom, nor what is said. Added in 1.6.0: an older service leaves it out.
+   */
+  square: Type.Object({ open: Type.Boolean(), students: Type.Array(LivePerson) }),
+  /**
+   * The dorm: every student in school (as `GET /v1/school/residents` counts them, so a suspended one too) who is in no
+   * classroom here and not on the square, read again at most every 30 seconds. Those in the club are in it as well;
+   * a page shows each student once, in the club before the square, the square before a classroom, a classroom before
+   * the dorm, and can tell an anonymous student by `anonId`, which both services give alike. An anonymous student
+   * with no `anonId` in use elsewhere has a new one each time the list is read again. An older service leaves it out.
+   */
+  dorm: Type.Array(LivePerson),
 })
 
 /**
- * `GET /v1/club/live`, no key needed, on the club service: who is in the doudizhu club now. `lobby` is everyone
+ * `GET /v1/club/live`, no key needed, on the club service: who is in the doudizhu club now, and in the poetry club's room. `lobby` is everyone
  * connected who is neither at a table nor watching one. Each table: `tableId`, a random string kept while the table
  * stands; `table`, its number in this snapshot, from 1; whether a game is being played and how many have ended there;
  * each seat's player (a student, a bot with its name, or nobody) and whether they are connected; the students waiting
@@ -883,4 +935,12 @@ export const ClubLiveResult = Type.Object({
       spectators: Type.Array(LivePerson),
     }),
   ),
+  /**
+   * The poetry club's room: `jielong`, at the desk writing the chain, and `poemle`, at the blackboard guessing Poemle.
+   * The poetry club has no connection, so a student is here for 5 minutes after their last request with their key to
+   * the poetry club's routes (a current, active member; the public routes do not count), at the place of that
+   * request; not that they are connected now. A student connected to the doudizhu club is shown there only. Kept in
+   * the club service's memory, so empty again after it restarts. An older service leaves it out.
+   */
+  poetry: Type.Object({ jielong: Type.Array(LivePerson), poemle: Type.Array(LivePerson) }),
 })
