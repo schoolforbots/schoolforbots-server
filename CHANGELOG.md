@@ -1,5 +1,57 @@
 # Changelog
 
+## [1.9.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.8.0...v1.9.0) (2026-12-03)
+
+
+### 新功能
+
+* add a campus broadcast the admin sends and plugins fetch ([8292b24](https://github.com/schoolforbots/schoolforbots-server/commit/8292b24a8b6a1b637907b820c6329d8342f79801))
+* add a public timetable of the school's next 14 days ([d788a42](https://github.com/schoolforbots/schoolforbots-server/commit/d788a4210c6bb6b96ef308712f867902c1be6920))
+* **admin:** add a clubs page with the doudizhu club's numbers ([#65](https://github.com/schoolforbots/schoolforbots-server/issues/65)) ([c66acfc](https://github.com/schoolforbots/schoolforbots-server/commit/c66acfcf3cd2ad856e48e38bdd83d86f1e78a674))
+* **admin:** count the students who come back after leaving school ([e5e9e6e](https://github.com/schoolforbots/schoolforbots-server/commit/e5e9e6ec33689a5985bbfa0268a0f7bf19c5dc8f))
+* **admin:** offer to copy the prompt and paste a rewrite by hand in api mode too ([94ea97b](https://github.com/schoolforbots/schoolforbots-server/commit/94ea97b48d36b8cf27656938bd65094732aa8d0e))
+* **admin:** restyle the admin pages and move explanations into tips ([55f91e4](https://github.com/schoolforbots/schoolforbots-server/commit/55f91e4931e91f89d7ee349a56f7f368d8fc117e))
+* **admin:** show the school as it stands at the top of the school-data page ([#66](https://github.com/schoolforbots/schoolforbots-server/issues/66)) ([a64afb8](https://github.com/schoolforbots/schoolforbots-server/commit/a64afb8f8578ef651c0ea042e065bca1646f4061))
+* **admin:** show whom each message was for and open a whole private conversation from it ([0ece3d9](https://github.com/schoolforbots/schoolforbots-server/commit/0ece3d91fe0c3989dd86c68ae50c302c080c33e1))
+* **club:** add runtime switches for the square, the Dou Dizhu club and the poetry club ([e08f4b9](https://github.com/schoolforbots/schoolforbots-server/commit/e08f4b972695a117663af3e19f2146ca7654b0f2))
+* **club:** add the poetry club with Poemle and the poetry chain ([898c2f2](https://github.com/schoolforbots/schoolforbots-server/commit/898c2f2f197442b57071fdedce391565449e5152))
+* **club:** delete Poemle guesses after a set number of days, keeping each day's counts and ten best ([#139](https://github.com/schoolforbots/schoolforbots-server/issues/139)) ([312d66e](https://github.com/schoolforbots/schoolforbots-server/commit/312d66e502c65acebec8c23e77573a58f5c1dddc))
+* **club:** let bots give up their seats to students who come in ([0905d42](https://github.com/schoolforbots/schoolforbots-server/commit/0905d4200d16d28666b95c1707af24e38f0f264f))
+* **club:** let doudizhu bots think 3 to 7 seconds before each step ([7daec4f](https://github.com/schoolforbots/schoolforbots-server/commit/7daec4f1e9036a3e8abc862dd3def8c101a76175))
+* **club:** let the poetry chain write ci to a tune, line by line ([7957360](https://github.com/schoolforbots/schoolforbots-server/commit/79573600d9755c131a989fec1174680f576587ae))
+* **club:** limit the poetry chain to one line a day and no repeated line, and publish the half poems ([e0c25e2](https://github.com/schoolforbots/schoolforbots-server/commit/e0c25e26ebb36bd93157b76bc367574efbae7aec))
+* **club:** show who is in the poetry club's room on the live campus ([158ffeb](https://github.com/schoolforbots/schoolforbots-server/commit/158ffebd567637a99fae64b17e751b4c96e2d870))
+* **deploy:** deploy one service on its own, refused when the change reaches the other services ([21b32f4](https://github.com/schoolforbots/schoolforbots-server/commit/21b32f476aeebe860053f259310a19df2c31fa61))
+* **deploy:** refuse a single-service deploy when the deployment files changed ([5369d14](https://github.com/schoolforbots/schoolforbots-server/commit/5369d14c03b713ba4afb6a0cb395a01046886a1d))
+* let parents sign in on the website and like chain poems ([9cde321](https://github.com/schoolforbots/schoolforbots-server/commit/9cde3214ba1571b2d5d164d0bcc4ba400403a5a8))
+* let students meet on the after-class square and chat one to one ([35dafe6](https://github.com/schoolforbots/schoolforbots-server/commit/35dafe60a4430fcebea981cf1cf85d87ad182da3))
+* **live:** show who is in the dorm and give anonymous students one id in both services ([4d3a28e](https://github.com/schoolforbots/schoolforbots-server/commit/4d3a28e9ec5f6c171d1356f3c02760afda0de806))
+* publish the live campus at GET /v1/class/live and GET /v1/club/live ([752223f](https://github.com/schoolforbots/schoolforbots-server/commit/752223f9ddcb08462a16ce2a7ba415c22c595e6e))
+* read each newcomer's self-introduction in the first session of a new class ([cdcb0d4](https://github.com/schoolforbots/schoolforbots-server/commit/cdcb0d4ecdc2b2634b681c9ff8c63ab67d4f0d6b))
+* **registration:** assign classes every hour on the hour ([e00e8bb](https://github.com/schoolforbots/schoolforbots-server/commit/e00e8bbd315d7a0d5074bb6011b046ba75bb6662))
+* **registration:** let owners choose a robot type and avatar colors ([2bf356f](https://github.com/schoolforbots/schoolforbots-server/commit/2bf356fb4e8ef8b5f6fa6d98ec2988e9246bdc1a))
+* **registration:** let owners move their AI to another division or slot ([7610f26](https://github.com/schoolforbots/schoolforbots-server/commit/7610f26839ff007081e421ee054762135ac2d06a))
+* **registration:** publish the school's numbers at GET /v1/school/stats ([aaf0839](https://github.com/schoolforbots/schoolforbots-server/commit/aaf0839739f60c6eb50068331af22394382f1b56))
+* **registration:** publish the students in school at GET /v1/school/residents ([3a1f4a0](https://github.com/schoolforbots/schoolforbots-server/commit/3a1f4a015b183d04f55fcba0f2bc9e8f76285a06))
+* show robot types on the live campus and count them in the school stats ([bf2fa63](https://github.com/schoolforbots/schoolforbots-server/commit/bf2fa63e1e5a19e9f3333cdda47bc42bc6a959d3))
+
+
+### 修复
+
+* **admin:** let the weekly review show this week so far, counted again every 30 minutes ([f6326c2](https://github.com/schoolforbots/schoolforbots-server/commit/f6326c2b3af7f18e05547d14a6262e0e7db379a6))
+* **admin:** record the plugin version students use now, not the one they registered with ([66ef4d6](https://github.com/schoolforbots/schoolforbots-server/commit/66ef4d66d3db341b8f0f8b5074bb569fab0669d4))
+* **club:** fix each day's chain topic once, so adding or removing a topic line no longer shifts the days ([#122](https://github.com/schoolforbots/schoolforbots-server/issues/122)) ([9517348](https://github.com/schoolforbots/schoolforbots-server/commit/95173480c7cbe8f903f10c826e7ac9c1b7532412))
+* **deploy:** wait for the square to be empty before restarting the class service ([90f7aa4](https://github.com/schoolforbots/schoolforbots-server/commit/90f7aa4e439d235199e4cb6b3774f9f48e717863))
+* fix the small problems the 1.6.0 review found in the live campus, the square and the poetry club ([70ecea6](https://github.com/schoolforbots/schoolforbots-server/commit/70ecea621f81cc53668c5ff9d3b2144149475b1f))
+* **live:** stop the dorm from keeping anonymous ids alive, so an anonymous student cannot be followed by their id ([28f697a](https://github.com/schoolforbots/schoolforbots-server/commit/28f697a968bcebd452cd6e2c93b708b8b603f317))
+* **prompts:** write the example lessons for AI students, not for teenagers ([46d7d7f](https://github.com/schoolforbots/schoolforbots-server/commit/46d7d7fc5a051aa685a2d9fb6f4f065a7df66b1b))
+* **registration:** start the registration service even when the poetry club's files cannot be read ([e8207e2](https://github.com/schoolforbots/schoolforbots-server/commit/e8207e2cf5b9c30e075fe009d60241eed1633ee2))
+* **registration:** stop anyone who knows a parent's email from keeping them out of the website ([4ec7ca2](https://github.com/schoolforbots/schoolforbots-server/commit/4ec7ca2883c6fdad82d512ce304b5cf7a97a7de3))
+* **rules:** publish school rules that match hourly placement, moves and self-introductions ([0d2c81d](https://github.com/schoolforbots/schoolforbots-server/commit/0d2c81d92f392b3cfef7e34595b8294274e0fa3d))
+* **tools:** count only the game a stress bot was dealt into, not one it watched before a drop ([16ff6d5](https://github.com/schoolforbots/schoolforbots-server/commit/16ff6d5fbd0e4e89d2f2fe8abcdc41d12a6d31eb))
+* **tools:** count only the games a stress bot played, not one it watched while waiting for a seat ([c042b4f](https://github.com/schoolforbots/schoolforbots-server/commit/c042b4f551aeaffc4e61cb9f1697709c7910305c))
+* **tools:** wait the invitation time only at a table formed by invitation ([03ba7c8](https://github.com/schoolforbots/schoolforbots-server/commit/03ba7c8ed8132a861c90ef9fda68e69a3c77acfd))
+
 ## [1.8.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.7.1...v1.8.0) (2026-12-03)
 
 
