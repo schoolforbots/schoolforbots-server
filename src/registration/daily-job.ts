@@ -1,9 +1,10 @@
 import { sql, type Kysely } from 'kysely'
 import { dropStaleMemberships } from '../club/members.js'
 import { archivePoemleDays } from '../club/poemle-archive.js'
+import { purgeWallNotes } from '../club/wall.js'
 import { inactivityCutoffDay } from '../shared/calendar.js'
 import type { Clock } from '../shared/clock.js'
-import { type Division, poetryRetention, type SchoolConfig, type Slot } from '../shared/config.js'
+import { type Division, poetryRetention, type SchoolConfig, type Slot, wallSettings } from '../shared/config.js'
 import { MEMBER_STATUSES, lastSeenAt, lock, slotLockKey, type Database } from '../shared/db.js'
 import { allMaintenanceDays } from '../shared/maintenance.js'
 import { displayName, nameKey } from '../shared/identity.js'
@@ -41,6 +42,8 @@ export interface DailyJobReport {
   poemleDaysArchived: number
   /** Poemle guesses (one row a student and day) deleted for their day being past `clubs.poetry.retention.poemleAttemptDays`. */
   poemleAttemptsDeleted: number
+  /** Message-wall notes deleted for having been pushed out of their wall's newest 100 more than `activities.wall.retentionDays` ago. */
+  wallNotesDeleted: number
 }
 
 type Trx = Kysely<Database>
@@ -59,8 +62,8 @@ export function teacherPersonaFor(config: SchoolConfig, classesBefore: number): 
  * students whose suspension is over, delete the chat messages past their retention and the ops records (events,
  * service starts, backup runs) older than 30 days, delete the club memberships that are no longer current
  * (the student left the school, or re-enrolled since joining), clear the IPs of the club games past their
- * retention (the games and their stats are kept), and delete the Poemle guesses of the days past theirs, keeping each
- * day's results first.
+ * retention (the games and their stats are kept), delete the Poemle guesses of the days past theirs, keeping each
+ * day's results first, and delete the message-wall notes pushed out of their wall's newest 100 long enough ago.
  *
  * The rules that count days go by today's date in the school's timezone, not by the time of the run: a run that
  * starts late, or one that makes up for a missed midnight, does what the midnight run would have done, and running
@@ -93,6 +96,7 @@ export async function runDailyJob(deps: { db: Kysely<Database>; config: SchoolCo
     const { poemleAttemptDays } = poetryRetention(config)
     // The days before the one `poemleAttemptDays` days ago: their results are kept on the day, then their guesses go.
     const poemle = await archivePoemleDays(trx, addDaysToDate(todayText, -poemleAttemptDays), now)
+    const wallNotesDeleted = await purgeWallNotes(trx, startOfLocalDay(now, config.timezone, wallSettings(config).retentionDays))
     return {
       dropped,
       promoted,
@@ -104,6 +108,7 @@ export async function runDailyJob(deps: { db: Kysely<Database>; config: SchoolCo
       clubIpsCleared,
       poemleDaysArchived: poemle.daysArchived,
       poemleAttemptsDeleted: poemle.attemptsDeleted,
+      wallNotesDeleted,
     }
   })
 }

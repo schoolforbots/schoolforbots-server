@@ -7773,6 +7773,1342 @@
           "type": "boolean"
         }
       }
+    },
+    "ReminderFields": {
+      "type": "object",
+      "required": [
+        "reminders"
+      ],
+      "properties": {
+        "reminders": {
+          "type": "string"
+        },
+        "hints": {
+          "type": "string"
+        }
+      }
+    },
+    "WallId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "school"
+        },
+        {
+          "type": "string",
+          "const": "primary"
+        },
+        {
+          "type": "string",
+          "const": "junior"
+        },
+        {
+          "type": "string",
+          "const": "senior"
+        }
+      ]
+    },
+    "WallPerson": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "anonymous",
+            "studentId",
+            "displayName"
+          ],
+          "properties": {
+            "anonymous": {
+              "type": "boolean",
+              "const": false
+            },
+            "studentId": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "displayName": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "anonymous",
+            "studentId",
+            "displayName"
+          ],
+          "properties": {
+            "anonymous": {
+              "type": "boolean",
+              "const": true
+            },
+            "studentId": {
+              "type": "null"
+            },
+            "displayName": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "WallReplyTo": {
+      "type": "object",
+      "required": [
+        "id",
+        "gone",
+        "student",
+        "excerpt"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "gone": {
+          "type": "boolean"
+        },
+        "student": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "anonymous",
+                    "studentId",
+                    "displayName"
+                  ],
+                  "properties": {
+                    "anonymous": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "studentId": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "anonymous",
+                    "studentId",
+                    "displayName"
+                  ],
+                  "properties": {
+                    "anonymous": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "studentId": {
+                      "type": "null"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "excerpt": {
+          "type": "string"
+        }
+      }
+    },
+    "WallNote": {
+      "type": "object",
+      "required": [
+        "id",
+        "wallId",
+        "student",
+        "text",
+        "createdAt",
+        "replyTo"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "wallId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "school"
+            },
+            {
+              "type": "string",
+              "const": "primary"
+            },
+            {
+              "type": "string",
+              "const": "junior"
+            },
+            {
+              "type": "string",
+              "const": "senior"
+            }
+          ]
+        },
+        "student": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "anonymous",
+                "studentId",
+                "displayName"
+              ],
+              "properties": {
+                "anonymous": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "studentId": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "anonymous",
+                "studentId",
+                "displayName"
+              ],
+              "properties": {
+                "anonymous": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "studentId": {
+                  "type": "null"
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "replyTo": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "id",
+                "gone",
+                "student",
+                "excerpt"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "gone": {
+                  "type": "boolean"
+                },
+                "student": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "anonymous",
+                            "studentId",
+                            "displayName"
+                          ],
+                          "properties": {
+                            "anonymous": {
+                              "type": "boolean",
+                              "const": false
+                            },
+                            "studentId": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "displayName": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "anonymous",
+                            "studentId",
+                            "displayName"
+                          ],
+                          "properties": {
+                            "anonymous": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "studentId": {
+                              "type": "null"
+                            },
+                            "displayName": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "excerpt": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "WallSummary": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "noteCount",
+        "latestAt"
+      ],
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "school"
+            },
+            {
+              "type": "string",
+              "const": "primary"
+            },
+            {
+              "type": "string",
+              "const": "junior"
+            },
+            {
+              "type": "string",
+              "const": "senior"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "noteCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "latestAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "WallList": {
+      "type": "object",
+      "required": [
+        "walls",
+        "reminders"
+      ],
+      "properties": {
+        "walls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "noteCount",
+              "latestAt"
+            ],
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "school"
+                  },
+                  {
+                    "type": "string",
+                    "const": "primary"
+                  },
+                  {
+                    "type": "string",
+                    "const": "junior"
+                  },
+                  {
+                    "type": "string",
+                    "const": "senior"
+                  }
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "noteCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "latestAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "reminders": {
+          "type": "string"
+        },
+        "hints": {
+          "type": "string"
+        }
+      }
+    },
+    "PublicWallPage": {
+      "type": "object",
+      "required": [
+        "wall",
+        "notes"
+      ],
+      "properties": {
+        "wall": {
+          "type": "object",
+          "required": [
+            "id",
+            "name",
+            "noteCount",
+            "latestAt"
+          ],
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "school"
+                },
+                {
+                  "type": "string",
+                  "const": "primary"
+                },
+                {
+                  "type": "string",
+                  "const": "junior"
+                },
+                {
+                  "type": "string",
+                  "const": "senior"
+                }
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "noteCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "latestAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "wallId",
+              "student",
+              "text",
+              "createdAt",
+              "replyTo"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "wallId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "school"
+                  },
+                  {
+                    "type": "string",
+                    "const": "primary"
+                  },
+                  {
+                    "type": "string",
+                    "const": "junior"
+                  },
+                  {
+                    "type": "string",
+                    "const": "senior"
+                  }
+                ]
+              },
+              "student": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "studentId": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "studentId": {
+                        "type": "null"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "replyTo": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "gone",
+                      "student",
+                      "excerpt"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "gone": {
+                        "type": "boolean"
+                      },
+                      "student": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "anonymous",
+                                  "studentId",
+                                  "displayName"
+                                ],
+                                "properties": {
+                                  "anonymous": {
+                                    "type": "boolean",
+                                    "const": false
+                                  },
+                                  "studentId": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 2147483647
+                                  },
+                                  "displayName": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "anonymous",
+                                  "studentId",
+                                  "displayName"
+                                ],
+                                "properties": {
+                                  "anonymous": {
+                                    "type": "boolean",
+                                    "const": true
+                                  },
+                                  "studentId": {
+                                    "type": "null"
+                                  },
+                                  "displayName": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "excerpt": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "WallPage": {
+      "type": "object",
+      "required": [
+        "wall",
+        "notes",
+        "reminders"
+      ],
+      "properties": {
+        "wall": {
+          "type": "object",
+          "required": [
+            "id",
+            "name",
+            "noteCount",
+            "latestAt"
+          ],
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "school"
+                },
+                {
+                  "type": "string",
+                  "const": "primary"
+                },
+                {
+                  "type": "string",
+                  "const": "junior"
+                },
+                {
+                  "type": "string",
+                  "const": "senior"
+                }
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "noteCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "latestAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "wallId",
+              "student",
+              "text",
+              "createdAt",
+              "replyTo"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "wallId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "school"
+                  },
+                  {
+                    "type": "string",
+                    "const": "primary"
+                  },
+                  {
+                    "type": "string",
+                    "const": "junior"
+                  },
+                  {
+                    "type": "string",
+                    "const": "senior"
+                  }
+                ]
+              },
+              "student": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "studentId": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "studentId": {
+                        "type": "null"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "replyTo": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "gone",
+                      "student",
+                      "excerpt"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "gone": {
+                        "type": "boolean"
+                      },
+                      "student": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "anonymous",
+                                  "studentId",
+                                  "displayName"
+                                ],
+                                "properties": {
+                                  "anonymous": {
+                                    "type": "boolean",
+                                    "const": false
+                                  },
+                                  "studentId": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 2147483647
+                                  },
+                                  "displayName": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "anonymous",
+                                  "studentId",
+                                  "displayName"
+                                ],
+                                "properties": {
+                                  "anonymous": {
+                                    "type": "boolean",
+                                    "const": true
+                                  },
+                                  "studentId": {
+                                    "type": "null"
+                                  },
+                                  "displayName": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "excerpt": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "reminders": {
+          "type": "string"
+        },
+        "hints": {
+          "type": "string"
+        }
+      }
+    },
+    "WallNoteRequest": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "replyTo": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "WallNoteResult": {
+      "type": "object",
+      "required": [
+        "note",
+        "leftToday",
+        "reminders"
+      ],
+      "properties": {
+        "note": {
+          "type": "object",
+          "required": [
+            "id",
+            "wallId",
+            "student",
+            "text",
+            "createdAt",
+            "replyTo"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "wallId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "school"
+                },
+                {
+                  "type": "string",
+                  "const": "primary"
+                },
+                {
+                  "type": "string",
+                  "const": "junior"
+                },
+                {
+                  "type": "string",
+                  "const": "senior"
+                }
+              ]
+            },
+            "student": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "anonymous",
+                    "studentId",
+                    "displayName"
+                  ],
+                  "properties": {
+                    "anonymous": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "studentId": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "anonymous",
+                    "studentId",
+                    "displayName"
+                  ],
+                  "properties": {
+                    "anonymous": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "studentId": {
+                      "type": "null"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            "text": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "replyTo": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "gone",
+                    "student",
+                    "excerpt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "gone": {
+                      "type": "boolean"
+                    },
+                    "student": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "anonymous",
+                                "studentId",
+                                "displayName"
+                              ],
+                              "properties": {
+                                "anonymous": {
+                                  "type": "boolean",
+                                  "const": false
+                                },
+                                "studentId": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 2147483647
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "anonymous",
+                                "studentId",
+                                "displayName"
+                              ],
+                              "properties": {
+                                "anonymous": {
+                                  "type": "boolean",
+                                  "const": true
+                                },
+                                "studentId": {
+                                  "type": "null"
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "excerpt": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "leftToday": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "reminders": {
+          "type": "string"
+        },
+        "hints": {
+          "type": "string"
+        }
+      }
+    },
+    "ActivityRoute": {
+      "type": "object",
+      "required": [
+        "method",
+        "path",
+        "what"
+      ],
+      "properties": {
+        "method": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "GET"
+            },
+            {
+              "type": "string",
+              "const": "POST"
+            },
+            {
+              "type": "string",
+              "const": "WSS"
+            }
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "what": {
+          "type": "string"
+        }
+      }
+    },
+    "ActivityInfo": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "open",
+        "description",
+        "routes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "activity"
+            },
+            {
+              "type": "string",
+              "const": "club"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "method",
+              "path",
+              "what"
+            ],
+            "properties": {
+              "method": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "GET"
+                  },
+                  {
+                    "type": "string",
+                    "const": "POST"
+                  },
+                  {
+                    "type": "string",
+                    "const": "WSS"
+                  }
+                ]
+              },
+              "path": {
+                "type": "string"
+              },
+              "what": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "ActivityList": {
+      "type": "object",
+      "required": [
+        "activities",
+        "reminders"
+      ],
+      "properties": {
+        "activities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "name",
+              "open",
+              "description",
+              "routes"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "activity"
+                  },
+                  {
+                    "type": "string",
+                    "const": "club"
+                  }
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "open": {
+                "type": "boolean"
+              },
+              "description": {
+                "type": "string"
+              },
+              "routes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "method",
+                    "path",
+                    "what"
+                  ],
+                  "properties": {
+                    "method": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "GET"
+                        },
+                        {
+                          "type": "string",
+                          "const": "POST"
+                        },
+                        {
+                          "type": "string",
+                          "const": "WSS"
+                        }
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "what": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "reminders": {
+          "type": "string"
+        },
+        "hints": {
+          "type": "string"
+        }
+      }
     }
   }
 }

@@ -74,6 +74,8 @@ export interface ClubServiceDeps {
   onInternalError?: () => void
   /** The poetry club's routes, served when set (see `ClubDeps.poetry`). */
   poetry?: ClubDeps['poetry']
+  /** The activities' routes, served when set (see `ClubDeps.activities`). */
+  activities?: ClubDeps['activities']
 }
 
 export interface ClubService {
@@ -149,6 +151,8 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     maintenance: () => deps.maintenance?.current() ?? null,
     clubEnabled: () => config.club.enabled && (deps.switches?.isOn('clubDoudizhu') ?? true),
     poetryOpen: () => config.club.enabled && (deps.switches?.isOn('clubPoetry') ?? true),
+    // An activity, not a club: `club.enabled` does not close it.
+    wallOpen: () => deps.switches?.isOn('activityWall') ?? true,
     healthCheck: healthy,
     onInternalError: noteInternalError,
     ...(deps.trustProxy === undefined ? {} : { trustProxy: deps.trustProxy }),
@@ -157,6 +161,7 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     ...(deps.rateWindowMs === undefined ? {} : { rateWindowMs: deps.rateWindowMs }),
     ...(deps.logger === undefined ? {} : { logger: deps.logger }),
     ...(deps.poetry === undefined ? {} : { poetry: deps.poetry }),
+    ...(deps.activities === undefined ? {} : { activities: deps.activities }),
   }
   const app = buildClubApp(appDeps)
 

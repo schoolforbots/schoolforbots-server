@@ -16,7 +16,8 @@ import { createClubService, startClubService } from './service.js'
 import { loadWordLists } from './word-lists.js'
 
 async function main(): Promise<void> {
-  // Only what this service uses: no mail and no model. The word lists check the poetry club's chain lines.
+  // Only what this service uses: no mail and no model. The word lists check the poetry club's chain lines and the
+  // message walls' notes.
   const env = loadClubEnv(process.env)
   const config = loadSchoolConfig(env.configPath)
   // The word lists are read before anything starts: a missing or malformed list stops the start.
@@ -71,6 +72,7 @@ async function main(): Promise<void> {
     maintenance,
     switches,
     poetry: { poetry, moderator },
+    activities: { moderator },
     trustProxy: env.trustProxy,
     logger: { level: process.env.LOG_LEVEL ?? 'info' },
     onInternalError: noteInternalError,
