@@ -53,9 +53,9 @@ describe('the poetry club plan', () => {
     await openPoetry()
 
     expect((await rows()).map((row) => row.textContent)).toEqual([
-      '12 月 1 日（周二）今天冬夜（七言绝句）已开写，不能改已有人猜，不能改',
-      '12 月 2 日（周三）江南（词·忆江南）指定改取消指定墙角数枝梅，凌寒独自开（王安石《梅花》）指定改取消指定',
-      '12 月 3 日（周四）冬夜（七言绝句）按轮换指定当天随机挑指定',
+      '12 月 1 日（周二）今天《冬夜》（七言绝句）已开写，不能改已有人猜，不能改',
+      '12 月 2 日（周三）《忆江南·江南》指定改取消指定墙角数枝梅，凌寒独自开（王安石《梅花》）指定改取消指定',
+      '12 月 3 日（周四）《冬夜》（七言绝句）按轮换指定当天随机挑指定',
     ])
   })
 
@@ -77,7 +77,7 @@ describe('the poetry club plan', () => {
 
     expect(server.calls.at(-1)).toMatchObject({ method: 'PUT', body: { topic: '相思', form: 'ci', cipai: '长相思' } })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect((await rows())[1]).toHaveTextContent('相思（词·长相思）指定')
+    expect((await rows())[1]).toHaveTextContent('《长相思·相思》指定')
   })
 
   it('sets a Poemle line, and says when the day was begun meanwhile', async () => {
