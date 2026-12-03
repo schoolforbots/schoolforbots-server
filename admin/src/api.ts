@@ -22,6 +22,7 @@ export type SwitchName =
   | 'square'
   | 'clubDoudizhu'
   | 'clubPoetry'
+  | 'activityWall'
 
 /** One school day's numbers, as `api/stats/daily` gives them. */
 export interface DayNumbers {

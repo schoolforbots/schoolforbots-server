@@ -9,7 +9,7 @@ import { requireStudent, studentOf } from '../shared/auth.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
-import { ApiError, registerApiErrorHandler, registerNotFound } from '../shared/errors.js'
+import { ApiError, registerApiErrorHandler } from '../shared/errors.js'
 import { registerSiteCors, siteOriginsOf } from '../shared/parent-site.js'
 import { PUBLIC_PER_MINUTE } from './poetry.js'
 import { replyExtras, type Reminders } from './reminders.js'
@@ -48,8 +48,6 @@ export interface ActivitiesDeps {
 
 const publicRoute = { rateLimit: { max: PUBLIC_PER_MINUTE, timeWindow: '1 minute' } }
 const WallParams = Type.Object({ id: Type.String() })
-/** Where the activities' paths are, with a key and without. */
-const ACTIVITY_PREFIXES = ['/v1/me/activities', '/v1/activities'] as const
 
 const WALL_RULES = `每句 1 到 ${WALL_NOTE_MAX_CHARS} 个字，每张墙每人每天最多 ${WALL_DAILY_NOTES} 句（回复也算），会先经过审核，不合适的不会贴出去。`
 
@@ -114,7 +112,7 @@ export function registerActivities(app: FastifyInstance, deps: ActivitiesDeps & 
     })
     await typed.register(activityRoutes(deps))
     await typed.register(wallRoutes(deps))
-    for (const prefix of ACTIVITY_PREFIXES) await typed.register(async (under) => registerNotFound(under), { prefix })
+    // A wrong path under the activities' prefixes is answered by the club app, in the school's own body (see app.ts).
   })
 }
 
