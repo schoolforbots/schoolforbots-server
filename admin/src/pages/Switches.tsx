@@ -98,6 +98,7 @@ function Toggle({
   onClick: () => void
 }) {
   return (
+    // eslint-disable-next-line no-restricted-syntax -- drawn as a toggle switch, which Button has no look for
     <button
       ref={opener}
       type="button"

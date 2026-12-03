@@ -3,7 +3,7 @@
 # run it right after actions/checkout with fetch-depth: 2. It prints one line per part, each true or false, and writes
 # them to $GITHUB_OUTPUT:
 #   backend  the server's typecheck and tests
-#   admin    the admin pages' tests and build
+#   admin    the admin pages' lint, tests and build
 #   worker   the status Worker's typecheck and tests
 #   image    the image: deploy/smoke-test.sh and the restore drill (deploy/backup/drill.sh)
 #   site     the API reference site's build (site/)
@@ -79,7 +79,7 @@ describe() { if [ "$2" = true ]; then echo "| $1 | runs |"; else echo "| $1 | sk
   echo "| Part | |"
   echo "| --- | --- |"
   describe "Server: typecheck and tests" "$backend"
-  describe "Admin pages: tests and build" "$admin"
+  describe "Admin pages: lint, tests and build" "$admin"
   describe "Status Worker: typecheck and tests" "$worker"
   describe "Image: smoke test and restore drill" "$image"
   describe "API reference site: build" "$site"
