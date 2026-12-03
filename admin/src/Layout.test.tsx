@@ -258,6 +258,27 @@ describe('on a phone', () => {
     vi.unstubAllGlobals()
   })
 
+  it('closes the menu on Esc or a click beside it, and gives the focus back to the menu button', async () => {
+    phone()
+    fakeServer({ 'GET api/stats/daily?days=7': { pending: true }, 'GET api/lessons/queue': ok(lessonQueue()) })
+    const user = userEvent.setup()
+    show(<Layout onLoggedOut={vi.fn()} />)
+
+    const opener = screen.getByRole('button', { name: '菜单' })
+    await user.click(opener)
+    expect(screen.getByRole('dialog', { name: '菜单' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: '菜单' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+
+    await user.click(opener)
+    // The grey cover beside the panel is the panel's parent.
+    const cover = screen.getByRole('dialog', { name: '菜单' }).parentElement!
+    await user.click(cover)
+    expect(screen.queryByRole('dialog', { name: '菜单' })).not.toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+
   it('says to open a page that changes things on a computer', async () => {
     phone()
     const server = fakeServer({ 'GET api/lessons/queue': ok(lessonQueue()) })
