@@ -2,7 +2,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { computeFingerprints, LAYOUT, type Layout, serialize } from '../../src/tools/fingerprints.js'
+import {
+  computeFingerprints,
+  DEPLOY_EXCLUDED,
+  deployExcluded,
+  LAYOUT,
+  type Layout,
+  serialize,
+} from '../../src/tools/fingerprints.js'
 
 const roots: string[] = []
 afterEach(() => {
@@ -42,6 +49,10 @@ function fixture(): string {
   put(root, 'school-rules/1.md', 'rule one\n')
   put(root, 'package.json', JSON.stringify({ name: 'x', version: '1.0.0', type: 'module', dependencies: { p: '^1' }, devDependencies: { d: '^1' } }))
   put(root, 'package-lock.json', lock('1.0.0', '1.0.0'))
+  put(root, 'deploy/compose.yml', 'services: {}\n')
+  put(root, 'deploy/Caddyfile', ':443\n')
+  put(root, 'deploy/backup/backup.sh', 'echo backup\n')
+  put(root, 'deploy/compose.local.yml', 'services: {}\n')
   return root
 }
 
@@ -144,11 +155,61 @@ describe('computeFingerprints', () => {
   })
 })
 
+describe('the deployment files', () => {
+  const deployOf = async (root: string) => (await computeFingerprints(root, '24', layout)).deploy
+
+  test('a deployment file, a new one or one in backup/ changes the deploy hash and no service', async () => {
+    for (const change of [
+      (root: string) => put(root, 'deploy/Caddyfile', ':8443\n'),
+      (root: string) => put(root, 'deploy/watchdog.sh', 'sleep 30\n'),
+      (root: string) => put(root, 'deploy/backup/backup.sh', 'echo other\n'),
+    ]) {
+      const root = fixture()
+      const before = await computeFingerprints(root, '24', layout)
+      change(root)
+      const after = await computeFingerprints(root, '24', layout)
+      expect(after.deploy).not.toBe(before.deploy)
+      expect(after.services).toEqual(before.services)
+    }
+  })
+
+  test('the trial and test files, the examples and the env files change nothing', async () => {
+    const root = fixture()
+    const before = await deployOf(root)
+    put(root, 'deploy/compose.local.yml', 'services: { x: {} }\n')
+    put(root, 'deploy/smoke-test.sh', 'x\n')
+    put(root, 'deploy/test-deploy-one.sh', 'x\n')
+    put(root, 'deploy/env.example', 'IMAGE_TAG=main\n')
+    put(root, 'deploy/backup.env.example', 'x\n')
+    put(root, 'deploy/.env', 'IMAGE_TAG=v1\n')
+    put(root, 'deploy/backup.env', 'x\n')
+    expect(await deployOf(root)).toBe(before)
+  })
+
+  test('what is left out is matched by whole name', () => {
+    expect(['test-env-tag.sh', 'env.example', '.env.new', 'compose.local.yml'].map(deployExcluded)).toEqual([true, true, true, true])
+    expect(['backup/test-x.sh', 'compose.yml', 'deploy.sh', 'backup/drill.sh', 'env-tag.sh'].map(deployExcluded)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ])
+  })
+
+  test('no deploy/ is an error', async () => {
+    const root = fixture()
+    rmSync(join(root, 'deploy'), { recursive: true })
+    await expect(computeFingerprints(root, '24', layout)).rejects.toThrow(/deploy does not exist/)
+  })
+})
+
 describe('serialize', () => {
   test('is the format deploy.sh reads line by line', async () => {
     const text = serialize(await computeFingerprints(fixture(), '24', layout))
     const lines = text.split('\n')
     expect(lines).toContain('  "format": 1,')
+    expect(lines.filter((l) => /^ {2}"deploy": "[0-9a-f]{64}",?$/.test(l))).toHaveLength(1)
     for (const service of ['registration', 'class', 'club']) {
       expect(lines.filter((l) => new RegExp(`^    "${service}": "[0-9a-f]{64}",?$`).test(l))).toHaveLength(1)
     }
@@ -167,6 +228,14 @@ describe('LAYOUT', () => {
     const fromImage = [...compose.matchAll(/^ {2}([a-z]+):\n(?: {4}.*\n)*? {4}image: ghcr\.io\/schoolforbots\/server:\$\{([A-Z_]+):-/gm)]
     expect(fromImage.map((m) => [m[1], m[2]])).toEqual(services.map((s) => [s, `${s.toUpperCase()}_TAG`]))
     expect(compose.match(/ghcr\.io\/schoolforbots\/server/g)).toHaveLength(services.length)
+  })
+
+  test('.dockerignore leaves out of deploy/ what the deploy hash leaves out', () => {
+    const ignored = readFileSync(join(repo, '.dockerignore'), 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith('deploy'))
+    expect(ignored).toEqual(DEPLOY_EXCLUDED.map((p) => `deploy/${p}`))
+    expect(readFileSync(join(repo, 'Dockerfile'), 'utf8')).toMatch(/^COPY deploy\/ deploy\/\nRUN node dist\/tools\/fingerprints\.js$/m)
   })
 
   test('ships what the Dockerfile copies into the image', () => {

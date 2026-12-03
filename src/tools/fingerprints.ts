@@ -18,8 +18,27 @@ import { isEntryPoint } from './entry-point.js'
 //   - the production dependencies (their entries in package-lock.json), package.json without its version, scripts and
 //     dev dependencies, and the major version of Node.
 // Paths are relative to the root (the image's /app, the build stage's /build): dist/ and the files the image ships.
+//
+// Besides, `deploy` is one hash of the deployment files (deploy/: the compose file, the Caddyfile, the scripts, the
+// backup's image), which every service runs under: deploy.sh deploys a single service only when it is the same in the
+// new image as in every image running. The build stage has deploy/ for this only; the image does not ship it.
 
 export const FORMAT = 1
+
+/**
+ * What in deploy/ the `deploy` hash leaves out, relative to deploy/ (`*` matches within a name): only for a trial on
+ * one machine or for the tests, examples to copy from, and the env files with the secrets. Everything else in deploy/
+ * counts, a new file too. .dockerignore leaves out the same, with `deploy/` before each.
+ */
+export const DEPLOY_EXCLUDED = [
+  'compose.local.yml',
+  'smoke-test.sh',
+  'test-*.sh',
+  '*.example',
+  '.env',
+  '.env.*',
+  'backup.env',
+]
 
 /** Each service and the programs that run in its container, relative to dist/. */
 export interface Layout {
@@ -71,6 +90,7 @@ const LOADERS = new Set(
 export interface Fingerprints {
   format: number
   node: string
+  deploy: string
   services: Record<string, string>
 }
 
@@ -95,6 +115,23 @@ function filesUnder(root: string, path: string): string[] {
   return readdirSync(full, { recursive: true })
     .map((name) => posix.join(path, toPosix(String(name))))
     .filter((p) => statSync(join(root, p)).isFile())
+}
+
+const excludedPattern = new RegExp(
+  `^(?:${DEPLOY_EXCLUDED.map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')).join('|')})$`,
+)
+
+/** Whether a file of deploy/ (relative to it) is left out of the `deploy` hash. */
+export const deployExcluded = (path: string) => excludedPattern.test(path)
+
+/** The hash of the deployment files in deploy/. */
+function deployHash(root: string): string {
+  const files = filesUnder(root, 'deploy')
+    .map((f) => f.slice('deploy/'.length))
+    .filter((f) => !deployExcluded(f))
+    .sort()
+  if (files.length === 0) throw new Error('fingerprints: deploy/ has no files')
+  return sha256(files.map((f) => `file deploy/${f} ${sha256(readFileSync(join(root, 'deploy', f)))}`).join('\n'))
 }
 
 /** The modules (relative to dist/) that the entries reach, and the files they read (relative to the root). */
@@ -189,12 +226,12 @@ export async function computeFingerprints(
     ]
     services[service] = sha256(lines.join('\n'))
   }
-  return { format: FORMAT, node: nodeMajor, services }
+  return { format: FORMAT, node: nodeMajor, deploy: deployHash(root), services }
 }
 
 /**
  * The file's text. deploy.sh reads it line by line (the image has the JSON, the server has no JSON parser): `"format"`
- * on a line of its own indented 2 spaces, and each service's hash on a line of its own indented 4.
+ * and `"deploy"` on lines of their own indented 2 spaces, and each service's hash on a line of its own indented 4.
  */
 export function serialize(fingerprints: Fingerprints): string {
   return `${JSON.stringify(fingerprints, null, 2)}\n`
@@ -207,6 +244,7 @@ if (isEntryPoint(import.meta.url)) {
       const out = join(root, 'dist', 'fingerprints.json')
       writeFileSync(out, serialize(fingerprints))
       for (const [service, hash] of Object.entries(fingerprints.services)) console.log(`fingerprints: ${service} ${hash}`)
+      console.log(`fingerprints: deploy ${fingerprints.deploy}`)
     },
     (err: unknown) => {
       console.error(err instanceof Error ? err.message : err)

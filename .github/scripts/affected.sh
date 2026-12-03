@@ -60,7 +60,8 @@ else
       admin/*) admin=true image=true ;;
       # The Worker is a package of its own, not in the image.
       ops/*) worker=true ;;
-      deploy/* | Dockerfile | .dockerignore) image=true ;;
+      # Built into the image (deploy/ for its fingerprint), and read by the tests of the fingerprints.
+      deploy/* | Dockerfile | .dockerignore) backend=true image=true ;;
       # The root package.json also holds the scripts the admin steps run.
       package.json | package-lock.json) everything ;;
       # Anything else in a folder is not known here.
