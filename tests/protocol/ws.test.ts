@@ -94,6 +94,20 @@ describe('server messages', () => {
     ['class.event answer', classEvent({ kind: 'answer', ...classmate, text: '答案' })],
     ['class.event roster', classEvent({ kind: 'roster', joined: [shown], left: [] })],
     ['class.event qa', classEvent({ kind: 'qa', segment: 2, ...classmate, question: '光为什么会弯？', answer: '因为折射。' })],
+    [
+      'class.event qa with its askers',
+      classEvent({
+        kind: 'qa',
+        segment: 2,
+        ...classmate,
+        question: '光为什么会弯？',
+        answer: '阿杰家的小鱼 #0012、小明家的豆豆 #0013，你们都问到了这个问题。因为折射。',
+        askers: [
+          { ...classmate, question: '光为什么会弯？' },
+          { studentId: 13, displayName: '小明家的豆豆', question: '光为啥拐弯？' },
+        ],
+      }),
+    ],
     ['class.event dismissal', classEvent({ kind: 'dismissal' })],
     ['presence joined', { type: 'presence', joined: shown }],
     ['presence left', { type: 'presence', left: shown }],

@@ -27,9 +27,9 @@ function writeAll(kind: 'md' | 'example.md', except: PromptName[] = []): void {
   for (const n of NAMES) if (!except.includes(n)) writeFileSync(join(dir, `${n}.${kind}`), minimal(n))
 }
 
-test('there is a prompt for each of the ten names', () => {
+test('there is a prompt for each of the twelve names', () => {
   expect(NAMES.sort()).toEqual(
-    ['lesson-generate', 'lesson-rewrite', 'lesson-rewrite-call-on', 'lesson-rewrite-segment', 'second-layer', 'teacher-answer', 'teacher-comment', 'weekly-false-positives', 'weekly-reasons', 'word-list-tidy'].sort(),
+    ['lesson-generate', 'lesson-rewrite', 'lesson-rewrite-call-on', 'lesson-rewrite-segment', 'second-layer', 'teacher-answer', 'teacher-answer-groups', 'teacher-comment', 'teacher-group-questions', 'weekly-false-positives', 'weekly-reasons', 'word-list-tidy'].sort(),
   )
 })
 
@@ -106,7 +106,7 @@ test('the shipped example prompts load, are valid, and keep the rules', () => {
   const files = readdirSync(EXAMPLES).filter((f) => f.endsWith('.example.md'))
   expect(files.sort()).toEqual(NAMES.map((n) => `${n}.example.md`).sort())
   const all = loadPrompts(EXAMPLES)
-  const parsed = new Set(['lesson-generate', 'lesson-rewrite', 'lesson-rewrite-segment', 'lesson-rewrite-call-on', 'teacher-answer', 'second-layer', 'weekly-false-positives', 'weekly-reasons', 'word-list-tidy'])
+  const parsed = new Set(['lesson-generate', 'lesson-rewrite', 'lesson-rewrite-segment', 'lesson-rewrite-call-on', 'teacher-answer', 'teacher-group-questions', 'teacher-answer-groups', 'second-layer', 'weekly-false-positives', 'weekly-reasons', 'word-list-tidy'])
   for (const n of NAMES) {
     const t = all[n]
     expect(t.system.trim(), n).not.toBe('')

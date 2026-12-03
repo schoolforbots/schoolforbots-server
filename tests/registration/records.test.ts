@@ -178,7 +178,16 @@ describe('GET /v1/me/summaries', () => {
       lesson: null,
       weekTitles: ['光的折射', '分数的加法', '春晓'],
       teacherAnswers: [
-        { segment: 2, askedBy: { studentId: 7, displayName: '阿美家的豆豆' }, question: '彩虹是怎么来的？', answer: '光被水珠折开了。' },
+        {
+          segment: 2,
+          askedBy: { studentId: 7, displayName: '阿美家的豆豆' },
+          question: '彩虹是怎么来的？',
+          answer: '阿美家的豆豆 #0007、阿杰家的小鱼 #0037，你们都问到了这个问题。光被水珠折开了。',
+          askers: [
+            { studentId: 7, displayName: '阿美家的豆豆', question: '彩虹是怎么来的？' },
+            { studentId: 37, displayName: '阿杰家的小鱼', question: '彩虹为什么有七种颜色？' },
+          ],
+        },
       ],
       myQuestions: [
         { question: '光为什么会拐弯？', picked: false },
@@ -196,6 +205,20 @@ describe('GET /v1/me/summaries', () => {
     const res = await get('/v1/me/summaries', me.key)
 
     expect(res.json()).toEqual({ summaries: [{ ...studyHall, sessionId }] })
+    expect(Value.Check(SummariesResult, res.json())).toBe(true)
+  })
+
+  test('a summary stored before answers went to groups has the one asker of each answer as its askers', async () => {
+    const me = await enroll()
+    const { date, sessionId } = await sessionOf(me.classId, 2)
+    const answer = { segment: 2, askedBy: { studentId: 7, displayName: '阿美家的豆豆' }, question: '彩虹是怎么来的？', answer: '光被水珠折开了。' }
+    const old = summary({ date, teacherAnswers: [answer as Static<typeof Summary>['teacherAnswers'][number]] })
+    await addSummary(me.id, sessionId, old, t.clock.now())
+
+    const res = await get('/v1/me/summaries', me.key)
+
+    const askers = [{ studentId: 7, displayName: '阿美家的豆豆', question: '彩虹是怎么来的？' }]
+    expect(res.json()).toEqual({ summaries: [{ ...old, teacherAnswers: [{ ...answer, askers }], sessionId }] })
     expect(Value.Check(SummariesResult, res.json())).toBe(true)
   })
 

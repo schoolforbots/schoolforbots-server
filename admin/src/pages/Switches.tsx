@@ -31,7 +31,7 @@ type Reader = '上课服务' | '社团服务'
 /** What each switch does, on and off; which service reads it; and what else to know before switching it. */
 const EFFECTS: Record<SwitchName, { on: string; off: string; reader: Reader; when: string }> = {
   teacherLlm: {
-    on: '开着：老师用大模型答疑（每段正文之后答一个和话题有关的问题），也用大模型点评点名时的回答。',
+    on: '开着：老师用大模型答疑（每段正文之后把问题分类，最多答三类和话题有关的问题），也用大模型点评点名时的回答。',
     off: '关着：老师不答疑，点评退回固定的模板话，这两项不再花大模型的钱。',
     reader: '上课服务',
     when: '上课服务每隔几秒读一次开关，几秒内生效，正在上的课不用断。',

@@ -2,7 +2,7 @@ import type { Kysely } from 'kysely'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Mailer } from '../registration/mailer.js'
 import type { Clock } from '../shared/clock.js'
-import type { SchoolConfig } from '../shared/config.js'
+import { LLM_PURPOSES, purposeRoute, type SchoolConfig } from '../shared/config.js'
 import type { Database, LlmOutcome } from '../shared/schema.js'
 import { checkBudget } from './budget.js'
 import { fakeReply } from './fake-replies.js'
@@ -34,7 +34,7 @@ const MIN_RETRY_WINDOW_MS = 1000
  * A used provider without a key is a startup error that names the variable (never its value).
  */
 export function buildProviders(config: SchoolConfig, processEnv: NodeJS.ProcessEnv): Record<string, LlmProvider> {
-  const used = new Set(Object.values(config.llm.purposes).map((p) => p.provider))
+  const used = new Set(LLM_PURPOSES.map((p) => purposeRoute(config, p).provider))
   const providers: Record<string, LlmProvider> = {}
   for (const name of used) {
     const conf = config.llm.providers[name]
@@ -141,7 +141,7 @@ export function createLlm(deps: {
     ms: number,
     httpStatus: number | null = null,
   ): Promise<number> {
-    const { provider, model } = config.llm.purposes[purpose]
+    const { provider, model } = purposeRoute(config, purpose)
     const price = config.llm.providers[provider]?.models[model]
     const at = clock.now()
     const cost = price === undefined ? 0 : costYuan(price, tokens, at, config.timezone)
@@ -180,7 +180,7 @@ export function createLlm(deps: {
     opts: { json?: boolean; maxOutputTokens?: number },
     deadline: number,
   ): Promise<LlmResponse> {
-    const { provider, model } = config.llm.purposes[purpose]
+    const { provider, model } = purposeRoute(config, purpose)
     const vendor = providers[provider]
     if (vendor === undefined) throw new Error(`No provider ${provider} is set up`)
     for (let attempt = 0; ; attempt++) {
@@ -211,7 +211,7 @@ export function createLlm(deps: {
   return {
     async call(purpose, prompt, opts = {}) {
       const started = performance.now()
-      const { provider, model } = config.llm.purposes[purpose]
+      const { provider, model } = purposeRoute(config, purpose)
       if (fake === true) {
         const text = fakeReply(purpose, prompt.user, config)
         await record(purpose, 'ok', { input: 0, cachedInput: 0, output: 0 }, performance.now() - started)

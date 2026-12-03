@@ -127,6 +127,7 @@ const zeroCategories = { sensitive: 0, injection: 0, privacy: 0 }
 const zeroCosts = {
   lesson: 0,
   answer: 0,
+  questionGroups: 0,
   comment: 0,
   weekly: 0,
   secondLayerTeacher: 0,

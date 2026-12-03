@@ -4247,7 +4247,8 @@
                     "segment",
                     "askedBy",
                     "question",
-                    "answer"
+                    "answer",
+                    "askers"
                   ],
                   "properties": {
                     "segment": {
@@ -4273,6 +4274,28 @@
                     },
                     "answer": {
                       "type": "string"
+                    },
+                    "askers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "studentId",
+                          "displayName",
+                          "question"
+                        ],
+                        "properties": {
+                          "studentId": {
+                            "type": "integer"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "question": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -4710,7 +4733,8 @@
               "segment",
               "askedBy",
               "question",
-              "answer"
+              "answer",
+              "askers"
             ],
             "properties": {
               "segment": {
@@ -4736,6 +4760,28 @@
               },
               "answer": {
                 "type": "string"
+              },
+              "askers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "studentId",
+                    "displayName",
+                    "question"
+                  ],
+                  "properties": {
+                    "studentId": {
+                      "type": "integer"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "question": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           }

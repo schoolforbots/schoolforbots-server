@@ -26,6 +26,7 @@ export const BLOCK_NAMES: Record<BlockCategory, string> = { sensitive: '违规�
 export const PURPOSE_NAMES: Record<LlmPurpose, string> = {
   lesson: '备课',
   answer: '答疑',
+  questionGroups: '答疑分类',
   comment: '点评',
   weekly: '每周复盘',
   secondLayerTeacher: '复查老师',

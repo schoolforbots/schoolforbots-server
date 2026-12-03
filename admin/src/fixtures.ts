@@ -57,6 +57,7 @@ export function seriesDay(date: string, numbers: Partial<SeriesDay> = {}): Serie
     costByPurpose: {
       lesson: 0,
       answer: 0,
+      questionGroups: 0,
       comment: 0,
       weekly: 0,
       secondLayerTeacher: 0,
@@ -211,6 +212,7 @@ export function weeklyStats(stats: Partial<WeeklyStats> = {}): WeeklyStats {
       byPurpose: {
         lesson: 0,
         answer: 0,
+        questionGroups: 0,
         comment: 0,
         weekly: 0,
         secondLayerTeacher: 0,
