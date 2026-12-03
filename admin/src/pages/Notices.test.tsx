@@ -576,8 +576,10 @@ describe('the notices page: editing and publishing', () => {
     const dialog = within(await screen.findByRole('dialog'))
     await user.click(dialog.getByRole('button', { name: '删除' }))
     expect(await dialog.findByRole('alert')).toHaveTextContent('发布过的公告不能删除，只能撤下。')
-    expect(await editor().findByText('状态：已发布')).toBeInTheDocument()
-    expect(within(screen.getByRole('table', { name: '公告' })).getByText('已发布')).toBeInTheDocument()
+    // The dialog is still open, so the page under it is hidden from screen readers.
+    const behind = within(screen.getByRole('region', { name: /^(写新|编辑)公告$/, hidden: true }))
+    expect(await behind.findByText('状态：已发布')).toBeInTheDocument()
+    expect(within(screen.getByRole('table', { name: '公告', hidden: true })).getByText('已发布')).toBeInTheDocument()
     expect(server.calls.filter((call) => call.method === 'GET').length).toBeGreaterThanOrEqual(2)
   })
 

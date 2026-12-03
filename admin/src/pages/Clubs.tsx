@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { doudizhuPath, useLoad, type ClubDay, type ClubKey, type ClubStudent, type DoudizhuPage, type StatsDays } from '../api.js'
 import { LineChart, type Series } from '../components/LineChart.js'
-import { Empty, Failed, Loading } from '../components/States.js'
+import { Empty, Failed, Loading, Reading } from '../components/States.js'
 import { CELL, DataTable, NUM, NumberTable, ROW_HEAD } from '../components/Tables.js'
 import { clockTime, count, dayName, percent, weekdayOf, weekMoment } from '../labels.js'
 import { Badge, Button, Card, PageActions, Segmented, Tip, TILE_LABEL, tileClass, type Tone } from '../ui.js'
@@ -332,9 +332,9 @@ function Doudizhu() {
           />
         </div>
         {page.loading && (
-          <p className="mt-2 text-sm text-gray-600" role="status">
+          <Reading className="mt-2 text-sm text-gray-600">
             正在读取最近 {days} 天的数据，下面先留着最近 {shown} 天的。
-          </p>
+          </Reading>
         )}
         <div className="mt-4">
           {page.error !== undefined ? (

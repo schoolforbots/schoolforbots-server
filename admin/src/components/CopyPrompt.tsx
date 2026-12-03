@@ -66,8 +66,6 @@ export function CopyPrompt({ target, ready }: { target: PromptTarget; ready?: ()
         open={stage.name === 'byHand'}
         title="复制提示词"
         width="max-w-2xl"
-        closable={false}
-        destroyOnHidden
         // The text is there to be copied: focus it, selected, so Esc closes the dialog and a copy key copies it all.
         afterOpenChange={(opened) => opened && box.current?.focus()}
         onCancel={close}

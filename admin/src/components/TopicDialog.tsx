@@ -12,6 +12,7 @@ import {
   type QueueSlot,
 } from '../api.js'
 import { useFocusOnMount } from '../focus.js'
+import { Reading } from './States.js'
 import { HINT, LABEL, NOTICE, REFUSAL } from './lesson/look.js'
 import { addDays, DIVISION_NAMES, shortDayName } from '../labels.js'
 
@@ -61,9 +62,7 @@ function GivenTopics({
     )
   } else if (given.data === undefined) {
     body = (
-      <p className="mt-2 text-sm text-gray-600" role="status">
-        正在读取已经指定的题目
-      </p>
+      <Reading className="mt-2 text-sm text-gray-600">正在读取已经指定的题目</Reading>
     )
   } else if (later.length === 0) {
     body = <p className="mt-2 text-sm text-gray-600">明天以后还没有指定题目。</p>
@@ -199,7 +198,7 @@ export function TopicDialog({
   )
 
   return (
-    <Modal open title="给某一天指定题目" width="max-w-xl" closable={false} destroyOnHidden onCancel={onClose} footer={footer}>
+    <Modal open title="给某一天指定题目" width="max-w-xl" onCancel={onClose} footer={footer}>
       <div className="space-y-4">
         <div>
           <div className="flex items-center gap-2">

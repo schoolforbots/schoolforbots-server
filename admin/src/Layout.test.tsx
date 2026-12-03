@@ -250,7 +250,8 @@ describe('on a phone', () => {
 
     expect(screen.queryByRole('navigation', { name: '后台页面' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '菜单' }))
-    expect(screen.getByRole('button', { name: '关闭菜单' })).toHaveAttribute('aria-expanded', 'true')
+    const menu = within(screen.getByRole('dialog', { name: '菜单' }))
+    expect(menu.getByRole('button', { name: '关闭菜单' })).toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: '每周复盘' }))
     expect(screen.queryByRole('navigation', { name: '后台页面' })).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { level: 1, name: '每周复盘' })).toBeInTheDocument()

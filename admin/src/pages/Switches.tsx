@@ -12,7 +12,7 @@ import {
   type SwitchState,
 } from '../api.js'
 import { Confirm } from '../components/Confirm.js'
-import { Empty, Failed, Loading } from '../components/States.js'
+import { Empty, Failed, Loading, Reading } from '../components/States.js'
 import { useFocusOnMount } from '../focus.js'
 import { moment, SWITCH_NAMES } from '../labels.js'
 import { useSchoolZone } from '../zone.js'
@@ -247,10 +247,16 @@ function MaintenanceRow({ read }: { read: Loaded<{ maintenance: MaintenanceState
           </div>
         )}
       </div>
+      {read.data === undefined && read.error === undefined && (
+        <Reading className="mt-3 text-sm text-gray-600">正在读取维护状态</Reading>
+      )}
       {read.error !== undefined && (
-        <p className={`mt-3 ${WRONG}`} role="alert">
-          没能读取维护状态。{read.error.message}
-        </p>
+        <div className={`mt-3 flex flex-wrap items-center justify-between gap-2 ${WRONG}`} role="alert">
+          <p>没能读取维护状态。{read.error.message}</p>
+          <Button size="small" onClick={read.reload}>
+            重新读取
+          </Button>
+        </div>
       )}
       {current !== null && (
         <div className="mt-4 grid grid-cols-1 gap-4 rounded-md sm:grid-cols-3 border border-yellow-200 bg-white p-4 text-sm">

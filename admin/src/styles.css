@@ -74,6 +74,31 @@
   --color-row-stripe: #f9fafb;
 }
 
+/* Motion: how long things take to move, and how they ease. Every animation and transition on the pages takes one of
+   these: a control answering the pointer (micro), a dialog, popover or menu coming and going (overlay; out quicker
+   than in), the side menu sliding (sheet), and the cards rising when a page opens (page). The overlays' animations are
+   the `animate-*` below, which components/ui/ puts on `data-[state=open]` and `data-[state=closed]`. For someone who
+   asked for less motion, the overlays only fade (their keyframes, at the end of this file). */
+@theme static {
+  --duration-micro: 150ms;
+  --duration-overlay-in: 200ms;
+  --duration-overlay-out: 150ms;
+  --duration-sheet: 250ms;
+  --duration-page: 240ms;
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-standard: ease-out;
+
+  --animate-overlay-in: overlay-in var(--duration-overlay-in) var(--ease-enter) both;
+  --animate-overlay-out: overlay-out var(--duration-overlay-out) var(--ease-exit) both;
+  --animate-dialog-in: dialog-in var(--duration-overlay-in) var(--ease-enter) both;
+  --animate-dialog-out: dialog-out var(--duration-overlay-out) var(--ease-exit) both;
+  --animate-popover-in: popover-in var(--duration-overlay-in) var(--ease-enter) both;
+  --animate-popover-out: popover-out var(--duration-overlay-out) var(--ease-exit) both;
+  --animate-sheet-in: sheet-in var(--duration-sheet) var(--ease-enter) both;
+  --animate-sheet-out: sheet-out var(--duration-overlay-out) var(--ease-exit) both;
+}
+
 /* shadcn/ui's names for the colours (components/ui/), each one of the palette above; the contrast test reads them
    too. shadcn's own `--accent` (a hover fill) is not given: `accent` here is the teal, which shadcn calls `--primary`
    and `--ring`. Only a light theme. */
@@ -161,7 +186,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .lift {
-    transition: box-shadow 150ms ease-out;
+    transition: box-shadow var(--duration-micro) var(--ease-standard);
   }
 }
 
@@ -189,7 +214,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .ui-table > tbody > tr {
-    transition: background-color 120ms ease-out;
+    transition: background-color var(--duration-micro) var(--ease-standard);
   }
 }
 .ui-table > tbody > tr > :first-child {
@@ -253,7 +278,7 @@
 }
 .card-in,
 .tile {
-  animation: card-in 240ms ease-out both;
+  animation: card-in var(--duration-page) var(--ease-standard) both;
 }
 .ui-card:hover,
 .tile:hover {
@@ -568,5 +593,86 @@ main section > div > h2.text-xl::before {
   /* A cell with nothing to say (a button column) keeps its buttons to the right. */
   .ui-table-stack > tbody > tr > [data-label=''] {
     justify-content: flex-end;
+  }
+}
+
+/* The overlays' ways in and out (the `animate-*` of the motion tokens at the top). Kept out of `@theme`, which would
+   put them after the ones for less motion below, and so over them. */
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes overlay-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes popover-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes sheet-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+/* Less motion: the overlays come and go by fading only, nothing slides or grows. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes dialog-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes popover-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes popover-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes sheet-out {
+    to {
+      opacity: 0;
+    }
   }
 }
