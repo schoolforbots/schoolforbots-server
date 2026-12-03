@@ -65,6 +65,7 @@ function DayList({
             <li key={key}>
               {/* As the template's sidebar: the chosen one on grey, with a dark bar on its left (not colour alone). The
                   badge says where its lesson stands: green settled, red marks or a failure, yellow to review. */}
+              {/* eslint-disable-next-line no-restricted-syntax -- a row of the sidebar list, not a button: Button's look does not fit, and the list moves its focus with the arrow keys */}
               <button
                 type="button"
                 className={

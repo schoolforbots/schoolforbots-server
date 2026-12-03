@@ -45,9 +45,12 @@ jobs:
       # The tests use Testcontainers to start a temporary Postgres; GitHub's Ubuntu runners come with Docker.
       - if: steps.affected.outputs.backend == 'true'
         run: npm test
-      # The admin pages are a package of their own: their tests run in jsdom, and the build makes admin/dist.
+      # The admin pages are a package of their own: the lint catches raw form elements and hard-coded colours and sizes
+      # (admin/eslint.config.js), their tests run in jsdom, and the build makes admin/dist.
       - if: steps.affected.outputs.admin == 'true'
         run: npm --prefix admin ci
+      - if: steps.affected.outputs.admin == 'true'
+        run: npm run admin:lint
       - if: steps.affected.outputs.admin == 'true'
         run: npm run admin:test
       - if: steps.affected.outputs.admin == 'true'
