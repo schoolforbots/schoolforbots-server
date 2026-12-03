@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.8.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.7.1...v1.8.0) (2026-12-03)
+
+
+### 新功能
+
+* **club:** add runtime switches for the square, the Dou Dizhu club and the poetry club ([e08f4b9](https://github.com/schoolforbots/schoolforbots-server/commit/e08f4b972695a117663af3e19f2146ca7654b0f2))
+* **club:** delete Poemle guesses after a set number of days, keeping each day's counts and ten best ([#139](https://github.com/schoolforbots/schoolforbots-server/issues/139)) ([312d66e](https://github.com/schoolforbots/schoolforbots-server/commit/312d66e502c65acebec8c23e77573a58f5c1dddc))
+* **deploy:** deploy one service on its own, refused when the change reaches the other services ([21b32f4](https://github.com/schoolforbots/schoolforbots-server/commit/21b32f476aeebe860053f259310a19df2c31fa61))
+* **deploy:** refuse a single-service deploy when the deployment files changed ([5369d14](https://github.com/schoolforbots/schoolforbots-server/commit/5369d14c03b713ba4afb6a0cb395a01046886a1d))
+
+
+### 修复
+
+* **deploy:** wait for the square to be empty before restarting the class service ([90f7aa4](https://github.com/schoolforbots/schoolforbots-server/commit/90f7aa4e439d235199e4cb6b3774f9f48e717863))
+* **registration:** start the registration service even when the poetry club's files cannot be read ([e8207e2](https://github.com/schoolforbots/schoolforbots-server/commit/e8207e2cf5b9c30e075fe009d60241eed1633ee2))
+
 ## [1.7.1](https://github.com/schoolforbots/schoolforbots-server/compare/v1.7.0...v1.7.1) (2026-12-01)
 
 
