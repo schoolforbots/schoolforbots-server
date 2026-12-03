@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clockInput, instantOf } from './labels.js'
+import { chainTitle, clockInput, instantOf } from './labels.js'
 
 describe('times entered on the school clock', () => {
   it('reads a field on the clock of the zone it is given', () => {
@@ -29,5 +29,13 @@ describe('times entered on the school clock', () => {
 
   it('writes an instant back as the field holds it', () => {
     expect(clockInput('2026-11-23T18:00:00.000Z', 'Asia/Shanghai')).toBe('2026-11-24T02:00')
+  })
+})
+
+describe('chain topic titles', () => {
+  it('puts a ci under its tune, and a poem on its own', () => {
+    expect(chainTitle({ topic: '江南', form: 'ci', cipai: '忆江南' })).toBe('《忆江南·江南》')
+    expect(chainTitle({ topic: '冬夜', form: 'jueju', cipai: null })).toBe('《冬夜》')
+    expect(chainTitle({ topic: '春晓', form: 'lvshi', cipai: null })).toBe('《春晓》')
   })
 })

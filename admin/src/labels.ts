@@ -2,6 +2,7 @@ import type {
   BlockCategory,
   BroadcastImportance,
   BroadcastStatus,
+  ChainForm,
   Division,
   LlmPurpose,
   MessageKind,
@@ -107,6 +108,11 @@ export function slotStatus(slot: QueueSlot, ahead = false): string {
 }
 
 /** A text that ends a sentence, with the full stop it may lack. */
+/** A chain topic as its title is written: 《忆江南·江南》 for a ci, under its tune; 《冬夜》 for a poem. */
+export function chainTitle({ topic, form, cipai }: { topic: string; form: ChainForm; cipai: string | null }): string {
+  return form === 'ci' && cipai ? `《${cipai}·${topic}》` : `《${topic}》`
+}
+
 export const sentence = (text: string) => (/[。！？.!?]$/.test(text) ? text : `${text}。`)
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']

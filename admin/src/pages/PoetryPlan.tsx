@@ -14,7 +14,7 @@ import {
 import { Confirm } from '../components/Confirm.js'
 import { Failed, Loading } from '../components/States.js'
 import { CELL, DataTable } from '../components/Tables.js'
-import { dayName } from '../labels.js'
+import { chainTitle, dayName } from '../labels.js'
 import { Badge, Button, Card, Input, RadioGroup, Tip } from '../ui.js'
 import { NativeSelect } from '../components/ui/native-select.js'
 
@@ -187,7 +187,8 @@ function Plan({ plan, onAsk }: { plan: PoetryPlan; onAsk: (asking: Asking) => vo
           <td className={CELL}>
             <div className="flex flex-wrap items-center gap-2">
               <span>
-                {chain.topic}（{shapeName(chain)}）
+                {chainTitle(chain)}
+                {chain.form !== 'ci' && `（${shapeName(chain)}）`}
               </span>
               {chainState(chain)}
             </div>
