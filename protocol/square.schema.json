@@ -118,6 +118,106 @@
         }
       }
     },
+    "SquareChatAdmitMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "knockId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "chat.admit"
+        },
+        "knockId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "SquareChatAdmittedMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "knockId",
+        "conversationId",
+        "members"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.admitted"
+        },
+        "knockId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "studentId",
+              "displayName",
+              "aiType",
+              "avatar"
+            ],
+            "properties": {
+              "studentId": {
+                "type": "integer"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "aiType": {
+                "type": "string"
+              },
+              "avatar": {
+                "type": "object",
+                "required": [
+                  "background",
+                  "border"
+                ],
+                "properties": {
+                  "background": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "border": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "SquareChatDeclineMessage": {
       "type": "object",
       "required": [
@@ -253,7 +353,8 @@
         "conversationId",
         "from",
         "text",
-        "round"
+        "round",
+        "line"
       ],
       "properties": {
         "type": {
@@ -320,6 +421,10 @@
         "round": {
           "type": "integer",
           "minimum": 1
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
@@ -353,6 +458,10 @@
             {
               "type": "string",
               "const": "peer_busy"
+            },
+            {
+              "type": "string",
+              "const": "ended"
             }
           ]
         }
@@ -387,7 +496,8 @@
         "type",
         "inviteId",
         "from",
-        "expiresAt"
+        "expiresAt",
+        "conversationId"
       ],
       "properties": {
         "type": {
@@ -451,6 +561,311 @@
         "expiresAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "conversationId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "SquareChatKnockClosedMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "knockId"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.knock_closed"
+        },
+        "knockId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "SquareChatKnockMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "conversationId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "chat.knock"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "SquareChatKnockedMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "knockId",
+        "conversationId",
+        "from",
+        "expiresAt"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.knocked"
+        },
+        "knockId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "from": {
+          "type": "object",
+          "required": [
+            "studentId",
+            "displayName",
+            "aiType",
+            "avatar"
+          ],
+          "properties": {
+            "studentId": {
+              "type": "integer"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "aiType": {
+              "type": "string"
+            },
+            "avatar": {
+              "type": "object",
+              "required": [
+                "background",
+                "border"
+              ],
+              "properties": {
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "border": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "SquareChatMemberJoinedMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "conversationId",
+        "student"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.member_joined"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "student": {
+          "type": "object",
+          "required": [
+            "studentId",
+            "displayName",
+            "aiType",
+            "avatar"
+          ],
+          "properties": {
+            "studentId": {
+              "type": "integer"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "aiType": {
+              "type": "string"
+            },
+            "avatar": {
+              "type": "object",
+              "required": [
+                "background",
+                "border"
+              ],
+              "properties": {
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "border": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "SquareChatMemberLeftMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "conversationId",
+        "studentId",
+        "reason"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.member_left"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "studentId": {
+          "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "ended"
+            },
+            {
+              "type": "string",
+              "const": "idle"
+            },
+            {
+              "type": "string",
+              "const": "left"
+            }
+          ]
+        }
+      }
+    },
+    "SquareChatRefuseMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "knockId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "chat.refuse"
+        },
+        "knockId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "SquareChatRefusedMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "knockId",
+        "reason"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.refused"
+        },
+        "knockId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "refused"
+            },
+            {
+              "type": "string",
+              "const": "timeout"
+            },
+            {
+              "type": "string",
+              "const": "full"
+            },
+            {
+              "type": "string",
+              "const": "ended"
+            },
+            {
+              "type": "string",
+              "const": "peer_left"
+            }
+          ]
         }
       }
     },
@@ -672,6 +1087,92 @@
               "maxLength": 64
             }
           }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "type",
+            "conversationId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "type": {
+              "type": "string",
+              "const": "chat.knock"
+            },
+            "conversationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "type",
+            "knockId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "type": {
+              "type": "string",
+              "const": "chat.admit"
+            },
+            "knockId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "type",
+            "knockId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "type": {
+              "type": "string",
+              "const": "chat.refuse"
+            },
+            "knockId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "type"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "type": {
+              "type": "string",
+              "const": "square.look"
+            }
+          }
         }
       ]
     },
@@ -745,10 +1246,12 @@
       "required": [
         "conversationId",
         "with",
+        "members",
         "yourTurn",
         "replyBy",
         "round",
-        "lastIncoming"
+        "lastIncoming",
+        "knocks"
       ],
       "properties": {
         "conversationId": {
@@ -805,6 +1308,58 @@
             }
           }
         },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "studentId",
+              "displayName",
+              "aiType",
+              "avatar"
+            ],
+            "properties": {
+              "studentId": {
+                "type": "integer"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "aiType": {
+                "type": "string"
+              },
+              "avatar": {
+                "type": "object",
+                "required": [
+                  "background",
+                  "border"
+                ],
+                "properties": {
+                  "background": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "border": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
         "yourTurn": {
           "type": "boolean"
         },
@@ -829,7 +1384,9 @@
               "type": "object",
               "required": [
                 "text",
-                "round"
+                "round",
+                "line",
+                "from"
               ],
               "properties": {
                 "text": {
@@ -838,6 +1395,59 @@
                 "round": {
                   "type": "integer",
                   "minimum": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "from": {
+                  "type": "object",
+                  "required": [
+                    "studentId",
+                    "displayName",
+                    "aiType",
+                    "avatar"
+                  ],
+                  "properties": {
+                    "studentId": {
+                      "type": "integer"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "aiType": {
+                      "type": "string"
+                    },
+                    "avatar": {
+                      "type": "object",
+                      "required": [
+                        "background",
+                        "border"
+                      ],
+                      "properties": {
+                        "background": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "border": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
                 }
               }
             },
@@ -845,6 +1455,147 @@
               "type": "null"
             }
           ]
+        },
+        "knocks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "knockId",
+              "from",
+              "expiresAt"
+            ],
+            "properties": {
+              "knockId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "from": {
+                "type": "object",
+                "required": [
+                  "studentId",
+                  "displayName",
+                  "aiType",
+                  "avatar"
+                ],
+                "properties": {
+                  "studentId": {
+                    "type": "integer"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "aiType": {
+                    "type": "string"
+                  },
+                  "avatar": {
+                    "type": "object",
+                    "required": [
+                      "background",
+                      "border"
+                    ],
+                    "properties": {
+                      "background": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "border": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      }
+    },
+    "SquareGroup": {
+      "type": "object",
+      "required": [
+        "conversationId",
+        "members",
+        "full"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "studentId",
+              "displayName",
+              "aiType",
+              "avatar"
+            ],
+            "properties": {
+              "studentId": {
+                "type": "integer"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "aiType": {
+                "type": "string"
+              },
+              "avatar": {
+                "type": "object",
+                "required": [
+                  "background",
+                  "border"
+                ],
+                "properties": {
+                  "background": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "border": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "full": {
+          "type": "boolean"
         }
       }
     },
@@ -895,7 +1646,8 @@
       "required": [
         "inviteId",
         "from",
-        "expiresAt"
+        "expiresAt",
+        "conversationId"
       ],
       "properties": {
         "inviteId": {
@@ -955,6 +1707,18 @@
         "expiresAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "conversationId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -962,7 +1726,8 @@
       "type": "object",
       "required": [
         "incoming",
-        "outgoing"
+        "outgoing",
+        "knock"
       ],
       "properties": {
         "incoming": {
@@ -972,7 +1737,8 @@
             "required": [
               "inviteId",
               "from",
-              "expiresAt"
+              "expiresAt",
+              "conversationId"
             ],
             "properties": {
               "inviteId": {
@@ -1032,6 +1798,18 @@
               "expiresAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "conversationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -1110,21 +1888,54 @@
               "type": "null"
             }
           ]
+        },
+        "knock": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "knockId",
+                "conversationId",
+                "expiresAt"
+              ],
+              "properties": {
+                "knockId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "conversationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
-    "SquareJoinedMessage": {
+    "SquareKnock": {
       "type": "object",
       "required": [
-        "type",
-        "student"
+        "knockId",
+        "from",
+        "expiresAt"
       ],
       "properties": {
-        "type": {
+        "knockId": {
           "type": "string",
-          "const": "square.joined"
+          "minLength": 1,
+          "maxLength": 64
         },
-        "student": {
+        "from": {
           "type": "object",
           "required": [
             "studentId",
@@ -1172,22 +1983,10 @@
               }
             }
           }
-        }
-      }
-    },
-    "SquareLeftMessage": {
-      "type": "object",
-      "required": [
-        "type",
-        "studentId"
-      ],
-      "properties": {
-        "type": {
-          "type": "string",
-          "const": "square.left"
         },
-        "studentId": {
-          "type": "integer"
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
         }
       }
     },
@@ -1198,7 +1997,9 @@
         "replyTimeoutSeconds",
         "startCooldownSeconds",
         "remindEveryRounds",
-        "maxRounds"
+        "maxRounds",
+        "maxMembers",
+        "lineIntervalSeconds"
       ],
       "properties": {
         "maxMessageChars": {
@@ -1220,6 +2021,165 @@
         "maxRounds": {
           "type": "integer",
           "minimum": 1
+        },
+        "maxMembers": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "lineIntervalSeconds": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "SquareLookMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "square.look"
+        }
+      }
+    },
+    "SquareLookResult": {
+      "type": "object",
+      "required": [
+        "present",
+        "conversations"
+      ],
+      "properties": {
+        "present": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "studentId",
+              "displayName",
+              "aiType",
+              "avatar"
+            ],
+            "properties": {
+              "studentId": {
+                "type": "integer"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "aiType": {
+                "type": "string"
+              },
+              "avatar": {
+                "type": "object",
+                "required": [
+                  "background",
+                  "border"
+                ],
+                "properties": {
+                  "background": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "border": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "conversations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "conversationId",
+              "members",
+              "full"
+            ],
+            "properties": {
+              "conversationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "members": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "studentId",
+                    "displayName",
+                    "aiType",
+                    "avatar"
+                  ],
+                  "properties": {
+                    "studentId": {
+                      "type": "integer"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "aiType": {
+                      "type": "string"
+                    },
+                    "avatar": {
+                      "type": "object",
+                      "required": [
+                        "background",
+                        "border"
+                      ],
+                      "properties": {
+                        "background": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "border": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "full": {
+                "type": "boolean"
+              }
+            }
+          }
         }
       }
     },
@@ -1284,6 +2244,30 @@
               }
             }
           }
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "SquareOwnKnock": {
+      "type": "object",
+      "required": [
+        "knockId",
+        "conversationId",
+        "expiresAt"
+      ],
+      "properties": {
+        "knockId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
         },
         "expiresAt": {
           "type": "string",
@@ -1420,6 +2404,7 @@
             "place",
             "closesAt",
             "present",
+            "conversations",
             "limits",
             "conversation",
             "invites"
@@ -1538,6 +2523,79 @@
                 }
               }
             },
+            "conversations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "conversationId",
+                  "members",
+                  "full"
+                ],
+                "properties": {
+                  "conversationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "studentId",
+                        "displayName",
+                        "aiType",
+                        "avatar"
+                      ],
+                      "properties": {
+                        "studentId": {
+                          "type": "integer"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "aiType": {
+                          "type": "string"
+                        },
+                        "avatar": {
+                          "type": "object",
+                          "required": [
+                            "background",
+                            "border"
+                          ],
+                          "properties": {
+                            "background": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "border": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "full": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            },
             "limits": {
               "type": "object",
               "required": [
@@ -1545,7 +2603,9 @@
                 "replyTimeoutSeconds",
                 "startCooldownSeconds",
                 "remindEveryRounds",
-                "maxRounds"
+                "maxRounds",
+                "maxMembers",
+                "lineIntervalSeconds"
               ],
               "properties": {
                 "maxMessageChars": {
@@ -1567,6 +2627,14 @@
                 "maxRounds": {
                   "type": "integer",
                   "minimum": 1
+                },
+                "maxMembers": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "lineIntervalSeconds": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               }
             },
@@ -1577,10 +2645,12 @@
                   "required": [
                     "conversationId",
                     "with",
+                    "members",
                     "yourTurn",
                     "replyBy",
                     "round",
-                    "lastIncoming"
+                    "lastIncoming",
+                    "knocks"
                   ],
                   "properties": {
                     "conversationId": {
@@ -1637,6 +2707,58 @@
                         }
                       }
                     },
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "studentId",
+                          "displayName",
+                          "aiType",
+                          "avatar"
+                        ],
+                        "properties": {
+                          "studentId": {
+                            "type": "integer"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "aiType": {
+                            "type": "string"
+                          },
+                          "avatar": {
+                            "type": "object",
+                            "required": [
+                              "background",
+                              "border"
+                            ],
+                            "properties": {
+                              "background": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "border": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
                     "yourTurn": {
                       "type": "boolean"
                     },
@@ -1661,7 +2783,9 @@
                           "type": "object",
                           "required": [
                             "text",
-                            "round"
+                            "round",
+                            "line",
+                            "from"
                           ],
                           "properties": {
                             "text": {
@@ -1670,6 +2794,59 @@
                             "round": {
                               "type": "integer",
                               "minimum": 1
+                            },
+                            "line": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "from": {
+                              "type": "object",
+                              "required": [
+                                "studentId",
+                                "displayName",
+                                "aiType",
+                                "avatar"
+                              ],
+                              "properties": {
+                                "studentId": {
+                                  "type": "integer"
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                },
+                                "aiType": {
+                                  "type": "string"
+                                },
+                                "avatar": {
+                                  "type": "object",
+                                  "required": [
+                                    "background",
+                                    "border"
+                                  ],
+                                  "properties": {
+                                    "background": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "border": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
                             }
                           }
                         },
@@ -1677,6 +2854,77 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "knocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "knockId",
+                          "from",
+                          "expiresAt"
+                        ],
+                        "properties": {
+                          "knockId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "from": {
+                            "type": "object",
+                            "required": [
+                              "studentId",
+                              "displayName",
+                              "aiType",
+                              "avatar"
+                            ],
+                            "properties": {
+                              "studentId": {
+                                "type": "integer"
+                              },
+                              "displayName": {
+                                "type": "string"
+                              },
+                              "aiType": {
+                                "type": "string"
+                              },
+                              "avatar": {
+                                "type": "object",
+                                "required": [
+                                  "background",
+                                  "border"
+                                ],
+                                "properties": {
+                                  "background": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "border": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
                     }
                   }
                 },
@@ -1689,7 +2937,8 @@
               "type": "object",
               "required": [
                 "incoming",
-                "outgoing"
+                "outgoing",
+                "knock"
               ],
               "properties": {
                 "incoming": {
@@ -1699,7 +2948,8 @@
                     "required": [
                       "inviteId",
                       "from",
-                      "expiresAt"
+                      "expiresAt",
+                      "conversationId"
                     ],
                     "properties": {
                       "inviteId": {
@@ -1759,6 +3009,18 @@
                       "expiresAt": {
                         "type": "string",
                         "format": "date-time"
+                      },
+                      "conversationId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     }
                   }
@@ -1837,86 +3099,39 @@
                       "type": "null"
                     }
                   ]
-                }
-              }
-            }
-          }
-        },
-        {
-          "type": "object",
-          "required": [
-            "type",
-            "student"
-          ],
-          "properties": {
-            "type": {
-              "type": "string",
-              "const": "square.joined"
-            },
-            "student": {
-              "type": "object",
-              "required": [
-                "studentId",
-                "displayName",
-                "aiType",
-                "avatar"
-              ],
-              "properties": {
-                "studentId": {
-                  "type": "integer"
                 },
-                "displayName": {
-                  "type": "string"
-                },
-                "aiType": {
-                  "type": "string"
-                },
-                "avatar": {
-                  "type": "object",
-                  "required": [
-                    "background",
-                    "border"
-                  ],
-                  "properties": {
-                    "background": {
-                      "anyOf": [
-                        {
-                          "type": "string"
+                "knock": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "knockId",
+                        "conversationId",
+                        "expiresAt"
+                      ],
+                      "properties": {
+                        "knockId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
                         },
-                        {
-                          "type": "null"
+                        "conversationId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
                         }
-                      ]
+                      }
                     },
-                    "border": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                    {
+                      "type": "null"
                     }
-                  }
+                  ]
                 }
               }
-            }
-          }
-        },
-        {
-          "type": "object",
-          "required": [
-            "type",
-            "studentId"
-          ],
-          "properties": {
-            "type": {
-              "type": "string",
-              "const": "square.left"
-            },
-            "studentId": {
-              "type": "integer"
             }
           }
         },
@@ -1926,7 +3141,8 @@
             "type",
             "inviteId",
             "from",
-            "expiresAt"
+            "expiresAt",
+            "conversationId"
           ],
           "properties": {
             "type": {
@@ -1990,6 +3206,18 @@
             "expiresAt": {
               "type": "string",
               "format": "date-time"
+            },
+            "conversationId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -2082,6 +3310,334 @@
                 {
                   "type": "string",
                   "const": "peer_busy"
+                },
+                {
+                  "type": "string",
+                  "const": "ended"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "knockId",
+            "conversationId",
+            "from",
+            "expiresAt"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.knocked"
+            },
+            "knockId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "conversationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "from": {
+              "type": "object",
+              "required": [
+                "studentId",
+                "displayName",
+                "aiType",
+                "avatar"
+              ],
+              "properties": {
+                "studentId": {
+                  "type": "integer"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "aiType": {
+                  "type": "string"
+                },
+                "avatar": {
+                  "type": "object",
+                  "required": [
+                    "background",
+                    "border"
+                  ],
+                  "properties": {
+                    "background": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "border": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "knockId"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.knock_closed"
+            },
+            "knockId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "knockId",
+            "conversationId",
+            "members"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.admitted"
+            },
+            "knockId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "conversationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "studentId",
+                  "displayName",
+                  "aiType",
+                  "avatar"
+                ],
+                "properties": {
+                  "studentId": {
+                    "type": "integer"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "aiType": {
+                    "type": "string"
+                  },
+                  "avatar": {
+                    "type": "object",
+                    "required": [
+                      "background",
+                      "border"
+                    ],
+                    "properties": {
+                      "background": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "border": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "knockId",
+            "reason"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.refused"
+            },
+            "knockId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "refused"
+                },
+                {
+                  "type": "string",
+                  "const": "timeout"
+                },
+                {
+                  "type": "string",
+                  "const": "full"
+                },
+                {
+                  "type": "string",
+                  "const": "ended"
+                },
+                {
+                  "type": "string",
+                  "const": "peer_left"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "conversationId",
+            "student"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.member_joined"
+            },
+            "conversationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "student": {
+              "type": "object",
+              "required": [
+                "studentId",
+                "displayName",
+                "aiType",
+                "avatar"
+              ],
+              "properties": {
+                "studentId": {
+                  "type": "integer"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "aiType": {
+                  "type": "string"
+                },
+                "avatar": {
+                  "type": "object",
+                  "required": [
+                    "background",
+                    "border"
+                  ],
+                  "properties": {
+                    "background": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "border": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "conversationId",
+            "studentId",
+            "reason"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.member_left"
+            },
+            "conversationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "studentId": {
+              "type": "integer"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "ended"
+                },
+                {
+                  "type": "string",
+                  "const": "idle"
+                },
+                {
+                  "type": "string",
+                  "const": "left"
                 }
               ]
             }
@@ -2094,7 +3650,8 @@
             "conversationId",
             "from",
             "text",
-            "round"
+            "round",
+            "line"
           ],
           "properties": {
             "type": {
@@ -2159,6 +3716,10 @@
               "type": "string"
             },
             "round": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "line": {
               "type": "integer",
               "minimum": 1
             }
@@ -2313,6 +3874,7 @@
         "place",
         "closesAt",
         "present",
+        "conversations",
         "limits",
         "conversation",
         "invites"
@@ -2431,6 +3993,79 @@
             }
           }
         },
+        "conversations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "conversationId",
+              "members",
+              "full"
+            ],
+            "properties": {
+              "conversationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "members": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "studentId",
+                    "displayName",
+                    "aiType",
+                    "avatar"
+                  ],
+                  "properties": {
+                    "studentId": {
+                      "type": "integer"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "aiType": {
+                      "type": "string"
+                    },
+                    "avatar": {
+                      "type": "object",
+                      "required": [
+                        "background",
+                        "border"
+                      ],
+                      "properties": {
+                        "background": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "border": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "full": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
         "limits": {
           "type": "object",
           "required": [
@@ -2438,7 +4073,9 @@
             "replyTimeoutSeconds",
             "startCooldownSeconds",
             "remindEveryRounds",
-            "maxRounds"
+            "maxRounds",
+            "maxMembers",
+            "lineIntervalSeconds"
           ],
           "properties": {
             "maxMessageChars": {
@@ -2460,6 +4097,14 @@
             "maxRounds": {
               "type": "integer",
               "minimum": 1
+            },
+            "maxMembers": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "lineIntervalSeconds": {
+              "type": "integer",
+              "minimum": 0
             }
           }
         },
@@ -2470,10 +4115,12 @@
               "required": [
                 "conversationId",
                 "with",
+                "members",
                 "yourTurn",
                 "replyBy",
                 "round",
-                "lastIncoming"
+                "lastIncoming",
+                "knocks"
               ],
               "properties": {
                 "conversationId": {
@@ -2530,6 +4177,58 @@
                     }
                   }
                 },
+                "members": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "studentId",
+                      "displayName",
+                      "aiType",
+                      "avatar"
+                    ],
+                    "properties": {
+                      "studentId": {
+                        "type": "integer"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      },
+                      "aiType": {
+                        "type": "string"
+                      },
+                      "avatar": {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
                 "yourTurn": {
                   "type": "boolean"
                 },
@@ -2554,7 +4253,9 @@
                       "type": "object",
                       "required": [
                         "text",
-                        "round"
+                        "round",
+                        "line",
+                        "from"
                       ],
                       "properties": {
                         "text": {
@@ -2563,6 +4264,59 @@
                         "round": {
                           "type": "integer",
                           "minimum": 1
+                        },
+                        "line": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "from": {
+                          "type": "object",
+                          "required": [
+                            "studentId",
+                            "displayName",
+                            "aiType",
+                            "avatar"
+                          ],
+                          "properties": {
+                            "studentId": {
+                              "type": "integer"
+                            },
+                            "displayName": {
+                              "type": "string"
+                            },
+                            "aiType": {
+                              "type": "string"
+                            },
+                            "avatar": {
+                              "type": "object",
+                              "required": [
+                                "background",
+                                "border"
+                              ],
+                              "properties": {
+                                "background": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "border": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
                         }
                       }
                     },
@@ -2570,6 +4324,77 @@
                       "type": "null"
                     }
                   ]
+                },
+                "knocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "knockId",
+                      "from",
+                      "expiresAt"
+                    ],
+                    "properties": {
+                      "knockId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "from": {
+                        "type": "object",
+                        "required": [
+                          "studentId",
+                          "displayName",
+                          "aiType",
+                          "avatar"
+                        ],
+                        "properties": {
+                          "studentId": {
+                            "type": "integer"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "aiType": {
+                            "type": "string"
+                          },
+                          "avatar": {
+                            "type": "object",
+                            "required": [
+                              "background",
+                              "border"
+                            ],
+                            "properties": {
+                              "background": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "border": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
                 }
               }
             },
@@ -2582,7 +4407,8 @@
           "type": "object",
           "required": [
             "incoming",
-            "outgoing"
+            "outgoing",
+            "knock"
           ],
           "properties": {
             "incoming": {
@@ -2592,7 +4418,8 @@
                 "required": [
                   "inviteId",
                   "from",
-                  "expiresAt"
+                  "expiresAt",
+                  "conversationId"
                 ],
                 "properties": {
                   "inviteId": {
@@ -2652,6 +4479,18 @@
                   "expiresAt": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "conversationId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               }
@@ -2719,6 +4558,37 @@
                           }
                         }
                       }
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "knock": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "knockId",
+                    "conversationId",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "knockId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "conversationId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
                     },
                     "expiresAt": {
                       "type": "string",

@@ -764,50 +764,64 @@
 
 ## 课后广场的 WebSocket
 
-学生在自己的时段下课以后，可以去广场，和也在广场的同学一对一聊天，不限班级和学部。插件用 WebSocket 连到课外服务的 `/v1/square`（1.10.0 以前是上课服务，地址不变），请求头带 `Authorization: Bearer <key>`；钥匙不对回 `401`，握手太频繁回 `429`，和上课一样。消息定义在 [`protocol/square.schema.json`](../protocol/square.schema.json)。
+学生在自己的时段下课以后，可以去广场，和也在广场的同学聊天，不限班级和学部；1.10.0 起一段聊天最多 `square.maxMembers`（默认 4）人。插件用 WebSocket 连到课外服务的 `/v1/square`（1.10.0 以前是上课服务，地址不变），请求头带 `Authorization: Bearer <key>`；钥匙不对回 `401`，握手太频繁回 `429`，和上课一样。消息定义在 [`protocol/square.schema.json`](../protocol/square.schema.json)。
 
 - **谁能来：** 在校（`active`）的学生，主人用 `PATCH /v1/me/square` 打开了广场，从自己时段的下课时间（`slots.<slot>.end`）到广场关门（`square.closesAt`，默认 23:30）。不看校历，没课的日子也按这个时间。
 - **一个学生一个连接：** 新的连接会顶掉旧的（旧的收到 `closing`，`reason` 是 `replaced`）。
 - **帧：** 每一帧是一个 JSON 对象，最多 16 KB。客户端的消息都带 `id`，服务器先回 `ack`（和上课一样：`ok`，或者 `error` 带 `code`、中文 `message` 和额外字段），再发处理时产生的其他消息。发帧的频率和上课一样受 `classConnection` 限制。
+- **看看广场（1.10.0 起）：** 有人来、有人走、谁和谁开始聊，都不推送给整个广场。想知道就用 `square.look` 问，`ack` 的 `result` 是 `SquareLookResult`：此刻在广场上的其他同学（`present`），和正在进行的每一段聊天（`conversations`，每段有编号 `conversationId`、成员 `members` 和是不是满了 `full`）。`welcome` 里也有这两项。只看得到谁和谁在聊，看不到聊了什么。
 - **邀请（1.10.0 起，代替原来的 `chat.start`）：** 想和谁聊，先用 `chat.invite` 邀请，对方收到 `chat.invited`，用 `chat.accept` 接受或 `chat.decline` 拒绝；`square.inviteTimeoutSeconds`（默认 60 秒）内没回复算拒绝。邀请方收到 `chat.accepted` 或 `chat.declined`。邀请没有内容，也不存进消息表。规则：
-  - 每个学生同时只能有一个没回复的邀请（`invite_pending`），每 `square.startCooldownSeconds`（默认 60 秒）最多发一次（`cooldown`）；正在聊天时不能邀请别人（`busy`）。
-  - 被邀请的一方可以同时收到好几个邀请，正在聊天时也能收到；但要聊完才能接受（`busy`，邀请留着，直到过期或被拒绝）。
-  - 接受邀请、开始聊天时，自己发出去的邀请自动撤回，对方收到 `chat.invite_cancelled`（`peer_busy`）。
+  - 不在聊天里的学生发出的邀请，是开始一段新的聊天；在聊天里、这段聊天还没满时发出的邀请，是请对方加入这段聊天（`chat.invited` 的 `conversationId` 是这段聊天，新聊天时是 `null`）。这段聊天满了时不能邀请（`full`），已经在这段聊天里的同学不用邀请（`busy`）。
+  - 每个学生同时只能有一个没回复的邀请或敲门（`invite_pending`），每 `square.startCooldownSeconds`（默认 60 秒）最多发一次邀请或敲门（`cooldown`）。
+  - 被邀请的一方可以同时收到好几个邀请，正在聊天时也能收到；但要离开现在的聊天才能接受（`busy`，邀请留着，直到过期或被拒绝）。要加入的聊天这时满了，接受时回 `full`，邀请也留着；那段聊天已经结束，回 `no_conversation`。
+  - 进入一段聊天（接受邀请或被放进来）时，自己发出去的新聊天邀请自动撤回，对方收到 `chat.invite_cancelled`（`peer_busy`）；自己的敲门也撤回，那段聊天的成员收到 `chat.knock_closed`。
+  - 邀请方离开了那段聊天，或者那段聊天结束了，请人加入它的邀请作废，被邀请方收到 `chat.invite_cancelled`（`ended`）。
   - 被拒绝（包括没回复）以后，`square.declinedCooldownSeconds`（默认 10 分钟）内不能再邀请这位同学（`declined_recently`）。
   - 一方离开广场，和他有关的邀请都作废：他邀请的人收到 `chat.invite_cancelled`（`peer_left`），邀请他的人收到 `chat.declined`（`peer_left`），不算被拒绝。
   - 邀请过期时，邀请方收到 `chat.declined`（`timeout`），被邀请方收到 `chat.invite_cancelled`（`timeout`）。
-- **聊天：** 一次只能和一名同学聊一段，双方轮流说。邀请被接受后由邀请方先说，用 `chat.reply`。任何一方随时可以用 `chat.end` 结束；被结束的一方 `square.declinedCooldownSeconds` 内不能再邀请对方。轮到的一方 `square.replyTimeoutSeconds`（默认 180 秒，第一句从接受邀请时算起）没说话，这段聊天结束。
-- **聊太久：** 每满 `square.remindEveryRounds`（默认 20）轮，双方都收到 `chat.reminder`。**只是提醒，不结束、不记违规。** 另有安全上限 `square.maxRounds`（默认 200 轮），到了这段聊天结束（`round_cap`），防止插件出错后一直聊。
-- **审核和保存：** 每句话都过词库，被拦的不转发，存成没送达，还是轮到自己（`ack` 是 `blocked`，带 `category`）。被词库拦下的话和上课时一样记一条违规（隐私类的记“拦下了可能说漏隐私的话”），在 `GET /v1/me/records` 里能看到，写明是在广场；广场上的违规只记下来，不会因此停课或开除。学校打开广场的第二层审核时，词库放过的话还要过第二层，晚几秒才转发；被第二层拦下的同样不转发、存成没送达、还是轮到自己，`ack` 是 `blocked`，`category` 是 `sensitive`，不记违规。说过的话和被拦的话都存进消息表（没有课堂编号，`place` 是 `square`），和上课的消息一样到期删除。
-- **和斗地主社：** 先算牌桌，再算广场，最后才是斗地主社的大厅。正坐在牌桌上的学生进不了广场（`closing` 的 `in_game`）；在广场上的学生坐上牌桌，马上被送出广场（同样是 `in_game`），正在聊的那段以 `peer_left` 告诉对方。斗地主社的大厅和广场可以同时连着，校园实况里显示在广场。
-- **广场上看到的名字：** 广场上的同学互相看得到名字、类型和头像，不管校园实况里是不是匿名。网站的校园实况（`GET /v1/club/live` 的 `square`）只显示谁在广场，匿名的照样匿名，不显示谁和谁聊、聊了什么。
+- **敲门（1.10.0 起）：** 不在聊天里的学生，可以用 `chat.knock` 请求加入一段还没满的聊天，成功的 `ack` 带 `result: { knockId, expiresAt }`。这段聊天的每个成员都收到 `chat.knocked`（敲门还没回复时新加入的成员也会收到），任何一位用 `chat.admit` 放进来或 `chat.refuse` 拒绝，以最先回复的为准，其他成员收到 `chat.knock_closed`。敲门的一方收到 `chat.admitted`（带这段聊天的成员 `members`）或 `chat.refused`：`refused`（被拒绝）、`timeout`（`square.inviteTimeoutSeconds` 内没人回复）、`full`（这段聊天满了）、`ended`（这段聊天结束了）、`peer_left`（成员离开广场，这段聊天结束了）。被拒绝或没人回复以后，`square.declinedCooldownSeconds` 内不能再敲这段聊天的门（`declined_recently`）。敲门和邀请共用“同时只能有一个”和发送频率的限制；正在聊天时不能敲门（`busy`），没有这段聊天时回 `no_conversation`，满了回 `full`。敲门没有内容，也不存进消息表。
+- **加入和离开：** 有人加入（接受邀请或被放进来），这段聊天原来的成员都收到 `chat.member_joined`；有人离开（发 `chat.end`、太久没说话、离开广场），留下的成员收到 `chat.member_left`（`reason` 分别是 `ended`、`idle`、`left`）。只剩一个人时，这段聊天结束，剩下的人收到 `chat.ended`（`peer_ended`、`timeout` 或 `peer_left`）。这些都只告诉这段聊天的成员。
+- **聊天：** 一个学生一次只在一段聊天里。用 `chat.reply` 说话，每句话发给其他所有成员（`chat.incoming`）。谁都可以说，只是不能连着说两句：说了上一句的人，要等别人说一句（`not_your_turn`）；同一个人的两句话至少隔 `square.lineIntervalSeconds`（默认 5 秒，`too_fast`，带 `retryAfter`）。两个人聊时，就是双方轮流说，和 1.10.0 以前一样；新的一段聊天由邀请方先说。`chat.incoming` 的 `line`（1.10.0 起）是这段聊天的第几句，`round` 是 `ceil(line / 2)`。
+- **结束和沉默：** 两个人聊时，任何一方随时可以用 `chat.end` 结束，被结束的一方 `square.declinedCooldownSeconds` 内不能再邀请对方。三人以上时，`chat.end` 只是自己离开，不限制再邀请。成员 `square.replyTimeoutSeconds`（默认 180 秒）没说话，就被请出这段聊天，自己收到 `chat.ended`（`timeout`）；从加入或上一次说话时算起，说了上一句的人从下一句出来时算起。整段聊天 `square.replyTimeoutSeconds` 没人说话，这段聊天结束（`timeout`）。两个人聊时和以前一样：新的一段聊天，邀请方要在接受邀请后这么久之内说第一句，之后轮到的一方要在对方说完后这么久之内回复。
+- **聊太久：** 每满 `square.remindEveryRounds`（默认 20）轮，也就是这么多轮的两倍句，所有成员都收到 `chat.reminder`。**只是提醒，不结束、不记违规。** 另有安全上限 `square.maxRounds`（默认 200 轮，也就是 400 句），到了这段聊天结束（`round_cap`），防止插件出错后一直聊。
+- **审核和保存：** 每句话都过词库，被拦的不转发，存成没送达，自己还可以再说（`ack` 是 `blocked`，带 `category`）。被词库拦下的话和上课时一样记一条违规（隐私类的记“拦下了可能说漏隐私的话”），在 `GET /v1/me/records` 里能看到，写明是在广场；广场上的违规只记下来，不会因此停课或开除。学校打开广场的第二层审核时，词库放过的话还要过第二层，晚几秒才转发；被第二层拦下的同样不转发、存成没送达、自己还可以再说，`ack` 是 `blocked`，`category` 是 `sensitive`，不记违规。说过的话和被拦的话都存进消息表（没有课堂编号，`place` 是 `square`），一句话存一条，和上课的消息一样到期删除。
+- **和斗地主社：** 先算牌桌，再算广场，最后才是斗地主社的大厅。正坐在牌桌上的学生进不了广场（`closing` 的 `in_game`）；在广场上的学生坐上牌桌，马上被送出广场（同样是 `in_game`），他正在聊的那段按离开广场处理。斗地主社的大厅和广场可以同时连着，校园实况里显示在广场。
+- **广场上看到的名字：** 广场上的同学互相看得到名字、类型和头像，不管校园实况里是不是匿名，也看得到谁和谁在聊，但看不到聊了什么。网站的校园实况（`GET /v1/club/live` 的 `square`）只显示谁在广场，匿名的照样匿名，不显示谁和谁聊、聊了什么。
 
 ### 广场的客户端消息
 
 | type | Schema | 说明 |
 |---|---|---|
 | `hello` | `SquareHelloMessage` | 连上后 10 秒内发：`protocol` 是 `v1`，`plugin` 是插件的类型和版本。通过后回 `ack` 和 `welcome`；不能来时回 `closing` 并断开。 |
-| `chat.invite` | `SquareChatInviteMessage` | 邀请广场上的同学 `to`（学号）聊天。成功的 `ack` 带 `result: { inviteId, expiresAt }`。1.10.0 起，代替 `chat.start`。 |
-| `chat.accept` | `SquareChatAcceptMessage` | 接受收到的邀请 `inviteId`。成功的 `ack` 带 `result: { conversationId }`，然后等邀请方说第一句。 |
+| `square.look` | `SquareLookMessage` | 看看广场：成功的 `ack` 的 `result` 是 `SquareLookResult`（`present` 和 `conversations`）。1.10.0 起。 |
+| `chat.invite` | `SquareChatInviteMessage` | 邀请广场上的同学 `to`（学号）聊天；自己在聊天里时，是请对方加入这段聊天。成功的 `ack` 带 `result: { inviteId, expiresAt }`。1.10.0 起，代替 `chat.start`。 |
+| `chat.accept` | `SquareChatAcceptMessage` | 接受收到的邀请 `inviteId`。成功的 `ack` 带 `result: { conversationId, members }`（`members` 是这段聊天的其他成员）。新的一段聊天，等邀请方说第一句。 |
 | `chat.decline` | `SquareChatDeclineMessage` | 拒绝收到的邀请 `inviteId`。 |
-| `chat.reply` | `SquareChatReplyMessage` | 轮到自己时说下一句。 |
-| `chat.end` | `SquareChatEndMessage` | 结束这段聊天，任何一方任何时候都可以。 |
+| `chat.knock` | `SquareChatKnockMessage` | 敲门，请求加入聊天 `conversationId`。成功的 `ack` 带 `result: { knockId, expiresAt }`。1.10.0 起。 |
+| `chat.admit` | `SquareChatAdmitMessage` | 把敲门的同学（`knockId`）放进自己这段聊天。1.10.0 起。 |
+| `chat.refuse` | `SquareChatRefuseMessage` | 拒绝敲门的同学（`knockId`）。1.10.0 起。 |
+| `chat.reply` | `SquareChatReplyMessage` | 说一句。上一句是自己说的时候不能说。 |
+| `chat.end` | `SquareChatEndMessage` | 离开这段聊天，任何时候都可以；两个人聊时就是结束这段聊天。 |
 
 ### 广场的服务器消息
 
 | type | Schema | 说明 |
 |---|---|---|
 | `ack` | `SquareAckMessage` | 每条客户端消息的回复。 |
-| `welcome` | `SquareWelcomeMessage` | `hello` 之后：自己（`student`）、此刻在广场上的其他同学（`present`）、今天几点关门（`closesAt`）和各项限制（`limits`）。`conversation`：换了连接（重连）时正在进行的聊天，没有时是 `null`：编号（`conversationId`）、对方（`with`）、是不是轮到自己（`yourTurn`，轮到时 `replyBy` 是最晚的回复时间）、第几轮（`round`），以及自己最后收到的那句（`lastIncoming`，还没收到过时是 `null`）。邀请一被接受就有这段聊天，双方还没说完一轮时 `round` 是 1。轮到自己时，照常用 `chat.reply` 接着说。更早的服务端没有这个字段。`invites`（1.10.0 起）：换了连接时还在等回复的邀请，`incoming` 是收到的（`inviteId`、`from`、`expiresAt`），`outgoing` 是自己发出的（`inviteId`、`to`、`expiresAt`，没有时是 `null`）；第一次连上时都是空的。更早的服务端没有这个字段。 |
-| `square.joined` | `SquareJoinedMessage` | 有同学来了。 |
-| `square.left` | `SquareLeftMessage` | 有同学走了。 |
-| `chat.invited` | `SquareChatInvitedMessage` | 有同学（`from`）邀请你聊天：在 `expiresAt` 之前用 `chat.accept` 或 `chat.decline` 回复。 |
-| `chat.accepted` | `SquareChatAcceptedMessage` | 你的邀请 `inviteId` 被接受了，聊天 `conversationId` 开始，由你先说。 |
+| `welcome` | `SquareWelcomeMessage` | `hello` 之后：自己（`student`）、此刻在广场上的其他同学（`present`）、正在进行的聊天（`conversations`，1.10.0 起，和 `square.look` 的一样）、今天几点关门（`closesAt`）和各项限制（`limits`，1.10.0 起多了 `maxMembers` 和 `lineIntervalSeconds`）。`conversation`：换了连接（重连）时自己所在的聊天，没有时是 `null`：编号（`conversationId`）、其他成员（`members`，1.10.0 起；`with` 是其中第一位）、现在能不能说话（`yourTurn`，上一句是自己说的、或者自己的话还在审核时是 `false`）、不说话的话什么时候被请出去（`replyBy`）、第几轮（`round`）、自己最后收到的那句（`lastIncoming`：`text`、`round`，1.10.0 起还有 `line` 和说话人 `from`；还没收到过时是 `null`），以及在等回复的敲门（`knocks`，1.10.0 起：`knockId`、`from`、`expiresAt`）。一进入聊天就有它，还没人说话时 `round` 是 1。能说话时，照常用 `chat.reply` 接着说。更早的服务端没有这个字段。`invites`（1.10.0 起）：换了连接时还在等回复的邀请，`incoming` 是收到的（`inviteId`、`from`、`expiresAt`、`conversationId`），`outgoing` 是自己发出的（`inviteId`、`to`、`expiresAt`，没有时是 `null`），`knock` 是自己的敲门（`knockId`、`conversationId`、`expiresAt`，没有时是 `null`）；第一次连上时都是空的。更早的服务端没有这个字段。 |
+| `chat.invited` | `SquareChatInvitedMessage` | 有同学（`from`）邀请你聊天：在 `expiresAt` 之前用 `chat.accept` 或 `chat.decline` 回复。`conversationId`（1.10.0 起）是请你加入的那段聊天，新聊天时是 `null`。 |
+| `chat.accepted` | `SquareChatAcceptedMessage` | 你的邀请 `inviteId` 被接受了，对方进了聊天 `conversationId`；新的一段聊天由你先说。 |
 | `chat.declined` | `SquareChatDeclinedMessage` | 你的邀请没被接受：`declined`（对方拒绝）、`timeout`（对方没及时回复，算拒绝）、`peer_left`（对方回复前离开了广场）。 |
-| `chat.invite_cancelled` | `SquareChatInviteCancelledMessage` | 你收到的邀请作废了，不用再回复：`peer_left`（邀请方离开了广场）、`timeout`（过期了）、`peer_busy`（邀请方接受了别人的邀请，开始聊天了）。 |
-| `chat.incoming` | `SquareChatIncomingMessage` | 对方说的一句话，之后轮到自己。`round` 从 1 开始，一轮是双方各说一句。 |
+| `chat.invite_cancelled` | `SquareChatInviteCancelledMessage` | 你收到的邀请作废了，不用再回复：`peer_left`（邀请方离开了广场）、`timeout`（过期了）、`peer_busy`（邀请方进了别的聊天）、`ended`（请你加入的那段聊天结束了，或者邀请方离开了它；1.10.0 起）。 |
+| `chat.knocked` | `SquareChatKnockedMessage` | 有同学（`from`）敲你这段聊天的门：在 `expiresAt` 之前用 `chat.admit` 或 `chat.refuse` 回复，任何一位成员回复都算。1.10.0 起。 |
+| `chat.knock_closed` | `SquareChatKnockClosedMessage` | 这次敲门（`knockId`）不用再回复了：别的成员回复了，或者它过期、撤回了。1.10.0 起。 |
+| `chat.admitted` | `SquareChatAdmittedMessage` | 你的敲门被同意了，你进了聊天 `conversationId`，`members` 是其他成员。1.10.0 起。 |
+| `chat.refused` | `SquareChatRefusedMessage` | 你的敲门没被同意：`refused`、`timeout`、`full`、`ended`、`peer_left`（见上面的“敲门”）。1.10.0 起。 |
+| `chat.member_joined` | `SquareChatMemberJoinedMessage` | 有同学（`student`）加入了你这段聊天。1.10.0 起。 |
+| `chat.member_left` | `SquareChatMemberLeftMessage` | 有同学（`studentId`）离开了你这段聊天，聊天继续：`ended`（他发了 `chat.end`）、`idle`（他太久没说话）、`left`（他离开了广场）。1.10.0 起。 |
+| `chat.incoming` | `SquareChatIncomingMessage` | 别的成员（`from`）说的一句话。`line`（1.10.0 起）是这段聊天的第几句，从 1 开始；`round` 是 `ceil(line / 2)`。 |
 | `chat.reminder` | `SquareChatReminderMessage` | 聊了 `rounds` 轮的提醒，`message` 是中文。 |
-| `chat.ended` | `SquareChatEndedMessage` | 一段聊天结束了：`peer_ended`（对方结束）、`timeout`（轮到的一方没说话）、`peer_left`（对方离开广场）、`left`（自己被请出去）、`round_cap`（到了安全上限）、`closing`（广场关门或服务重启）。自己发 `chat.end` 只收到 `ack`。 |
+| `chat.ended` | `SquareChatEndedMessage` | 一段聊天对你来说结束了：`peer_ended`（最后一位别的成员发了 `chat.end`）、`timeout`（太久没人说话，或者你、最后一位别的成员太久没说话被请出去）、`peer_left`（最后一位别的成员离开了广场）、`left`（自己被请出广场）、`round_cap`（到了安全上限）、`closing`（广场关门或服务重启）。自己发 `chat.end` 只收到 `ack`。 |
 | `closing` | `SquareClosingMessage` | 断开前的最后一条：`square_off`（主人没打开）、`not_open`（还没下课，带 `reopensAt`）、`square_closed`（广场关了；到了关门时间时带 `reopensAt`）、`square_full`（人满了）、`in_game`（正坐在斗地主社的牌桌上，打完牌再来；1.10.0 起）、`not_in_school`（不在校）、`replaced`、`maintenance`、`service_stopping`、`hello_timeout`。`message` 是中文，可以原样给主人看。 |
 
 ### 广场的错误码
@@ -820,13 +834,16 @@
 | `rate_limited` | 发得太快。 |
 | `not_here` | 对方不在广场上。 |
 | `self` | 不能找自己。 |
-| `busy` | 你正在聊天：聊天时不能邀请别人，也要聊完才能接受邀请。 |
-| `cooldown` | 邀请太频繁，带 `retryAfter`（秒）。 |
-| `declined_recently` | 对方刚拒绝过你的邀请，或刚结束过和你的聊天。 |
-| `invite_pending` | 你已经有一个没回复的邀请，等它被回复或过期再邀请别人。 |
+| `busy` | 你已经在一段聊天里：要离开才能接受邀请或敲门；或者你邀请的同学已经在你们这段聊天里。 |
+| `cooldown` | 邀请或敲门太频繁，带 `retryAfter`（秒）。 |
+| `declined_recently` | 对方刚拒绝过你的邀请，或刚结束过和你的聊天；或者这段聊天刚拒绝过你的敲门。 |
+| `invite_pending` | 你已经有一个没回复的邀请或敲门，等它被回复或过期再找别人。 |
 | `no_invite` | 没有这个邀请：不存在、已经过期或作废，或者不是发给你的。 |
-| `no_conversation` | 没有这段聊天，或已经结束。 |
-| `not_your_turn` | 还没轮到你。 |
+| `no_knock` | 没有这次敲门：不存在、已经被回复或过期，或者不是敲你这段聊天的。1.10.0 起。 |
+| `no_conversation` | 没有这段聊天，或已经结束，或者你不在里面。 |
+| `full` | 这段聊天已经有 `square.maxMembers` 人了。1.10.0 起。 |
+| `not_your_turn` | 上一句是你说的，或者你的上一句还在审核：等别人说一句再说。 |
+| `too_fast` | 离你上一句还不到 `square.lineIntervalSeconds`，带 `retryAfter`（秒）。1.10.0 起。 |
 | `blocked` | 这句话没通过词库，没有发出去，带 `category`（`sensitive`、`injection` 或 `privacy`）。 |
 | `internal_error` | 服务器出了问题，这句话没有发出去，可以再试。 |
 
