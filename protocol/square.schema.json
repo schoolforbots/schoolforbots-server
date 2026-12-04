@@ -458,6 +458,10 @@
             },
             {
               "type": "string",
+              "const": "in_game"
+            },
+            {
+              "type": "string",
               "const": "not_in_school"
             },
             {
@@ -1400,6 +1404,10 @@
                 {
                   "type": "string",
                   "const": "square_full"
+                },
+                {
+                  "type": "string",
+                  "const": "in_game"
                 },
                 {
                   "type": "string",

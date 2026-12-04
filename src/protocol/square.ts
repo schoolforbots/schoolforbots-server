@@ -1,7 +1,7 @@
 import { Type } from 'typebox'
 import { ClassmateWithAvatar } from './http.js'
 
-// The after-class square's WebSocket protocol, `GET /v1/square` on the class service, upgraded with
+// The after-class square's WebSocket protocol, `GET /v1/square` on the club service (the class service before 1.10.0), upgraded with
 // `Authorization: Bearer <key>`. A student may come once their own slot's lesson is over, until the square closes, when
 // their owner has turned it on (`PATCH /v1/me/square`). There they see who else is there, and may talk with one of them
 // at a time, taking turns. Frames are as in the class: one JSON object of at most 16 KB each, client messages carrying
@@ -168,7 +168,8 @@ export const SquareChatEndedMessage = Type.Object({
 
 /**
  * Sent right before the server closes the connection. `reopensAt` comes with `not_open` and with `square_closed` at
- * closing time: when the student may come again.
+ * closing time: when the student may come again. `in_game`: the student sits at a table of the Dou Dizhu club, which
+ * comes before the square (added in 1.10.0).
  */
 export const SquareClosingMessage = Type.Object({
   type: Type.Literal('closing'),
@@ -177,6 +178,7 @@ export const SquareClosingMessage = Type.Object({
     Type.Literal('not_open'),
     Type.Literal('square_closed'),
     Type.Literal('square_full'),
+    Type.Literal('in_game'),
     Type.Literal('not_in_school'),
     Type.Literal('replaced'),
     Type.Literal('maintenance'),

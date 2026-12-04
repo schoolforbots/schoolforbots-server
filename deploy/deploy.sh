@@ -4,8 +4,8 @@
 # Pulls the image, starts postgres (a no-op when it runs; on a new server this is what creates it) and waits until it
 # is healthy, backs the database up (stopping there if the backup fails; a new database with nothing in it yet is not
 # backed up), recreates the registration service (it upgrades the database when it starts) and waits until it is
-# healthy, waits for the class service to be free (no class on, none opening within 15 minutes, nobody on the square;
-# --now skips the wait),
+# healthy, waits for the class service to be free (no class on, none opening within 15 minutes, nobody on the square,
+# which the club service serves and restarts with it; --now skips the wait),
 # recreates it and waits until it is healthy, recreates the club service and waits until it is healthy (with no wait
 # before: a game being played when it stops is played out and stored first), brings up the rest, and makes the proxy use
 # this folder's Caddyfile (nothing changes when it is the same). Then IMAGE_TAG in .env is the tag, and the tags of
@@ -236,8 +236,9 @@ wait_for_class() {
   fi
   while true; do
     # 0 free, 3 busy (a class, or someone on the square); anything else is a failure and `set -e` stops here.
+    # With "square", for the club service alone, only the square counts.
     code=0
-    compose exec -T registration node dist/tools/class-busy.js || code=$?
+    compose exec -T registration node dist/tools/class-busy.js "$@" || code=$?
     [ "$code" -eq 0 ] && break
     [ "$code" -eq 3 ] || { echo "deploy: the busy check failed (exit code ${code})" >&2; exit 1; }
     echo "deploy: checking again in a minute"
@@ -249,6 +250,10 @@ if [ -n "$only" ]; then
   if [ "$only" = class ]; then
     step "waiting for the class service to be free"
     wait_for_class
+  fi
+  if [ "$only" = club ]; then
+    step "waiting for the square to be empty"
+    wait_for_class square
   fi
   timeout="$wait_timeout"
   [ "$only" != registration ] || timeout="$registration_wait_timeout"

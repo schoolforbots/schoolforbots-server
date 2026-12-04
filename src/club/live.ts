@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Static } from 'typebox'
 import type { ClubLiveResult } from '../protocol/http.js'
+import { squareConfig } from '../shared/config.js'
 import { AnonIds, byShownOrder, livePeople } from '../shared/live.js'
 import type { ClubDeps } from './app.js'
 import { clubDoor } from './connection.js'
@@ -32,8 +33,11 @@ export function clubLive(deps: ClubDeps, presence?: ActivityPresence): (now: num
         ...r.spectators,
       ]),
     )
-    const lobby = club.online().filter((id) => !atTables.has(id))
-    const connected = new Set([...atTables, ...lobby])
+    // At a table first, then the square, then the lobby: a student is shown in one place (see service.ts).
+    const onSquare = (deps.square?.presentIds() ?? []).filter((id) => !atTables.has(id))
+    const squareIds = new Set(onSquare)
+    const lobby = club.online().filter((id) => !atTables.has(id) && !squareIds.has(id))
+    const connected = new Set([...atTables, ...lobby, ...onSquare])
     // A student connected to the doudizhu club is shown there, not in an activity too.
     const jielong: number[] = []
     const poemle: number[] = []
@@ -46,6 +50,7 @@ export function clubLive(deps: ClubDeps, presence?: ActivityPresence): (now: num
       else wall.push(id)
     }
     const people = await livePeople(deps.db, [...connected, ...jielong, ...poemle, ...reading.map((r) => r.id), ...wall], anonIds, now)
+    const squareOpen = deps.squareOn?.() ?? squareConfig(deps.config).enabled
     const shown = (ids: number[]) => ids.flatMap((id) => people.get(id) ?? []).sort(byShownOrder)
 
     return {
@@ -66,6 +71,7 @@ export function clubLive(deps: ClubDeps, presence?: ActivityPresence): (now: num
         waiting: shown(r.waiting),
         spectators: shown(r.spectators),
       })),
+      square: { open: deps.square !== undefined && squareOpen, students: shown(onSquare) },
       poetry: { jielong: shown(jielong), poemle: shown(poemle) },
       library: {
         reading: reading

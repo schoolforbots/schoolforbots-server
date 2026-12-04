@@ -73,6 +73,7 @@ async function main(): Promise<void> {
     switches,
     poetry: { poetry, moderator },
     activities: { moderator },
+    square: { moderator },
     trustProxy: env.trustProxy,
     logger: { level: process.env.LOG_LEVEL ?? 'info' },
     onInternalError: noteInternalError,

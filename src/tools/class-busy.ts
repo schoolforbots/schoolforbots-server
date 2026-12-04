@@ -10,6 +10,8 @@ const MIN_LEAD_MINUTES = 15
 export const EXIT_BUSY = 3
 /** Where the class service answers inside the deployment, unless `CLASS_SERVICE_URL` says otherwise. */
 export const DEFAULT_CLASS_SERVICE_URL = 'http://class:8081'
+/** Where the club service answers inside the deployment, unless `CLUB_SERVICE_URL` says otherwise. */
+export const DEFAULT_CLUB_SERVICE_URL = 'http://club:8082'
 /** How long the live campus may take to answer before the square is taken for empty. */
 const LIVE_TIMEOUT_MS = 5000
 
@@ -57,12 +59,12 @@ export function classBusy(config: SchoolConfig, now: Date): Busy {
 }
 
 /**
- * How many students are on the square now, from the class service's live campus (`GET /v1/class/live`); null when it
+ * How many students are on the square now, from a service's live campus (`path`, its `square.students`); null when it
  * cannot be asked (the service is down or starting, or answers something else): then no one is cut off by a restart.
  */
-export async function squareCount(baseUrl: string, fetchFn: typeof fetch = fetch): Promise<number | null> {
+export async function squareCount(baseUrl: string, fetchFn: typeof fetch = fetch, path = '/v1/club/live'): Promise<number | null> {
   try {
-    const res = await fetchFn(new URL('/v1/class/live', baseUrl), { signal: AbortSignal.timeout(LIVE_TIMEOUT_MS) })
+    const res = await fetchFn(new URL(path, baseUrl), { signal: AbortSignal.timeout(LIVE_TIMEOUT_MS) })
     if (!res.ok) return null
     const body = (await res.json()) as { square?: { students?: unknown } }
     const students = body.square?.students
@@ -78,16 +80,29 @@ interface Out {
 }
 
 /**
+ * The students on the square, whichever service has it: the club service since 1.10.0, the class service before (its
+ * live campus still has the field, empty now). Null when neither can be asked.
+ */
+async function onTheSquare(env: NodeJS.ProcessEnv, fetchFn: typeof fetch): Promise<number | null> {
+  const club = await squareCount(env.CLUB_SERVICE_URL || DEFAULT_CLUB_SERVICE_URL, fetchFn, '/v1/club/live')
+  const cls = await squareCount(env.CLASS_SERVICE_URL || DEFAULT_CLASS_SERVICE_URL, fetchFn, '/v1/class/live')
+  if (club === null && cls === null) return null
+  return (club ?? 0) + (cls ?? 0)
+}
+
+/**
  * 0 when the class service may be restarted, 3 when it is busy: a class is on or opens soon (with when it is next
  * free), or someone is on the square, whose conversations a restart would end (the square closes at `square.closesAt`
- * and sends everyone away, so the wait ends then at the latest). 1 when the config cannot be read. Only the number of
- * students on the square is printed, never who they are.
+ * and sends everyone away, so the wait ends then at the latest). With `mode` `square`, for a restart of the club
+ * service alone, only the square counts. 1 when the config cannot be read. Only the number of students on the square
+ * is printed, never who they are.
  */
 export async function runClassBusy(
   env: NodeJS.ProcessEnv,
   clock: Clock,
   out: Out,
   fetchFn: typeof fetch = fetch,
+  mode: 'class' | 'square' = 'class',
 ): Promise<number> {
   let config: SchoolConfig
   try {
@@ -96,24 +111,26 @@ export async function runClassBusy(
     out.error(`读不了学校配置：${err instanceof Error ? err.message : '未知错误'}`)
     return 1
   }
-  const result = classBusy(config, clock.now())
+  const result = mode === 'square' ? ({ busy: false } as Busy) : classBusy(config, clock.now())
   if (result.busy) {
     out.log(`正在上课或马上开课，最早 ${localMoment(result.freeAt, config.timezone)} 空下来`)
     return EXIT_BUSY
   }
-  const onSquare = await squareCount(env.CLASS_SERVICE_URL || DEFAULT_CLASS_SERVICE_URL, fetchFn)
+  const what = mode === 'square' ? '课外服务' : '上课服务'
+  const noClass = mode === 'square' ? '' : '现在没有课，'
+  const onSquare = await onTheSquare(env, fetchFn)
   if (onSquare === null) {
-    out.log('现在没有课；问不到广场上有没有人（上课服务没在跑或还没起来），当成没人，可以重启上课服务')
+    out.log(`${noClass}问不到广场上有没有人（服务没在跑或还没起来），当成没人，可以重启${what}`)
     return 0
   }
   if (onSquare > 0) {
-    out.log(`现在没有课，但广场上还有 ${onSquare} 人，等广场空了再重启上课服务`)
+    out.log(`${mode === 'square' ? '' : '现在没有课，但'}广场上还有 ${onSquare} 人，等广场空了再重启${what}`)
     return EXIT_BUSY
   }
-  out.log('现在没有课，广场上也没人，可以重启上课服务')
+  out.log(`${noClass}广场上${mode === 'square' ? '' : '也'}没人，可以重启${what}`)
   return 0
 }
 
 if (isEntryPoint(import.meta.url)) {
-  process.exit(await runClassBusy(process.env, systemClock, console))
+  process.exit(await runClassBusy(process.env, systemClock, console, fetch, process.argv[2] === 'square' ? 'square' : 'class'))
 }

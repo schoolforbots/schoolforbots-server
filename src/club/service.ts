@@ -7,6 +7,10 @@ import { databaseAlive } from '../shared/healthz.js'
 import type { MaintenanceWatch } from '../shared/maintenance.js'
 import type { Switches } from '../shared/switches.js'
 import type { Database } from '../shared/schema.js'
+import { squareConfig } from '../shared/config.js'
+import type { Moderator } from '../moderation/moderator.js'
+import { SQUARE_IN_GAME, SQUARE_STOPPING, squareMaintenanceClosing, squareRefusal, squareStandings } from '../square/connection.js'
+import { Square } from '../square/square.js'
 import { buildClubApp, type ClubDeps } from './app.js'
 import { Club, type ClubOptions, type DoorClosing, SERVICE_STOPPING, studentRefusal } from './club.js'
 import { clubDoor } from './connection.js'
@@ -76,11 +80,15 @@ export interface ClubServiceDeps {
   poetry?: ClubDeps['poetry']
   /** The activities' routes, served when set (see `ClubDeps.activities`). */
   activities?: ClubDeps['activities']
+  /** The after-class square, served when set, its lines checked with `moderator` (see `ClubDeps.square`). */
+  square?: { moderator: Moderator }
 }
 
 export interface ClubService {
   app: FastifyInstance
   club: Club
+  /** The after-class square, when the service serves it. */
+  square: Square | null
   /** What runs every `intervalMs`: the doors, the club's tick, and the rounds when they are due (not waited for). */
   tick(): Promise<void>
   /** How often the service ticks, in real milliseconds. */
@@ -142,6 +150,23 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     return databaseAlive(db)
   }
 
+  // The after-class square, an activity with a connection. A student sitting at a table of the club is not on it: the
+  // game comes first, then the square, then the lobby (a student may be in the lobby and on the square at once, and is
+  // shown on the square). One who sits down at a table is sent off the square at the next tick (`in_game`).
+  const squareOn = () => squareConfig(config).enabled && (deps.switches?.isOn('square') ?? true)
+  const square =
+    deps.square === undefined
+      ? null
+      : new Square({
+          db,
+          moderator: deps.square.moderator,
+          config: () => squareConfig(config),
+          maxMessageChars: config.chat.maxMessageChars,
+          log: (obj, msg) => app.log.info(obj, msg),
+        })
+  const seated = (): Set<number> =>
+    new Set(club.rooms.live().flatMap((r) => r.seats.flatMap((s) => (s === null || s.bot ? [] : [s.studentId]))))
+
   const appDeps: ClubDeps = {
     db,
     config,
@@ -162,6 +187,7 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     ...(deps.logger === undefined ? {} : { logger: deps.logger }),
     ...(deps.poetry === undefined ? {} : { poetry: deps.poetry }),
     ...(deps.activities === undefined ? {} : { activities: deps.activities }),
+    ...(square === null ? {} : { square, squareOn, squareElsewhere: (studentId: number) => (seated().has(studentId) ? SQUARE_IN_GAME : null) }),
   }
   const app = buildClubApp(appDeps)
 
@@ -190,7 +216,11 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
   }
 
   // The watch has its new value by the time it calls this, so the door already says so.
-  deps.maintenance?.onChange(() => {
+  deps.maintenance?.onChange((now) => {
+    if (now !== null && square !== null) {
+      app.log.info({}, 'maintenance on, everyone sent off the square')
+      square.closeAll(squareMaintenanceClosing(now))
+    }
     try {
       checkDoors(clock.now())
     } catch (err) {
@@ -205,7 +235,31 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
   let lastRoundAt = clock.now().getTime()
   let round: Promise<void> | null = null
 
+  async function squareRound(): Promise<void> {
+    if (square === null) return
+    const present = square.presentIds()
+    if (present.length === 0) return
+    const standings = await squareStandings(db, present)
+    if (stopping) return
+    const now = clock.now()
+    for (const studentId of present) {
+      const refusal = squareRefusal(config, standings.get(studentId), now, squareOn())
+      if (refusal === null) continue
+      if (square.sendAway(studentId, refusal)) app.log.info({ studentId, reason: refusal.reason }, 'student sent off the square')
+    }
+  }
+
+  /** Sends off the square whoever sits at a table now: the game comes first. */
+  function squareSeated(): void {
+    if (square === null || square.size === 0) return
+    const atTables = seated()
+    for (const studentId of square.presentIds()) {
+      if (atTables.has(studentId) && square.sendAway(studentId, SQUARE_IN_GAME)) app.log.info({ studentId }, 'student at a table sent off the square')
+    }
+  }
+
   async function oneRound(): Promise<void> {
+    await squareRound()
     const online = club.online()
     if (online.length === 0) return
     const standings = await standingsAmong(db, online, game.club)
@@ -234,11 +288,16 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
   return {
     app,
     club,
+    square,
     intervalMs: CLUB_TICK_MS,
     async tick() {
       const now = clock.now()
       checkDoors(now)
       club.tick(now)
+      if (square !== null) {
+        square.tick(now.getTime())
+        squareSeated()
+      }
       if (now.getTime() - lastRoundAt >= roundMs) {
         lastRoundAt = now.getTime()
         void rounds()
@@ -256,6 +315,7 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
       }
       await game.drain(drainTimeoutMs).catch(() => {})
       club.disconnectAll(SERVICE_STOPPING)
+      square?.closeAll(SQUARE_STOPPING)
     },
     watchTicker(ticker, intervalMs) {
       watched = { ticker, intervalMs }

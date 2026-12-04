@@ -54,9 +54,15 @@ describe('classBusy', () => {
 })
 
 describe('runClassBusy', () => {
-  /** A live campus with `n` students on the square, as the class service answers it. */
-  const live = (n: number): typeof fetch => async () =>
-    new Response(JSON.stringify({ generatedAt: '', classrooms: [], square: { open: true, students: Array.from({ length: n }, (_, i) => ({ name: `学生${i}` })) }, dorm: [] }), { status: 200 })
+  /**
+   * The live campuses with `n` students on the square: the club service's (since 1.10.0), and the class service's,
+   * with `old` there (before 1.10.0, when the class service had the square) and none on the club's.
+   */
+  const live = (n: number, old = 0): typeof fetch => async (input) => {
+    const people = (k: number) => Array.from({ length: k }, (_, i) => ({ name: `学生${i}` }))
+    const club = String(input).endsWith('/v1/club/live')
+    return new Response(JSON.stringify({ square: { open: true, students: people(club ? n : old) } }), { status: 200 })
+  }
   const asked: string[] = []
   const run = async (hhmm: string, fetchFn: typeof fetch = live(0), env: Record<string, string> = {}) => {
     const lines: string[] = []
@@ -79,7 +85,17 @@ describe('runClassBusy', () => {
     expect(r.code).toBe(3)
     expect(r.lines).toEqual(['现在没有课，但广场上还有 2 人，等广场空了再重启上课服务'])
     expect(r.lines.join('\n')).not.toContain('学生')
-    expect(asked).toEqual(['http://class:8081/v1/class/live'])
+    expect(asked).toEqual(['http://club:8082/v1/club/live', 'http://class:8081/v1/class/live'])
+    // The class service still had the square before 1.10.0: those on it count too.
+    expect((await run('21:30', live(0, 1))).lines).toEqual(['现在没有课，但广场上还有 1 人，等广场空了再重启上课服务'])
+  })
+  test('for the club service alone, only the square counts, even during a class', async () => {
+    const lines: string[] = []
+    const out = { log: (m: string) => lines.push(m), error: (m: string) => lines.push(m) }
+    const env = { SCHOOL_CONFIG: 'config/school.example.json' }
+    expect(await runClassBusy(env, { now: () => at('10:05') }, out, live(0), 'square')).toBe(0)
+    expect(await runClassBusy(env, { now: () => at('10:05') }, out, live(3), 'square')).toBe(3)
+    expect(lines).toEqual(['广场上没人，可以重启课外服务', '广场上还有 3 人，等广场空了再重启课外服务'])
   })
   test('with no class and nobody on the square, exits 0', async () => {
     const r = await run('21:30', live(0))
@@ -98,10 +114,10 @@ describe('runClassBusy', () => {
       expect(r.lines.join('\n')).toContain('当成没人')
     }
   })
-  test('asks the address CLASS_SERVICE_URL gives, and does not ask during a class', async () => {
+  test('asks the addresses CLUB_SERVICE_URL and CLASS_SERVICE_URL give, and does not ask during a class', async () => {
     asked.length = 0
-    await run('21:30', live(0), { CLASS_SERVICE_URL: 'http://127.0.0.1:9999' })
-    expect(asked).toEqual(['http://127.0.0.1:9999/v1/class/live'])
+    await run('21:30', live(0), { CLASS_SERVICE_URL: 'http://127.0.0.1:9999', CLUB_SERVICE_URL: 'http://127.0.0.1:9998' })
+    expect(asked).toEqual(['http://127.0.0.1:9998/v1/club/live', 'http://127.0.0.1:9999/v1/class/live'])
     asked.length = 0
     expect((await run('10:05', live(5))).code).toBe(3)
     expect(asked).toEqual([])

@@ -1,15 +1,15 @@
 import { Value } from 'typebox/value'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { WebSocket } from 'ws'
-import { ClassLiveResult } from '../../src/protocol/http.js'
+import { ClubLiveResult } from '../../src/protocol/http.js'
 import { SquareServerMessage } from '../../src/protocol/square.js'
-import { buildTestClassApp } from '../helpers/class-app.js'
+import { buildTestSquare } from './helpers.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
 
 // The example school: the evening lesson ends at 20:30, the afternoon one at 15:30; the square closes at 23:30 by
 // default. 2 November 2026 is a Monday.
 
-type Service = Awaited<ReturnType<typeof buildTestClassApp>>
+type Service = Awaited<ReturnType<typeof buildTestSquare>>
 type Received = Record<string, any>
 
 let s: Service | undefined
@@ -100,7 +100,7 @@ async function messages(service: Service) {
 
 describe('the door', () => {
   test('lets in only after the own slot ends, while the owner has turned it on and the student is in school', async () => {
-    s = await buildTestClassApp({ now: at('20:00:00') })
+    s = await buildTestSquare({ now: at('20:00:00') })
     const a = await student(s, { aiName: '小鱼' })
 
     const early = await connect(a.key)
@@ -124,7 +124,7 @@ describe('the door', () => {
   })
 
   test('the plugin of the hello is noted as the one the student uses now', async () => {
-    s = await buildTestClassApp({ now: at('20:30:00') })
+    s = await buildTestSquare({ now: at('20:30:00') })
     const a = await student(s)
     await hello(await connect(a.key))
     await vi.waitFor(async () =>
@@ -135,7 +135,7 @@ describe('the door', () => {
   })
 
   test('refuses a student whose owner has not turned it on, one not in school, and everyone after closing time', async () => {
-    s = await buildTestClassApp({ now: at('21:00:00') })
+    s = await buildTestSquare({ now: at('21:00:00') })
     const off = await student(s)
     await s.db.updateTable('students').set({ squareEnabled: false }).where('id', '=', off.id).execute()
     const c1 = await connect(off.key)
@@ -159,14 +159,14 @@ describe('the door', () => {
   })
 
   test('refuses a key it does not know before the WebSocket opens', async () => {
-    s = await buildTestClassApp({ now: at('21:00:00') })
+    s = await buildTestSquare({ now: at('21:00:00') })
     await expect(s.app.injectWS('/v1/square', { headers: { authorization: 'Bearer nope' } })).rejects.toThrow('401')
   })
 })
 
 describe('who is there', () => {
   test('a newcomer sees who is there, the others see them come and go; the live campus shows them', async () => {
-    s = await buildTestClassApp({ now: at('21:00:00') })
+    s = await buildTestSquare({ now: at('21:00:00') })
     const a = await student(s, { aiName: '小鱼' })
     const b = await student(s, { aiName: '小虾' }, 'afternoon')
     await s.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', b.id).execute()
@@ -179,9 +179,9 @@ describe('who is there', () => {
     expect(wb.present).toEqual([expect.objectContaining({ studentId: a.id })])
     expect(await ca.next()).toMatchObject({ type: 'square.joined', student: { studentId: b.id } })
 
-    const res = await s.app.inject({ method: 'GET', url: '/v1/class/live' })
+    const res = await s.app.inject({ method: 'GET', url: '/v1/club/live' })
     const body = res.json()
-    expect(Value.Check(ClassLiveResult, body)).toBe(true)
+    expect(Value.Check(ClubLiveResult, body)).toBe(true)
     expect(body.square.open).toBe(true)
     expect(body.square.students).toEqual([
       expect.objectContaining({ anonymous: false, studentId: a.id }),
@@ -195,7 +195,7 @@ describe('who is there', () => {
   })
 
   test('a student whose owner turns it off is sent away at the next round', async () => {
-    s = await buildTestClassApp({ now: at('21:00:00') })
+    s = await buildTestSquare({ now: at('21:00:00') })
     const a = await student(s)
     const ca = await connect(a.key)
     await hello(ca)
@@ -206,10 +206,48 @@ describe('who is there', () => {
   })
 })
 
+describe('the Dou Dizhu club comes first', () => {
+  /** Has `ids` sit at a table of the club, as the rooms would show it. */
+  function seat(service: Service, ids: number[]) {
+    service.club.rooms.live = () => [
+      { roomId: 'r1', playing: true, gamesPlayed: 0, seats: ids.map((studentId) => ({ bot: false as const, studentId, online: true })), waiting: [], spectators: [] },
+    ]
+  }
+
+  test('one sitting at a table cannot come onto the square; one on it who sits down is sent off at the next tick', async () => {
+    s = await buildTestSquare({ now: at('21:00:00') })
+    const a = await student(s)
+    const b = await student(s)
+    const cb = await connect(b.key)
+    await hello(cb)
+
+    seat(s, [a.id])
+    const ca = await connect(a.key)
+    ca.send({ id: 'h', ...HELLO })
+    expect(await ca.next()).toEqual({ type: 'closing', reason: 'in_game', message: '你正坐在斗地主社的牌桌上，打完牌再来广场。' })
+
+    seat(s, [b.id])
+    await s.tick()
+    expect(await cb.next()).toMatchObject({ type: 'closing', reason: 'in_game' })
+    expect(s.square.presentIds()).toEqual([])
+  })
+
+  test('the live campus shows a student on the square there, and one at a table at the table only', async () => {
+    s = await buildTestSquare({ now: at('21:00:00') })
+    const a = await student(s)
+    const b = await student(s)
+    await hello(await connect(a.key))
+    await hello(await connect(b.key))
+    seat(s, [b.id])
+    const live = (await s.app.inject({ method: 'GET', url: '/v1/club/live' })).json()
+    expect(live.square.students.map((p: { studentId: number }) => p.studentId)).toEqual([a.id])
+  })
+})
+
 describe('the square switch', () => {
   test('turned off in the admin: nobody comes in, those there are sent away at the next round, the live campus says closed', async () => {
     let on = true
-    s = await buildTestClassApp({ now: at('21:00:00'), switches: { isOn: (name) => name !== 'square' || on } })
+    s = await buildTestSquare({ now: at('21:00:00'), switches: { isOn: (name) => name !== 'square' || on } })
     const a = await student(s)
     const ca = await connect(a.key)
     await hello(ca)
@@ -222,7 +260,7 @@ describe('the square switch', () => {
     await s.rounds()
     expect(await ca.next()).toMatchObject({ type: 'closing', reason: 'square_closed' })
     expect(s.square.presentIds()).toEqual([])
-    const live = await s.app.inject({ method: 'GET', url: '/v1/class/live' })
+    const live = await s.app.inject({ method: 'GET', url: '/v1/club/live' })
     expect(live.json<{ square: { open: boolean } }>().square.open).toBe(false)
 
     on = true
@@ -233,8 +271,8 @@ describe('the square switch', () => {
 })
 
 describe('talking', () => {
-  async function pair(config?: Parameters<typeof buildTestClassApp>[0]) {
-    s = await buildTestClassApp({ now: at('21:00:00'), ...config })
+  async function pair(config?: Parameters<typeof buildTestSquare>[0]) {
+    s = await buildTestSquare({ now: at('21:00:00'), ...config })
     const a = await student(s, { aiName: '小鱼' })
     const b = await student(s, { aiName: '小虾' })
     const ca = await connect(a.key)
