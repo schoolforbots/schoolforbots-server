@@ -10,6 +10,7 @@ import { Review } from './pages/Review.js'
 import { Schedule } from './pages/Schedule.js'
 import { Students } from './pages/Students.js'
 import { Switches } from './pages/Switches.js'
+import { Walls } from './pages/Walls.js'
 import { Weekly } from './pages/Weekly.js'
 
 // Every page of the admin, in one list: which group of the sidebar it is in, who may open it, and whether it changes
@@ -64,6 +65,8 @@ export interface AdminPage {
   group: GroupKey
   /** The page changes things: on a phone it says to open it on a computer, rather than showing itself. */
   editing: boolean
+  /** Roles besides its group's that may open it (and see it in the sidebar under that group). */
+  alsoFor?: Role[]
   render: (context: PageContext) => ReactNode
 }
 
@@ -85,6 +88,8 @@ export const PAGES: AdminPage[] = [
     ),
   },
   { key: 'clubs', name: '社团数据', group: 'operations', editing: false, render: () => <Clubs /> },
+  // Operations look after the walls and take notes down; customer service may read them.
+  { key: 'walls', name: '留言墙', group: 'operations', editing: true, alsoFor: ['cs'], render: () => <Walls /> },
   { key: 'switches', name: '开关和维护', group: 'upkeep', editing: true, render: () => <Switches /> },
   { key: 'schedule', name: '排课', group: 'teaching', editing: true, render: ({ queue }) => <Schedule queue={queue} /> },
   { key: 'review', name: '审课', group: 'teaching', editing: true, render: ({ queue }) => <Review queue={queue} /> },
@@ -100,7 +105,7 @@ export const MOVED: Record<string, string> = { data: 'today' }
 
 /** The roles that may open a page: its group's, and the admin's. */
 export function rolesOf(page: AdminPage): Role[] {
-  return ['admin', ...(GROUPS.find((group) => group.key === page.group)?.roles ?? [])]
+  return ['admin', ...(GROUPS.find((group) => group.key === page.group)?.roles ?? []), ...(page.alsoFor ?? [])]
 }
 
 /** Whether an account with `roles` may open `page`. */

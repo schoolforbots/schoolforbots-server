@@ -453,6 +453,49 @@ export interface ActionRecord {
   detail: Record<string, unknown>
 }
 
+/** The four message walls. */
+export type WallId = 'school' | 'primary' | 'junior' | 'senior'
+
+/** A note of a message wall as 留言墙 lists it; `removed` once it was taken down. */
+export interface WallNoteRow {
+  id: number
+  wallId: WallId
+  student: { studentId: number; displayName: string }
+  text: string
+  createdAt: string
+  /** The note it answers: its id, and its first characters (null once it was deleted). */
+  replyTo: { id: number; excerpt: string | null } | null
+  removed: { at: string; by: string; reason: string } | null
+}
+
+export interface WallNotesPage {
+  walls: { id: WallId; name: string }[]
+  notes: WallNoteRow[]
+  nextBefore: number | null
+}
+
+/** What 留言墙 is narrowed to; an empty field narrows nothing. */
+export interface WallFilter {
+  wall: WallId | ''
+  student: string
+  q: string
+  date: string
+}
+
+export const wallsPath = (filter: WallFilter, before: number | null) => {
+  const query = new URLSearchParams()
+  if (filter.wall !== '') query.set('wall', filter.wall)
+  if (filter.student !== '') query.set('student', filter.student)
+  if (filter.q !== '') query.set('q', filter.q)
+  if (filter.date !== '') query.set('date', filter.date)
+  if (before !== null) query.set('before', String(before))
+  const text = query.toString()
+  return text === '' ? 'api/walls' : `api/walls?${text}`
+}
+
+/** Takes a note down, with the reason: recorded in 操作记录. */
+export const removeWallNote = (id: number, reason: string) => request<WallNoteRow>('POST', `api/walls/notes/${id}/remove`, { reason })
+
 export const actionsPath = (before: string | null, account: string) => {
   const query = new URLSearchParams()
   if (before !== null) query.set('before', before)
