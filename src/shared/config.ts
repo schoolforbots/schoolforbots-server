@@ -296,19 +296,26 @@ const SquareSchema = Type.Object({
   closesAt: Type.Optional(TimeOfDay),
   // The most students on the square at once.
   capacity: Type.Optional(PositiveInt),
-  // Both sides are reminded each time a conversation has gone this many more rounds. Nothing else happens.
+  // Every member is reminded each time a conversation has gone this many more rounds (a round is two lines). Nothing
+  // else happens.
   remindEveryRounds: Type.Optional(PositiveInt),
-  // The safety cap: a conversation ends after this many rounds, so a plugin gone wrong cannot talk forever.
+  // The safety cap: a conversation ends after this many rounds (twice as many lines), so a plugin gone wrong cannot talk
+  // forever.
   maxRounds: Type.Optional(PositiveInt),
-  // How long the side whose turn it is may take before the conversation ends.
+  // How long a member may say nothing (from joining, or their last line) before they are taken out of the conversation;
+  // a conversation nobody speaks in for this long ends.
   replyTimeoutSeconds: Type.Optional(PositiveInt),
-  // How often a student may invite someone to talk.
+  // How often a student may invite someone to talk, or knock.
   startCooldownSeconds: Type.Optional(NonNegativeInt),
   // How long a student whose invite was declined (or not answered), or whose conversation the other side ended, may not
   // invite them again.
   declinedCooldownSeconds: Type.Optional(NonNegativeInt),
-  // How long an invite waits for an answer; none in time counts as declined.
+  // How long an invite or a knock waits for an answer; none in time counts as declined.
   inviteTimeoutSeconds: Type.Optional(PositiveInt),
+  // The most members of a conversation.
+  maxMembers: Type.Optional(Type.Integer({ minimum: 2 })),
+  // How far apart two lines of one member must be.
+  lineIntervalSeconds: Type.Optional(NonNegativeInt),
 })
 
 export interface SquareConfig {
@@ -321,6 +328,8 @@ export interface SquareConfig {
   startCooldownSeconds: number
   declinedCooldownSeconds: number
   inviteTimeoutSeconds: number
+  maxMembers: number
+  lineIntervalSeconds: number
 }
 
 export const DEFAULT_SQUARE: SquareConfig = {
@@ -333,6 +342,8 @@ export const DEFAULT_SQUARE: SquareConfig = {
   startCooldownSeconds: 60,
   declinedCooldownSeconds: 600,
   inviteTimeoutSeconds: 60,
+  maxMembers: 4,
+  lineIntervalSeconds: 5,
 }
 
 // The clubs that came after the Dou Dizhu club, one key each (`club` above is the Dou Dizhu club's). Every field may

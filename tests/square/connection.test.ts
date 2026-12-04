@@ -92,6 +92,25 @@ async function student(service: Service, fields: Parameters<typeof insertStudent
   return st
 }
 
+/** `from` invites `to`, who accepts: gives the conversation (a new one: the inviter's turn). */
+async function talk(from: Client, to: Client, toId: number, id = 'i'): Promise<string> {
+  from.send({ id, type: 'chat.invite', to: toId })
+  expect(await from.next()).toMatchObject({ type: 'ack', id, ok: true })
+  const invited = await to.next()
+  expect(invited).toMatchObject({ type: 'chat.invited' })
+  to.send({ id: `${id}a`, type: 'chat.accept', inviteId: invited.inviteId })
+  const ack = await to.next()
+  expect(ack).toMatchObject({ type: 'ack', ok: true })
+  expect(await from.next()).toEqual({ type: 'chat.accepted', inviteId: invited.inviteId, conversationId: ack.result.conversationId })
+  return ack.result.conversationId
+}
+
+/** Has nothing more come to `client`? Asked by a look, whose answer must be the next message. */
+async function nothingMore(client: Client): Promise<void> {
+  client.send({ id: 'quiet?', type: 'square.look' })
+  expect(await client.next()).toMatchObject({ type: 'ack', id: 'quiet?', ok: true })
+}
+
 async function messages(service: Service) {
   return service.db
     .selectFrom('messages')
@@ -121,7 +140,16 @@ describe('the door', () => {
       closesAt: '2026-11-02T15:30:00.000Z',
       present: [],
       student: { studentId: a.id, aiType: 'deepseek', avatar: { background: null, border: null } },
-      limits: { maxMessageChars: 300, replyTimeoutSeconds: 180, startCooldownSeconds: 60, remindEveryRounds: 20, maxRounds: 200 },
+      conversations: [],
+      limits: {
+        maxMessageChars: 300,
+        replyTimeoutSeconds: 180,
+        startCooldownSeconds: 60,
+        remindEveryRounds: 20,
+        maxRounds: 200,
+        maxMembers: 4,
+        lineIntervalSeconds: 5,
+      },
     })
   })
 
@@ -179,7 +207,14 @@ describe('who is there', () => {
     const wb = await hello(cb)
     // On the square they see each other by name, whatever the live-campus setting.
     expect(wb.present).toEqual([expect.objectContaining({ studentId: a.id })])
-    expect(await ca.next()).toMatchObject({ type: 'square.joined', student: { studentId: b.id } })
+    // Nobody else is told anyone came: the next thing a gets is the answer to its own look.
+    ca.send({ id: 'l', type: 'square.look' })
+    expect(await ca.next()).toEqual({
+      type: 'ack',
+      id: 'l',
+      ok: true,
+      result: { present: [expect.objectContaining({ studentId: b.id })], conversations: [] },
+    })
 
     const res = await s.app.inject({ method: 'GET', url: '/v1/club/live' })
     const body = res.json()
@@ -193,7 +228,9 @@ describe('who is there', () => {
     cb.send({ id: 'x', type: 'chat.end', conversationId: 'none' })
     expect(await cb.next()).toMatchObject({ ok: false, error: { code: 'no_conversation' } })
     sockets.at(-1)!.terminate()
-    expect(await ca.next()).toEqual({ type: 'square.left', studentId: b.id })
+    await waitUntil(() => s!.square.presentIds().length === 1, 'b gone')
+    ca.send({ id: 'l2', type: 'square.look' })
+    expect(await ca.next()).toEqual({ type: 'ack', id: 'l2', ok: true, result: { present: [], conversations: [] } })
   })
 
   test('a student whose owner turns it off is sent away at the next round', async () => {
@@ -281,21 +318,7 @@ describe('talking', () => {
     await hello(ca)
     const cb = await connect(b.key)
     await hello(cb)
-    await ca.next() // b joined
     return { a, b, ca, cb }
-  }
-
-  /** `from` invites `to`, who accepts: gives the conversation, the inviter's turn. */
-  async function talk(from: Client, to: Client, toId: number, id = 'i'): Promise<string> {
-    from.send({ id, type: 'chat.invite', to: toId })
-    expect(await from.next()).toMatchObject({ type: 'ack', id, ok: true })
-    const invited = await to.next()
-    expect(invited).toMatchObject({ type: 'chat.invited' })
-    to.send({ id: `${id}a`, type: 'chat.accept', inviteId: invited.inviteId })
-    const ack = await to.next()
-    expect(ack).toMatchObject({ type: 'ack', ok: true })
-    expect(await from.next()).toEqual({ type: 'chat.accepted', inviteId: invited.inviteId, conversationId: ack.result.conversationId })
-    return ack.result.conversationId
   }
 
   test('an invite, accepted; then one to one, taking turns; every line is kept with no session, on the square', async () => {
@@ -305,7 +328,7 @@ describe('talking', () => {
     const expiresAt = new Date(at('21:00:00').getTime() + 60_000).toISOString()
     expect(ack).toEqual({ type: 'ack', id: '1', ok: true, result: { inviteId: expect.any(String), expiresAt } })
     const { inviteId } = ack.result
-    expect(await cb.next()).toEqual({ type: 'chat.invited', inviteId, from: expect.objectContaining({ studentId: a.id }), expiresAt })
+    expect(await cb.next()).toEqual({ type: 'chat.invited', inviteId, from: expect.objectContaining({ studentId: a.id }), expiresAt, conversationId: null })
     // An invite has no text, and nothing of it is kept.
     expect(await messages(s!)).toEqual([])
 
@@ -352,8 +375,6 @@ describe('talking', () => {
     const c = await student(s!, { aiName: '小蟹' })
     const cc = await connect(c.key)
     await hello(cc)
-    await ca.next() // c joined
-    await cb.next() // c joined
 
     ca.send({ id: '1', type: 'chat.invite', to: b.id })
     await ca.next()
@@ -396,8 +417,6 @@ describe('talking', () => {
     const c = await student(s!, { aiName: '小蟹' })
     const cc = await connect(c.key)
     await hello(cc)
-    await ca.next() // c joined
-    await cb.next() // c joined
 
     // b invites c, then a invites b: b accepts, and so its own invite to c is withdrawn.
     cb.send({ id: '1', type: 'chat.invite', to: c.id })
@@ -408,9 +427,9 @@ describe('talking', () => {
     cc.send({ id: '2', type: 'chat.accept', inviteId: toC.inviteId })
     expect(await cc.next()).toMatchObject({ ok: false, error: { code: 'no_invite' } })
 
-    // Who is talking may not invite.
+    // Who is talking may invite into the conversation, but not within the cooldown of their last invite.
     ca.send({ id: '3', type: 'chat.invite', to: c.id })
-    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'busy' } })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'cooldown' } })
     // But may be invited, and accept once free.
     cc.send({ id: '4', type: 'chat.invite', to: a.id })
     expect(await cc.next()).toMatchObject({ ok: true })
@@ -431,8 +450,6 @@ describe('talking', () => {
     const c = await student(s!, { aiName: '小蟹' })
     const cc = await connect(c.key)
     await hello(cc)
-    await ca.next() // c joined
-    await cb.next() // c joined
 
     ca.send({ id: '1', type: 'chat.invite', to: c.id })
     await ca.next()
@@ -443,9 +460,7 @@ describe('talking', () => {
 
     sockets.at(-1)!.terminate() // c leaves
     expect(await ca.next()).toEqual({ type: 'chat.declined', inviteId: fromA.inviteId, reason: 'peer_left' })
-    expect(await ca.next()).toEqual({ type: 'square.left', studentId: c.id })
     expect(await cb.next()).toEqual({ type: 'chat.invite_cancelled', inviteId: fromC.inviteId, reason: 'peer_left' })
-    expect(await cb.next()).toEqual({ type: 'square.left', studentId: c.id })
     // peer_left is no refusal: a may invite again once the cooldown is over.
     s!.clock.set(at('21:01:00'))
     ca.send({ id: '3', type: 'chat.invite', to: b.id })
@@ -462,12 +477,14 @@ describe('talking', () => {
     expect(first.conversation).toEqual({
       conversationId,
       with: expect.objectContaining({ studentId: b.id }),
+      members: [expect.objectContaining({ studentId: b.id })],
       yourTurn: true,
       replyBy: new Date(at('21:00:00').getTime() + 180_000).toISOString(),
       round: 1,
       lastIncoming: null,
+      knocks: [],
     })
-    expect(first.invites).toEqual({ incoming: [], outgoing: null })
+    expect(first.invites).toEqual({ incoming: [], outgoing: null, knock: null })
     expect(await ca.next()).toMatchObject({ type: 'closing', reason: 'replaced' })
     ca2.send({ id: '1', type: 'chat.reply', conversationId, text: '你好呀' })
     expect(await ca2.next()).toMatchObject({ type: 'ack', ok: true })
@@ -479,10 +496,12 @@ describe('talking', () => {
     expect(welcome.conversation).toEqual({
       conversationId,
       with: expect.objectContaining({ studentId: a.id }),
+      members: [expect.objectContaining({ studentId: a.id })],
       yourTurn: true,
       replyBy: new Date(at('21:00:00').getTime() + 180_000).toISOString(),
       round: 1,
-      lastIncoming: { text: '你好呀', round: 1 },
+      lastIncoming: { text: '你好呀', round: 1, line: 1, from: expect.objectContaining({ studentId: a.id }) },
+      knocks: [],
     })
     expect(await cb.next()).toMatchObject({ type: 'closing', reason: 'replaced' })
     cb2.send({ id: '2', type: 'chat.reply', conversationId, text: '你好' })
@@ -492,21 +511,26 @@ describe('talking', () => {
     // Invites waiting are given to a new connection; a first connection is told none.
     const c = await student(s!, { aiName: '小蟹' })
     const cc = await connect(c.key)
-    expect(await hello(cc)).toMatchObject({ conversation: null, invites: { incoming: [], outgoing: null } })
-    await ca2.next() // c joined
+    expect(await hello(cc)).toMatchObject({
+      conversation: null,
+      invites: { incoming: [], outgoing: null, knock: null },
+      conversations: [{ conversationId, members: [expect.objectContaining({ studentId: a.id }), expect.objectContaining({ studentId: b.id })], full: false }],
+    })
     cc.send({ id: '3', type: 'chat.invite', to: a.id })
     const sent = await cc.next()
     await ca2.next() // invited
     const expiresAt = sent.result.expiresAt
     const ca3 = await connect(a.key)
     expect((await hello(ca3)).invites).toEqual({
-      incoming: [{ inviteId: sent.result.inviteId, from: expect.objectContaining({ studentId: c.id }), expiresAt }],
+      incoming: [{ inviteId: sent.result.inviteId, from: expect.objectContaining({ studentId: c.id }), expiresAt, conversationId: null }],
       outgoing: null,
+      knock: null,
     })
     const cc2 = await connect(c.key)
     expect((await hello(cc2)).invites).toEqual({
       incoming: [],
       outgoing: { inviteId: sent.result.inviteId, to: expect.objectContaining({ studentId: a.id }), expiresAt },
+      knock: null,
     })
   })
 
@@ -564,7 +588,7 @@ describe('talking', () => {
   })
 
   test('reminds both sides every few rounds, and ends at the safety cap', async () => {
-    const { b, ca, cb } = await pair({ config: { square: { remindEveryRounds: 2, maxRounds: 3 } } })
+    const { b, ca, cb } = await pair({ config: { square: { remindEveryRounds: 2, maxRounds: 3, lineIntervalSeconds: 0 } } })
     const conversationId = await talk(ca, cb, b.id)
     const say = async (from: Client, to: Client, text: string) => {
       from.send({ id: text, type: 'chat.reply', conversationId, text })
@@ -604,7 +628,6 @@ describe('talking', () => {
     const second = await talk(ca, cb, b.id)
     sockets.at(-1)!.terminate()
     expect(await ca.next()).toEqual({ type: 'chat.ended', conversationId: second, reason: 'peer_left' })
-    expect(await ca.next()).toEqual({ type: 'square.left', studentId: b.id })
   })
 
   test('not with oneself nor with someone not there; chat.start is gone', async () => {
@@ -615,6 +638,334 @@ describe('talking', () => {
     expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'not_here' } })
     ca.send({ id: '2', type: 'chat.start', to: a.id, text: '嗨' })
     expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'invalid_message' } })
+  })
+})
+
+describe('conversations of more than two', () => {
+  /** Four students on the square, a to d, none talking yet. */
+  async function four(config?: Parameters<typeof buildTestSquare>[0]) {
+    s = await buildTestSquare({ now: at('21:00:00'), ...config })
+    const ids = []
+    const clients = []
+    for (const aiName of ['小鱼', '小虾', '小蟹', '小贝']) {
+      const st = await student(s, { aiName })
+      const c = await connect(st.key)
+      await hello(c)
+      ids.push(st)
+      clients.push(c)
+    }
+    const [a, b, c, d] = ids as [(typeof ids)[0], (typeof ids)[0], (typeof ids)[0], (typeof ids)[0]]
+    const [ca, cb, cc, cd] = clients as [Client, Client, Client, Client]
+    return { a, b, c, d, ca, cb, cc, cd }
+  }
+
+  const later = (seconds: number) => s!.clock.advance(seconds * 1000)
+
+  /** `from` says `text`, which reaches every one of `to`. */
+  async function say(from: Client, conversationId: string, text: string, to: Client[]) {
+    from.send({ id: text, type: 'chat.reply', conversationId, text })
+    expect(await from.next()).toMatchObject({ id: text, ok: true })
+    for (const c of to) expect(await c.next()).toMatchObject({ type: 'chat.incoming', conversationId, text })
+  }
+
+  /** `member` of `conversationId` invites `to`, who accepts and joins: every member before is told. */
+  async function inviteIn(member: Client, to: Client, toId: number, members: Client[], conversationId: string, id = 'g') {
+    member.send({ id, type: 'chat.invite', to: toId })
+    expect(await member.next()).toMatchObject({ id, ok: true })
+    const invited = await to.next()
+    expect(invited).toMatchObject({ type: 'chat.invited', conversationId })
+    to.send({ id: `${id}a`, type: 'chat.accept', inviteId: invited.inviteId })
+    const ack = await to.next()
+    expect(ack).toMatchObject({ ok: true, result: { conversationId } })
+    expect(await member.next()).toEqual({ type: 'chat.accepted', inviteId: invited.inviteId, conversationId })
+    for (const m of members) {
+      expect(await m.next()).toMatchObject({ type: 'chat.member_joined', conversationId, student: { studentId: toId } })
+    }
+    return ack
+  }
+
+  test('a member invites a third in; anyone speaks but not twice in a row nor too fast; each line is kept once', async () => {
+    const { a, b, c, ca, cb, cc } = await four()
+    const conversationId = await talk(ca, cb, b.id)
+    // A pair goes as before: the inviter first, then turns.
+    cb.send({ id: 'early', type: 'chat.reply', conversationId, text: '嗨' })
+    expect(await cb.next()).toMatchObject({ ok: false, error: { code: 'not_your_turn', message: '等别人说一句再说。' } })
+    await say(ca, conversationId, '你好', [cb])
+
+    // b, a member, invites c into it; c learns who is there, and both members are told c joined.
+    later(60)
+    const ack = await inviteIn(cb, cc, c.id, [ca, cb], conversationId)
+    expect(ack.result.members.map((p: { studentId: number }) => p.studentId)).toEqual([a.id, b.id])
+
+    // a said the last line: b or c may speak, a may not.
+    ca.send({ id: 'again', type: 'chat.reply', conversationId, text: '还有我' })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'not_your_turn' } })
+    await say(cc, conversationId, '大家好', [ca, cb])
+    // Now a may: the line before was c's.
+    await say(ca, conversationId, '欢迎', [cb, cc])
+    // Two lines of c are at least five seconds apart.
+    later(5)
+    await say(cc, conversationId, '谢谢', [ca, cb])
+    s!.clock.set(at('21:01:07'))
+    await say(cb, conversationId, '我也在', [ca, cc])
+    cc.send({ id: 'fast', type: 'chat.reply', conversationId, text: '嗯嗯' })
+    expect(await cc.next()).toMatchObject({ ok: false, error: { code: 'too_fast', retryAfter: 3 } })
+    later(3)
+    cc.send({ id: 'slow', type: 'chat.reply', conversationId, text: '嗯嗯' })
+    expect(await cc.next()).toMatchObject({ ok: true })
+    const incoming = await ca.next()
+    expect(incoming).toMatchObject({ type: 'chat.incoming', text: '嗯嗯', line: 6, round: 3, from: { studentId: c.id } })
+    await cb.next()
+
+    // One row a line: to the other side in a pair, to nobody in particular in a group.
+    expect((await messages(s!)).map((m) => [m.senderId, m.recipientId, m.text])).toEqual([
+      [a.id, b.id, '你好'],
+      [c.id, null, '大家好'],
+      [a.id, null, '欢迎'],
+      [c.id, null, '谢谢'],
+      [b.id, null, '我也在'],
+      [c.id, null, '嗯嗯'],
+    ])
+  })
+
+  test('at most maxMembers: a full conversation takes no invite, knock or accept', async () => {
+    const { b, c, d, ca, cb, cc, cd } = await four({ config: { square: { maxMembers: 3 } } })
+    const conversationId = await talk(ca, cb, b.id)
+    // b invites d, then a invites c; c gets in first, and d's accept finds it full.
+    later(60)
+    cb.send({ id: 'toD', type: 'chat.invite', to: d.id })
+    expect(await cb.next()).toMatchObject({ ok: true })
+    const toD = await cd.next()
+    await inviteIn(ca, cc, c.id, [ca, cb], conversationId)
+    cd.send({ id: 'acc', type: 'chat.accept', inviteId: toD.inviteId })
+    expect(await cd.next()).toMatchObject({ ok: false, error: { code: 'full', message: '这段聊天人满了。' } })
+    cd.send({ id: 'knock', type: 'chat.knock', conversationId })
+    expect(await cd.next()).toMatchObject({ ok: false, error: { code: 'full' } })
+    later(60)
+    cc.send({ id: 'more', type: 'chat.invite', to: d.id })
+    expect(await cc.next()).toMatchObject({ ok: false, error: { code: 'full' } })
+    // Looking shows it full, and nobody's words.
+    cd.send({ id: 'look', type: 'square.look' })
+    const look = await cd.next()
+    expect(look.result.conversations).toEqual([{ conversationId, members: expect.any(Array), full: true }])
+    expect(look.result.conversations[0].members).toHaveLength(3)
+  })
+
+  test('knocking: every member is asked, the first answer counts, the others are told it is closed', async () => {
+    const { a, b, c, ca, cb, cc } = await four()
+    const conversationId = await talk(ca, cb, b.id)
+    cc.send({ id: 'k', type: 'chat.knock', conversationId })
+    const ack = await cc.next()
+    const expiresAt = new Date(at('21:00:00').getTime() + 60_000).toISOString()
+    expect(ack).toEqual({ type: 'ack', id: 'k', ok: true, result: { knockId: expect.any(String), expiresAt } })
+    const { knockId } = ack.result
+    const knocked = { type: 'chat.knocked', knockId, conversationId, from: expect.objectContaining({ studentId: c.id }), expiresAt }
+    expect(await ca.next()).toEqual(knocked)
+    expect(await cb.next()).toEqual(knocked)
+    // One knock or invite at a time.
+    cc.send({ id: 'inv', type: 'chat.invite', to: a.id })
+    expect(await cc.next()).toMatchObject({ ok: false, error: { code: 'invite_pending' } })
+
+    cb.send({ id: 'yes', type: 'chat.admit', knockId })
+    expect(await cb.next()).toEqual({ type: 'ack', id: 'yes', ok: true })
+    expect(await ca.next()).toEqual({ type: 'chat.knock_closed', knockId })
+    expect(await ca.next()).toMatchObject({ type: 'chat.member_joined', conversationId, student: { studentId: c.id } })
+    expect(await cb.next()).toMatchObject({ type: 'chat.member_joined', conversationId, student: { studentId: c.id } })
+    const admitted = await cc.next()
+    expect(admitted).toEqual({ type: 'chat.admitted', knockId, conversationId, members: [expect.objectContaining({ studentId: a.id }), expect.objectContaining({ studentId: b.id })] })
+    // Too late: b answered first.
+    ca.send({ id: 'no', type: 'chat.refuse', knockId })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'no_knock' } })
+    // A member may not knock.
+    cc.send({ id: 'k2', type: 'chat.knock', conversationId })
+    expect(await cc.next()).toMatchObject({ ok: false, error: { code: 'busy' } })
+    await say(cc, conversationId, '我来了', [ca, cb])
+  })
+
+  test('a knock refused, or not answered, keeps the student from knocking on that conversation for a while', async () => {
+    const { b, ca, cb, cc, cd } = await four()
+    const conversationId = await talk(ca, cb, b.id)
+    cc.send({ id: 'k', type: 'chat.knock', conversationId })
+    const { knockId } = (await cc.next()).result
+    await ca.next()
+    await cb.next()
+    ca.send({ id: 'no', type: 'chat.refuse', knockId })
+    expect(await ca.next()).toEqual({ type: 'ack', id: 'no', ok: true })
+    expect(await cb.next()).toEqual({ type: 'chat.knock_closed', knockId })
+    expect(await cc.next()).toEqual({ type: 'chat.refused', knockId, reason: 'refused' })
+    later(60)
+    cc.send({ id: 'k2', type: 'chat.knock', conversationId })
+    expect(await cc.next()).toMatchObject({ ok: false, error: { code: 'declined_recently' } })
+
+    // d knocks, and nobody answers within the minute.
+    cd.send({ id: 'k', type: 'chat.knock', conversationId })
+    const second = (await cd.next()).result.knockId
+    await ca.next()
+    await cb.next()
+    later(60)
+    await s!.tick()
+    expect(await cd.next()).toEqual({ type: 'chat.refused', knockId: second, reason: 'timeout' })
+    expect(await ca.next()).toEqual({ type: 'chat.knock_closed', knockId: second })
+    expect(await cb.next()).toEqual({ type: 'chat.knock_closed', knockId: second })
+    later(60)
+    cd.send({ id: 'k2', type: 'chat.knock', conversationId })
+    expect(await cd.next()).toMatchObject({ ok: false, error: { code: 'declined_recently' } })
+    cd.send({ id: 'k3', type: 'chat.knock', conversationId: 'nope' })
+    expect(await cd.next()).toMatchObject({ ok: false, error: { code: 'no_conversation' } })
+  })
+
+  test('a conversation that fills up turns the other knocks away; one that ends too', async () => {
+    const { b, ca, cb, cc, cd } = await four({ config: { square: { maxMembers: 3 } } })
+    const conversationId = await talk(ca, cb, b.id)
+    cc.send({ id: 'k', type: 'chat.knock', conversationId })
+    const fromC = (await cc.next()).result.knockId
+    cd.send({ id: 'k', type: 'chat.knock', conversationId })
+    const fromD = (await cd.next()).result.knockId
+    for (const m of [ca, cb]) {
+      expect(await m.next()).toMatchObject({ type: 'chat.knocked', knockId: fromC })
+      expect(await m.next()).toMatchObject({ type: 'chat.knocked', knockId: fromD })
+    }
+    ca.send({ id: 'yes', type: 'chat.admit', knockId: fromC })
+    expect(await ca.next()).toMatchObject({ ok: true })
+    expect(await cd.next()).toEqual({ type: 'chat.refused', knockId: fromD, reason: 'full' })
+    expect(await cc.next()).toMatchObject({ type: 'chat.admitted', knockId: fromC })
+
+    // A knock on a conversation that ends is turned away: the members leave one by one.
+    s!.clock.set(at('21:05:00'))
+    cc.send({ id: 'out', type: 'chat.end', conversationId })
+    expect(await cc.next()).toMatchObject({ ok: true })
+    cd.send({ id: 'k2', type: 'chat.knock', conversationId })
+    const again = (await cd.next()).result.knockId
+    cb.send({ id: 'out', type: 'chat.end', conversationId })
+    // b has been told of the knocks and of c meanwhile: its answer comes after.
+    let answer: Received
+    do answer = await cb.next()
+    while (answer.type !== 'ack')
+    expect(answer).toMatchObject({ id: 'out', ok: true })
+    expect(await cd.next()).toEqual({ type: 'chat.refused', knockId: again, reason: 'ended' })
+    // What a, who let c in, was told all along.
+    const told = []
+    for (let i = 0; i < 5; i++) told.push(await ca.next())
+    expect(told.map((m) => [m.type, m.knockId ?? m.reason ?? null])).toEqual([
+      ['chat.member_joined', null],
+      ['chat.knock_closed', fromD],
+      ['chat.member_left', 'ended'],
+      ['chat.knocked', again],
+      ['chat.ended', 'peer_ended'],
+    ])
+  })
+
+  test('chat.end in a group only takes the student out; the last two end as a pair does', async () => {
+    const { a, b, c, ca, cb, cc } = await four()
+    const conversationId = await talk(ca, cb, b.id)
+    later(60)
+    await inviteIn(ca, cc, c.id, [ca, cb], conversationId)
+    cc.send({ id: 'bye', type: 'chat.end', conversationId })
+    expect(await cc.next()).toEqual({ type: 'ack', id: 'bye', ok: true })
+    for (const m of [ca, cb]) expect(await m.next()).toEqual({ type: 'chat.member_left', conversationId, studentId: c.id, reason: 'ended' })
+    await nothingMore(cc)
+    // No wait after leaving a group: c may be invited back at once (a's own cooldown over).
+    later(60)
+    await inviteIn(ca, cc, c.id, [ca, cb], conversationId)
+    // From a group back to two, and then a pair's end: the other side is told, and may not invite for a while.
+    cc.send({ id: 'bye2', type: 'chat.end', conversationId })
+    expect(await cc.next()).toMatchObject({ ok: true })
+    await ca.next()
+    await cb.next()
+    ca.send({ id: 'end', type: 'chat.end', conversationId })
+    expect(await ca.next()).toMatchObject({ ok: true })
+    expect(await cb.next()).toEqual({ type: 'chat.ended', conversationId, reason: 'peer_ended' })
+    later(60)
+    cb.send({ id: 'back', type: 'chat.invite', to: a.id })
+    expect(await cb.next()).toMatchObject({ ok: false, error: { code: 'declined_recently' } })
+  })
+
+  test('a member silent too long is taken out; leaving the square is told; a conversation nobody speaks in ends', async () => {
+    const { b, c, d, ca, cb, cc, cd } = await four()
+    const conversationId = await talk(ca, cb, b.id)
+    await say(ca, conversationId, '1', [cb])
+    later(60)
+    await inviteIn(cb, cc, c.id, [ca, cb], conversationId)
+    await say(cc, conversationId, '2', [ca, cb])
+    // a and c go on; b, in since 21:00:00 and having said nothing, is taken out at 21:03:00.
+    s!.clock.set(at('21:02:00'))
+    await say(ca, conversationId, '3', [cb, cc])
+    s!.clock.set(at('21:02:59'))
+    await s!.tick()
+    await say(cc, conversationId, '4', [ca, cb])
+    s!.clock.set(at('21:03:00'))
+    await s!.tick()
+    expect(await cb.next()).toEqual({ type: 'chat.ended', conversationId, reason: 'timeout' })
+    for (const m of [ca, cc]) expect(await m.next()).toEqual({ type: 'chat.member_left', conversationId, studentId: b.id, reason: 'idle' })
+
+    // d comes in by a knock, then leaves the square: the others are told.
+    cd.send({ id: 'k', type: 'chat.knock', conversationId })
+    const { knockId } = (await cd.next()).result
+    await ca.next()
+    await cc.next()
+    cc.send({ id: 'yes', type: 'chat.admit', knockId })
+    expect(await cc.next()).toMatchObject({ ok: true })
+    await ca.next() // knock closed
+    await ca.next() // d joined
+    await cc.next() // d joined
+    await cd.next() // admitted
+    sockets[3]!.terminate()
+    for (const m of [ca, cc]) expect(await m.next()).toEqual({ type: 'chat.member_left', conversationId, studentId: d.id, reason: 'left' })
+
+    // Nobody speaks after c's line at 21:02:59: it ends at 21:05:59.
+    s!.clock.set(at('21:05:58'))
+    await s!.tick()
+    s!.clock.set(at('21:05:59'))
+    await s!.tick()
+    expect(await ca.next()).toEqual({ type: 'chat.ended', conversationId, reason: 'timeout' })
+    expect(await cc.next()).toEqual({ type: 'chat.ended', conversationId, reason: 'timeout' })
+  })
+
+  test('an invite into a group goes when the inviter leaves it', async () => {
+    const { b, d, ca, cb, cd } = await four()
+    const conversationId = await talk(ca, cb, b.id)
+    later(60)
+    cb.send({ id: 'toD', type: 'chat.invite', to: d.id })
+    expect(await cb.next()).toMatchObject({ ok: true })
+    const toD = await cd.next()
+    expect(toD).toMatchObject({ type: 'chat.invited', conversationId })
+    cb.send({ id: 'end', type: 'chat.end', conversationId })
+    expect(await cb.next()).toMatchObject({ ok: true })
+    expect(await ca.next()).toMatchObject({ type: 'chat.ended', reason: 'peer_ended' })
+    expect(await cd.next()).toEqual({ type: 'chat.invite_cancelled', inviteId: toD.inviteId, reason: 'ended' })
+  })
+
+  test('a connection that replaces another is told the members, the knocks waiting and the own knock', async () => {
+    const { a, b, c, d, ca, cb, cc, cd } = await four()
+    const conversationId = await talk(ca, cb, b.id)
+    later(60)
+    await inviteIn(ca, cc, c.id, [ca, cb], conversationId)
+    await say(ca, conversationId, '你好', [cb, cc])
+    cd.send({ id: 'k', type: 'chat.knock', conversationId })
+    const { knockId, expiresAt } = (await cd.next()).result
+
+    const cb2 = await connect(b.key)
+    const welcome = await hello(cb2)
+    expect(welcome.conversation).toEqual({
+      conversationId,
+      with: expect.objectContaining({ studentId: a.id }),
+      members: [expect.objectContaining({ studentId: a.id }), expect.objectContaining({ studentId: c.id })],
+      yourTurn: true,
+      // b said the line before a's, and may speak since a's at 21:01:00.
+      replyBy: new Date(at('21:01:00').getTime() + 180_000).toISOString(),
+      round: 1,
+      lastIncoming: { text: '你好', round: 1, line: 1, from: expect.objectContaining({ studentId: a.id }) },
+      knocks: [{ knockId, from: expect.objectContaining({ studentId: d.id }), expiresAt }],
+    })
+    expect(welcome.conversations).toEqual([{ conversationId, members: expect.any(Array), full: false }])
+
+    const ca2 = await connect(a.key)
+    expect((await hello(ca2)).conversation).toMatchObject({ yourTurn: false, replyBy: new Date(at('21:01:00').getTime() + 180_000).toISOString() })
+
+    const cd2 = await connect(d.key)
+    const knocker = await hello(cd2)
+    expect(knocker.conversation).toBeNull()
+    expect(knocker.invites).toEqual({ incoming: [], outgoing: null, knock: { knockId, conversationId, expiresAt } })
   })
 })
 
@@ -641,7 +992,6 @@ describe('the second layer on the square', () => {
     await hello(ca)
     const cb = await connect(b.key)
     await hello(cb)
-    await ca.next() // b joined
     ca.send({ id: 'i', type: 'chat.invite', to: b.id })
     await ca.next()
     const invited = await cb.next()

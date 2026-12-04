@@ -32,13 +32,16 @@ export const SQUARE_ERROR_MESSAGES: Record<SquareErrorCode | 'rate_limited' | 'h
   invalid_message: '消息格式不对，或者内容是空的、太长了。',
   not_here: '对方不在广场上。',
   self: '不能找自己聊天。',
-  busy: '你正在和别人聊天，一次只能聊一段，聊完再说。',
+  busy: '你已经在一段聊天里了，离开以后才能加入别的；已经在你们这段聊天里的同学也不用再邀请。',
   cooldown: '找人太频繁了，请稍后再试。',
-  declined_recently: '对方刚拒绝了你的邀请，或者刚结束了和你的聊天，过一会儿再找吧。',
-  invite_pending: '你已经邀请了一位同学，等对方回复或者邀请过期以后再邀请别人。',
+  declined_recently: '对方刚拒绝了你的邀请或敲门，或者刚结束了和你的聊天，过一会儿再找吧。',
+  invite_pending: '你已经邀请了一位同学或者敲了门，等对方回复或者过期以后再找别人。',
   no_invite: '没有这个邀请，或者它已经过期、被取消了。',
+  no_knock: '没有这次敲门，或者已经有人回复了、过期了。',
   no_conversation: '没有这段聊天，或者已经结束了。',
-  not_your_turn: '还没轮到你说话。',
+  full: '这段聊天人满了。',
+  not_your_turn: '等别人说一句再说。',
+  too_fast: '说得太快了，过几秒再说。',
   blocked: '这句话没有通过审核，没有发出去。',
   internal_error: '服务器出了点问题，这句话没有发出去，请再试一次。',
   rate_limited: '发得太快了，请稍后再试。',
@@ -283,6 +286,7 @@ export function serveSquareConnection(
       place: 'square',
       closesAt: window.closesAt.toISOString(),
       present: got.present,
+      conversations: got.conversations,
       conversation: got.conversation,
       invites: got.invites,
       limits: {
@@ -291,6 +295,8 @@ export function serveSquareConnection(
         startCooldownSeconds: s.startCooldownSeconds,
         remindEveryRounds: s.remindEveryRounds,
         maxRounds: s.maxRounds,
+        maxMembers: s.maxMembers,
+        lineIntervalSeconds: s.lineIntervalSeconds,
       },
     })
     log.info({ studentId, present: got.present.length }, 'student came to the square')
@@ -338,7 +344,11 @@ export function serveSquareConnection(
       else if (msg.type === 'chat.accept') result = square.accept(studentId, msg.inviteId, now)
       else if (msg.type === 'chat.decline') result = square.decline(studentId, msg.inviteId, now)
       else if (msg.type === 'chat.reply') result = await square.reply(studentId, msg.conversationId, msg.text, now)
-      else result = square.endBy(studentId, msg.conversationId, now)
+      else if (msg.type === 'chat.end') result = square.endBy(studentId, msg.conversationId, now)
+      else if (msg.type === 'chat.knock') result = square.knock(studentId, msg.conversationId, now)
+      else if (msg.type === 'chat.admit') result = square.admit(studentId, msg.knockId, now)
+      else if (msg.type === 'chat.refuse') result = square.refuseKnock(studentId, msg.knockId, now)
+      else result = square.look(studentId)
     } finally {
       after = held
       held = null
