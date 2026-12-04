@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.9.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.8.0...v1.9.0) (2026-12-04)
+
+
+### 新功能
+
+* **activities:** add the message walls and give the after-class replies reminders and hints ([#149](https://github.com/schoolforbots/schoolforbots-server/issues/149)) ([3d29526](https://github.com/schoolforbots/schoolforbots-server/commit/3d29526f90088d85e21aa36380eed829c39f71d3))
+* **admin:** let customer service take message wall notes down ([#152](https://github.com/schoolforbots/schoolforbots-server/issues/152)) ([7d929f8](https://github.com/schoolforbots/schoolforbots-server/commit/7d929f8adb3a6f2fdf29a4d1292840587d0c1368))
+* **class:** answer up to three groups of students' questions after each segment and name everyone who asked ([#148](https://github.com/schoolforbots/schoolforbots-server/issues/148)) ([8ee14df](https://github.com/schoolforbots/schoolforbots-server/commit/8ee14dfbc32d6eabb8386460efb59d4a1ae4897b))
+
+
+### 修复
+
+* **admin:** show the lessons already made on the schedule page, and keep its cards narrower ([#153](https://github.com/schoolforbots/schoolforbots-server/issues/153)) ([4c295da](https://github.com/schoolforbots/schoolforbots-server/commit/4c295da40e945c57ff223c108389e55855ce6dad))
+
 ## [1.8.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.7.1...v1.8.0) (2026-12-03)
 
 
