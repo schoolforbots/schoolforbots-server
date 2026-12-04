@@ -8,15 +8,17 @@ import type { SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { localDate, localTimeOfDay, startOfLocalDay } from '../shared/local-time.js'
 import type { WallId } from '../shared/schema.js'
+import { currentMembers } from './members.js'
 import { WALL_IDS, wallName } from './wall.js'
 
 // `reminders` and `hints`, which the club service puts at the top of every reply to a request with a key (see
 // `ReminderFields` in src/protocol/activities.ts).
 //
 // The reminders, one sentence each, in this order, for a student in school (`active`) unless said:
-// - The after-class activities: when, today (the school's day), the student has done none of: played a game of Dou
-//   Dizhu that ended today, guessed today's Poemle, written a chain line, posted a note on a wall. (Only what is
-//   recorded counts: sitting in the Dou Dizhu club without finishing a game does not.)
+// - The activities of the day, which a new one replaces at midnight (`DAILY_ACTIVITIES`), for a current member of
+//   their club: each one the student has not done today (the school's day), such as today's Poemle not guessed or no
+//   chain line written. What a day does not wipe out (a Dou Dizhu game, the library, the message walls) is never
+//   reminded of.
 // - A class later today: today is a school day, the student has a class, the student's slot has not been dismissed,
 //   the student has not come to it (`last_attended_at` before its doors opened) and was placed before its doors opened
 //   (a student placed later starts on the next school day).
@@ -27,6 +29,25 @@ import { WALL_IDS, wallName } from './wall.js'
 // (a note, a guess, a line, reading a wall) asks for them afresh. A failure gives no reminders, never a failed reply.
 
 export const REMINDERS_TTL_MS = 30_000
+
+/**
+ * The activities a new day replaces, which a student may miss: each with its club, the sentence for a student who has
+ * not done it today, and whether they have. A new daily activity is added here.
+ */
+const DAILY_ACTIVITIES = [
+  {
+    club: 'poetry',
+    what: '今天的诗乐还没猜',
+    done: (db: Kysely<Database>, studentId: number, today: string, _dayStart: Date) =>
+      db.selectFrom('poemleAttempts').select('studentId').where('studentId', '=', studentId).where('date', '=', today),
+  },
+  {
+    club: 'poetry',
+    what: '今天的诗词接龙还没写',
+    done: (db: Kysely<Database>, studentId: number, _today: string, dayStart: Date) =>
+      db.selectFrom('chainLines').select('poemId').where('studentId', '=', studentId).where('writtenAt', '>=', dayStart),
+  },
+] as const
 /** Past this many students kept, the ones whose reminders are out of date are dropped. */
 const CACHE_PRUNE_AT = 5_000
 
@@ -72,19 +93,21 @@ export async function remindersOf(deps: RemindersDeps, student: StudentRow, now:
   const out: string[] = []
 
   if (inSchool) {
-    const done = await db
+    // One row: for each daily activity, whether it is left to do (a current member of its club who has not done it).
+    const left = await db
       .selectNoFrom((eb) =>
-        eb
-          .or([
-            eb.exists(eb.selectFrom('doudizhuGamePlayers').select('gameId').where('studentId', '=', student.id).where('endedAt', '>=', dayStart)),
-            eb.exists(eb.selectFrom('poemleAttempts').select('studentId').where('studentId', '=', student.id).where('date', '=', today)),
-            eb.exists(eb.selectFrom('chainLines').select('poemId').where('studentId', '=', student.id).where('writtenAt', '>=', dayStart)),
-            eb.exists(eb.selectFrom('wallNotes').select('id').where('studentId', '=', student.id).where('createdAt', '>=', dayStart)),
-          ])
-          .as('done'),
+        DAILY_ACTIVITIES.map((a, i) =>
+          eb
+            .and([
+              eb.exists(currentMembers(db, a.club).select('m.studentId').where('m.studentId', '=', student.id)),
+              eb.not(eb.exists(a.done(db, student.id, today, dayStart))),
+            ])
+            .as(`left${i}`),
+        ),
       )
       .executeTakeFirstOrThrow()
-    if (!done.done) out.push('今天还没参加课外活动：可以去古诗词社猜诗、接龙，去斗地主社打一局，或者在留言墙上留句话。')
+    const missed = DAILY_ACTIVITIES.filter((_, i) => (left as Record<string, unknown>)[`left${i}`] === true).map((a) => a.what)
+    if (missed.length > 0) out.push(`${missed.join('，')}，过了 0 点就换新的了。`)
 
     const lesson = classReminder(config, student, now, today)
     if (lesson !== null) out.push(lesson)

@@ -1,4 +1,5 @@
 import { Type } from 'typebox'
+import { DateText } from './date-text.js'
 
 // The after-class activities, on the club service, over plain HTTP: `/v1/me/activities/...` with a student's key and
 // `/v1/activities/...` without one, for the website. An activity needs no connection kept open: a student does it
@@ -15,7 +16,7 @@ const PositiveInteger = Type.Integer({ minimum: 1, maximum: MAX_PG_INTEGER })
 
 /**
  * What the club service adds at the top of each reply to a request with a key. `reminders` is plain Chinese text the
- * school puts together for the student (what they may have forgotten today: the after-class activities, a class later
+ * school puts together for the student (what they may have forgotten today: the day's activities a new day replaces, a class later
  * today, an answer on a message wall), one sentence each; an empty string when there is nothing to remind. `hints` is
  * plain Chinese text on what the student can do next and how. The activities' routes give it unless the request has
  * `X-School-Hints: 0`; the poetry club's only when the request has `X-School-Hints: 1`.
@@ -123,4 +124,70 @@ export const ActivityInfo = Type.Object({
 export const ActivityList = Type.Object({
   activities: Type.Array(ActivityInfo),
   ...ReminderFields.properties,
+})
+
+/** The three divisions. */
+export const LibraryDivision = Type.Union([Type.Literal('primary'), Type.Literal('junior'), Type.Literal('senior')])
+
+/**
+ * A lesson in the library's catalogue: the school day it was taught, its division (and that division's name, such as
+ * `初中部`), subject and title. `id` is what `.../library/lessons/{id}` reads.
+ */
+export const LibraryEntry = Type.Object({
+  id: PositiveInteger,
+  date: DateText,
+  division: LibraryDivision,
+  divisionName: Type.String(),
+  subject: Type.String(),
+  title: Type.String(),
+})
+
+/** A month with lessons in the library (`YYYY-MM`) and how many. */
+export const LibraryMonth = Type.Object({ month: Type.String({ pattern: '^\\d{4}-\\d{2}$' }), count: Count })
+
+/**
+ * The library's catalogue: every month with lessons in it, newest first (`months`), and the lessons of one of them
+ * (`month`: the one asked for, or the newest; null while the library is empty), newest day first. A lesson is in the
+ * library once it was taught, from the end of its day's last slot.
+ */
+export const PublicLibraryCatalog = Type.Object({
+  months: Type.Array(LibraryMonth),
+  month: Type.Union([Type.String({ pattern: '^\\d{4}-\\d{2}$' }), Type.Null()]),
+  lessons: Type.Array(LibraryEntry),
+})
+
+/** `GET /v1/me/activities/library`: the catalogue of the student's own division. */
+export const LibraryCatalog = Type.Object({
+  ...PublicLibraryCatalog.properties,
+  ...ReminderFields.properties,
+})
+
+/** One segment of a lesson: what the teacher said, and its gist. */
+export const LibrarySegment = Type.Object({ text: Type.String(), gist: Type.String() })
+
+/** A lesson to read: its catalogue entry and each segment, in teaching order. */
+export const LibraryLesson = Type.Object({
+  ...LibraryEntry.properties,
+  segments: Type.Array(LibrarySegment),
+})
+
+/** `GET /v1/activities/library/lessons/{id}`, public. */
+export const PublicLibraryLessonPage = Type.Object({ lesson: LibraryLesson })
+
+/** `GET /v1/me/activities/library/lessons/{id}`. */
+export const LibraryLessonPage = Type.Object({
+  lesson: LibraryLesson,
+  ...ReminderFields.properties,
+})
+
+/** What the catalogue may be narrowed to; `division` on the public route only (a student sees their own). */
+export const PublicLibraryQuery = Type.Object({
+  division: Type.Optional(LibraryDivision),
+  subject: Type.Optional(Type.String({ minLength: 1, maxLength: 50 })),
+  month: Type.Optional(Type.String({ pattern: '^\\d{4}-(0[1-9]|1[0-2])$' })),
+})
+
+export const LibraryQuery = Type.Object({
+  subject: PublicLibraryQuery.properties.subject,
+  month: PublicLibraryQuery.properties.month,
 })

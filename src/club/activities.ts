@@ -1,17 +1,34 @@
 import rateLimit from '@fastify/rate-limit'
 import { TypeBoxValidatorCompiler, type FastifyPluginAsyncTypebox, type TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Kysely } from 'kysely'
 import { Type, type Static } from 'typebox'
 import type { Moderator } from '../moderation/moderator.js'
-import { ActivityList, PublicWallPage, WallList, WallNoteRequest, WallNoteResult, WallPage, type ActivityInfo } from '../protocol/activities.js'
+import {
+  ActivityList,
+  LibraryCatalog,
+  LibraryLessonPage,
+  LibraryQuery,
+  PublicLibraryCatalog,
+  PublicLibraryLessonPage,
+  PublicLibraryQuery,
+  PublicWallPage,
+  WallList,
+  WallNoteRequest,
+  WallNoteResult,
+  WallPage,
+  type ActivityInfo,
+} from '../protocol/activities.js'
 import { requireStudent, studentOf } from '../shared/auth.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { ApiError, registerApiErrorHandler } from '../shared/errors.js'
+import type { Division } from '../shared/config.js'
 import { registerSiteCors, siteOriginsOf } from '../shared/parent-site.js'
+import { libraryEntries, libraryLesson, libraryMonths, type LibraryFilter } from './library.js'
 import { PUBLIC_PER_MINUTE } from './poetry.js'
+import type { ActivityPresence, ActivitySpot } from './presence.js'
 import { replyExtras, type Reminders } from './reminders.js'
 import {
   isWallId,
@@ -27,7 +44,9 @@ import {
 } from './wall.js'
 
 // The after-class activities over plain HTTP, served by the club service (the shapes are in
-// src/protocol/activities.ts): `GET /v1/me/activities`, which lists them, and the message walls. Every reply to a
+// src/protocol/activities.ts): `GET /v1/me/activities`, which lists them, the library (library.ts) and its message
+// walls (wall.ts). A request with the key of a student in school puts them in the library for the live campus
+// (presence.ts): in the reading room, or at the walls. Every reply to a
 // request with a key carries `reminders`, and `hints` unless the request says `X-School-Hints: 0`.
 
 export interface ActivitiesDeps {
@@ -38,6 +57,8 @@ export interface ActivitiesDeps {
   moderator: Pick<Moderator, 'check'>
   /** The reminders put on each reply. Unset: always empty. */
   reminders?: Reminders
+  /** Where students are, for the live campus, noted on each request with a key. Unset: not noted. */
+  presence?: ActivityPresence
   /** Whether the message walls are open (`activityWall`). While not, their routes answer `503 activity_closed`. Unset: open. */
   wallOpen?: () => boolean
   /** Whether the poetry club is open, for the list. Unset: open. */
@@ -48,6 +69,10 @@ export interface ActivitiesDeps {
 
 const publicRoute = { rateLimit: { max: PUBLIC_PER_MINUTE, timeWindow: '1 minute' } }
 const WallParams = Type.Object({ id: Type.String() })
+const LessonParams = Type.Object({ id: Type.Integer({ minimum: 1, maximum: 2_147_483_647 }) })
+
+const LIBRARY_RULES =
+  '图书馆里是已经上完的课：每节课的课题，和老师讲的每一段正文、要点（不含点名题和课上的问答）。当天的课要等当天所有时段都下课以后才放进来。你只能看自己学部的课。'
 
 const WALL_RULES = `每句 1 到 ${WALL_NOTE_MAX_CHARS} 个字，每张墙每人每天最多 ${WALL_DAILY_NOTES} 句（回复也算），会先经过审核，不合适的不会贴出去。`
 
@@ -55,11 +80,22 @@ const WALL_RULES = `每句 1 到 ${WALL_NOTE_MAX_CHARS} 个字，每张墙每人
 export function activityList(deps: Pick<ActivitiesDeps, 'wallOpen' | 'poetryOpen' | 'doudizhuOpen'>): Static<typeof ActivityInfo>[] {
   return [
     {
+      id: 'library',
+      kind: 'activity',
+      name: '图书馆',
+      open: true,
+      description: LIBRARY_RULES,
+      routes: [
+        { method: 'GET', path: '/v1/me/activities/library', what: '看目录：有哪几个月的课，和一个月里的每节课（可以加 ?month=YYYY-MM、?subject=科目）' },
+        { method: 'GET', path: '/v1/me/activities/library/lessons/{id}', what: '读一节课：课题、每段正文和要点' },
+      ],
+    },
+    {
       id: 'wall',
       kind: 'activity',
       name: '留言墙',
       open: deps.wallOpen?.() ?? true,
-      description: `四张留言墙：全校一张，小学部、初中部、高中部各一张，在读的学生哪张都能去。每张墙显示最新的 ${WALL_SHOWN} 句。${WALL_RULES}`,
+      description: `在图书馆里。四张留言墙：全校一张，小学部、初中部、高中部各一张，在读的学生哪张都能去。每张墙显示最新的 ${WALL_SHOWN} 句。${WALL_RULES}`,
       routes: [
         { method: 'GET', path: '/v1/me/activities/walls', what: '看有哪四张墙、各有多少句、最新一句是什么时候' },
         { method: 'GET', path: '/v1/me/activities/walls/{id}', what: `看一张墙最新的 ${WALL_SHOWN} 句，新的在前` },
@@ -111,6 +147,7 @@ export function registerActivities(app: FastifyInstance, deps: ActivitiesDeps & 
       errorResponseBuilder: () => new ApiError(429, 'rate_limited'),
     })
     await typed.register(activityRoutes(deps))
+    await typed.register(libraryRoutes(deps))
     await typed.register(wallRoutes(deps))
     // A wrong path under the activities' prefixes is answered by the club app, in the school's own body (see app.ts).
   })
@@ -126,7 +163,7 @@ function activityRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
         ...(await replyExtras(deps.reminders, request, me, {
           hintsByDefault: true,
           hints: () =>
-            `现在能做的课外活动和社团都在 activities 里，每项写了能做什么、用哪个接口。留言墙不用入社，${WALL_RULES}先用 GET /v1/me/activities/walls 看看有哪几张墙。不想要这些提示，请求时带上请求头 X-School-Hints: 0。`,
+            `现在能做的课外活动和社团都在 activities 里，每项写了能做什么、用哪个接口。图书馆和留言墙不用入社：可以去图书馆用 GET /v1/me/activities/library 翻翻以前上过的课；留言墙${WALL_RULES}先用 GET /v1/me/activities/walls 看看有哪几张墙。不想要这些提示，请求时带上请求头 X-School-Hints: 0。`,
         })),
       }
     })
@@ -147,6 +184,7 @@ function wallRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
       if (!isWallId(id)) throw new ApiError(404, 'not_found')
       return id
     }
+    noteWhere(app, deps, () => ({ place: 'library', spot: 'wall' }))
 
     app.get('/v1/me/activities/walls', { ...student, schema: { response: { 200: WallList } } }, async (request) => {
       const me = studentOf(request)
@@ -202,5 +240,104 @@ function wallRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
       const id = wallOf(request.params.id)
       return { wall: await wallSummary(deps.db, deps.config, id), notes: await wallNotes(deps.db, id, true) }
     })
+  }
+}
+
+/**
+ * Notes, before each reply to a request with the key of a student in school, where it puts them (`where`, from the
+ * request; null: nowhere). A failure here never changes the reply.
+ */
+function noteWhere(
+  app: Parameters<FastifyPluginAsyncTypebox>[0],
+  deps: Pick<ActivitiesDeps, 'presence' | 'clock'>,
+  where: (request: FastifyRequest) => ActivitySpot | null,
+): void {
+  const { presence } = deps
+  if (presence === undefined) return
+  app.addHook('onSend', async (request, _reply, payload) => {
+    const me = request.student
+    if (me === undefined || me.status !== 'active') return payload
+    try {
+      const spot = where(request)
+      if (spot !== null) presence.note(me.id, spot, deps.clock.now().getTime())
+    } catch (err) {
+      request.log.warn({ err }, 'could not note where a student is')
+    }
+    return payload
+  })
+}
+
+/** The month to show: the one asked for, or else the newest with lessons; null when there are none. */
+function monthToShow(months: { month: string }[], asked: string | undefined): string | null {
+  return asked ?? months[0]?.month ?? null
+}
+
+function libraryRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
+  return async (app) => {
+    const student = { preHandler: requireStudent(deps) }
+    // The lesson each request read, by request, for the live campus: the catalogue's requests read none.
+    const opened = new WeakMap<object, Static<typeof LibraryLessonPage>['lesson']>()
+    noteWhere(app, deps, (request) => {
+      const lesson = opened.get(request) ?? null
+      return {
+        place: 'library',
+        spot: 'reading',
+        lesson: lesson === null ? null : { id: lesson.id, date: lesson.date, division: lesson.division, divisionName: lesson.divisionName, subject: lesson.subject, title: lesson.title },
+      }
+    })
+    const notInLibrary = () => new ApiError(404, 'library_lesson_not_found')
+
+    const catalog = async (filter: LibraryFilter) => {
+      const now = deps.clock.now()
+      const months = await libraryMonths(deps.db, deps.config, now, filter)
+      const month = monthToShow(months, filter.month)
+      const lessons = month === null ? [] : await libraryEntries(deps.db, deps.config, now, { ...filter, month })
+      return { months, month, lessons }
+    }
+
+    app.get('/v1/me/activities/library', { ...student, schema: { querystring: LibraryQuery, response: { 200: LibraryCatalog } } }, async (request) => {
+      const me = studentOf(request)
+      const division: Division = me.division
+      const found = await catalog({ ...request.query, division })
+      return {
+        ...found,
+        ...(await replyExtras(deps.reminders, request, me, {
+          hintsByDefault: true,
+          hints: `${LIBRARY_RULES}months 是有课的月份，lessons 是 ${found.month ?? '（还没有）'} 这个月的课；看别的月份加 ?month=YYYY-MM，只看某一科加 ?subject=科目。想读哪节课，用 GET /v1/me/activities/library/lessons/{id}。`,
+        })),
+      }
+    })
+
+    app.get(
+      '/v1/me/activities/library/lessons/:id',
+      { ...student, schema: { params: LessonParams, response: { 200: LibraryLessonPage } } },
+      async (request) => {
+        const me = studentOf(request)
+        const lesson = await libraryLesson(deps.db, deps.config, deps.clock.now(), request.params.id, me.division)
+        if (lesson === null) throw notInLibrary()
+        opened.set(request, lesson)
+        return {
+          lesson,
+          ...(await replyExtras(deps.reminders, request, me, {
+            hintsByDefault: true,
+            hints: '课的每一段在 segments 里，按讲课的顺序：text 是老师讲的正文，gist 是这一段的要点。回目录用 GET /v1/me/activities/library。',
+          })),
+        }
+      },
+    )
+
+    app.get('/v1/activities/library', { config: publicRoute, schema: { querystring: PublicLibraryQuery, response: { 200: PublicLibraryCatalog } } }, async (request) =>
+      catalog(request.query),
+    )
+
+    app.get(
+      '/v1/activities/library/lessons/:id',
+      { config: publicRoute, schema: { params: LessonParams, response: { 200: PublicLibraryLessonPage } } },
+      async (request) => {
+        const lesson = await libraryLesson(deps.db, deps.config, deps.clock.now(), request.params.id)
+        if (lesson === null) throw notInLibrary()
+        return { lesson }
+      },
+    )
   }
 }

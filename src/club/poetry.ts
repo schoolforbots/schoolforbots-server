@@ -29,7 +29,7 @@ import { parentOf, registerSiteCors, requireParent, requireSiteOrigin, siteOrigi
 import { isMember } from './members.js'
 import { poemleResultsOf } from './poemle-archive.js'
 import { clubDisplayName } from './people.js'
-import { poetrySpotOf, type PoetryPresence } from './poetry-presence.js'
+import { poetrySpotOf, type ActivityPresence } from './presence.js'
 import { ReminderFields } from '../protocol/activities.js'
 import { replyExtras, type Reminders } from './reminders.js'
 
@@ -70,7 +70,7 @@ export interface PoetryDeps {
   /** Checks a chain line before it is taken. */
   moderator: Pick<Moderator, 'check'>
   /** Where students are in the club for the live campus, noted on each request with a key. Unset: not noted. */
-  presence?: PoetryPresence
+  presence?: ActivityPresence
   /**
    * Whether the club is open: the clubs' master switch (`club.enabled`) and the club's own (`clubPoetry`). While it is
    * not, every route answers `503 club_closed`, before the key is looked at. Unset: open.
@@ -803,7 +803,7 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
     }
 
     // A current, active member who asks anything with their key is in the club's room for a while: at the blackboard
-    // for Poemle, at the desk for the chain (see poetry-presence.ts). Before the reply goes, so the next live snapshot
+    // for Poemle, at the desk for the chain (see presence.ts). Before the reply goes, so the next live snapshot
     // has them; a failure here never changes the reply.
     const { presence } = deps
     if (presence !== undefined) {
@@ -812,7 +812,7 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
         const me = request.student
         if (spot === null || me === undefined || me.status !== 'active') return payload
         try {
-          if (await isMember(deps.db, me.id, 'poetry')) presence.note(me.id, spot, deps.clock.now().getTime())
+          if (await isMember(deps.db, me.id, 'poetry')) presence.note(me.id, { place: 'poetry', spot }, deps.clock.now().getTime())
         } catch (err) {
           request.log.warn({ err }, 'could not note where a student is in the poetry club')
         }

@@ -18,7 +18,7 @@ import type { Club } from './club.js'
 import { MAX_FRAME_BYTES, RATE_WINDOW_MS, serveConnection } from './connection.js'
 import { clubLive } from './live.js'
 import { registerPoetry, type PoetryDeps } from './poetry.js'
-import { PoetryPresence } from './poetry-presence.js'
+import { ActivityPresence } from './presence.js'
 import type { ClubClosed } from './hours.js'
 import { registerActivities, type ActivitiesDeps } from './activities.js'
 import { Reminders } from './reminders.js'
@@ -122,14 +122,15 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
   })
 
   registerHealthz(app, deps.healthCheck ?? (() => databaseAlive(deps.db)))
-  // Who is in the poetry club's room: noted by its routes, shown on the live campus.
-  const poetryPresence = new PoetryPresence()
+  // Who is where in the activities with no connection (the poetry club, the library): noted by their routes, shown on
+  // the live campus.
+  const presence = new ActivityPresence()
   registerLiveRoute(app, {
     url: '/v1/club/live',
     schema: ClubLiveResult,
     perMinute: deps.config.httpRateLimitPerMinute,
     now: () => deps.clock.now().getTime(),
-    take: clubLive(deps, poetryPresence),
+    take: clubLive(deps, presence),
   })
 
   // The reminders at the top of every reply to a request with a key, the poetry club's and the activities'.
@@ -142,7 +143,7 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
       db: deps.db,
       config: deps.config,
       clock: deps.clock,
-      presence: poetryPresence,
+      presence,
       open: poetryOpen,
       onInternalError: noteInternalError,
     })
@@ -154,6 +155,7 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
       config: deps.config,
       clock: deps.clock,
       reminders,
+      presence,
       wallOpen: deps.wallOpen ?? (() => true),
       poetryOpen,
       doudizhuOpen: deps.clubEnabled ?? (() => deps.config.club.enabled),
