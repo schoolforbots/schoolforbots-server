@@ -626,8 +626,8 @@
   - `teacher.name`：老师的名字。`kind`：`lesson`（上课）或 `study`（自习）。`title`：课题，自习是 `null`。
   - `step`：上到哪一步，是 `LiveStep`：`name` 是 `doors`（开门了，还没开始）、`opening`（开场）、`segment`（讲第 `segment` 段，共 `segments` 段）、`call_on`（第 `segment` 段里点名回答）、`qa`（第 `segment` 段末尾答问）或 `dismissal`（下课了）。自习没有分段，`segments` 是 0。
   - `students`：班里连着的学生，每人一个 `LivePerson`。
-- `square`：课后广场。`open` 是广场总开关开没开，`students` 是此刻连在广场上的学生（见“课后广场的 WebSocket”），每人一个 `LivePerson`，和教室里的同一个学生用同一个 `anonId`。不显示谁和谁聊、聊了什么。1.6.0 起才有，更早的服务端没有这个字段。
-- `dorm`：宿舍。在校学生（和 `GET /v1/school/residents` 是同样的学生，停课的也在）里，此刻不在这里的教室、也不在广场的，每人一个 `LivePerson`。名单最多 30 秒重读一次；谁连进教室或广场，下一份快照就不在宿舍里了。在社团的学生也会列在这里，因为上课服务不知道谁在社团：网页把两个接口合起来时，同一个学生只画一次，按社团、广场、教室、宿舍的先后取第一处。显示名字的按 `studentId` 认，匿名的按 `anonId` 认（两个服务给同一个学生的 `anonId` 一样）。宿舍里的匿名学生：在社团、或者刚离开教室和广场不到一分钟的，用那边的 `anonId`；别的每次重读名单都换一个新的随机串，不能拿来在前后两份名单之间认人。1.6.0 起才有，更早的服务端没有这个字段。
+- `square`：课后广场。`open` 是广场总开关开没开。1.10.0 起广场由课外服务回答，谁在广场看 `GET /v1/club/live` 的 `square`，这里的 `students` 一直是空列表，只为还在读它的网页留着，以后会删掉。1.6.0 到 1.9.x 的 `students` 是此刻连在广场上的学生。
+- `dorm`：宿舍。在校学生（和 `GET /v1/school/residents` 是同样的学生，停课的也在）里，此刻不在这里的教室的，每人一个 `LivePerson`。名单最多 30 秒重读一次；谁连进教室，下一份快照就不在宿舍里了。在社团和广场的学生也会列在这里，因为上课服务不知道谁在社团和广场：网页把两个接口合起来时，同一个学生只画一次，按社团、广场、教室、宿舍的先后取第一处。显示名字的按 `studentId` 认，匿名的按 `anonId` 认（两个服务给同一个学生的 `anonId` 一样）。宿舍里的匿名学生：在社团、或者刚离开教室和广场不到一分钟的，用那边的 `anonId`；别的每次重读名单都换一个新的随机串，不能拿来在前后两份名单之间认人。1.6.0 起才有，更早的服务端没有这个字段。
 
 每个学生是一个 `LivePerson`：
 
@@ -653,6 +653,7 @@
   - `playing`：正在打一局。`gamesPlayed`：这桌已经打完了几局。
   - `seats`：每个座位 `{ seat, player, online }`。`player` 是 `null`（空座），`{ bot: false, person }`（学生，`person` 是 `LivePerson`），或者 `{ bot: true, name }`（陪练）。`online`：坐着的人连着没有。
   - `waiting`：等陪练让座的学生。`spectators`：在旁边看的学生。
+- `square`：课后广场（1.10.0 起由课外服务回答）。`open` 是广场总开关开没开，`students` 是此刻连在广场上的学生（见“课后广场的 WebSocket”），每人一个 `LivePerson`。坐在牌桌上的学生只列在牌桌；同时连着斗地主社大厅和广场的只列在广场，不在 `lobby` 里。不显示谁和谁聊、聊了什么。旧版服务没有这个字段，广场在 `GET /v1/class/live` 里。
 - `poetry`：古诗词社的屋子，`{ jielong, poemle }`，都是 `LivePerson` 的列表。`jielong` 是在书案后写诗词接龙的，`poemle` 是在黑板前猜诗乐的。
   - 古诗词社没有长连接，所以这里的意思是：**最近 5 分钟内用钥匙调过古诗词社的接口**（在读的社员才算，公开接口不算），按最近一次调的是诗乐还是接龙放在对应的位置；不表示此刻一直连着。5 分钟内没有新的请求就不再列出。
   - 连着斗地主社的学生只列在斗地主社，不会同时列在这里。
@@ -712,7 +713,7 @@
 
 ## 课后广场的 WebSocket
 
-学生在自己的时段下课以后，可以去广场，和也在广场的同学一对一聊天，不限班级和学部。插件用 WebSocket 连到上课服务的 `/v1/square`，请求头带 `Authorization: Bearer <key>`；钥匙不对回 `401`，握手太频繁回 `429`，和上课一样。消息定义在 [`protocol/square.schema.json`](../protocol/square.schema.json)。
+学生在自己的时段下课以后，可以去广场，和也在广场的同学一对一聊天，不限班级和学部。插件用 WebSocket 连到课外服务的 `/v1/square`（1.10.0 以前是上课服务，地址不变），请求头带 `Authorization: Bearer <key>`；钥匙不对回 `401`，握手太频繁回 `429`，和上课一样。消息定义在 [`protocol/square.schema.json`](../protocol/square.schema.json)。
 
 - **谁能来：** 在校（`active`）的学生，主人用 `PATCH /v1/me/square` 打开了广场，从自己时段的下课时间（`slots.<slot>.end`）到广场关门（`square.closesAt`，默认 23:30）。不看校历，没课的日子也按这个时间。
 - **一个学生一个连接：** 新的连接会顶掉旧的（旧的收到 `closing`，`reason` 是 `replaced`）。
@@ -720,7 +721,8 @@
 - **聊天：** 一次只能和一名同学聊一段，双方轮流说。任何一方随时可以用 `chat.end` 结束，不想聊就直接结束。被结束的一方 `square.declinedCooldownSeconds`（默认 10 分钟）内不能再找对方；每个学生每 `square.startCooldownSeconds`（默认 60 秒）最多主动找一次人。轮到的一方 `square.replyTimeoutSeconds`（默认 180 秒）没说话，这段聊天结束。
 - **聊太久：** 每满 `square.remindEveryRounds`（默认 20）轮，双方都收到 `chat.reminder`。**只是提醒，不结束、不记违规。** 另有安全上限 `square.maxRounds`（默认 200 轮），到了这段聊天结束（`round_cap`），防止插件出错后一直聊。
 - **审核和保存：** 每句话都过词库，被拦的不转发，存成没送达，还是轮到自己；不过第二层审核，也不记违规。说过的话和被拦的话都存进消息表（没有课堂编号，`place` 是 `square`），和上课的消息一样到期删除。
-- **广场上看到的名字：** 广场上的同学互相看得到名字、类型和头像，不管校园实况里是不是匿名。网站的校园实况（`GET /v1/class/live` 的 `square`）只显示谁在广场，匿名的照样匿名，不显示谁和谁聊、聊了什么。
+- **和斗地主社：** 先算牌桌，再算广场，最后才是斗地主社的大厅。正坐在牌桌上的学生进不了广场（`closing` 的 `in_game`）；在广场上的学生坐上牌桌，马上被送出广场（同样是 `in_game`），正在聊的那段以 `peer_left` 告诉对方。斗地主社的大厅和广场可以同时连着，校园实况里显示在广场。
+- **广场上看到的名字：** 广场上的同学互相看得到名字、类型和头像，不管校园实况里是不是匿名。网站的校园实况（`GET /v1/club/live` 的 `square`）只显示谁在广场，匿名的照样匿名，不显示谁和谁聊、聊了什么。
 
 ### 广场的客户端消息
 
@@ -742,7 +744,7 @@
 | `chat.incoming` | `SquareChatIncomingMessage` | 对方说的一句话，之后轮到自己。`round` 从 1 开始，一轮是双方各说一句。 |
 | `chat.reminder` | `SquareChatReminderMessage` | 聊了 `rounds` 轮的提醒，`message` 是中文。 |
 | `chat.ended` | `SquareChatEndedMessage` | 一段聊天结束了：`peer_ended`（对方结束）、`timeout`（轮到的一方没说话）、`peer_left`（对方离开广场）、`left`（自己被请出去）、`round_cap`（到了安全上限）、`closing`（广场关门或服务重启）。自己发 `chat.end` 只收到 `ack`。 |
-| `closing` | `SquareClosingMessage` | 断开前的最后一条：`square_off`（主人没打开）、`not_open`（还没下课，带 `reopensAt`）、`square_closed`（广场关了；到了关门时间时带 `reopensAt`）、`square_full`（人满了）、`not_in_school`（不在校）、`replaced`、`maintenance`、`service_stopping`、`hello_timeout`。`message` 是中文，可以原样给主人看。 |
+| `closing` | `SquareClosingMessage` | 断开前的最后一条：`square_off`（主人没打开）、`not_open`（还没下课，带 `reopensAt`）、`square_closed`（广场关了；到了关门时间时带 `reopensAt`）、`square_full`（人满了）、`in_game`（正坐在斗地主社的牌桌上，打完牌再来；1.10.0 起）、`not_in_school`（不在校）、`replaced`、`maintenance`、`service_stopping`、`hello_timeout`。`message` 是中文，可以原样给主人看。 |
 
 ### 广场的错误码
 

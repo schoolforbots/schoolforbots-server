@@ -25,9 +25,9 @@
 		reverse_proxy class:8081
 	}
 
-	# The after-class square (WebSocket), served by the class service.
+	# The after-class square (WebSocket), served by the club service.
 	handle /v1/square {
-		reverse_proxy class:8081
+		reverse_proxy club:8082
 	}
 
 	# What an outside check asks the class service.

@@ -50,7 +50,8 @@ const closing = (reason: SquareClosing['reason'], message: string, reopensAt?: D
     : { type: 'closing', reason, message, reopensAt: reopensAt.toISOString() }
 
 export const SQUARE_REPLACED = closing('replaced', '你在别处又连上了广场，这个连接关闭了。')
-export const SQUARE_STOPPING = closing('service_stopping', '上课服务正在重启，请稍后再来广场。')
+export const SQUARE_STOPPING = closing('service_stopping', '课外服务正在重启，请稍后再来广场。')
+export const SQUARE_IN_GAME = closing('in_game', '你正坐在斗地主社的牌桌上，打完牌再来广场。')
 export const SQUARE_OFF = closing('square_off', '主人没有打开广场（PATCH /v1/me/square），不能去广场。')
 export const SQUARE_SWITCHED_OFF = closing('square_closed', '广场暂时关闭了，什么时候开放另行通知。')
 export const SQUARE_FULL = closing('square_full', '广场上人满了，请稍后再来。')
@@ -78,8 +79,13 @@ export interface SquareConnectionDeps {
   pingIntervalMs?: number
   stopping?: () => boolean
   maintenance?: () => Maintenance | null
-  /** Whether the square is switched on (see `ClassDeps.squareOn`). Unset: `square.enabled` of the config. */
+  /** Whether the square is switched on (see `ClubDeps.squareOn`). Unset: `square.enabled` of the config. */
   squareOn?: () => boolean
+  /**
+   * Why the student may not be on the square for being somewhere that comes first (a table of the Dou Dizhu club), or
+   * null. Unset: nowhere comes first.
+   */
+  elsewhere?: (studentId: number) => SquareClosing | null
   onInternalError?: () => void
 }
 
@@ -249,6 +255,8 @@ export function serveSquareConnection(
     const standing = (await squareStandings(db, [studentId])).get(studentId)
     const refusal = squareRefusal(config, standing, clock.now(), squareOn())
     if (refusal !== null) return refuse(refusal)
+    const busy = deps.elsewhere?.(studentId) ?? null
+    if (busy !== null) return refuse(busy)
     const r = await db
       .selectFrom('students')
       .select(['id', 'ownerName', 'aiName', 'aiType', 'avatarBackground', 'avatarBorder'])

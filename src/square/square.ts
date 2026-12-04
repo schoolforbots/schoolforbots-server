@@ -13,7 +13,7 @@ import type { SquareConfig } from '../shared/config.js'
 import type { Database } from '../shared/schema.js'
 
 // The after-class square: who is there, and the conversations between them, one to one and taking turns. Everything
-// lives in memory, in the class service, which runs as one instance; a restart sends everyone away. Every line goes
+// lives in memory, in the club service, which runs as one instance; a restart sends everyone away. Every line goes
 // past the word list, and every line said or stopped is written to the messages table with `place = 'square'` and no
 // session or class.
 //

@@ -136,14 +136,14 @@ run v2b --only registration --now
 [ "$code" -eq 0 ] || { echo "$out"; fail "the second deploy failed"; }
 [ "$(cat "$work/d/.env")" = "$(printf 'A=1\nIMAGE_TAG=v1\nREGISTRATION_TAG=v2b')" ] || fail "wrong .env after the second deploy"
 
-echo "test-deploy-one: --only club (the others at different tags) waits for nothing and writes CLUB_TAG"
+echo "test-deploy-one: --only club (the others at different tags) waits for the square only and writes CLUB_TAG"
 setup 'IMAGE_TAG=v1\nREGISTRATION_TAG=v2\n'
 fp v4 d b f   # club changed against v2
 run --now v4 --only club 2>/dev/null || true
 [ "$code" -eq 2 ] || fail "a tag after an option was taken"
 run v4 --only club
 [ "$code" -eq 0 ] || { echo "$out"; fail "the club deploy failed"; }
-grep -q 'class-busy' "$work/log" && fail "the club deploy waited for the class service"
+grep -q 'exec -T registration node dist/tools/class-busy.js square' "$work/log" || fail "the club deploy did not wait for the square"
 [ "$(cat "$work/d/.env")" = "$(printf 'IMAGE_TAG=v1\nREGISTRATION_TAG=v2\nCLUB_TAG=v4')" ] || fail "wrong .env after the club deploy"
 
 echo "test-deploy-one: --only class waits for the class service unless --now"

@@ -14,6 +14,8 @@ import type { Database } from '../shared/schema.js'
 import { hashSecret } from '../shared/secrets.js'
 import { HANDSHAKE_RATE_LIMITED, HandshakeGuard } from '../shared/ws-handshake.js'
 import { preCloseWebSockets } from '../shared/ws-close.js'
+import { serveSquareConnection } from '../square/connection.js'
+import type { Square, SquareClosing } from '../square/square.js'
 import type { Club } from './club.js'
 import { MAX_FRAME_BYTES, RATE_WINDOW_MS, serveConnection } from './connection.js'
 import { clubLive } from './live.js'
@@ -84,6 +86,18 @@ export interface ClubDeps {
    * `/v1/activities/...`) are served when set, not otherwise.
    */
   activities?: Pick<ActivitiesDeps, 'moderator'>
+  /**
+   * The after-class square (`GET /v1/square`, see src/square/), an activity with a connection. Unset: the route is
+   * not there, and the live campus shows the square closed and empty.
+   */
+  square?: Square
+  /**
+   * Whether the square is switched on: `square.enabled` of the config and the `square` runtime switch. While not,
+   * nobody comes onto it (`square_closed`). Unset: `square.enabled` of the config.
+   */
+  squareOn?: () => boolean
+  /** Why a student may not come onto the square for sitting at a table of the club, or null (see service.ts). */
+  squareElsewhere?: (studentId: number) => SquareClosing | null
   /** Whether the message walls are switched on (`activityWall`); while not, their routes answer `503 activity_closed`. Unset: on. */
   wallOpen?: () => boolean
 }
@@ -216,6 +230,67 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
           serveConnection(deps, socket, { studentId, ip: inetAddress(request.ip), log: request.log, frames })
         } catch (err) {
           request.log.error({ err }, 'club connection failed')
+          noteInternalError()
+          socket.close(1011)
+        }
+      },
+    )
+
+    const square = deps.square
+    if (square === undefined) return
+    // The square's frames, counted apart from the club's, with the class's limit, as before it moved here.
+    const squareFrames = new RateWindow<number>({
+      limit: deps.config.classConnection.framesPerMinute,
+      windowMs: deps.rateWindowMs ?? RATE_WINDOW_MS,
+    })
+    // The same door as the club's: the handshake guard, then the key.
+    const squareStudents = new WeakMap<FastifyRequest, number>()
+    scope.get(
+      '/v1/square',
+      {
+        websocket: true,
+        onRequest: async (request, reply) => {
+          if (!handshakes.admit(request.ip, performance.now())) {
+            return reply
+              .code(429)
+              .header('retry-after', String(handshakes.retryAfterSeconds))
+              .send(HANDSHAKE_RATE_LIMITED)
+          }
+          const key = BEARER.exec(request.headers.authorization ?? '')?.[1]
+          const student =
+            key === undefined
+              ? undefined
+              : await deps.db.selectFrom('students').select('id').where('keyHash', '=', hashSecret(key)).executeTakeFirst()
+          if (student === undefined) {
+            handshakes.failed(request.ip, performance.now())
+            return reply.code(401).send({ error: { code: 'unauthorized', message: '钥匙无效，请检查后再试。' } })
+          }
+          squareStudents.set(request, student.id)
+        },
+      },
+      (socket, request) => {
+        const studentId = squareStudents.get(request)
+        try {
+          if (studentId === undefined) throw new Error('The upgrade reached the handler without a student')
+          serveSquareConnection(
+            {
+              db: deps.db,
+              config: deps.config,
+              clock: deps.clock,
+              square,
+              helloTimeoutMs: deps.helloTimeoutMs,
+              pingIntervalMs: deps.pingIntervalMs,
+              stopping: deps.stopping,
+              maintenance: deps.maintenance,
+              ...(deps.squareOn === undefined ? {} : { squareOn: deps.squareOn }),
+              ...(deps.squareElsewhere === undefined ? {} : { elsewhere: deps.squareElsewhere }),
+              onInternalError: deps.onInternalError,
+            },
+            socket,
+            { studentId, ip: inetAddress(request.ip), log: request.log, frames: squareFrames },
+          )
+        } catch (err) {
+          request.log.error({ err }, 'square connection failed')
           noteInternalError()
           socket.close(1011)
         }

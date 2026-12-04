@@ -894,8 +894,9 @@ export const ClassLiveResult = Type.Object({
     }),
   ),
   /**
-   * The after-class square: whether it is switched on, and the students connected to it (`GET /v1/square`). Nobody
-   * is told who talks to whom, nor what is said. Added in 1.6.0: an older service leaves it out.
+   * The after-class square: whether it is switched on, and, until 1.10.0, the students on it. Since 1.10.0 the club
+   * service serves the square and `GET /v1/club/live` says who is on it; `students` here is always empty, kept for the
+   * pages that still read it, and will go.
    */
   square: Type.Object({ open: Type.Boolean(), students: Type.Array(LivePerson) }),
   /**
@@ -947,6 +948,13 @@ export const ClubLiveResult = Type.Object({
    * request; not that they are connected now. A student connected to the doudizhu club is shown there only. Kept in
    * the club service's memory, so empty again after it restarts. An older service leaves it out.
    */
+  /**
+   * The after-class square: whether it is switched on, and the students connected to it (`GET /v1/square`), served
+   * by the club service since 1.10.0. A student at a table is not on it; one in the lobby and on the square at once
+   * is shown on the square only. Nobody is told who talks to whom, nor what is said. An older service leaves it out
+   * (its square was in `GET /v1/class/live`).
+   */
+  square: Type.Object({ open: Type.Boolean(), students: Type.Array(LivePerson) }),
   poetry: Type.Object({ jielong: Type.Array(LivePerson), poemle: Type.Array(LivePerson) }),
   /**
    * The library: `reading`, in the reading room looking through the catalogue or reading a lesson (`lesson`, the one
