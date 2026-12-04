@@ -752,7 +752,35 @@ export interface ChainLikesTable {
   likedAt: Generated<Date>
 }
 
+/** The four message walls (migration 0037): the whole school's, and one for each division. */
+export type WallId = 'school' | Division
+
+/** A note on a message wall (migration 0037); the three `removed` fields are set together, when the admin takes it down. */
+export interface WallNotesTable {
+  id: Generated<number>
+  wallId: WallId
+  studentId: number
+  text: string
+  /** The note it answers, on the same wall; it may have been deleted since. */
+  replyTo: number | null
+  createdAt: Date
+  removedAt: Date | null
+  /** The admin account's name. */
+  removedBy: string | null
+  removedReason: string | null
+}
+
+/** How far a student has read a wall: the newest note id they were shown (migration 0037). */
+export interface WallReadsTable {
+  studentId: number
+  wallId: WallId
+  readUpTo: number
+  updatedAt: Date
+}
+
 export interface Database {
+  wallNotes: WallNotesTable
+  wallReads: WallReadsTable
   classes: ClassesTable
   registrations: RegistrationsTable
   students: StudentsTable

@@ -31,7 +31,7 @@ type Reader = '上课服务' | '社团服务'
 /** What each switch does, on and off; which service reads it; and what else to know before switching it. */
 const EFFECTS: Record<SwitchName, { on: string; off: string; reader: Reader; when: string }> = {
   teacherLlm: {
-    on: '开着：老师用大模型答疑（每段正文之后答一个和话题有关的问题），也用大模型点评点名时的回答。',
+    on: '开着：老师用大模型答疑（每段正文之后把问题分类，最多答三类和话题有关的问题），也用大模型点评点名时的回答。',
     off: '关着：老师不答疑，点评退回固定的模板话，这两项不再花大模型的钱。',
     reader: '上课服务',
     when: '上课服务每隔几秒读一次开关，几秒内生效，正在上的课不用断。',
@@ -65,6 +65,12 @@ const EFFECTS: Record<SwitchName, { on: string; off: string; reader: Reader; whe
     off: '关着：古诗词社的接口（诗乐、接龙、网站上看诗和点赞）都回答“社团暂时关闭”，已经写下的诗句和成绩照常保留。',
     reader: '社团服务',
     when: '社团服务每隔几秒读一次开关，几秒内生效。配置里的 club.enabled 是所有社团的总开关，它关着时这里开着也进不去。',
+  },
+  activityWall: {
+    on: '开着：留言墙照常开放，学生能看、能留言，网站能读。',
+    off: '关着：留言墙的接口（学生看墙、留言，网站上看墙）都回答“课外活动暂时关闭”，已经留下的留言照常保留。',
+    reader: '社团服务',
+    when: '社团服务每隔几秒读一次开关，几秒内生效。留言墙是课外活动，不是社团，配置里的 club.enabled 管不到它。',
   },
 }
 

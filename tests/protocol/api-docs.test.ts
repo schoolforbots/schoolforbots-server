@@ -13,6 +13,7 @@ import { createTestClock } from '../helpers/clock.js'
 import { createTestDb } from '../helpers/db.js'
 import Fastify from 'fastify'
 import { registerPoetry } from '../../src/club/poetry.js'
+import { registerActivities } from '../../src/club/activities.js'
 import { exampleConfig, exampleModerator, examplePoetry } from '../helpers/app.js'
 
 // The plugin API reference is written twice, by hand, and this test keeps both copies in step with the code: every
@@ -110,6 +111,13 @@ beforeAll(async () => {
     config: exampleConfig(),
     clock: createTestClock(new Date('2026-11-02T12:00:00+08:00')),
     poetry: examplePoetry(),
+    moderator: exampleModerator(),
+  })
+  // The activities' routes, which the club service serves too (see `registerActivities`).
+  registerActivities(poetryApp, {
+    db,
+    config: exampleConfig(),
+    clock: createTestClock(new Date('2026-11-02T12:00:00+08:00')),
     moderator: exampleModerator(),
   })
   await poetryApp.ready()

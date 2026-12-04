@@ -75,6 +75,7 @@
     "purposes": {
       "lesson": { "provider": "main", "model": "example-model" },
       "answer": { "provider": "main", "model": "example-model" },
+      "questionGroups": { "provider": "main", "model": "example-model" },
       "comment": { "provider": "main", "model": "example-model" },
       "weekly": { "provider": "main", "model": "example-model" },
       "secondLayerTeacher": { "provider": "main", "model": "example-model" },
@@ -99,7 +100,7 @@
       "适当插入跟课程有关的笑话，活跃班级气氛"
     ]
   },
-  "teacherAi": { "questionSampleSize": 30, "answerLeadSeconds": 60, "commentTimeoutSeconds": 20 },
+  "teacherAi": { "questionSampleSize": 60, "answerLeadSeconds": 60, "commentTimeoutSeconds": 20 },
   "secondLayer": { "implementation": "llm", "batchMillis": 1500, "timeoutSeconds": 10, "blocksPerStudentPerLesson": 5 },
   "switchDefaults": {
     "teacherLlm": true,
@@ -107,7 +108,8 @@
     "secondLayerChat": false,
     "square": true,
     "clubDoudizhu": true,
-    "clubPoetry": true
+    "clubPoetry": true,
+    "activityWall": true
   },
   "switchRefreshSeconds": 5,
   "revocationWindowDays": 30,
@@ -146,6 +148,7 @@
     "wordLists": { "phrases": "config/club/doudizhu-phrases.json", "emoji": "config/club/emoji.json" }
   },
   "clubs": { "poetry": { "retention": { "poemleAttemptDays": 90 } } },
+  "activities": { "wall": { "retentionDays": 30 } },
   "calendar": {
     "openingSpeech": [
       "同学们好！我是{teacher}，从今天起就是{className}的老师。欢迎大家来到机器人网校！",

@@ -7,6 +7,8 @@ export type PromptName =
   | 'lesson-rewrite'
   | 'lesson-rewrite-call-on'
   | 'teacher-answer'
+  | 'teacher-group-questions'
+  | 'teacher-answer-groups'
   | 'teacher-comment'
   | 'second-layer'
   | 'weekly-false-positives'
@@ -70,6 +72,8 @@ export const PROMPT_PLACEHOLDERS: Record<PromptName, readonly string[]> = {
     'format',
   ],
   'teacher-answer': ['teacherName', 'teacherPersona', 'lessonSoFar', 'questions', 'maxChars', 'format'],
+  'teacher-group-questions': ['lessonSoFar', 'questions', 'format'],
+  'teacher-answer-groups': ['teacherName', 'teacherPersona', 'lessonSoFar', 'groups', 'maxChars', 'format'],
   'teacher-comment': ['teacherName', 'teacherPersona', 'callOnKind', 'question', 'answer', 'segmentText', 'maxChars'],
   'second-layer': ['source', 'items', 'format'],
   'weekly-false-positives': ['groups', 'format'],
@@ -139,7 +143,7 @@ const CLOSERS = ']}>〕】」』》〉］｝＞﹞〗〙〛⟧⟩'
 
 /**
  * Makes one student-written value safe to place inside a delimited data block of a prompt. Callers apply it to each
- * student value (a question, an answer, a blocked message, a reason) before building `{{questions}}`, `{{answer}}`,
+ * student value (a question, an answer, a blocked message, a reason) before building `{{questions}}`, `{{groups}}`, `{{answer}}`,
  * `{{items}}`, `{{reasons}}` or `{{groups}}`, so the value cannot close the block or start a forged numbered entry.
  *
  * Every bracket form (ASCII, full-width, CJK corner and angle brackets) becomes a full-width parenthesis, which

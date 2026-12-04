@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { loadClassEnv, loadClubEnv, loadEnv, loadSchoolConfig, splitSender } from '../../src/shared/config.js'
+import { loadClassEnv, loadClubEnv, loadEnv, loadSchoolConfig, purposeRoute, splitSender } from '../../src/shared/config.js'
 
 let tmpDir: string
 
@@ -869,7 +869,7 @@ test('a provider may carry requestExtras, which must be an object; the example l
 test('the example config has the model, lesson generation, switch and revocation settings', () => {
   const c = loadSchoolConfig('config/school.example.json')
   expect(Object.keys(c.llm.purposes).sort()).toEqual(
-    ['answer', 'comment', 'lesson', 'secondLayerChat', 'secondLayerTeacher', 'weekly', 'wordList'],
+    ['answer', 'comment', 'lesson', 'questionGroups', 'secondLayerChat', 'secondLayerTeacher', 'weekly', 'wordList'],
   )
   expect(c.llm.providers.main).toEqual({
     kind: 'openai-compatible',
@@ -888,7 +888,7 @@ test('the example config has the model, lesson generation, switch and revocation
     timeoutSeconds: 180,
   })
   expect(c.lessonGeneration.direction).toHaveLength(3)
-  expect(c.teacherAi).toEqual({ questionSampleSize: 30, answerLeadSeconds: 60, commentTimeoutSeconds: 20 })
+  expect(c.teacherAi).toEqual({ questionSampleSize: 60, answerLeadSeconds: 60, commentTimeoutSeconds: 20 })
   expect(c.secondLayer).toEqual({ implementation: 'llm', batchMillis: 1500, timeoutSeconds: 10, blocksPerStudentPerLesson: 5 })
   expect(c.switchDefaults).toEqual({
     teacherLlm: true,
@@ -897,6 +897,7 @@ test('the example config has the model, lesson generation, switch and revocation
     square: true,
     clubDoudizhu: true,
     clubPoetry: true,
+    activityWall: true,
   })
   expect(c.switchRefreshSeconds).toBe(5)
   expect(c.revocationWindowDays).toBe(30)
@@ -943,6 +944,17 @@ test('llm.purposes must name a provider and a model that exist', () => {
   expect(() => loadSchoolConfig(noModel)).toThrow(/llm\.purposes\.wordList\.model: .*no-such-model/)
   const missingPurpose = writeTmpConfig((c) => delete (c.llm as any).purposes.weekly)
   expect(() => loadSchoolConfig(missingPurpose)).toThrow(/llm\.purposes/)
+  const badGroups = writeTmpConfig((c) => {
+    ;((c.llm as any).purposes.questionGroups as any).provider = 'nobody'
+  })
+  expect(() => loadSchoolConfig(badGroups)).toThrow(/llm\.purposes\.questionGroups\.provider: .*nobody/)
+})
+
+test('llm.purposes.questionGroups may be left out: it goes where answer goes', () => {
+  const without = writeTmpConfig((c) => delete (c.llm as any).purposes.questionGroups)
+  const c = loadSchoolConfig(without)
+  expect(c.llm.purposes.questionGroups).toBeUndefined()
+  expect(purposeRoute(c, 'questionGroups')).toEqual(c.llm.purposes.answer)
 })
 
 test('teacherAi.answerLeadSeconds must be shorter than the shortest segment', () => {

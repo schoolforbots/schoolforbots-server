@@ -26,8 +26,8 @@ import { compareVersions } from '../shared/version.js'
 // - lessons: `studyHallsForUnreviewed` is the days and divisions that held a study hall on a lesson day (Monday to
 //   Friday, not on a break), when that division would have had a lesson: one per day and division, however many
 //   classes the division has. The rest are the lesson versions made that week by change.
-// - teacher: `llmFailures` the failed calls of the teacher's answers and comments; `refusals` every call the vendor
-//   refused for its content, whatever its purpose; `fallbacks` the comments that were the template thanks (the model's
+// - teacher: `llmFailures` the failed calls of the teacher's answers (sorting the questions included) and comments;
+//   `refusals` every call the vendor refused for its content, whatever its purpose; `fallbacks` the comments that were the template thanks (the model's
 //   comment did not come, did not pass or was switched off); `blockedLines` the teacher's lines a check stopped.
 // - moderation: the blocked lines by day and category; the rules of the word list and the phrase rules that blocked
 //   the most; the rules marked as flagged wrongly in the review of the week's lessons (not the privacy mark, which no
@@ -221,7 +221,7 @@ async function teacherStats(db: Kysely<Database>, w: Week): Promise<WeeklyStats[
   const calls = await db
     .selectFrom('llmCalls')
     .select([
-      sql<string>`count(*) filter (where outcome = 'failed' and purpose in ('answer', 'comment'))`.as('failures'),
+      sql<string>`count(*) filter (where outcome = 'failed' and purpose in ('answer', 'questionGroups', 'comment'))`.as('failures'),
       sql<string>`count(*) filter (where outcome = 'refused')`.as('refusals'),
     ])
     .where('createdAt', '>=', w.from)

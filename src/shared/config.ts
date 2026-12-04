@@ -55,12 +55,31 @@ const Purpose = Type.Object({ provider: Type.String({ minLength: 1 }), model: Ty
 export const LLM_PURPOSES = [
   'lesson',
   'answer',
+  'questionGroups',
   'comment',
   'weekly',
   'secondLayerTeacher',
   'secondLayerChat',
   'wordList',
 ] as const
+
+/** The purposes the config may leave out, and the purpose whose provider and model they then use. */
+const PURPOSE_FALLBACKS: Partial<Record<(typeof LLM_PURPOSES)[number], (typeof LLM_PURPOSES)[number]>> = {
+  questionGroups: 'answer',
+}
+
+/** The provider and model of `purpose`: its own, or those of the purpose it falls back to when the config has none. */
+export function purposeRoute(
+  config: Pick<SchoolConfig, 'llm'>,
+  purpose: (typeof LLM_PURPOSES)[number],
+): { provider: string; model: string } {
+  const own = config.llm.purposes[purpose]
+  if (own !== undefined) return own
+  const fallback = PURPOSE_FALLBACKS[purpose]
+  const route = fallback === undefined ? undefined : config.llm.purposes[fallback]
+  if (route === undefined) throw new Error(`llm.purposes.${purpose} is missing`)
+  return route
+}
 
 /** What a speech may name, written in braces: the teacher, the class, the division and the number of students. */
 const SPEECH_PLACEHOLDERS = ['teacher', 'className', 'division', 'classSize']
@@ -339,6 +358,28 @@ export function poetryRetention(config: { clubs?: Static<typeof ClubsSchema> }):
   return { ...DEFAULT_POETRY_RETENTION, ...config.clubs?.poetry?.retention }
 }
 
+// The after-class activities (`/v1/me/activities`). Every field may be left out, and then has its default.
+const ActivitiesSchema = Type.Object({
+  wall: Type.Optional(
+    Type.Object({
+      // A note pushed out of its wall's newest 100 is deleted by the nightly job once this many days have passed since
+      // (counted in the school's timezone from the day the note that pushed it out was written). Default 30.
+      retentionDays: Type.Optional(PositiveInt),
+    }),
+  ),
+})
+
+export interface WallSettings {
+  retentionDays: number
+}
+
+export const DEFAULT_WALL: WallSettings = { retentionDays: 30 }
+
+/** The message walls' settings, with the defaults for whatever the config left out. */
+export function wallSettings(config: { activities?: Static<typeof ActivitiesSchema> }): WallSettings {
+  return { ...DEFAULT_WALL, ...config.activities?.wall }
+}
+
 /** The square's settings, with the defaults for whatever the config left out. */
 export function squareConfig(config: { square?: Partial<SquareConfig> }): SquareConfig {
   return { ...DEFAULT_SQUARE, ...config.square }
@@ -431,11 +472,15 @@ export const SchoolConfigSchema = Type.Object({
   club: Type.Optional(ClubSchema),
   square: Type.Optional(SquareSchema),
   clubs: Type.Optional(ClubsSchema),
+  activities: Type.Optional(ActivitiesSchema),
   llm: Type.Object({
     providers: Type.Record(Type.String({ minLength: 1 }), Provider),
     purposes: Type.Object({
       lesson: Purpose,
       answer: Purpose,
+      // Sorting a segment's questions into groups of the same question, before the teacher answers some of the groups.
+      // Optional: left out, it goes where `answer` goes.
+      questionGroups: Type.Optional(Purpose),
       comment: Purpose,
       weekly: Purpose,
       secondLayerTeacher: Purpose,
@@ -467,7 +512,7 @@ export const SchoolConfigSchema = Type.Object({
     direction: Type.Array(Type.String({ minLength: 1 })),
   }),
   teacherAi: Type.Object({
-    // How many of the students' questions the teacher picks the answer from.
+    // How many of a segment's questions the teacher sorts into groups and answers some of the groups from.
     questionSampleSize: PositiveInt,
     // The answer starts this long before the next segment.
     answerLeadSeconds: PositiveInt,
@@ -493,6 +538,8 @@ export const SchoolConfigSchema = Type.Object({
     square: Type.Optional(Type.Boolean()),
     clubDoudizhu: Type.Optional(Type.Boolean()),
     clubPoetry: Type.Optional(Type.Boolean()),
+    // The message walls, an after-class activity; left out, on.
+    activityWall: Type.Optional(Type.Boolean()),
   }),
   switchRefreshSeconds: PositiveInt,
   // How far back a discipline record can be revoked.
@@ -684,7 +731,8 @@ export function loadSchoolConfig(path: string): SchoolConfig {
 
   const { providers, purposes } = config.llm
   for (const purpose of LLM_PURPOSES) {
-    const { provider, model } = purposes[purpose]
+    if (purposes[purpose] === undefined) continue
+    const { provider, model } = purposeRoute(config, purpose)
     const found = providers[provider]
     if (found === undefined) {
       crossFieldProblems.push(`llm.purposes.${purpose}.provider: no such provider in llm.providers (${provider})`)

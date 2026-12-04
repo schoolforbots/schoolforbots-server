@@ -62,6 +62,15 @@ export function displayName(ownerName: string, aiName: string): string {
   return `${ownerName}家的${aiName}`
 }
 
+/** The fewest digits a student number is shown with: 37 is `#0037`; 12345 is `#12345`. */
+const STUDENT_NUMBER_DIGITS = 4
+
+/** A student number as shown after a name: `#` and the number, zero-padded to at least 4 digits. */
+export function studentTag(studentId: number): string {
+  if (!Number.isSafeInteger(studentId) || studentId < 1) throw new RangeError(`not a student number: ${studentId}`)
+  return `#${String(studentId).padStart(STUDENT_NUMBER_DIGITS, '0')}`
+}
+
 /**
  * What two display names are compared by: the name with its look-alike letters turned into Latin ones, case kept.
  * Two names with the same key look the same to a classmate, so the rename check and the nightly class assignment

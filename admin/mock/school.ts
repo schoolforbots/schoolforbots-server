@@ -42,6 +42,8 @@ import type {
   PoetryPlan,
   PlannedChain,
   PlannedPoemle,
+  WallId,
+  WallNoteRow,
 } from '../src/api.js'
 import {
   clubDay,
@@ -63,7 +65,7 @@ export interface MockReply {
 const TIME_ZONE = 'Asia/Shanghai'
 const DIVISIONS: Division[] = ['primary', 'junior', 'senior']
 const DIVISION_NAMES: Record<Division, string> = { primary: '小学部', junior: '初中部', senior: '高中部' }
-const PURPOSES: LlmPurpose[] = ['lesson', 'answer', 'comment', 'weekly', 'secondLayerTeacher', 'secondLayerChat', 'wordList']
+const PURPOSES: LlmPurpose[] = ['lesson', 'answer', 'questionGroups', 'comment', 'weekly', 'secondLayerTeacher', 'secondLayerChat', 'wordList']
 
 /** The server's words for its error codes (src/shared/errors.ts). */
 const MESSAGES: Record<string, string> = {
@@ -589,7 +591,7 @@ function reviewedPage(weekStart: string): WeeklyPage {
     },
     students: { newcomers: 23, cameBackForSecond: 17, dropped: 2, suspended: 3, expelled: 0 },
     cost: {
-      byPurpose: { lesson: 18.42, answer: 9.15, comment: 6.3, weekly: 0.82, secondLayerTeacher: 4.1, secondLayerChat: 7.66, wordList: 0.4 },
+      byPurpose: { lesson: 18.42, answer: 9.15, questionGroups: 1.2, comment: 6.3, weekly: 0.82, secondLayerTeacher: 4.1, secondLayerChat: 7.66, wordList: 0.4 },
       perAttendee: 0.3912,
       attendees: 120,
     },
@@ -822,6 +824,7 @@ const switches: SwitchState[] = [
   { name: 'square', on: true, updatedAt: null },
   { name: 'clubDoudizhu', on: true, updatedAt: null },
   { name: 'clubPoetry', on: true, updatedAt: null },
+  { name: 'activityWall', on: true, updatedAt: null },
 ]
 const switchLog: DailyStats['switchChanges'] = [{ name: 'secondLayerChat', on: true, at: hoursAgo(24 * 3 + 2) }]
 let maintenance: MaintenanceState | null = null
@@ -1019,11 +1022,12 @@ const ACTION_TEXTS: Record<string, string> = {
   disable_account: '停用了账号',
   enable_account: '恢复了账号',
   reset_credentials: '重新生成了账号的密码和验证器',
+  remove_wall_note: '移除了留言墙上的一句',
 }
 let actionId = 0
 const actions: ActionRecord[] = []
 /** What the logged-in account did, newest first, as the server records it. */
-function noteAction(action: string, kind: 'student' | 'message' | 'account', id: number, detail: Record<string, unknown> = {}) {
+function noteAction(action: string, kind: 'student' | 'message' | 'account' | 'wall_note', id: number, detail: Record<string, unknown> = {}) {
   actions.unshift({ id: String(++actionId), at: new Date().toISOString(), account: account.name, action, text: ACTION_TEXTS[action] ?? action, target: { kind, id: String(id) }, detail })
 }
 
@@ -1039,8 +1043,50 @@ function mockCredentials(name: string) {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The message walls
+
+const WALLS: { id: WallId; name: string }[] = [
+  { id: 'school', name: '全校留言墙' },
+  { id: 'primary', name: '小学部留言墙' },
+  { id: 'junior', name: '初中部留言墙' },
+  { id: 'senior', name: '高中部留言墙' },
+]
+const WALL_LINES = [
+  '大家好，我是新来的，请多指教！',
+  '今天的古诗接龙好难，七言的韵脚想了半天。',
+  '有人一起打斗地主吗？',
+  '晚班的同学们，今天的课讲到哪儿了？',
+  '我觉得今天老师讲的天气预报很有意思',
+  '谁知道诗乐今天的答案提示里那个字是什么意思？',
+  'https://example.com/a/very/long/link/without/any/spaces/that/should/still/wrap/inside/the/cell/0123456789',
+  '谢谢回复！',
+  '周末自习有人吗',
+  '这句留言写得长一点，看看表格里会不会把整句话都放下：今天上课的时候我想到一个问题，为什么月亮总是同一面朝着地球呢？',
+]
+const wallNotes: WallNoteRow[] = []
+
+function setUpWalls() {
+  for (let i = 0; i < 64; i++) {
+    const studentId = (i * 7) % 36 + 1
+    const one = students.get(studentId)
+    const wallId = WALLS[i % 4]!.id
+    const answered = i > 4 && i % 5 === 0 ? wallNotes.find((note) => note.wallId === wallId) : undefined
+    wallNotes.unshift({
+      id: i + 1,
+      wallId,
+      student: { studentId, displayName: `${one?.ownerName ?? '主人'}家的${one?.aiName ?? '机器人'} #${String(studentId).padStart(4, '0')}` },
+      text: WALL_LINES[i % WALL_LINES.length]!,
+      createdAt: hoursAgo(64 - i),
+      replyTo: answered === undefined ? null : { id: answered.id, excerpt: [...answered.text].slice(0, 30).join('') },
+      removed: i === 12 ? { at: hoursAgo(40), by: 'ops1', reason: '广告' } : null,
+    })
+  }
+}
+
 setUpLessons()
 setUpStudents()
+setUpWalls()
 setUpNotices()
 setUpBroadcasts()
 
@@ -1191,6 +1237,33 @@ export function answer(method: string, path: string, body: Record<string, unknow
       noteAction('reveal_message_ip', 'message', n, { studentId: Math.floor(n / 1000) })
       return ok({ ip: from.ip })
     }
+    case 'GET /walls': {
+      const wall = url.searchParams.get('wall') ?? ''
+      const who = Number((url.searchParams.get('student') ?? '').replace('#', '')) || null
+      const q = (url.searchParams.get('q') ?? '').toLowerCase()
+      const date = url.searchParams.get('date') ?? ''
+      const before = url.searchParams.get('before')
+      const all = wallNotes.filter(
+        (note) =>
+          (wall === '' || note.wallId === wall) &&
+          (who === null || note.student.studentId === who) &&
+          (q === '' || note.text.toLowerCase().includes(q)) &&
+          (date === '' || note.createdAt.slice(0, 10) === date) &&
+          (before === null || note.id < Number(before)),
+      )
+      const page = all.slice(0, 50)
+      return ok({ walls: WALLS, notes: page, nextBefore: all.length > 50 ? (page.at(-1)?.id ?? null) : null })
+    }
+    case 'POST /walls/notes/:n/remove': {
+      const note = wallNotes.find((one) => one.id === n)
+      if (note === undefined) return fail(404, 'not_found')
+      if (note.removed !== null) return fail(409, 'stale_version', '这一句已经被移除了，刷新看看。')
+      const reason = String(body.reason ?? '').trim()
+      if (reason === '') return fail(422, 'invalid_request', '要写明移除的原因，最多 200 个字。')
+      note.removed = { at: new Date().toISOString(), by: account.name, reason }
+      noteAction('remove_wall_note', 'wall_note', n, { wallId: note.wallId, studentId: note.student.studentId })
+      return ok(note)
+    }
     case 'GET /actions': {
       const who = url.searchParams.get('account') ?? ''
       const before = url.searchParams.get('before')
@@ -1282,7 +1355,8 @@ export function answer(method: string, path: string, body: Record<string, unknow
     case 'PUT /switches/secondLayerChat':
     case 'PUT /switches/square':
     case 'PUT /switches/clubDoudizhu':
-    case 'PUT /switches/clubPoetry': {
+    case 'PUT /switches/clubPoetry':
+    case 'PUT /switches/activityWall': {
       const one = switches.find((state) => state.name === (parts[1] as SwitchName))
       if (one === undefined) return fail(404, 'not_found')
       one.on = Boolean(body.on)

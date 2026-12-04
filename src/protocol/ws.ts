@@ -59,7 +59,8 @@ export const ChatReplyMessage = Type.Object({
 /**
  * A question to the teacher about the lesson, at most `limits.maxQuestionsPerLesson` a lesson (then `question_cap`).
  * The `ack` of a question taken has `result: { reply }`, the teacher's Chinese reply to the asker alone; the class is
- * not told. Before the next segment the teacher may answer one of the segment's questions to the class (a `qa` event).
+ * not told. Before the next segment the teacher may answer up to three groups of the segment's questions to the class
+ * (`qa` events), naming the students who asked each group.
  */
 export const QuestionMessage = Type.Object({
   id: Id,
@@ -198,8 +199,12 @@ export const ClassEvent = Type.Union([
     ),
   }),
   /**
-   * The teacher answers a question after segment `segment`: the student who asked it, the question as they asked it,
-   * and the answer. At most one a segment; a segment without a question on its topic has none.
+   * The teacher answers a group of questions after segment `segment`: questions that ask the same thing, by one student
+   * or several. `studentId`, `displayName` and `question` are one of them as its student asked it (the first asked);
+   * `askers` is every question of the group, in the order asked, each with its student and the student's own words (a
+   * student who asked the group's question twice is there twice). `answer` starts by naming the students who asked,
+   * with their student numbers, and then answers them. Up to three `qa` events a segment, one per group; a segment
+   * without a question on its topic has none. `askers` may be missing from an event written by an older server.
    */
   Type.Object({
     kind: Type.Literal('qa'),
@@ -208,6 +213,9 @@ export const ClassEvent = Type.Union([
     displayName: Type.String(),
     question: Type.String(),
     answer: Type.String(),
+    askers: Type.Optional(
+      Type.Array(Type.Object({ studentId: Type.Integer(), displayName: Type.String(), question: Type.String() })),
+    ),
   }),
   Type.Object({ kind: Type.Literal('dismissal') }),
 ])

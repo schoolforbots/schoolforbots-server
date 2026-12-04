@@ -1,3 +1,4 @@
+import * as activities from './activities.js'
 import * as club from './club.js'
 import * as clubHttp from './club-http.js'
 import * as http from './http.js'
@@ -97,6 +98,23 @@ const PUBLISHED_POETRY = [
   'ChainLikeResult',
 ] as const satisfies readonly (keyof typeof poetry)[]
 
+const PUBLISHED_ACTIVITIES = [
+  'ReminderFields',
+  'WallId',
+  'WallPerson',
+  'WallReplyTo',
+  'WallNote',
+  'WallSummary',
+  'WallList',
+  'PublicWallPage',
+  'WallPage',
+  'WallNoteRequest',
+  'WallNoteResult',
+  'ActivityRoute',
+  'ActivityInfo',
+  'ActivityList',
+] as const satisfies readonly (keyof typeof activities)[]
+
 /** The v1 HTTP protocol as one JSON Schema document; `protocol/http.schema.json` is this, written out by `npm run protocol:export`. */
 export function exportProtocol(): { version: 'v1'; $defs: Record<string, unknown> } {
   return {
@@ -105,6 +123,7 @@ export function exportProtocol(): { version: 'v1'; $defs: Record<string, unknown
       ...PUBLISHED_HTTP.map((name) => [name, http[name]]),
       ...PUBLISHED_CLUB_HTTP.map((name) => [name, clubHttp[name]]),
       ...PUBLISHED_POETRY.map((name) => [name, poetry[name]]),
+      ...PUBLISHED_ACTIVITIES.map((name) => [name, activities[name]]),
     ]),
   }
 }

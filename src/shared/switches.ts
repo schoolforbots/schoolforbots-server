@@ -11,12 +11,14 @@ export type SwitchName =
   | 'square'
   | 'clubDoudizhu'
   | 'clubPoetry'
+  | 'activityWall'
 
 /**
  * The runtime switches. The class service reads the first three and `square` (the after-class square); the club
  * service reads `clubDoudizhu` and `clubPoetry`, one for each club. A club is open only while both its own switch and
  * the clubs' master switch (`club.enabled` of the config, which covers every club) are on; the square only while both
- * `square` and `square.enabled` of the config are.
+ * `square` and `square.enabled` of the config are. The club service also reads `activityWall`, the message walls (an
+ * after-class activity, not a club: `club.enabled` does not cover it).
  */
 export const SWITCH_NAMES: readonly SwitchName[] = [
   'teacherLlm',
@@ -25,10 +27,11 @@ export const SWITCH_NAMES: readonly SwitchName[] = [
   'square',
   'clubDoudizhu',
   'clubPoetry',
+  'activityWall',
 ]
 
 /** The switches a config may leave out of `switchDefaults`, and then are on. */
-const ON_UNLESS_SET = { square: true, clubDoudizhu: true, clubPoetry: true } as const
+const ON_UNLESS_SET = { square: true, clubDoudizhu: true, clubPoetry: true, activityWall: true } as const
 
 /** Each switch's value until it is first changed: the config's `switchDefaults`, with the ones it left out on. */
 export function switchDefaults(config: Pick<SchoolConfig, 'switchDefaults'>): Record<SwitchName, boolean> {

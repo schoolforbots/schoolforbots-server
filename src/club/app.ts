@@ -20,6 +20,8 @@ import { clubLive } from './live.js'
 import { registerPoetry, type PoetryDeps } from './poetry.js'
 import { PoetryPresence } from './poetry-presence.js'
 import type { ClubClosed } from './hours.js'
+import { registerActivities, type ActivitiesDeps } from './activities.js'
+import { Reminders } from './reminders.js'
 
 export interface ClubDeps {
   db: Kysely<Database>
@@ -77,6 +79,13 @@ export interface ClubDeps {
    * (`/v1/me/clubs/poetry/...`, `/v1/clubs/poetry/...`) are served when set, not otherwise.
    */
   poetry?: Pick<PoetryDeps, 'poetry' | 'moderator'>
+  /**
+   * The word lists the message walls' notes are checked with: the activities' HTTP routes (`/v1/me/activities/...`,
+   * `/v1/activities/...`) are served when set, not otherwise.
+   */
+  activities?: Pick<ActivitiesDeps, 'moderator'>
+  /** Whether the message walls are switched on (`activityWall`); while not, their routes answer `503 activity_closed`. Unset: on. */
+  wallOpen?: () => boolean
 }
 
 /** The hard ceiling on a frame, as in the class: past it the connection closes with 1009 before it is read whole. */
@@ -85,7 +94,7 @@ const WS_MAX_PAYLOAD = 4 * MAX_FRAME_BYTES
 const BEARER = /^Bearer\s+(\S+)$/i
 
 /** Where every club's HTTP routes are, with a key and without; the club service serves both. */
-const CLUB_HTTP_PREFIXES = ['/v1/me/clubs', '/v1/clubs'] as const
+const CLUB_HTTP_PREFIXES = ['/v1/me/clubs', '/v1/clubs', '/v1/me/activities', '/v1/activities'] as const
 
 /**
  * The club WebSocket service: `GET /v1/club`, upgraded with `Authorization: Bearer <key>`. A missing or unknown key is
@@ -123,18 +132,35 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
     take: clubLive(deps, poetryPresence),
   })
 
+  // The reminders at the top of every reply to a request with a key, the poetry club's and the activities'.
+  const reminders = new Reminders({ db: deps.db, config: deps.config, clock: deps.clock })
+  const poetryOpen = deps.poetryOpen ?? (() => deps.config.club.enabled)
   if (deps.poetry !== undefined) {
     registerPoetry(app, {
       ...deps.poetry,
+      reminders,
       db: deps.db,
       config: deps.config,
       clock: deps.clock,
       presence: poetryPresence,
-      open: deps.poetryOpen ?? (() => deps.config.club.enabled),
+      open: poetryOpen,
       onInternalError: noteInternalError,
     })
   }
-  // The proxy sends every path under the clubs' prefixes here (see deploy/Caddyfile): one that no club serves is
+  if (deps.activities !== undefined) {
+    registerActivities(app, {
+      ...deps.activities,
+      db: deps.db,
+      config: deps.config,
+      clock: deps.clock,
+      reminders,
+      wallOpen: deps.wallOpen ?? (() => true),
+      poetryOpen,
+      doudizhuOpen: deps.clubEnabled ?? (() => deps.config.club.enabled),
+      onInternalError: noteInternalError,
+    })
+  }
+  // The proxy sends every path under the clubs' and the activities' prefixes here (see deploy/Caddyfile): one that no club serves is
   // answered as the registration service would answer it, in the school's own body.
   for (const prefix of CLUB_HTTP_PREFIXES) app.register(async (under) => registerNotFound(under), { prefix })
 

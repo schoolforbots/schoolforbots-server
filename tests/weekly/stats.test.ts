@@ -346,6 +346,7 @@ test('the week is counted number by number, Monday to Sunday in school time', as
     byPurpose: {
       lesson: 0,
       answer: 0.75,
+      questionGroups: 0,
       comment: 0.125,
       weekly: 1,
       secondLayerTeacher: 0,

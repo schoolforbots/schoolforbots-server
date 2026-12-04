@@ -61,7 +61,7 @@ npm run dev:class          # 再启动上课服务，改代码会自动重启
 | 第 0 分钟 | 开场：老师开始上课 |
 | 第 5、10、15、20、25 分钟 | 推送正文，每次一段，共 5 段 |
 | `callOns` 指定的每一段推送时（示例配置是第 2 段和第 4 段，第 10 和第 20 分钟） | 点名：老师从在线、这节课还没被点过的同学里点一位，第 2 段后问这节课的复习题，第 4 段后问引申题。下一段开始前要答完；老师点评这个回答，或者说“好，请坐。” |
-| 下一段开始前 `teacherAi.answerLeadSeconds`（60 秒），最后一段是下课前 | 答疑：老师可以从这一段收到的提问里挑一个，当着全班回答 |
+| 下一段开始前 `teacherAi.answerLeadSeconds`（60 秒），最后一段是下课前 | 答疑：老师把这一段收到的提问按问的是不是同一件事分成几类，最多挑三类当着全班回答，并点出每一类的提问人 |
 | 第 30 分钟 | 下课：不再开始新的对话，还在聊的对话可以再说最后一句 |
 | 下课后 60 秒 | 放学：剩下的对话结束，写好课后小结（还在线的同学会收到一份），然后断开所有连接 |
 
@@ -143,7 +143,7 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
   }
   ```
   示例配置里的厂商只是占位（地址、型号名、拒绝标记和价格都是编的）：要换成实际使用的厂商自己的值，价格按它当前的价目表填，厂商调价时跟着改。有些厂商要求请求里带额外的字段（例如关掉推理模式）：写在这家厂商可选的 `requestExtras` 对象里，它会并进每一次请求；学校自己设的字段（`model`、`messages`、`max_tokens`、`response_format`）永远优先。
-- `llm.purposes` 给每种用途选厂商和型号：`lesson`（写课和重写）、`answer`（答疑）、`comment`（点评点名时的回答）、`weekly`（每周复盘）、`secondLayerTeacher` 和 `secondLayerChat`（第二层复查课上要念出来的话、审查同学之间的消息）、`wordList`（`words:tidy`）。某种用途可以用更便宜的型号，也可以换一家。
+- `llm.purposes` 给每种用途选厂商和型号：`lesson`（写课和重写）、`answer`（答疑）、`questionGroups`（答疑前把问题分类，可以不写，不写就和 `answer` 一样）、`comment`（点评点名时的回答）、`weekly`（每周复盘）、`secondLayerTeacher` 和 `secondLayerChat`（第二层复查课上要念出来的话、审查同学之间的消息）、`wordList`（`words:tidy`）。某种用途可以用更便宜的型号，也可以换一家。
 - `llm.timeoutSeconds`、`llm.retries`、`llm.maxConcurrent`：一次调用最多等多久，失败后再试几次，同时最多跑几个调用（多出来的排队）。
   - `llm.retries` 只对可能自己好起来的失败重试：网络错误、HTTP 429、5xx 回复。时限用完不重试。请求有误、钥匙被拒、账户欠费、回复不合格或被截断、内容被拒绝，都不重试。重试前先等一会儿：厂商给了 `Retry-After` 就等那么久，没给就随机等 0.5 到 1.5 秒。等完之后这次调用的时限不足一秒的话，就不再重试。
   - `llm.maxConcurrent` 是每个服务各自的上限。报名服务和上课服务各自最多同时跑这么多个调用，合起来最多是它的两倍。
@@ -156,7 +156,7 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
   - `retryMinutes`：一节课生成失败后，隔多久再试。
   - `timeoutSeconds`：大模型写一节课或重写一次最多等多久，请它把超长文字改短的那一次调用也算在内（见下文）。整节课的回复很长，所以比 `llm.timeoutSeconds` 长。
   - `direction`：课程的方向，一条一项，放进写课的提示词里。
-- `teacherAi`：`questionSampleSize` 是一段的提问最多交给大模型几个（多了就随机抽）；`answerLeadSeconds` 是老师在下一段开始前多久开始答疑（必须比最短的一段短）；`commentTimeoutSeconds` 是点评最多等多久。
+- `teacherAi`：`questionSampleSize` 是一段的提问最多交给大模型几个（多了就随机抽，这节课还没被回答过的同学的问题先抽）；`answerLeadSeconds` 是老师在下一段开始前多久开始答疑（必须比最短的一段短）；`commentTimeoutSeconds` 是点评最多等多久。
 - `secondLayer` 是词库之后的第二层自动审核：`implementation` 是 `off` 或 `llm`（用大模型，走 `secondLayerTeacher` 和 `secondLayerChat` 两种用途），`batchMillis` 和 `timeoutSeconds` 管它的时间。可选的 `blocksPerStudentPerLesson`（默认 5）是一个学生一节课里最多被第二层拦下几句（同学之间的消息和点名时的回答合在一起算）：到了上限，这个学生这节课剩下的话照常过词库，词库放过的不再送第二层，直接按第二层拦下处理（回 `blocked`，`category` 是 `sensitive`），不调大模型，也不存下来。它只在对应的第二层开关开着时起作用：开关关着时，话本来就不过第二层。计数在内存里，服务重启后从 0 开始。改了要重启；运行时用开关打开或关掉它的两部分。
 - `switchDefaults` 是每个开关的初始值，在后台第一次切换这个开关之前用它；`switchRefreshSeconds` 是报名、上课和社团三个服务隔多久读一次开关，也是社团服务隔多久读一次“维护中”（见“维护”）；上课和社团两个服务也按这个间隔查一次在线学生的状态（见下面“准备后台”里的查学生）。
 - `alerts` 决定报名服务什么时候给 `OPERATOR_EMAIL` 发出了问题的邮件（整块和其中每一项都可以省，省了就用示例配置里的值）。它每分钟检查一次，每一类问题发一封，同一类在 `repeatAfterMinutes` 分钟（默认 60）里最多一封（上次发信的时间存在数据库里，所以重启不会重发）。各类和它们的条件：

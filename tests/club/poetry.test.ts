@@ -430,7 +430,7 @@ describe('the chain', () => {
     const mine = await call('GET', '/v1/me/clubs/poetry/chain/poems', a.key)
     expect(mine.json()).toMatchObject({ poems: [{ id: poemId }], nextBefore: null })
     const outsider = await member()
-    expect((await call('GET', '/v1/me/clubs/poetry/chain/poems', outsider.key)).json()).toEqual({ poems: [], nextBefore: null })
+    expect((await call('GET', '/v1/me/clubs/poetry/chain/poems', outsider.key)).json()).toMatchObject({ poems: [], nextBefore: null })
 
     const list = await call('GET', '/v1/clubs/poetry/chain/poems?date=2026-11-02')
     expect(Value.Check(ChainPoemList, list.json())).toBe(true)
@@ -482,7 +482,7 @@ describe('the chain', () => {
     // Still being written today: only in the poem of the day.
     expect((await call('GET', `/v1/clubs/poetry/chain/poems/${poemId}`)).statusCode).toBe(404)
     expect((await call('GET', '/v1/clubs/poetry/chain/poems')).json()).toEqual({ poems: [], nextBefore: null })
-    expect((await call('GET', '/v1/me/clubs/poetry/chain/poems', a.key)).json()).toEqual({ poems: [], nextBefore: null })
+    expect((await call('GET', '/v1/me/clubs/poetry/chain/poems', a.key)).json()).toMatchObject({ poems: [], nextBefore: null })
 
     t.clock.advance(24 * 3_600_000)
     const late = await call('POST', '/v1/me/clubs/poetry/chain/lines', a.key, { poemId, index: 3, text: '炉火温旧酒' })

@@ -2,6 +2,7 @@ import type {
   BlockCategory,
   BroadcastImportance,
   BroadcastStatus,
+  ChainForm,
   Division,
   LlmPurpose,
   MessageKind,
@@ -26,6 +27,7 @@ export const BLOCK_NAMES: Record<BlockCategory, string> = { sensitive: '违规�
 export const PURPOSE_NAMES: Record<LlmPurpose, string> = {
   lesson: '备课',
   answer: '答疑',
+  questionGroups: '答疑分类',
   comment: '点评',
   weekly: '每周复盘',
   secondLayerTeacher: '复查老师',
@@ -40,6 +42,7 @@ export const SWITCH_NAMES: Record<SwitchName, string> = {
   square: '课后广场',
   clubDoudizhu: '斗地主社',
   clubPoetry: '古诗词社',
+  activityWall: '留言墙',
 }
 
 export const RULE_KIND_NAMES: Record<RuleKind, string> = { word: '词', pattern: '话术规则' }
@@ -107,6 +110,11 @@ export function slotStatus(slot: QueueSlot, ahead = false): string {
 }
 
 /** A text that ends a sentence, with the full stop it may lack. */
+/** A chain topic as its title is written: 《忆江南·江南》 for a ci, under its tune; 《冬夜》 for a poem. */
+export function chainTitle({ topic, form, cipai }: { topic: string; form: ChainForm; cipai: string | null }): string {
+  return form === 'ci' && cipai ? `《${cipai}·${topic}》` : `《${topic}》`
+}
+
 export const sentence = (text: string) => (/[。！？.!?]$/.test(text) ? text : `${text}。`)
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']

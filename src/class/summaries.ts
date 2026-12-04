@@ -69,12 +69,13 @@ async function teacherAnswersOf(db: Kysely<Database>, sessionId: number): Promis
     .orderBy('seq')
     .execute()
   return rows
-    .map(({ payload: p }) => ({
-      segment: p.segment as number,
-      askedBy: { studentId: p.studentId as number, displayName: p.displayName as string },
-      question: p.question as string,
-      answer: p.answer as string,
-    }))
+    .map(({ payload: p }) => {
+      const askedBy = { studentId: p.studentId as number, displayName: p.displayName as string }
+      const question = p.question as string
+      // An event written before answers went to groups has its one asker only.
+      const askers = Array.isArray(p.askers) ? (p.askers as TeacherAnswer['askers']) : [{ ...askedBy, question }]
+      return { segment: p.segment as number, askedBy, question, answer: p.answer as string, askers }
+    })
     .sort((a, b) => a.segment - b.segment)
 }
 
@@ -191,7 +192,7 @@ async function summariesOf(
           .map((q) => ({
             question: q.text,
             // The qa event carries no message id: a question is picked when the teacher answered this text of theirs.
-            picked: teacherAnswers.some((t) => t.askedBy.studentId === studentId && t.question === q.text),
+            picked: teacherAnswers.some((t) => t.askers.some((a) => a.studentId === studentId && a.question === q.text)),
           })),
         calledOn:
           call === undefined
@@ -206,9 +207,25 @@ async function summariesOf(
   )
 }
 
-/** A summary as stored. One written before summaries said whether the lesson was cut short was not. */
+type StoredAnswer = Omit<TeacherAnswer, 'askers'> & { askers?: TeacherAnswer['askers'] }
+
+/**
+ * A summary as stored. One written before summaries said whether the lesson was cut short was not; one written before
+ * answers went to groups of questions has the one asker of each answer only.
+ */
 export function storedSummary(payload: Record<string, unknown>): Summary {
-  return { cutShort: false, ...(payload as Omit<Summary, 'cutShort'> & { cutShort?: boolean }) }
+  const stored = payload as Omit<Summary, 'cutShort' | 'teacherAnswers'> & {
+    cutShort?: boolean
+    teacherAnswers: StoredAnswer[]
+  }
+  return {
+    cutShort: false,
+    ...stored,
+    teacherAnswers: stored.teacherAnswers.map((t) => ({
+      ...t,
+      askers: t.askers ?? [{ ...t.askedBy, question: t.question }],
+    })),
+  }
 }
 
 /**

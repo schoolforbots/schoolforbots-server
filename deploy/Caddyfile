@@ -58,6 +58,13 @@
 		reverse_proxy club:8082
 	}
 
+	# The after-class activities' HTTP API, also the club service's: `/v1/me/activities/...` with a key and
+	# `/v1/activities/...` without.
+	@activitiesApi path_regexp ^/v1/(me/)?activities(/|$)
+	handle @activitiesApi {
+		reverse_proxy club:8082
+	}
+
 	# What an outside check asks the club service.
 	handle /healthz/club {
 		rewrite * /healthz

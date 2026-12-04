@@ -21,8 +21,14 @@ export function fakeReply(purpose: LlmPurpose, user: string, config: SchoolConfi
         question: '请用一句话说说刚才讲的内容。',
       })
     }
-    case 'answer':
-      return JSON.stringify({ pick: 1, answer: '这是个好问题，我们课后一起想一想。' })
+    case 'answer': {
+      // Both shapes of an answer: one question picked, or the answers to the groups (the first one answered).
+      const answer = '这是个好问题，我们课后一起想一想。'
+      return JSON.stringify({ pick: 1, answer, answers: [{ group: 1, answer }] })
+    }
+    case 'questionGroups':
+      // No group of several: each question is a group of its own.
+      return JSON.stringify({ groups: [] })
     case 'comment':
       return '说得不错。'
     case 'secondLayerTeacher':

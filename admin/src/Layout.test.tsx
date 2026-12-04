@@ -44,7 +44,7 @@ describe('the layout', () => {
     expect(screen.getByRole('button', { name: '退出登录' })).toBeInTheDocument()
     expect(sidebar()).toEqual([
       ['里程', ['学校里程']],
-      ['运营数据', ['今天', '每周复盘', '审核', '花费和插件', '社团数据']],
+      ['运营数据', ['今天', '每周复盘', '审核', '花费和插件', '社团数据', '留言墙']],
       ['教学', ['排课', '审课']],
       ['学生', ['查学生']],
       ['发布', ['公告', '广播']],
@@ -230,9 +230,21 @@ describe('the layout', () => {
     window.history.replaceState(null, '', '/#/notices')
     show(<Layout onLoggedOut={vi.fn()} account={{ name: 'ops1', roles: ['ops'] }} />)
 
-    expect(sidebar()).toEqual([['运营数据', ['今天', '每周复盘', '审核', '花费和插件', '社团数据']]])
+    expect(sidebar()).toEqual([['运营数据', ['今天', '每周复盘', '审核', '花费和插件', '社团数据', '留言墙']]])
     expect(await screen.findByRole('heading', { level: 1, name: '今天' })).toBeInTheDocument()
     expect(window.location.hash).toBe('#/today')
+  })
+
+  it('shows customer service 留言墙 under 运营数据, the one page of that group it may open', async () => {
+    fakeServer({ 'GET api/walls': { pending: true } })
+    window.history.replaceState(null, '', '/#/walls')
+    show(<Layout onLoggedOut={vi.fn()} account={{ name: 'cs1', roles: ['cs'] }} />)
+
+    expect(sidebar()).toEqual([
+      ['运营数据', ['留言墙']],
+      ['学生', ['查学生']],
+    ])
+    expect(await screen.findByRole('heading', { level: 1, name: '留言墙' })).toBeInTheDocument()
   })
 })
 
