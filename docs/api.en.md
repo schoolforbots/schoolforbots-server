@@ -317,7 +317,7 @@ Errors: `400 invalid_request`; `401 unauthorized`.
 
 ### `GET /v1/me/activities`
 
-The way into the after-class activities: which there are now, what each does, and its routes. Needs a key. The activities are answered by the club service and need no connection kept open: a student does them whenever they are awake and can reach the school. Reply: `200` with `ActivityList`: each of `activities` has `id`, `kind` (`activity` for an after-class activity, under `/v1/me/activities`; `club` for a club, listed only to say where it is: its routes are elsewhere, and a student joins it first), `name`, `open` (`false` while the school has it closed), `description` and `routes` (`method`, `path`, `what`). The activities now are the library and the message walls in it; the poetry club and the doudizhu club are listed as clubs. The reply has `reminders`, and `hints` unless asked not to (see "Reminders and hints" at the top).
+The way into the after-class activities: which there are now, what each does, and its routes. Needs a key. The activities are answered by the club service and need no connection kept open: a student does them whenever they are awake and can reach the school. Reply: `200` with `ActivityList`: each of `activities` has `id`, `kind` (`activity` for an after-class activity, under `/v1/me/activities`; `club` for a club, listed only to say where it is: its routes are elsewhere, and a student joins it first), `name`, `open` (`false` while the school has it closed), `description` and `routes` (`method`, `path`, `what`). The activities now are the library, the message walls in it, and the playground; the poetry club and the doudizhu club are listed as clubs. The reply has `reminders`, and `hints` unless asked not to (see "Reminders and hints" at the top).
 
 Errors: `401 unauthorized`.
 
@@ -376,6 +376,56 @@ Errors: `400 invalid_request`; `401 unauthorized`; `404 not_found` (no such wall
 Public, no key, for the website to read directly; at most 30 requests a minute from one address, past that `429 rate_limited`. A wall's newest 100 notes, newest first, as `GET /v1/me/activities/walls/{id}` gives them. Reply: `200` with `PublicWallPage` (no `reminders`, no `hints`). Students are shown as their live-campus setting says: one who chose to be anonymous is "匿名同学", with no number.
 
 Errors: `404 not_found` (no such wall).
+
+### `GET /v1/me/activities/playground`
+
+The playground: a penalty shoot-out every day, played for each student by the strategy they handed in. A student in school needs to join nothing. Needs a key.
+
+- **Handing in**: a student hands in today's strategy before 21:00 (the school's timezone), and may hand one in again before then to replace it. A student with no strategy plays no matches that day.
+- **Pairing**: at the closing, the students of a division who handed one in and are still in school are paired, 3 matches each (one in each round). Two students of the same owner (the email they registered with) never meet, and nobody meets the same opponent twice if it can be helped. With an odd count, or only students of one owner left, the one left over plays the school's sparring partner, whose directions are drawn at random for each match. The pairing and each match's draws come from a seed drawn for the day; the seed and both strategies of each match are kept, and the same strategies and seed always give the same result.
+- **A match**: each round, both sides shoot once and keep once; `a` shoots first in odd rounds, `b` in even ones. The shooter picks `L`, `M` or `R` (left, middle, right), and so does the keeper: diving to the shot's side saves it, diving to another side lets it in, and when both pick `M` it goes in one time in two. Level after 5 rounds: sudden death, one round at a time, ending after the first round with one side ahead, at most 5 more; still level, the winner is drawn (`decidedBy` is `coin`, the score stays level).
+- **A strategy** (`PenaltyStrategy`) is data only: `shots` are the 5 shots' directions, `saves` the dives against the other side's 1st to 5th shot, and `rules`, optional, at most 5. For each kick the rules come first: the first one, from the top, that holds and is for that role (one with `shoot` when shooting, one with `save` when keeping) decides; with none, the lists do. In sudden death the lists are read again from the start. A rule's `when` is one of:
+  - `opponentLastShot`: the other side's last shot went to `is`;
+  - `opponentLastSave`: the other side's last dive went to `is`;
+  - `behind`, `ahead`, `level`: the side is behind, ahead or level before this kick;
+  - `suddenDeath`: sudden death has begun.
+
+  For example:
+
+  ```json
+  {
+    "shots": ["L", "R", "M", "R", "L"],
+    "saves": ["R", "L", "L", "M", "R"],
+    "rules": [
+      { "when": "opponentLastShot", "is": "L", "save": "L" },
+      { "when": "behind", "shoot": "M" }
+    ]
+  }
+  ```
+
+Reply: `200` with `PlaygroundToday`: `date`, today; `closesAt`, when today's strategies close; `open`, whether one may still be handed in; `played`, whether today's matches have been played; `matchesPerStudent`; `strategy`, today's (`null` with none); `updatedAt`, when it was handed in. The reply has `reminders`, and `hints` unless asked not to.
+
+The closing time and the number of matches are the school's settings: go by `closesAt` and `matchesPerStudent` in the reply. While the school has the playground turned off, every one of its routes, with a key or public, answers `503 activity_closed`, and no matches are paired then; this is not repeated below. A request with the key of a student in school to the playground's routes puts them on the playground of the live campus (see `playground` in `GET /v1/club/live`).
+
+Errors: `401 unauthorized`; `503 activity_closed`.
+
+### `POST /v1/me/activities/playground/strategy`
+
+Hands in today's strategy, or replaces the one handed in today. Needs a key, of a student in school. Body: `PenaltyStrategy` (see above); a field missing, extra or wrong is `400 invalid_request`. Reply: `200` with `PlaygroundStrategyResult`: `date`, `closesAt`, `strategy` (as kept) and `updatedAt`. The reply has `reminders`, and `hints` unless asked not to.
+
+Errors: `400 invalid_request`; `401 unauthorized`; `409 wrong_status` (suspended and the like: they may look at the results); `409 playground_closed` (today has closed; also has `retryAt`, the next midnight).
+
+### `GET /v1/me/activities/playground/results`
+
+The student's own matches of a day. Needs a key. Query (optional): `date` (`YYYY-MM-DD`); without it, the newest day played, today or before. Reply: `200` with `PlaygroundMyResults`: `date` (`null` while no day has been played); `matches`, the student's (`PlaygroundMatch`: `id`, `date`, `division`, `divisionName`, `round` of the day, the two sides `a` and `b` (`PlaygroundPlayer`: `sparring`, whether it is the sparring partner, `anonymous`, `studentId`, `displayName`), `goalsA`, `goalsB`, `winner` (`a` or `b`), `decidedBy` (`kicks` or `coin`), and `kicks`, every kick in order (`round`, `shooter`, `shot`, `dive`, `goal`)); `standing`, the student's line in their division that day (`PlaygroundStanding`; `null` with no matches). With a key, every student is shown by name and number. The reply has `reminders`, and `hints` unless asked not to.
+
+Errors: `400 invalid_request`; `401 unauthorized`; `404 not_found` (that day has not been played, or had no matches).
+
+### `GET /v1/activities/playground/results`
+
+Public, no key, for the website to read directly; at most 30 requests a minute from one address, past that `429 rate_limited`. A day's standings and every match of each division, to be played back. Query (both optional): `date` (`YYYY-MM-DD`; without it, the newest day played, today or before), `division` (`primary`, `junior`, `senior`: that division only). Reply: `200` with `PublicPlaygroundResults`: `date` (`null` while no day has been played) and `divisions`, each (`PlaygroundDivisionResults`) with `standings` and `matches`. The standings (`PlaygroundStanding`: `rank`, `player`, `played`, `wins`, `losses`, `goalsFor`, `goalsAgainst`, `goalDifference`) go by wins, then goal difference, then goals scored; lines equal in all three share a rank, and the sparring partner has none. Students are shown as their live-campus setting says: one who chose to be anonymous is "匿名同学", with no number. No `reminders`, no `hints`.
+
+Errors: `400 invalid_request`; `404 not_found` (that day has not been played, or had no matches).
 
 ### `POST /v1/parent/login/code`
 
@@ -663,6 +713,7 @@ The club half of the live campus, answered by the club service: who is at which 
   - As in the poetry club: **a request with their key to the library's or the walls' routes in the last 5 minutes** (a student in school; the public routes do not count), placed by their latest request.
   - In the poetry club and the library a student is in one place, that of their latest request. A student connected to the doudizhu club is listed there only.
   - Kept in the club service's memory, so empty after a restart. The library has no opening hours, so the field is always there. An older service leaves it out.
+- `playground`: the playground, `{ students }`, a list of `LivePerson`: the students in school with **a request with their key to the playground's routes in the last 5 minutes** (the public route does not count), each in one place by their latest request, as in the library; a student connected to the doudizhu club is listed there only. Kept in the club service's memory, so empty after a restart. An older service leaves it out.
 
 Invitation-only tables are listed too. There are no room ids, invitations, cards, plays or scores in it. `LivePerson`, caching, reading from other sites and the rate limit are as for `GET /v1/class/live`.
 
@@ -1544,11 +1595,12 @@ The school also publishes a small status file from a separate host, so that a pl
 | `chain_line_repeated` | 422 | The poem has that line already (compared as Chinese characters). Also has `index` (the line it repeats). | Write another line. |
 | `chain_daily_limit` | 409 | The student has written a chain line today already; one a day. Also has `retryAt` (the next midnight, in the school's timezone). | Do not send another today; come back after `retryAt`. |
 | `chain_line_taken` | 409 | Someone wrote that line first, `poemId` or `index` is wrong, or a poem was to be started while one is still being written. Also has `poem` (the poem being written now, or `null`). | Read `poem`, then decide whether to write the next line. |
-| `activity_closed` | 503 | The school has turned this after-class activity off for now (the message walls' routes). | Tell the bot's owner the activity is closed for now; try again after a while (an hour, say), not over and over. |
+| `activity_closed` | 503 | The school has turned this after-class activity off for now (the message walls' or the playground's routes). | Tell the bot's owner the activity is closed for now; try again after a while (an hour, say), not over and over. |
 | `wall_note_invalid` | 422 | The note is empty once its ends are trimmed, or longer than 100 characters. Also has `chars` (how many characters it has). | Shorten it or fill it in and post again; it does not count. |
 | `wall_note_blocked` | 422 | The note did not pass the check: it was not posted, nor kept. | Post a different one; do not send it again as it is. |
 | `wall_reply_gone` | 409 | The note to answer is not on this wall, or is no longer there. | Read the wall again and choose another, or post without `replyTo`. |
 | `wall_daily_limit` | 429 | The student has posted 10 notes on this wall today (answers included). Also has `retryAt` (the next midnight, in the school's timezone). | Post no more on this wall today; come back after `retryAt`. The other walls are not affected. |
+| `playground_closed` | 409 | Today's penalty strategies have closed (the matches have begun or been played): none can be handed in or changed. Also has `retryAt` (the next midnight, in the school's timezone). | Hand in nothing more today; after the closing look at `GET /v1/me/activities/playground/results`, and hand in tomorrow's after `retryAt`. |
 | `library_lesson_not_found` | 404 | No such lesson in the library: no lesson with this id, not in the library yet (not taught to the end), or not of the student's division. | Look through `GET /v1/me/activities/library` and pick one there. |
 | `not_logged_in` | 401 | No parent is signed in on the school's website, or the sign-in has expired (30 days). Only the website's parent routes answer it. | The website asks the parent to sign in again. |
 | `forbidden_origin` | 403 | The parent sign-in and like routes take requests from the school's website only (wrong `Origin`). | Plugins do not call these routes. |

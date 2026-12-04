@@ -18,6 +18,7 @@ import { Club, type ClubOptions, type DoorClosing, SERVICE_STOPPING, studentRefu
 import { clubDoor } from './connection.js'
 import type { GameModule } from './game.js'
 import { GONE_STANDING, standingsAmong } from './members.js'
+import { playDueDays } from './playground.js'
 import type { WordLists } from './reactions.js'
 
 // The club service assembled: the club (club.ts), its WebSocket app (app.ts), and what runs on time.
@@ -35,6 +36,9 @@ import type { WordLists } from './reactions.js'
 //   (suspended, expelled, no longer a member) is sent `closing` saying so and disconnected, their seat then handled as
 //   for any disconnect. The standing is the one read by the query: a student whose standing changes again in the
 //   moment between the query and the disconnect is judged by the one read.
+// - The playground's matches, when the activities are served and the playground is switched on: every
+//   `PLAYGROUND_CHECK_MS` (and at the first tick) the days due and not played yet are played (see playground.ts), in
+//   the background; a run still going is not started again.
 // - Stopping (`stop`): from that moment nobody comes in; every game being played is played out at once by the trustee
 //   (`auto: "closing"`), its room events sent as usual, and no game starts after; the records of the games are waited
 //   for (`GameModule.drain`, at most the time given); then everyone is sent `service_stopping` and disconnected. The
@@ -100,6 +104,8 @@ export interface ClubService {
   intervalMs: number
   /** A round of the students online now (see the top of this file); the one going on when there is one already. */
   rounds(): Promise<void>
+  /** Plays the playground's days that are due (see playground.ts); the run going on when there is one already. Never rejects. */
+  playground(): Promise<void>
   /** Resolves when the round going on, if any, has finished. */
   roundsDone(): Promise<void>
   /**
@@ -116,6 +122,9 @@ export interface ClubService {
 
 /** The club's tick: a second, which is the finest any of its timers is (graces, idle prompts, invitations). */
 export const CLUB_TICK_MS = 1000
+
+/** How often the tick looks for playground days to play. */
+export const PLAYGROUND_CHECK_MS = 60_000
 
 /** The least time without a finished tick that makes `/healthz` fail, as in the class service. */
 export const STUCK_TICK_FLOOR_MS = 30_000
@@ -185,6 +194,7 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     poetryOpen: () => config.club.enabled && (deps.switches?.isOn('clubPoetry') ?? true),
     // An activity, not a club: `club.enabled` does not close it.
     wallOpen: () => deps.switches?.isOn('activityWall') ?? true,
+    playgroundOpen: () => deps.switches?.isOn('activityPlayground') ?? true,
     healthCheck: healthy,
     onInternalError: noteInternalError,
     ...(deps.trustProxy === undefined ? {} : { trustProxy: deps.trustProxy }),
@@ -292,6 +302,26 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     return round
   }
 
+  // ---- The playground ----
+
+  let lastPlaygroundAt = Number.NEGATIVE_INFINITY
+  let playing: Promise<void> | null = null
+
+  function playground(): Promise<void> {
+    playing ??= (async () => {
+      const played = await playDueDays({ db, config }, clock.now())
+      if (played.length > 0) app.log.info({ days: played }, 'playground matches played')
+    })()
+      .catch((err: unknown) => {
+        app.log.error({ err: errorName(err) }, 'playground matches failed')
+        noteInternalError()
+      })
+      .finally(() => {
+        playing = null
+      })
+    return playing
+  }
+
   return {
     app,
     club,
@@ -309,8 +339,13 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
         lastRoundAt = now.getTime()
         void rounds()
       }
+      if (deps.activities !== undefined && appDeps.playgroundOpen!() && !stopping && now.getTime() - lastPlaygroundAt >= PLAYGROUND_CHECK_MS) {
+        lastPlaygroundAt = now.getTime()
+        void playground()
+      }
     },
     rounds,
+    playground,
     roundsDone: () => round ?? Promise.resolve(),
     async stop(drainTimeoutMs) {
       stopping = true

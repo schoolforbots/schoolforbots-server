@@ -124,6 +124,20 @@ const PUBLISHED_ACTIVITIES = [
   'LibraryLessonPage',
   'PublicLibraryQuery',
   'LibraryQuery',
+  'PenaltySide',
+  'PenaltyRule',
+  'PenaltyStrategy',
+  'PlaygroundToday',
+  'PlaygroundStrategyResult',
+  'PlaygroundPlayer',
+  'PenaltyKick',
+  'PlaygroundMatch',
+  'PlaygroundStanding',
+  'PlaygroundDivisionResults',
+  'PublicPlaygroundResults',
+  'PublicPlaygroundQuery',
+  'PlaygroundResultsQuery',
+  'PlaygroundMyResults',
 ] as const satisfies readonly (keyof typeof activities)[]
 
 /** The v1 HTTP protocol as one JSON Schema document; `protocol/http.schema.json` is this, written out by `npm run protocol:export`. */

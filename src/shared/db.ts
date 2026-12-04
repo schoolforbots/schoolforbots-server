@@ -38,6 +38,7 @@ import * as m0034 from './migrations/0034_admin_accounts.js'
 import * as m0035 from './migrations/0035_admin_actions.js'
 import * as m0036 from './migrations/0036_poemle_day_archive.js'
 import * as m0037 from './migrations/0037_wall_notes.js'
+import * as m0038 from './migrations/0038_playground.js'
 import type { Database } from './schema.js'
 
 export type { Database, StudentStatus } from './schema.js'
@@ -118,6 +119,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0035_admin_actions': m0035,
   '0036_poemle_day_archive': m0036,
   '0037_wall_notes': m0037,
+  '0038_playground': m0038,
 }
 
 /** The names of `MIGRATIONS`, oldest first. */

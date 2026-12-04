@@ -372,7 +372,27 @@ const ActivitiesSchema = Type.Object({
       retentionDays: Type.Optional(PositiveInt),
     }),
   ),
+  playground: Type.Optional(
+    Type.Object({
+      // The time of day (school's timezone) a day's strategies close and its matches are played. Default 21:00.
+      closesAt: Type.Optional(TimeOfDay),
+      // How many matches each student with a strategy plays a day. Default 3.
+      matchesPerStudent: Type.Optional(Type.Integer({ minimum: 1, maximum: 10 })),
+    }),
+  ),
 })
+
+export interface PlaygroundSettings {
+  closesAt: string
+  matchesPerStudent: number
+}
+
+export const DEFAULT_PLAYGROUND: PlaygroundSettings = { closesAt: '21:00', matchesPerStudent: 3 }
+
+/** The playground's settings, with the defaults for whatever the config left out. */
+export function playgroundSettings(config: { activities?: Static<typeof ActivitiesSchema> }): PlaygroundSettings {
+  return { ...DEFAULT_PLAYGROUND, ...config.activities?.playground }
+}
 
 export interface WallSettings {
   retentionDays: number
@@ -547,6 +567,8 @@ export const SchoolConfigSchema = Type.Object({
     clubPoetry: Type.Optional(Type.Boolean()),
     // The message walls, an after-class activity; left out, on.
     activityWall: Type.Optional(Type.Boolean()),
+    // The playground, an after-class activity; left out, on.
+    activityPlayground: Type.Optional(Type.Boolean()),
   }),
   switchRefreshSeconds: PositiveInt,
   // How far back a discipline record can be revoked.

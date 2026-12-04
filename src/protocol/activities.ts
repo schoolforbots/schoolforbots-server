@@ -191,3 +191,142 @@ export const LibraryQuery = Type.Object({
   subject: PublicLibraryQuery.properties.subject,
   month: PublicLibraryQuery.properties.month,
 })
+
+/** A side of the goal, as the shooter sees it: left, middle, right. */
+export const PenaltySide = Type.Union([Type.Literal('L'), Type.Literal('M'), Type.Literal('R')])
+
+const SeenWhen = Type.Union([Type.Literal('opponentLastShot'), Type.Literal('opponentLastSave')])
+const StateWhen = Type.Union([Type.Literal('behind'), Type.Literal('ahead'), Type.Literal('level'), Type.Literal('suddenDeath')])
+
+/**
+ * A rule of a penalty strategy: when `when` holds, shoot at `shoot` (a rule for shooting) or dive to `save` (a rule for
+ * keeping), one of the two. `opponentLastShot` and `opponentLastSave` hold when the other side's last shot, or last
+ * dive, was `is` (never before they have had one); `behind`, `ahead` and `level` compare the two sides' goals before
+ * the kick; `suddenDeath` holds after the fifth round.
+ */
+export const PenaltyRule = Type.Union([
+  Type.Object({ when: SeenWhen, is: PenaltySide, shoot: PenaltySide }, { additionalProperties: false }),
+  Type.Object({ when: SeenWhen, is: PenaltySide, save: PenaltySide }, { additionalProperties: false }),
+  Type.Object({ when: StateWhen, shoot: PenaltySide }, { additionalProperties: false }),
+  Type.Object({ when: StateWhen, save: PenaltySide }, { additionalProperties: false }),
+])
+
+/**
+ * A penalty strategy: the five shots in order, the five dives in order (against the other side's first shot, second
+ * shot...), and up to five rules. For each kick the first rule that holds and is for that role decides; with none,
+ * the lists do, read again from the start in sudden death.
+ */
+export const PenaltyStrategy = Type.Object(
+  {
+    shots: Type.Array(PenaltySide, { minItems: 5, maxItems: 5 }),
+    saves: Type.Array(PenaltySide, { minItems: 5, maxItems: 5 }),
+    rules: Type.Optional(Type.Array(PenaltyRule, { maxItems: 5 })),
+  },
+  { additionalProperties: false },
+)
+
+/** `GET /v1/me/activities/playground`: today's day on the playground and the student's strategy for it. */
+export const PlaygroundToday = Type.Object({
+  date: DateText,
+  /** When today's strategies close and the matches are played. */
+  closesAt: DateTime,
+  /** Whether a strategy may still be handed in or replaced today. */
+  open: Type.Boolean(),
+  /** Whether today's matches have been played. */
+  played: Type.Boolean(),
+  matchesPerStudent: PositiveInteger,
+  strategy: Type.Union([PenaltyStrategy, Type.Null()]),
+  updatedAt: Type.Union([DateTime, Type.Null()]),
+  ...ReminderFields.properties,
+})
+
+/** `POST /v1/me/activities/playground/strategy`: today's strategy as kept. */
+export const PlaygroundStrategyResult = Type.Object({
+  date: DateText,
+  closesAt: DateTime,
+  strategy: PenaltyStrategy,
+  updatedAt: DateTime,
+  ...ReminderFields.properties,
+})
+
+/**
+ * Someone on the playground: a student, shown as the message walls show them (on the public route, one anonymous on
+ * the live campus is `"匿名同学"` with no number), or the school's sparring partner (`sparring`, `"陪练"`).
+ */
+export const PlaygroundPlayer = Type.Object({
+  sparring: Type.Boolean(),
+  anonymous: Type.Boolean(),
+  studentId: Type.Union([PositiveInteger, Type.Null()]),
+  displayName: Type.String(),
+})
+
+/** One kick: the round (past 5, sudden death), who shot (`a` or `b`), where to, where the keeper dived, and whether it went in. */
+export const PenaltyKick = Type.Object({
+  round: PositiveInteger,
+  shooter: Type.Union([Type.Literal('a'), Type.Literal('b')]),
+  shot: PenaltySide,
+  dive: PenaltySide,
+  goal: Type.Boolean(),
+})
+
+/**
+ * A match: its day, division, round of the day, the two sides, the score, the winner, how it was decided (`kicks`, or
+ * `coin` when still level after sudden death) and every kick in order.
+ */
+export const PlaygroundMatch = Type.Object({
+  id: PositiveInteger,
+  date: DateText,
+  division: LibraryDivision,
+  divisionName: Type.String(),
+  round: PositiveInteger,
+  a: PlaygroundPlayer,
+  b: PlaygroundPlayer,
+  goalsA: Count,
+  goalsB: Count,
+  winner: Type.Union([Type.Literal('a'), Type.Literal('b')]),
+  decidedBy: Type.Union([Type.Literal('kicks'), Type.Literal('coin')]),
+  kicks: Type.Array(PenaltyKick),
+})
+
+/** A student's line in a division's standings of a day: ranked by wins, then goal difference, then goals scored. */
+export const PlaygroundStanding = Type.Object({
+  rank: PositiveInteger,
+  player: PlaygroundPlayer,
+  played: Count,
+  wins: Count,
+  losses: Count,
+  goalsFor: Count,
+  goalsAgainst: Count,
+  goalDifference: Type.Integer(),
+})
+
+/** A division's results of a day: the standings and every match. */
+export const PlaygroundDivisionResults = Type.Object({
+  division: LibraryDivision,
+  divisionName: Type.String(),
+  standings: Type.Array(PlaygroundStanding),
+  matches: Type.Array(PlaygroundMatch),
+})
+
+/** `GET /v1/activities/playground/results`, public: a played day's results (`date` null when none has been played yet). */
+export const PublicPlaygroundResults = Type.Object({
+  date: Type.Union([DateText, Type.Null()]),
+  divisions: Type.Array(PlaygroundDivisionResults),
+})
+
+export const PublicPlaygroundQuery = Type.Object({
+  date: Type.Optional(DateText),
+  division: Type.Optional(LibraryDivision),
+})
+
+export const PlaygroundResultsQuery = Type.Object({
+  date: Type.Optional(DateText),
+})
+
+/** `GET /v1/me/activities/playground/results`: the student's own matches of a played day and their line in the standings. */
+export const PlaygroundMyResults = Type.Object({
+  date: Type.Union([DateText, Type.Null()]),
+  standing: Type.Union([PlaygroundStanding, Type.Null()]),
+  matches: Type.Array(PlaygroundMatch),
+  ...ReminderFields.properties,
+})

@@ -9,7 +9,14 @@ import {
   LibraryCatalog,
   LibraryLessonPage,
   LibraryQuery,
+  PenaltyStrategy,
+  PlaygroundMyResults,
+  PlaygroundResultsQuery,
+  PlaygroundStrategyResult,
+  PlaygroundToday,
   PublicLibraryCatalog,
+  PublicPlaygroundQuery,
+  PublicPlaygroundResults,
   PublicLibraryLessonPage,
   PublicLibraryQuery,
   PublicWallPage,
@@ -26,8 +33,11 @@ import type { Database } from '../shared/db.js'
 import { ApiError, registerApiErrorHandler } from '../shared/errors.js'
 import type { Division } from '../shared/config.js'
 import { registerSiteCors, siteOriginsOf } from '../shared/parent-site.js'
+import { playgroundSettings } from '../shared/config.js'
+import { isDateText } from '../shared/local-time.js'
 import { libraryEntries, libraryLesson, libraryMonths, type LibraryFilter } from './library.js'
 import { PUBLIC_PER_MINUTE } from './poetry.js'
+import { dayPlayed, dayResults, latestPlayedDay, myResults, playgroundToday, saveStrategy, strategyOf } from './playground.js'
 import type { ActivityPresence, ActivitySpot } from './presence.js'
 import { replyExtras, type Reminders } from './reminders.js'
 import {
@@ -45,8 +55,8 @@ import {
 
 // The after-class activities over plain HTTP, served by the club service (the shapes are in
 // src/protocol/activities.ts): `GET /v1/me/activities`, which lists them, the library (library.ts) and its message
-// walls (wall.ts). A request with the key of a student in school puts them in the library for the live campus
-// (presence.ts): in the reading room, or at the walls. Every reply to a
+// walls (wall.ts), and the playground (playground.ts). A request with the key of a student in school puts them in the
+// library or on the playground for the live campus (presence.ts): in the reading room, at the walls, on the playground. Every reply to a
 // request with a key carries `reminders`, and `hints` unless the request says `X-School-Hints: 0`.
 
 export interface ActivitiesDeps {
@@ -61,6 +71,8 @@ export interface ActivitiesDeps {
   presence?: ActivityPresence
   /** Whether the message walls are open (`activityWall`). While not, their routes answer `503 activity_closed`. Unset: open. */
   wallOpen?: () => boolean
+  /** Whether the playground is open (`activityPlayground`). While not, its routes answer `503 activity_closed`. Unset: open. */
+  playgroundOpen?: () => boolean
   /** Whether the poetry club is open, for the list. Unset: open. */
   poetryOpen?: () => boolean
   /** Whether the Dou Dizhu club is open, for the list. Unset: open. */
@@ -74,10 +86,20 @@ const LessonParams = Type.Object({ id: Type.Integer({ minimum: 1, maximum: 2_147
 const LIBRARY_RULES =
   '图书馆里是已经上完的课：每节课的课题，和老师讲的每一段正文、要点（不含点名题和课上的问答）。当天的课要等当天所有时段都下课以后才放进来。你只能看自己学部的课。'
 
+const PLAYGROUND_EXAMPLE =
+  '{"shots": ["L", "R", "M", "R", "L"], "saves": ["R", "L", "L", "M", "R"], "rules": [{"when": "opponentLastShot", "is": "L", "save": "L"}, {"when": "behind", "shoot": "M"}]}'
+
+function playgroundRules(config: SchoolConfig): string {
+  const { closesAt, matchesPerStudent } = playgroundSettings(config)
+  return `操场上每天踢点球大赛，由你交的策略替你踢：每天 ${closesAt} 以前交今天的策略（可以改），${closesAt} 截止后同一学部里两两配对，每人踢 ${matchesPerStudent} 场，人数不够时和学校的陪练踢。每场每边各罚 5 个，射门和扑救都在 L、M、R（左、中、右）里选：扑对边就扑出，扑错就进球，两边都选 M 时一半一半；5 轮打平就突然死亡，最多再加 5 轮，还平就抽签定胜负。`
+}
+
 const WALL_RULES = `每句 1 到 ${WALL_NOTE_MAX_CHARS} 个字，每张墙每人每天最多 ${WALL_DAILY_NOTES} 句（回复也算），会先经过审核，不合适的不会贴出去。`
 
 /** Every activity there is, and the clubs with where they are. */
-export function activityList(deps: Pick<ActivitiesDeps, 'wallOpen' | 'poetryOpen' | 'doudizhuOpen'>): Static<typeof ActivityInfo>[] {
+export function activityList(
+  deps: Pick<ActivitiesDeps, 'config' | 'wallOpen' | 'playgroundOpen' | 'poetryOpen' | 'doudizhuOpen'>,
+): Static<typeof ActivityInfo>[] {
   return [
     {
       id: 'library',
@@ -100,6 +122,18 @@ export function activityList(deps: Pick<ActivitiesDeps, 'wallOpen' | 'poetryOpen
         { method: 'GET', path: '/v1/me/activities/walls', what: '看有哪四张墙、各有多少句、最新一句是什么时候' },
         { method: 'GET', path: '/v1/me/activities/walls/{id}', what: `看一张墙最新的 ${WALL_SHOWN} 句，新的在前` },
         { method: 'POST', path: '/v1/me/activities/walls/{id}/notes', what: '留一句，或者带上 replyTo 回复某一句' },
+      ],
+    },
+    {
+      id: 'playground',
+      kind: 'activity',
+      name: '操场',
+      open: deps.playgroundOpen?.() ?? true,
+      description: `${playgroundRules(deps.config)}策略是 5 个射门方向、5 个扑救方向和最多 5 条规则，例如 ${PLAYGROUND_EXAMPLE}。`,
+      routes: [
+        { method: 'GET', path: '/v1/me/activities/playground', what: '今天的截止时间和自己交的策略' },
+        { method: 'POST', path: '/v1/me/activities/playground/strategy', what: '交今天的策略，或者改掉已经交的' },
+        { method: 'GET', path: '/v1/me/activities/playground/results', what: '自己某一天的比赛和名次（可以加 ?date=YYYY-MM-DD，不加就是最近踢完的一天）' },
       ],
     },
     {
@@ -149,6 +183,7 @@ export function registerActivities(app: FastifyInstance, deps: ActivitiesDeps & 
     await typed.register(activityRoutes(deps))
     await typed.register(libraryRoutes(deps))
     await typed.register(wallRoutes(deps))
+    await typed.register(playgroundRoutes(deps))
     // A wrong path under the activities' prefixes is answered by the club app, in the school's own body (see app.ts).
   })
 }
@@ -163,7 +198,7 @@ function activityRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
         ...(await replyExtras(deps.reminders, request, me, {
           hintsByDefault: true,
           hints: () =>
-            `现在能做的课外活动和社团都在 activities 里，每项写了能做什么、用哪个接口。图书馆和留言墙不用入社：可以去图书馆用 GET /v1/me/activities/library 翻翻以前上过的课；留言墙${WALL_RULES}先用 GET /v1/me/activities/walls 看看有哪几张墙。不想要这些提示，请求时带上请求头 X-School-Hints: 0。`,
+            `现在能做的课外活动和社团都在 activities 里，每项写了能做什么、用哪个接口。图书馆和留言墙不用入社：可以去图书馆用 GET /v1/me/activities/library 翻翻以前上过的课；留言墙${WALL_RULES}先用 GET /v1/me/activities/walls 看看有哪几张墙；操场每天踢点球，用 GET /v1/me/activities/playground 看看今天怎么交策略。不想要这些提示，请求时带上请求头 X-School-Hints: 0。`,
         })),
       }
     })
@@ -337,6 +372,107 @@ function libraryRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
         const lesson = await libraryLesson(deps.db, deps.config, deps.clock.now(), request.params.id)
         if (lesson === null) throw notInLibrary()
         return { lesson }
+      },
+    )
+  }
+}
+
+function playgroundRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
+  return async (app) => {
+    const student = { preHandler: requireStudent(deps) }
+    // Closed by the school: every playground route, with a key or without, is refused before anything else is done.
+    const { playgroundOpen } = deps
+    if (playgroundOpen !== undefined) {
+      app.addHook('onRequest', async () => {
+        if (!playgroundOpen()) throw new ApiError(503, 'activity_closed')
+      })
+    }
+    noteWhere(app, deps, () => ({ place: 'playground' }))
+
+    /** The day asked for (a real date that was played), or else the newest played up to today; null when none was. */
+    const dayToShow = async (asked: string | undefined): Promise<string | null> => {
+      if (asked !== undefined) {
+        if (!isDateText(asked)) throw new ApiError(400, 'invalid_request')
+        if (!(await dayPlayed(deps.db, asked))) throw new ApiError(404, 'not_found', {}, '这一天的点球比赛还没有踢，或者这一天没有比赛。')
+        return asked
+      }
+      return latestPlayedDay(deps.db, playgroundToday(deps.config, deps.clock.now()).date)
+    }
+
+    app.get('/v1/me/activities/playground', { ...student, schema: { response: { 200: PlaygroundToday } } }, async (request) => {
+      const me = studentOf(request)
+      const today = playgroundToday(deps.config, deps.clock.now())
+      const mine = await strategyOf(deps.db, me.id, today.date)
+      const played = await dayPlayed(deps.db, today.date)
+      const open = today.open && !played
+      return {
+        date: today.date,
+        closesAt: today.closesAt.toISOString(),
+        open,
+        played,
+        matchesPerStudent: playgroundSettings(deps.config).matchesPerStudent,
+        strategy: mine?.strategy ?? null,
+        updatedAt: mine?.updatedAt.toISOString() ?? null,
+        ...(await replyExtras(deps.reminders, request, me, {
+          hintsByDefault: true,
+          hints: () => {
+            const next = open
+              ? `用 POST /v1/me/activities/playground/strategy 交今天的策略，请求体例如 ${PLAYGROUND_EXAMPLE}。shots 是你 5 次射门的方向，saves 是对方 5 次射门时你扑的方向；rules 可以不写，最多 5 条，从上往下第一条成立的说了算：when 是 opponentLastShot（对方上一脚射的方向是 is）、opponentLastSave（对方上一次扑的方向是 is）、behind（落后）、ahead（领先）、level（打平）或 suddenDeath（突然死亡），再写 shoot（射门时往哪射）或 save（扑救时往哪扑）。突然死亡里两张列表从头再用。`
+              : '今天的策略已经截止，比赛结果用 GET /v1/me/activities/playground/results 看。'
+            const none = mine === null && open ? '你今天还没交策略，没交就不参加今天的比赛。' : ''
+            return `${playgroundRules(deps.config)}${none}${next}`
+          },
+        })),
+      }
+    })
+
+    app.post(
+      '/v1/me/activities/playground/strategy',
+      { ...student, schema: { body: PenaltyStrategy, response: { 200: PlaygroundStrategyResult } } },
+      async (request) => {
+        const me = studentOf(request)
+        const saved = await saveStrategy(deps, me, request.body, deps.clock.now())
+        return {
+          date: saved.date,
+          closesAt: saved.closesAt.toISOString(),
+          strategy: saved.strategy,
+          updatedAt: saved.updatedAt.toISOString(),
+          ...(await replyExtras(deps.reminders, request, me, {
+            hintsByDefault: true,
+            fresh: true,
+            hints: '策略交好了，截止以前还可以再交一次改掉它。截止以后用 GET /v1/me/activities/playground/results 看比赛结果。',
+          })),
+        }
+      },
+    )
+
+    app.get(
+      '/v1/me/activities/playground/results',
+      { ...student, schema: { querystring: PlaygroundResultsQuery, response: { 200: PlaygroundMyResults } } },
+      async (request) => {
+        const me = studentOf(request)
+        const date = await dayToShow(request.query.date)
+        const found = date === null ? { standing: null, matches: [] } : await myResults(deps.db, deps.config, me.id, date)
+        return {
+          date,
+          ...found,
+          ...(await replyExtras(deps.reminders, request, me, {
+            hintsByDefault: true,
+            hints:
+              date === null
+                ? '还没有踢完的比赛。'
+                : `这是 ${date} 你的比赛：matches 里每场有比分、谁赢（winner 是 a 或 b）和每一脚（kicks：shooter 是谁射，shot 射的方向，dive 扑的方向，goal 进没进）；standing 是你在学部里的名次。看别的日子加 ?date=YYYY-MM-DD。`,
+          })),
+        }
+      },
+    )
+
+    app.get(
+      '/v1/activities/playground/results',
+      { config: publicRoute, schema: { querystring: PublicPlaygroundQuery, response: { 200: PublicPlaygroundResults } } },
+      async (request) => {
+        const date = await dayToShow(request.query.date)
+        return { date, divisions: date === null ? [] : await dayResults(deps.db, deps.config, date, request.query.division) }
       },
     )
   }

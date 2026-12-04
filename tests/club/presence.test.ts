@@ -63,7 +63,7 @@ describe('the poetry club on the live campus', () => {
 
   test('the latest request decides the place; gone 5 minutes after the last one', () => {
     const p = new ActivityPresence()
-    const at = (now: number) => p.here(now).map(({ studentId, where }) => [studentId, where.spot])
+    const at = (now: number) => p.here(now).map(({ studentId, where }) => [studentId, 'spot' in where ? where.spot : where.place])
     p.note(1, { place: 'poetry', spot: 'poemle' }, 0)
     p.note(2, { place: 'poetry', spot: 'jielong' }, 0)
     p.note(1, { place: 'library', spot: 'wall' }, 1000)

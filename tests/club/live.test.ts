@@ -32,7 +32,7 @@ describe('GET /v1/club/live', () => {
   test('an empty club is open with nobody in it, and any site may read it', async () => {
     s = await buildTestClubApp()
     const { body, headers } = await live(s)
-    expect(body).toEqual({ generatedAt: '2026-11-20T03:00:00.000Z', open: true, lobby: [], tables: [], square: { open: false, students: [] }, poetry: { jielong: [], poemle: [] }, library: { reading: [], wall: [] } })
+    expect(body).toEqual({ generatedAt: '2026-11-20T03:00:00.000Z', open: true, lobby: [], tables: [], square: { open: false, students: [] }, poetry: { jielong: [], poemle: [] }, library: { reading: [], wall: [] }, playground: { students: [] } })
     expect(headers['access-control-allow-origin']).toBe('*')
     expect(headers['cache-control']).toBe('public, max-age=5')
   })
