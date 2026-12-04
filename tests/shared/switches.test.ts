@@ -48,6 +48,19 @@ describe('switches', () => {
     } finally {
       s.stop()
     }
+    // The second layer on the square is the other way round: left out, it is off.
+    const square = await startSwitches({ db, config: old, clock })
+    try {
+      expect(square.isOn('secondLayerSquare')).toBe(false)
+    } finally {
+      square.stop()
+    }
+    const on = await startSwitches({ db, config: { ...old, switchDefaults: { ...old.switchDefaults, secondLayerSquare: true } }, clock })
+    try {
+      expect(on.isOn('secondLayerSquare')).toBe(true)
+    } finally {
+      on.stop()
+    }
     // A config may also start one of them off.
     const off = await startSwitches({ db, config: { ...old, switchDefaults: { ...old.switchDefaults, square: false } }, clock })
     try {

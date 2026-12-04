@@ -823,6 +823,7 @@ const switches: SwitchState[] = [
   { name: 'teacherLlm', on: true, updatedAt: null },
   { name: 'secondLayerTeacher', on: true, updatedAt: null },
   { name: 'secondLayerChat', on: true, updatedAt: hoursAgo(24 * 3 + 2) },
+  { name: 'secondLayerSquare', on: false, updatedAt: null },
   { name: 'square', on: true, updatedAt: null },
   { name: 'clubDoudizhu', on: true, updatedAt: null },
   { name: 'clubPoetry', on: true, updatedAt: null },
@@ -1355,6 +1356,7 @@ export function answer(method: string, path: string, body: Record<string, unknow
     case 'PUT /switches/teacherLlm':
     case 'PUT /switches/secondLayerTeacher':
     case 'PUT /switches/secondLayerChat':
+    case 'PUT /switches/secondLayerSquare':
     case 'PUT /switches/square':
     case 'PUT /switches/clubDoudizhu':
     case 'PUT /switches/clubPoetry':

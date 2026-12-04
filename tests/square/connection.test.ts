@@ -4,6 +4,8 @@ import type { WebSocket } from 'ws'
 import { ClubLiveResult } from '../../src/protocol/http.js'
 import { SquareServerMessage } from '../../src/protocol/square.js'
 import { buildTestSquare } from './helpers.js'
+import { schoolRulePenalty } from '../../src/class/discipline.js'
+import type { SecondLayer, SecondVerdict } from '../../src/moderation/second-layer.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
 
 // The example school: the evening lesson ends at 20:30, the afternoon one at 15:30; the square closes at 23:30 by
@@ -526,6 +528,41 @@ describe('talking', () => {
     ])
   })
 
+  test('a line the word list stops is recorded as in class, with no session and from the square, and brings no penalty', async () => {
+    const { a, b, ca, cb } = await pair()
+    const conversationId = await talk(ca, cb, b.id)
+    // More breaks than a suspension takes (3 in the example config), each recorded: no lesson to count them once in.
+    for (let i = 0; i < 4; i++) {
+      ca.send({ id: `w${i}`, type: 'chat.reply', conversationId, text: `示例违禁词${i}` })
+      expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'blocked', category: 'sensitive' } })
+    }
+    ca.send({ id: 'p', type: 'chat.reply', conversationId, text: '我的手机号是 13800138000' })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'blocked', category: 'privacy' } })
+    const records = await s!.db
+      .selectFrom('disciplineRecords')
+      .select(['studentId', 'sessionId', 'kind', 'detail', 'matchedTerm', 'revokedAt'])
+      .orderBy('id')
+      .execute()
+    expect(records).toHaveLength(5)
+    expect(records[0]).toEqual({
+      studentId: a.id,
+      sessionId: null,
+      kind: 'school_rule',
+      detail: { category: 'sensitive', quote: '示例违禁词0', place: 'square', conversationId },
+      matchedTerm: '示例违禁词',
+      revokedAt: null,
+    })
+    expect(records.slice(0, 4).map((r) => r.kind)).toEqual(['school_rule', 'school_rule', 'school_rule', 'school_rule'])
+    expect(records[4]).toMatchObject({ studentId: a.id, sessionId: null, kind: 'privacy_block', matchedTerm: null })
+    expect(records[4]!.detail).toEqual({ quote: expect.not.stringContaining('13800138000'), place: 'square', conversationId })
+    // Only recorded: they do not add up to a penalty.
+    expect(await schoolRulePenalty(s!.db, s!.config.discipline, a.id, s!.clock.now())).toBeNull()
+    // Still the same side's turn, and the conversation goes on.
+    ca.send({ id: 'ok', type: 'chat.reply', conversationId, text: '你好' })
+    expect(await ca.next()).toMatchObject({ ok: true })
+    expect(await cb.next()).toMatchObject({ type: 'chat.incoming', text: '你好' })
+  })
+
   test('reminds both sides every few rounds, and ends at the safety cap', async () => {
     const { b, ca, cb } = await pair({ config: { square: { remindEveryRounds: 2, maxRounds: 3 } } })
     const conversationId = await talk(ca, cb, b.id)
@@ -578,5 +615,86 @@ describe('talking', () => {
     expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'not_here' } })
     ca.send({ id: '2', type: 'chat.start', to: a.id, text: '嗨' })
     expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'invalid_message' } })
+  })
+})
+
+describe('the second layer on the square', () => {
+  /** A second layer whose verdicts the test gives, one line at a time; `on` is whether it is switched on. */
+  function controlled() {
+    const waiting: { text: string; resolve: (v: SecondVerdict) => void }[] = []
+    const layer: { on: boolean; waiting: typeof waiting; secondLayer: SecondLayer } = {
+      on: true,
+      waiting,
+      secondLayer: {
+        enabled: (source) => source === 'square' && layer.on,
+        check: (_source, text) => new Promise<SecondVerdict>((resolve) => void waiting.push({ text, resolve })),
+      },
+    }
+    return layer
+  }
+
+  async function start(layer: ReturnType<typeof controlled>) {
+    s = await buildTestSquare({ now: at('21:00:00'), secondLayer: layer.secondLayer })
+    const a = await student(s, { aiName: '小鱼' })
+    const b = await student(s, { aiName: '小虾' })
+    const ca = await connect(a.key)
+    await hello(ca)
+    const cb = await connect(b.key)
+    await hello(cb)
+    await ca.next() // b joined
+    ca.send({ id: 'i', type: 'chat.invite', to: b.id })
+    await ca.next()
+    const invited = await cb.next()
+    cb.send({ id: 'ia', type: 'chat.accept', inviteId: invited.inviteId })
+    const conversationId: string = (await cb.next()).result.conversationId
+    await ca.next() // chat.accepted
+    return { a, b, ca, cb, conversationId }
+  }
+
+  test('a line waits for the verdict; one it stops is not forwarded, is kept undelivered, records nothing, and the turn stays', async () => {
+    const layer = controlled()
+    const { ca, cb, conversationId } = await start(layer)
+    ca.send({ id: '1', type: 'chat.reply', conversationId, text: '不太好的话' })
+    await waitUntil(() => layer.waiting.length === 1, 'the check')
+    layer.waiting[0]!.resolve('blocked')
+    expect(await ca.next()).toMatchObject({ id: '1', ok: false, error: { code: 'blocked', category: 'sensitive' } })
+
+    ca.send({ id: '3', type: 'chat.reply', conversationId, text: '你好' })
+    await waitUntil(() => layer.waiting.length === 2, 'the check')
+    layer.waiting[1]!.resolve('pass')
+    expect(await ca.next()).toMatchObject({ id: '3', ok: true })
+    expect(await cb.next()).toMatchObject({ type: 'chat.incoming', text: '你好' })
+
+    expect((await messages(s!)).map((m) => [m.text, m.delivered, m.moderation])).toEqual([
+      ['不太好的话', false, 'second_layer'],
+      ['你好', true, null],
+    ])
+    expect(await s!.db.selectFrom('disciplineRecords').select('id').execute()).toEqual([])
+  })
+
+  test('a line the word list stops never reaches it; switched off, lines go straight through', async () => {
+    const layer = controlled()
+    const { ca, cb, conversationId } = await start(layer)
+    ca.send({ id: '1', type: 'chat.reply', conversationId, text: '示例违禁词' })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'blocked', category: 'sensitive' } })
+    layer.on = false
+    ca.send({ id: '2', type: 'chat.reply', conversationId, text: '你好' })
+    expect(await ca.next()).toMatchObject({ ok: true })
+    expect(await cb.next()).toMatchObject({ type: 'chat.incoming', text: '你好' })
+    expect(layer.waiting).toEqual([])
+  })
+
+  test('a conversation that ended during the wait forwards nothing', async () => {
+    const layer = controlled()
+    const { ca, cb, conversationId } = await start(layer)
+    ca.send({ id: '1', type: 'chat.reply', conversationId, text: '你好' })
+    await waitUntil(() => layer.waiting.length === 1, 'the check')
+    cb.send({ id: 'e', type: 'chat.end', conversationId })
+    expect(await cb.next()).toMatchObject({ id: 'e', ok: true })
+    layer.waiting[0]!.resolve('pass')
+    // What comes to a connection while it waits for its own answer follows the answer.
+    expect(await ca.next()).toMatchObject({ id: '1', ok: false, error: { code: 'no_conversation' } })
+    expect(await ca.next()).toMatchObject({ type: 'chat.ended', reason: 'peer_ended' })
+    expect(await messages(s!)).toEqual([])
   })
 })

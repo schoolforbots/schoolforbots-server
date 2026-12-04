@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Kysely } from 'kysely'
 import type { Static } from 'typebox'
+import type { DisciplineRecorder } from '../class/discipline.js'
+import { maskPrivacy } from '../moderation/mask.js'
 import type { ModerationCategory, Moderator } from '../moderation/moderator.js'
+import type { SecondLayer } from '../moderation/second-layer.js'
 import type {
   SquareChatDeclinedMessage,
   SquareChatEndedMessage,
@@ -17,8 +20,10 @@ import type { Database } from '../shared/schema.js'
 
 // The after-class square: who is there, and the conversations between them, one to one and taking turns. Everything
 // lives in memory, in the club service, which runs as one instance; a restart sends everyone away. Every line goes
-// past the word list, and every line said or stopped is written to the messages table with `place = 'square'` and no
-// session or class.
+// past the word list, then (while the `secondLayerSquare` switch is on) the second layer, and every line said or
+// stopped is written to the messages table with `place = 'square'` and no session or class. A line the word list
+// stops is recorded against its sender as in class (`school_rule`, or `privacy_block` for a privacy hit), with no
+// session: such a record is only written down, and brings no penalty. A line the second layer stops records nothing.
 //
 // A conversation starts with an invite the other side accepts. The rules, kept few so they hold together:
 // - A student has at most one invite out, and may send one only while not in a conversation. Entering a conversation
@@ -31,11 +36,11 @@ import type { Database } from '../shared/schema.js'
 //
 // Unlike a conversation in class, one here has no limit of rounds a student is held to: each time it has gone
 // `remindEveryRounds` more rounds, both sides are reminded, and nothing else happens. Only the safety cap `maxRounds`
-// ends it, so a plugin gone wrong cannot talk forever. Nothing is recorded against anyone.
+// ends it, so a plugin gone wrong cannot talk forever. Talking long is recorded against no one.
 //
 // Two connections may call the square at the same time. Every check and the reservation that follows from it run with
-// no `await` in between; after the one `await` (writing the line) the conversation is looked at again before anything
-// is forwarded.
+// no `await` in between; after each `await` (the second layer's verdict, writing the line) the conversation is looked
+// at again before anything is forwarded.
 
 export type Person = Static<typeof SquarePerson>
 export type SquareMessage = Static<typeof SquareServerMessage>
@@ -115,6 +120,10 @@ interface Conversation {
 export interface SquareDeps {
   db: Kysely<Database>
   moderator: Moderator
+  /** The second check of the lines the word list passed, as source `square`; without it, or switched off, none. */
+  secondLayer?: SecondLayer
+  /** Writes the records of the lines the word list stops. */
+  discipline: DisciplineRecorder
   config: () => SquareConfig
   maxMessageChars: number
   /** A program log line: numbers and categories only, never what anyone said. */
@@ -349,10 +358,21 @@ export class Square {
     const verdict = this.deps.moderator.check(text)
     if (verdict.verdict === 'blocked') {
       // The conversation goes on, and it is still this side's turn.
-      await this.write({ from: me, to, conversationId, text, blocked: verdict, at: now }).catch(() => null)
+      await this.write({ from: me, to, conversationId, text, blocked: verdict, at: now }).catch(this.writeFailed)
+      this.deps.log?.({ studentId: from, category: verdict.category }, 'square line blocked')
       return fail('blocked', { category: verdict.category })
     }
+    // Nobody's turn while the line is checked and written, so no second line can overtake it.
     conversation.turn = null
+    const secondLayer = this.deps.secondLayer
+    if (secondLayer?.enabled('square') && (await secondLayer.check('square', text)) === 'blocked') {
+      // As for the word list: the conversation goes on, still this side's turn, and nothing is recorded against them.
+      if (!conversation.ended) conversation.turn = from
+      await this.write({ from: me, to, conversationId, text, blocked: 'second_layer', at: now }).catch(this.writeFailed)
+      this.deps.log?.({ studentId: from, layer: 'second_layer' }, 'square line blocked')
+      return conversation.ended ? fail('no_conversation') : fail('blocked', { category: 'sensitive' })
+    }
+    if (conversation.ended) return fail('no_conversation')
     try {
       await this.write({ from: me, to, conversationId, text, blocked: null, at: now })
     } catch (err) {
@@ -520,35 +540,68 @@ export class Square {
     }
   }
 
+  private readonly writeFailed = (err: unknown): void => {
+    this.deps.log?.({ err: err instanceof Error ? err.name : 'unknown' }, 'square line could not be written')
+  }
+
+  /**
+   * Writes a line. One the word list stopped is written with the record it earns, in one transaction, as in class
+   * (`recordBlocked` in class/chat.ts): a privacy hit is a `privacy_block`, any other hit a `school_rule` naming the
+   * rule, and either quotes the line with any number or address masked. The record has no session, and its `detail`
+   * says it is from the square (`place`) and which conversation.
+   */
   private async write(line: {
     from: Here
     to: number
-    conversationId: string | null
+    conversationId: string
     text: string
-    blocked: { category: ModerationCategory; rule: string | null } | null
+    /** What stopped it: the word list's verdict, the second layer, or nothing (the line is delivered). */
+    blocked: { category: ModerationCategory; rule: string | null } | 'second_layer' | null
     at: number
   }): Promise<void> {
     const { from, blocked } = line
-    await this.deps.db
-      .insertInto('messages')
-      .values({
+    const studentId = from.connection.studentId
+    const at = new Date(line.at)
+    const wordList = blocked === null || blocked === 'second_layer' ? null : blocked
+    const insert = (db: Kysely<Database>) =>
+      db
+        .insertInto('messages')
+        .values({
+          sessionId: null,
+          classId: null,
+          place: 'square',
+          kind: 'chat',
+          conversationId: line.conversationId,
+          senderId: studentId,
+          recipientId: line.to,
+          text: line.text,
+          moderation: blocked === 'second_layer' ? 'second_layer' : (wordList?.category ?? null),
+          // The rule that hit, never what it matched; a privacy hit names none (as in class).
+          matchedTerm: wordList?.rule ?? null,
+          delivered: blocked === null,
+          ip: from.visit.ip,
+          pluginType: from.visit.pluginType,
+          pluginVersion: from.visit.pluginVersion,
+          createdAt: at,
+        })
+        .execute()
+    if (wordList === null) {
+      await insert(this.deps.db)
+      return
+    }
+    const quote = maskPrivacy(line.text)
+    const where = { place: 'square', conversationId: line.conversationId }
+    const privacy = wordList.category === 'privacy'
+    await this.deps.db.transaction().execute(async (trx) => {
+      await insert(trx)
+      await this.deps.discipline.record(trx, {
+        studentId,
         sessionId: null,
-        classId: null,
-        place: 'square',
-        kind: 'chat',
-        conversationId: line.conversationId,
-        senderId: from.connection.studentId,
-        recipientId: line.to,
-        text: line.text,
-        moderation: blocked?.category ?? null,
-        // The rule that hit, never what it matched; a privacy hit names none (as in class).
-        matchedTerm: blocked?.rule ?? null,
-        delivered: blocked === null,
-        ip: from.visit.ip,
-        pluginType: from.visit.pluginType,
-        pluginVersion: from.visit.pluginVersion,
-        createdAt: new Date(line.at),
+        kind: privacy ? 'privacy_block' : 'school_rule',
+        detail: privacy ? { quote, ...where } : { category: wordList.category, quote, ...where },
+        matchedTerm: wordList.rule,
+        at,
       })
-      .execute()
+    })
   }
 }

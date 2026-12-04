@@ -655,7 +655,7 @@ describe('loadClassEnv', () => {
 })
 
 describe('loadClubEnv', () => {
-  test('reads only what the club service uses: no mail or model settings', () => {
+  test('reads only what the club service uses: no mail settings', () => {
     expect(() => loadClubEnv({})).toThrow(/DATABASE_URL/)
     expect(loadClubEnv({ DATABASE_URL: 'postgres://x' })).toEqual({
       databaseUrl: 'postgres://x',
@@ -665,10 +665,15 @@ describe('loadClubEnv', () => {
       clubPort: 8082,
       moderationDataDir: 'data/moderation',
       poetryDir: 'data/poetry',
+      promptsDir: 'data/prompts',
+      llmFake: false,
     })
     // What would stop the other services is none of its business.
-    const others = { MAIL_TRANSPORT: 'sendmail', SMTP_URL: '', CLASS_TIMELINE_SPEED: 'fast', LLM_FAKE: '1', NODE_ENV: 'production' }
+    const others = { MAIL_TRANSPORT: 'sendmail', SMTP_URL: '', CLASS_TIMELINE_SPEED: 'fast', NODE_ENV: 'production' }
     expect(loadClubEnv({ DATABASE_URL: 'postgres://x', ...others }).clubPort).toBe(8082)
+    // The model is used for the square's second check, so a fake one is refused in production as in the class service.
+    expect(loadClubEnv({ DATABASE_URL: 'postgres://x', LLM_FAKE: '1' }).llmFake).toBe(true)
+    expect(() => loadClubEnv({ DATABASE_URL: 'postgres://x', LLM_FAKE: '1', NODE_ENV: 'production' })).toThrow(/LLM_FAKE/)
   })
 
   test('reads overrides, and empty values count as unset', () => {
@@ -682,6 +687,7 @@ describe('loadClubEnv', () => {
         TRUST_PROXY: '1',
         MODERATION_DATA_DIR: '/m',
         POETRY_DIR: '/p',
+        PROMPTS_DIR: '/q',
       }),
     ).toEqual({
       databaseUrl: 'postgres://x',
@@ -691,6 +697,8 @@ describe('loadClubEnv', () => {
       clubPort: 9092,
       moderationDataDir: '/m',
       poetryDir: '/p',
+      promptsDir: '/q',
+      llmFake: false,
     })
     expect(loadClubEnv({ DATABASE_URL: 'postgres://x', TRUST_PROXY: '0' }).trustProxy).toBe(false)
     expect(loadClubEnv({ DATABASE_URL: 'postgres://x', CLUB_PORT: '', SCHOOL_CONFIG: '' })).toMatchObject({
@@ -894,6 +902,7 @@ test('the example config has the model, lesson generation, switch and revocation
     teacherLlm: true,
     secondLayerTeacher: true,
     secondLayerChat: false,
+    secondLayerSquare: false,
     square: true,
     clubDoudizhu: true,
     clubPoetry: true,

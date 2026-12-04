@@ -106,6 +106,7 @@
     "teacherLlm": true,
     "secondLayerTeacher": true,
     "secondLayerChat": false,
+    "secondLayerSquare": false,
     "square": true,
     "clubDoudizhu": true,
     "clubPoetry": true,

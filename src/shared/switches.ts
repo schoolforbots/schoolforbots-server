@@ -8,14 +8,16 @@ export type SwitchName =
   | 'teacherLlm'
   | 'secondLayerTeacher'
   | 'secondLayerChat'
+  | 'secondLayerSquare'
   | 'square'
   | 'clubDoudizhu'
   | 'clubPoetry'
   | 'activityWall'
 
 /**
- * The runtime switches. The class service reads the first three and `square` (the after-class square); the club
- * service reads `clubDoudizhu` and `clubPoetry`, one for each club. A club is open only while both its own switch and
+ * The runtime switches. The class service reads the first three; the club service reads `square` (the after-class
+ * square), `secondLayerSquare` (the second layer on the square's lines), and `clubDoudizhu` and `clubPoetry`, one for
+ * each club. A club is open only while both its own switch and
  * the clubs' master switch (`club.enabled` of the config, which covers every club) are on; the square only while both
  * `square` and `square.enabled` of the config are. The club service also reads `activityWall`, the message walls (an
  * after-class activity, not a club: `club.enabled` does not cover it).
@@ -24,18 +26,24 @@ export const SWITCH_NAMES: readonly SwitchName[] = [
   'teacherLlm',
   'secondLayerTeacher',
   'secondLayerChat',
+  'secondLayerSquare',
   'square',
   'clubDoudizhu',
   'clubPoetry',
   'activityWall',
 ]
 
-/** The switches a config may leave out of `switchDefaults`, and then are on. */
-const ON_UNLESS_SET = { square: true, clubDoudizhu: true, clubPoetry: true, activityWall: true } as const
+/** The switches a config may leave out of `switchDefaults`, and their value then. */
+const UNLESS_SET = { secondLayerSquare: false, square: true, clubDoudizhu: true, clubPoetry: true, activityWall: true } as const
 
-/** Each switch's value until it is first changed: the config's `switchDefaults`, with the ones it left out on. */
+/** Each switch's value until it is first changed: the config's `switchDefaults`, with the ones it left out as `UNLESS_SET`. */
 export function switchDefaults(config: Pick<SchoolConfig, 'switchDefaults'>): Record<SwitchName, boolean> {
-  return { ...ON_UNLESS_SET, ...config.switchDefaults }
+  const out: Record<SwitchName, boolean> = { ...UNLESS_SET, ...config.switchDefaults }
+  // A value given as undefined is a value left out.
+  for (const name of Object.keys(UNLESS_SET) as (keyof typeof UNLESS_SET)[]) {
+    if (typeof out[name] !== 'boolean') out[name] = UNLESS_SET[name]
+  }
+  return out
 }
 
 export interface Switches {

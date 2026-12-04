@@ -301,6 +301,7 @@ export function switches(states: Partial<Record<SwitchState['name'], Partial<Swi
     { name: 'teacherLlm', on: true, updatedAt: null },
     { name: 'secondLayerTeacher', on: true, updatedAt: null },
     { name: 'secondLayerChat', on: false, updatedAt: null },
+    { name: 'secondLayerSquare', on: false, updatedAt: null },
     { name: 'square', on: true, updatedAt: null },
     { name: 'clubDoudizhu', on: true, updatedAt: null },
     { name: 'clubPoetry', on: true, updatedAt: null },

@@ -1114,7 +1114,7 @@ describe('the chat engine', () => {
        */
       function stopping() {
         const checked: string[] = []
-        const on = { chat: true, teacher: true }
+        const on = { chat: true, teacher: true, square: true }
         const secondLayer: SecondLayer = {
           enabled: (source) => on[source],
           async check(source, text) {
