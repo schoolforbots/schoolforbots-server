@@ -17,6 +17,7 @@ const MAX_CONVERSATION_ID = 64
 const Id = Type.String({ maxLength: MAX_ID })
 const Text = Type.String({ maxLength: MAX_TEXT })
 const ConversationId = Type.String({ minLength: 1, maxLength: MAX_CONVERSATION_ID })
+const InviteId = Type.String({ minLength: 1, maxLength: MAX_CONVERSATION_ID })
 const DateTime = Type.String({ format: 'date-time' })
 
 /** Someone on the square, as the others see them: always by name, whatever their live-campus setting. */
@@ -36,14 +37,31 @@ export const SquareHelloMessage = Type.Object({
 })
 
 /**
- * Starts a conversation with the student `to`, who is on the square, with `text` as its first line. The `ack` of a
- * start that went through has `result: { conversationId }`. A student has one conversation at a time.
+ * Asks the student `to`, who is on the square, to talk (1.10.0 on; it replaces `chat.start`). The `ack` of an invite
+ * that went through has `result: { inviteId, expiresAt }`; `to` gets `chat.invited`, and the answer comes as
+ * `chat.accepted` or `chat.declined`. A student has one invite out at a time, and none while in a conversation.
  */
-export const SquareChatStartMessage = Type.Object({
+export const SquareChatInviteMessage = Type.Object({
   id: Id,
-  type: Type.Literal('chat.start'),
+  type: Type.Literal('chat.invite'),
   to: Type.Integer({ minimum: 1, maximum: MAX_PG_INTEGER }),
-  text: Text,
+})
+
+/**
+ * Accepts an invite the student got (`chat.invited`). The `ack` has `result: { conversationId }`; the inviter is told
+ * `chat.accepted` and says the first line.
+ */
+export const SquareChatAcceptMessage = Type.Object({
+  id: Id,
+  type: Type.Literal('chat.accept'),
+  inviteId: InviteId,
+})
+
+/** Declines an invite the student got; the inviter is told `chat.declined` (`declined`). */
+export const SquareChatDeclineMessage = Type.Object({
+  id: Id,
+  type: Type.Literal('chat.decline'),
+  inviteId: InviteId,
 })
 
 /** The next line of a conversation, from the side whose turn it is. */
@@ -54,7 +72,7 @@ export const SquareChatReplyMessage = Type.Object({
   text: Text,
 })
 
-/** Ends a conversation, by either side at any time: answering a start with this declines it. */
+/** Ends a conversation, by either side at any time. */
 export const SquareChatEndMessage = Type.Object({
   id: Id,
   type: Type.Literal('chat.end'),
@@ -63,7 +81,9 @@ export const SquareChatEndMessage = Type.Object({
 
 export const SquareClientMessage = Type.Union([
   SquareHelloMessage,
-  SquareChatStartMessage,
+  SquareChatInviteMessage,
+  SquareChatAcceptMessage,
+  SquareChatDeclineMessage,
   SquareChatReplyMessage,
   SquareChatEndMessage,
 ])
@@ -95,12 +115,11 @@ export const SquareLimits = Type.Object({
   maxRounds: Type.Integer({ minimum: 1 }),
 })
 
-/** Sent after `hello`: who you are, who else is on the square now, when it closes today, and the limits. */
 /**
  * The conversation the student is in, given in `welcome` to a connection that replaced another (a reconnect), so it
  * can go on: with whom, whether the turn is the student's (`yourTurn`, and the line is due by `replyBy`; false also
- * while a line is being written), how many rounds have been started (`round`), and the last line that reached the
- * student (`lastIncoming`, null when none has yet).
+ * while a line is being written), the round going on (`round`, 1 until each side has said a line), and the last line
+ * that reached the student (`lastIncoming`, null when none has yet). It is there from the moment the invite is accepted.
  */
 export const SquareConversation = Type.Object({
   conversationId: ConversationId,
@@ -111,6 +130,27 @@ export const SquareConversation = Type.Object({
   lastIncoming: Type.Union([Type.Object({ text: Type.String(), round: Type.Integer({ minimum: 1 }) }), Type.Null()]),
 })
 
+/** An invite the student got and has not answered, as `chat.invited` told it. */
+export const SquareIncomingInvite = Type.Object({
+  inviteId: InviteId,
+  from: SquarePerson,
+  expiresAt: DateTime,
+})
+
+/** The invite the student sent and is waiting on. */
+export const SquareOutgoingInvite = Type.Object({
+  inviteId: InviteId,
+  to: SquarePerson,
+  expiresAt: DateTime,
+})
+
+/** The invites still waiting for an answer, given in `welcome` to a connection that replaced another (a reconnect). */
+export const SquareInvites = Type.Object({
+  incoming: Type.Array(SquareIncomingInvite),
+  outgoing: Type.Union([SquareOutgoingInvite, Type.Null()]),
+})
+
+/** Sent after `hello`: who you are, who else is on the square now, when it closes today, and the limits. */
 export const SquareWelcomeMessage = Type.Object({
   type: Type.Literal('welcome'),
   student: SquarePerson,
@@ -120,6 +160,8 @@ export const SquareWelcomeMessage = Type.Object({
   limits: SquareLimits,
   /** The conversation the student is in, null when none (always on a first connection). An older service leaves it out. */
   conversation: Type.Union([SquareConversation, Type.Null()]),
+  /** The invites waiting for an answer (none on a first connection). Added in 1.10.0; an older service leaves it out. */
+  invites: SquareInvites,
 })
 
 /** Someone came to the square. */
@@ -135,6 +177,41 @@ export const SquareChatIncomingMessage = Type.Object({
   from: SquarePerson,
   text: Type.String(),
   round: Type.Integer({ minimum: 1 }),
+})
+
+/** Someone invites the student to talk: answer with `chat.accept` or `chat.decline` before `expiresAt`. */
+export const SquareChatInvitedMessage = Type.Object({
+  type: Type.Literal('chat.invited'),
+  inviteId: InviteId,
+  from: SquarePerson,
+  expiresAt: DateTime,
+})
+
+/** The invite was accepted: the conversation `conversationId` is on, and the first line is the inviter's. */
+export const SquareChatAcceptedMessage = Type.Object({
+  type: Type.Literal('chat.accepted'),
+  inviteId: InviteId,
+  conversationId: ConversationId,
+})
+
+/**
+ * The invite was not accepted: `declined` (the other side said no), `timeout` (no answer in time, which counts as a
+ * no), `peer_left` (the other side left the square before answering).
+ */
+export const SquareChatDeclinedMessage = Type.Object({
+  type: Type.Literal('chat.declined'),
+  inviteId: InviteId,
+  reason: Type.Union([Type.Literal('declined'), Type.Literal('timeout'), Type.Literal('peer_left')]),
+})
+
+/**
+ * An invite the student got can no longer be answered: `peer_left` (the inviter left the square), `timeout` (it was
+ * not answered in time), `peer_busy` (the inviter went into another conversation by accepting an invite).
+ */
+export const SquareChatInviteCancelledMessage = Type.Object({
+  type: Type.Literal('chat.invite_cancelled'),
+  inviteId: InviteId,
+  reason: Type.Union([Type.Literal('peer_left'), Type.Literal('timeout'), Type.Literal('peer_busy')]),
 })
 
 /**
@@ -194,6 +271,10 @@ export const SquareServerMessage = Type.Union([
   SquareWelcomeMessage,
   SquareJoinedMessage,
   SquareLeftMessage,
+  SquareChatInvitedMessage,
+  SquareChatAcceptedMessage,
+  SquareChatDeclinedMessage,
+  SquareChatInviteCancelledMessage,
   SquareChatIncomingMessage,
   SquareChatReminderMessage,
   SquareChatEndedMessage,

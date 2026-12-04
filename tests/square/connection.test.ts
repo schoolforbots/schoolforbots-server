@@ -283,23 +283,52 @@ describe('talking', () => {
     return { a, b, ca, cb }
   }
 
-  test('one to one, taking turns; every line is kept with no session, on the square', async () => {
+  /** `from` invites `to`, who accepts: gives the conversation, the inviter's turn. */
+  async function talk(from: Client, to: Client, toId: number, id = 'i'): Promise<string> {
+    from.send({ id, type: 'chat.invite', to: toId })
+    expect(await from.next()).toMatchObject({ type: 'ack', id, ok: true })
+    const invited = await to.next()
+    expect(invited).toMatchObject({ type: 'chat.invited' })
+    to.send({ id: `${id}a`, type: 'chat.accept', inviteId: invited.inviteId })
+    const ack = await to.next()
+    expect(ack).toMatchObject({ type: 'ack', ok: true })
+    expect(await from.next()).toEqual({ type: 'chat.accepted', inviteId: invited.inviteId, conversationId: ack.result.conversationId })
+    return ack.result.conversationId
+  }
+
+  test('an invite, accepted; then one to one, taking turns; every line is kept with no session, on the square', async () => {
     const { a, b, ca, cb } = await pair()
-    ca.send({ id: '1', type: 'chat.start', to: b.id, text: '你好呀' })
+    ca.send({ id: '1', type: 'chat.invite', to: b.id })
     const ack = await ca.next()
-    expect(ack).toMatchObject({ type: 'ack', id: '1', ok: true })
-    const conversationId = ack.result.conversationId
+    const expiresAt = new Date(at('21:00:00').getTime() + 60_000).toISOString()
+    expect(ack).toEqual({ type: 'ack', id: '1', ok: true, result: { inviteId: expect.any(String), expiresAt } })
+    const { inviteId } = ack.result
+    expect(await cb.next()).toEqual({ type: 'chat.invited', inviteId, from: expect.objectContaining({ studentId: a.id }), expiresAt })
+    // An invite has no text, and nothing of it is kept.
+    expect(await messages(s!)).toEqual([])
+
+    // Nobody talks before the answer.
+    s!.clock.set(at('21:00:30'))
+    cb.send({ id: '2', type: 'chat.accept', inviteId })
+    const accepted = await cb.next()
+    expect(accepted).toMatchObject({ type: 'ack', id: '2', ok: true })
+    const conversationId = accepted.result.conversationId
+    expect(await ca.next()).toEqual({ type: 'chat.accepted', inviteId, conversationId })
+    cb.send({ id: '3', type: 'chat.accept', inviteId })
+    expect(await cb.next()).toMatchObject({ ok: false, error: { code: 'no_invite' } })
+
+    // The first line is the inviter's.
+    cb.send({ id: '4', type: 'chat.reply', conversationId, text: '你好' })
+    expect(await cb.next()).toMatchObject({ ok: false, error: { code: 'not_your_turn' } })
+    ca.send({ id: '5', type: 'chat.reply', conversationId, text: '你好呀' })
+    expect(await ca.next()).toMatchObject({ ok: true })
     expect(await cb.next()).toMatchObject({ type: 'chat.incoming', conversationId, text: '你好呀', round: 1, from: { studentId: a.id } })
 
-    // Not a's turn now.
-    ca.send({ id: '2', type: 'chat.reply', conversationId, text: '还在吗' })
-    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'not_your_turn' } })
-
-    cb.send({ id: '3', type: 'chat.reply', conversationId, text: '你好' })
+    cb.send({ id: '6', type: 'chat.reply', conversationId, text: '你好' })
     expect(await cb.next()).toMatchObject({ ok: true })
     expect(await ca.next()).toMatchObject({ type: 'chat.incoming', round: 1, text: '你好' })
 
-    cb.send({ id: '4', type: 'chat.end', conversationId })
+    cb.send({ id: '7', type: 'chat.end', conversationId })
     expect(await cb.next()).toMatchObject({ ok: true })
     expect(await ca.next()).toEqual({ type: 'chat.ended', conversationId, reason: 'peer_ended' })
 
@@ -308,18 +337,138 @@ describe('talking', () => {
       { senderId: b.id, recipientId: a.id, sessionId: null, classId: null, place: 'square', kind: 'chat', text: '你好', delivered: true, moderation: null, conversationId, pluginType: 'dsh' },
     ])
 
-    // b ended it: a may not start again with b for a while, nor start at all within the cooldown.
-    ca.send({ id: '5', type: 'chat.start', to: b.id, text: '再聊聊' })
-    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'cooldown' } })
+    // b ended it: a may not invite again within the cooldown, nor b for a while after.
+    ca.send({ id: '8', type: 'chat.invite', to: b.id })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'cooldown', retryAfter: 30 } })
     s!.clock.set(at('21:02:00'))
-    ca.send({ id: '6', type: 'chat.start', to: b.id, text: '再聊聊' })
+    ca.send({ id: '9', type: 'chat.invite', to: b.id })
     expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'declined_recently' } })
   })
 
-  test('a connection that replaces another is told the conversation going on: with whom, whose turn, the last line it got', async () => {
+  test('a declined invite, and one not answered in time, keep the inviter from inviting that student for a while', async () => {
+    const { b, ca, cb } = await pair()
+    const c = await student(s!, { aiName: '小蟹' })
+    const cc = await connect(c.key)
+    await hello(cc)
+    await ca.next() // c joined
+    await cb.next() // c joined
+
+    ca.send({ id: '1', type: 'chat.invite', to: b.id })
+    await ca.next()
+    const { inviteId } = await cb.next()
+    // a cannot invite c meanwhile.
+    s!.clock.set(at('21:01:30'))
+    ca.send({ id: '2', type: 'chat.invite', to: c.id })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'invite_pending' } })
+    // A stranger cannot answer it, and c, who has no invite, cannot answer for b.
+    cc.send({ id: '3', type: 'chat.decline', inviteId })
+    expect(await cc.next()).toMatchObject({ ok: false, error: { code: 'no_invite' } })
+    // Not answered within the minute (the invite was sent at 21:00): it counts as declined.
+    await s!.tick()
+    expect(await ca.next()).toEqual({ type: 'chat.declined', inviteId, reason: 'timeout' })
+    expect(await cb.next()).toEqual({ type: 'chat.invite_cancelled', inviteId, reason: 'timeout' })
+    cb.send({ id: '4', type: 'chat.accept', inviteId })
+    expect(await cb.next()).toMatchObject({ ok: false, error: { code: 'no_invite' } })
+    ca.send({ id: '5', type: 'chat.invite', to: b.id })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'declined_recently' } })
+
+    // c declines.
+    ca.send({ id: '6', type: 'chat.invite', to: c.id })
+    expect(await ca.next()).toMatchObject({ ok: true })
+    const second = await cc.next()
+    cc.send({ id: '7', type: 'chat.decline', inviteId: second.inviteId })
+    expect(await cc.next()).toEqual({ type: 'ack', id: '7', ok: true })
+    expect(await ca.next()).toEqual({ type: 'chat.declined', inviteId: second.inviteId, reason: 'declined' })
+    s!.clock.set(at('21:03:00'))
+    ca.send({ id: '8', type: 'chat.invite', to: c.id })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'declined_recently' } })
+    // After the ten minutes, a may again.
+    s!.clock.set(at('21:11:31'))
+    await s!.tick()
+    ca.send({ id: '9', type: 'chat.invite', to: c.id })
+    expect(await ca.next()).toMatchObject({ ok: true })
+  })
+
+  test('the one invited may be talking, and accept only once free; going into a conversation withdraws the own invite', async () => {
     const { a, b, ca, cb } = await pair()
-    ca.send({ id: '1', type: 'chat.start', to: b.id, text: '你好呀' })
-    const conversationId = (await ca.next()).result.conversationId
+    const c = await student(s!, { aiName: '小蟹' })
+    const cc = await connect(c.key)
+    await hello(cc)
+    await ca.next() // c joined
+    await cb.next() // c joined
+
+    // b invites c, then a invites b: b accepts, and so its own invite to c is withdrawn.
+    cb.send({ id: '1', type: 'chat.invite', to: c.id })
+    await cb.next()
+    const toC = await cc.next()
+    const conversationId = await talk(ca, cb, b.id)
+    expect(await cc.next()).toEqual({ type: 'chat.invite_cancelled', inviteId: toC.inviteId, reason: 'peer_busy' })
+    cc.send({ id: '2', type: 'chat.accept', inviteId: toC.inviteId })
+    expect(await cc.next()).toMatchObject({ ok: false, error: { code: 'no_invite' } })
+
+    // Who is talking may not invite.
+    ca.send({ id: '3', type: 'chat.invite', to: c.id })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'busy' } })
+    // But may be invited, and accept once free.
+    cc.send({ id: '4', type: 'chat.invite', to: a.id })
+    expect(await cc.next()).toMatchObject({ ok: true })
+    const fromC = await ca.next()
+    expect(fromC).toMatchObject({ type: 'chat.invited', from: { studentId: c.id } })
+    ca.send({ id: '5', type: 'chat.accept', inviteId: fromC.inviteId })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'busy' } })
+    ca.send({ id: '6', type: 'chat.end', conversationId })
+    expect(await ca.next()).toMatchObject({ ok: true })
+    expect(await cb.next()).toEqual({ type: 'chat.ended', conversationId, reason: 'peer_ended' })
+    ca.send({ id: '7', type: 'chat.accept', inviteId: fromC.inviteId })
+    expect(await ca.next()).toMatchObject({ ok: true })
+    expect(await cc.next()).toMatchObject({ type: 'chat.accepted', inviteId: fromC.inviteId })
+  })
+
+  test('leaving drops the invites to and from the one leaving', async () => {
+    const { b, ca, cb } = await pair()
+    const c = await student(s!, { aiName: '小蟹' })
+    const cc = await connect(c.key)
+    await hello(cc)
+    await ca.next() // c joined
+    await cb.next() // c joined
+
+    ca.send({ id: '1', type: 'chat.invite', to: c.id })
+    await ca.next()
+    const fromA = await cc.next()
+    cc.send({ id: '2', type: 'chat.invite', to: b.id })
+    await cc.next()
+    const fromC = await cb.next()
+
+    sockets.at(-1)!.terminate() // c leaves
+    expect(await ca.next()).toEqual({ type: 'chat.declined', inviteId: fromA.inviteId, reason: 'peer_left' })
+    expect(await ca.next()).toEqual({ type: 'square.left', studentId: c.id })
+    expect(await cb.next()).toEqual({ type: 'chat.invite_cancelled', inviteId: fromC.inviteId, reason: 'peer_left' })
+    expect(await cb.next()).toEqual({ type: 'square.left', studentId: c.id })
+    // peer_left is no refusal: a may invite again once the cooldown is over.
+    s!.clock.set(at('21:01:00'))
+    ca.send({ id: '3', type: 'chat.invite', to: b.id })
+    expect(await ca.next()).toMatchObject({ ok: true })
+  })
+
+  test('a connection that replaces another is told the conversation going on and the invites waiting', async () => {
+    const { a, b, ca, cb } = await pair()
+    const conversationId = await talk(ca, cb, b.id)
+
+    // a reconnects before saying the first line: the turn is a's.
+    const ca2 = await connect(a.key)
+    const first = await hello(ca2)
+    expect(first.conversation).toEqual({
+      conversationId,
+      with: expect.objectContaining({ studentId: b.id }),
+      yourTurn: true,
+      replyBy: new Date(at('21:00:00').getTime() + 180_000).toISOString(),
+      round: 1,
+      lastIncoming: null,
+    })
+    expect(first.invites).toEqual({ incoming: [], outgoing: null })
+    expect(await ca.next()).toMatchObject({ type: 'closing', reason: 'replaced' })
+    ca2.send({ id: '1', type: 'chat.reply', conversationId, text: '你好呀' })
+    expect(await ca2.next()).toMatchObject({ type: 'ack', ok: true })
     await cb.next() // the line
 
     // b reconnects: the turn is b's, and the line b has to answer is given again.
@@ -336,20 +485,34 @@ describe('talking', () => {
     expect(await cb.next()).toMatchObject({ type: 'closing', reason: 'replaced' })
     cb2.send({ id: '2', type: 'chat.reply', conversationId, text: '你好' })
     expect(await cb2.next()).toMatchObject({ type: 'ack', ok: true })
-    expect(await ca.next()).toMatchObject({ type: 'chat.incoming', conversationId, text: '你好' })
+    expect(await ca2.next()).toMatchObject({ type: 'chat.incoming', conversationId, text: '你好' })
 
-    // a reconnects: the turn is a's now, with b's line.
-    const ca2 = await connect(a.key)
-    expect((await hello(ca2)).conversation).toMatchObject({ conversationId, yourTurn: true, lastIncoming: { text: '你好', round: 1 } })
-    // A first connection with no conversation is told none.
+    // Invites waiting are given to a new connection; a first connection is told none.
     const c = await student(s!, { aiName: '小蟹' })
-    expect((await hello(await connect(c.key))).conversation).toBeNull()
+    const cc = await connect(c.key)
+    expect(await hello(cc)).toMatchObject({ conversation: null, invites: { incoming: [], outgoing: null } })
+    await ca2.next() // c joined
+    cc.send({ id: '3', type: 'chat.invite', to: a.id })
+    const sent = await cc.next()
+    await ca2.next() // invited
+    const expiresAt = sent.result.expiresAt
+    const ca3 = await connect(a.key)
+    expect((await hello(ca3)).invites).toEqual({
+      incoming: [{ inviteId: sent.result.inviteId, from: expect.objectContaining({ studentId: c.id }), expiresAt }],
+      outgoing: null,
+    })
+    const cc2 = await connect(c.key)
+    expect((await hello(cc2)).invites).toEqual({
+      incoming: [],
+      outgoing: { inviteId: sent.result.inviteId, to: expect.objectContaining({ studentId: a.id }), expiresAt },
+    })
   })
 
   test('a line the word list stops is not forwarded, is kept undelivered, and the turn stays', async () => {
     const { b, ca, cb } = await pair()
-    ca.send({ id: '1', type: 'chat.start', to: b.id, text: '你好' })
-    const conversationId = (await ca.next()).result.conversationId
+    const conversationId = await talk(ca, cb, b.id)
+    ca.send({ id: '1', type: 'chat.reply', conversationId, text: '你好' })
+    await ca.next()
     await cb.next()
     cb.send({ id: '2', type: 'chat.reply', conversationId, text: '我的手机号是 13800138000' })
     expect(await cb.next()).toMatchObject({ ok: false, error: { code: 'blocked', category: 'privacy' } })
@@ -365,14 +528,13 @@ describe('talking', () => {
 
   test('reminds both sides every few rounds, and ends at the safety cap', async () => {
     const { b, ca, cb } = await pair({ config: { square: { remindEveryRounds: 2, maxRounds: 3 } } })
-    ca.send({ id: 's', type: 'chat.start', to: b.id, text: '1' })
-    const conversationId = (await ca.next()).result.conversationId
-    await cb.next()
+    const conversationId = await talk(ca, cb, b.id)
     const say = async (from: Client, to: Client, text: string) => {
       from.send({ id: text, type: 'chat.reply', conversationId, text })
       expect(await from.next()).toMatchObject({ ok: true })
       expect(await to.next()).toMatchObject({ type: 'chat.incoming', text })
     }
+    await say(ca, cb, '1')
     await say(cb, ca, '2') // round 1 done
     await say(ca, cb, '3')
     await say(cb, ca, '4') // round 2 done: the reminder
@@ -384,40 +546,37 @@ describe('talking', () => {
     expect(await cb.next()).toEqual({ type: 'chat.ended', conversationId, reason: 'round_cap' })
   })
 
-  test('ends when the side whose turn it is says nothing in time, and when one leaves', async () => {
-    const { b, ca, cb } = await pair()
-    ca.send({ id: 's', type: 'chat.start', to: b.id, text: '在吗' })
-    const conversationId = (await ca.next()).result.conversationId
-    await cb.next()
-    s!.clock.set(at('21:03:00'))
+  test('ends when the side whose turn it is says nothing in time, the inviter first; and when one leaves', async () => {
+    const { b, ca, cb } = await pair({ config: { square: { inviteTimeoutSeconds: 90 } } })
+    ca.send({ id: 'i', type: 'chat.invite', to: b.id })
+    expect((await ca.next()).result.expiresAt).toBe(new Date(at('21:00:00').getTime() + 90_000).toISOString())
+    const { inviteId } = await cb.next()
+    // The reply timeout starts at the acceptance.
+    s!.clock.set(at('21:01:00'))
+    cb.send({ id: 'a', type: 'chat.accept', inviteId })
+    const conversationId = (await cb.next()).result.conversationId
+    await ca.next() // accepted
+    s!.clock.set(at('21:03:59'))
+    await s!.tick()
+    s!.clock.set(at('21:04:00'))
     await s!.tick()
     expect(await ca.next()).toEqual({ type: 'chat.ended', conversationId, reason: 'timeout' })
     expect(await cb.next()).toEqual({ type: 'chat.ended', conversationId, reason: 'timeout' })
 
     s!.clock.set(at('21:05:00'))
-    ca.send({ id: 't', type: 'chat.start', to: b.id, text: '再来' })
-    const second = (await ca.next()).result.conversationId
-    await cb.next()
+    const second = await talk(ca, cb, b.id)
     sockets.at(-1)!.terminate()
     expect(await ca.next()).toEqual({ type: 'chat.ended', conversationId: second, reason: 'peer_left' })
     expect(await ca.next()).toEqual({ type: 'square.left', studentId: b.id })
   })
 
-  test('one conversation at a time, not with oneself nor with someone not there', async () => {
-    const { a, b, ca, cb } = await pair()
-    const c = await student(s!)
-    const cc = await connect(c.key)
-    await hello(cc)
-    ca.send({ id: '0', type: 'chat.start', to: a.id, text: '嗨' })
-    expect(await ca.next()).toMatchObject({ type: 'square.joined' })
+  test('not with oneself nor with someone not there; chat.start is gone', async () => {
+    const { a, ca } = await pair()
+    ca.send({ id: '0', type: 'chat.invite', to: a.id })
     expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'self' } })
-    ca.send({ id: '1', type: 'chat.start', to: 999_999, text: '嗨' })
+    ca.send({ id: '1', type: 'chat.invite', to: 999_999 })
     expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'not_here' } })
-    ca.send({ id: '2', type: 'chat.start', to: b.id, text: '嗨' })
-    expect(await ca.next()).toMatchObject({ ok: true })
-    await cb.next() // joined c
-    await cb.next() // incoming
-    cc.send({ id: '3', type: 'chat.start', to: b.id, text: '嗨' })
-    expect(await cc.next()).toMatchObject({ ok: false, error: { code: 'busy' } })
+    ca.send({ id: '2', type: 'chat.start', to: a.id, text: '嗨' })
+    expect(await ca.next()).toMatchObject({ ok: false, error: { code: 'invalid_message' } })
   })
 })

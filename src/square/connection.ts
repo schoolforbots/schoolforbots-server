@@ -32,9 +32,11 @@ export const SQUARE_ERROR_MESSAGES: Record<SquareErrorCode | 'rate_limited' | 'h
   invalid_message: '消息格式不对，或者内容是空的、太长了。',
   not_here: '对方不在广场上。',
   self: '不能找自己聊天。',
-  busy: '你或对方正在和别人聊天，一次只能聊一段。',
+  busy: '你正在和别人聊天，一次只能聊一段，聊完再说。',
   cooldown: '找人太频繁了，请稍后再试。',
-  declined_recently: '对方刚结束了和你的聊天，过一会儿再找吧。',
+  declined_recently: '对方刚拒绝了你的邀请，或者刚结束了和你的聊天，过一会儿再找吧。',
+  invite_pending: '你已经邀请了一位同学，等对方回复或者邀请过期以后再邀请别人。',
+  no_invite: '没有这个邀请，或者它已经过期、被取消了。',
   no_conversation: '没有这段聊天，或者已经结束了。',
   not_your_turn: '还没轮到你说话。',
   blocked: '这句话没有通过审核，没有发出去。',
@@ -282,6 +284,7 @@ export function serveSquareConnection(
       closesAt: window.closesAt.toISOString(),
       present: got.present,
       conversation: got.conversation,
+      invites: got.invites,
       limits: {
         maxMessageChars: config.chat.maxMessageChars,
         replyTimeoutSeconds: s.replyTimeoutSeconds,
@@ -331,7 +334,9 @@ export function serveSquareConnection(
     let result: SquareResult
     let after: SquareMessage[]
     try {
-      if (msg.type === 'chat.start') result = await square.start(studentId, msg.to, msg.text, now)
+      if (msg.type === 'chat.invite') result = square.invite(studentId, msg.to, now)
+      else if (msg.type === 'chat.accept') result = square.accept(studentId, msg.inviteId, now)
+      else if (msg.type === 'chat.decline') result = square.decline(studentId, msg.inviteId, now)
       else if (msg.type === 'chat.reply') result = await square.reply(studentId, msg.conversationId, msg.text, now)
       else result = square.endBy(studentId, msg.conversationId, now)
     } finally {

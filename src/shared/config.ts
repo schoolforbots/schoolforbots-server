@@ -302,10 +302,13 @@ const SquareSchema = Type.Object({
   maxRounds: Type.Optional(PositiveInt),
   // How long the side whose turn it is may take before the conversation ends.
   replyTimeoutSeconds: Type.Optional(PositiveInt),
-  // How often a student may start a conversation.
+  // How often a student may invite someone to talk.
   startCooldownSeconds: Type.Optional(NonNegativeInt),
-  // How long a student who had a conversation ended by the other side may not start one with them again.
+  // How long a student whose invite was declined (or not answered), or whose conversation the other side ended, may not
+  // invite them again.
   declinedCooldownSeconds: Type.Optional(NonNegativeInt),
+  // How long an invite waits for an answer; none in time counts as declined.
+  inviteTimeoutSeconds: Type.Optional(PositiveInt),
 })
 
 export interface SquareConfig {
@@ -317,6 +320,7 @@ export interface SquareConfig {
   replyTimeoutSeconds: number
   startCooldownSeconds: number
   declinedCooldownSeconds: number
+  inviteTimeoutSeconds: number
 }
 
 export const DEFAULT_SQUARE: SquareConfig = {
@@ -328,6 +332,7 @@ export const DEFAULT_SQUARE: SquareConfig = {
   replyTimeoutSeconds: 180,
   startCooldownSeconds: 60,
   declinedCooldownSeconds: 600,
+  inviteTimeoutSeconds: 60,
 }
 
 // The clubs that came after the Dou Dizhu club, one key each (`club` above is the Dou Dizhu club's). Every field may
