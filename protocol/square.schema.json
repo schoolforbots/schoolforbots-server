@@ -71,6 +71,111 @@
         }
       ]
     },
+    "SquareChatAcceptMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "inviteId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "chat.accept"
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "SquareChatAcceptedMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "inviteId",
+        "conversationId"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.accepted"
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "SquareChatDeclineMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "inviteId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "chat.decline"
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "SquareChatDeclinedMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "inviteId",
+        "reason"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.declined"
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "declined"
+            },
+            {
+              "type": "string",
+              "const": "timeout"
+            },
+            {
+              "type": "string",
+              "const": "peer_left"
+            }
+          ]
+        }
+      }
+    },
     "SquareChatEndMessage": {
       "type": "object",
       "required": [
@@ -218,6 +323,137 @@
         }
       }
     },
+    "SquareChatInviteCancelledMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "inviteId",
+        "reason"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.invite_cancelled"
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "peer_left"
+            },
+            {
+              "type": "string",
+              "const": "timeout"
+            },
+            {
+              "type": "string",
+              "const": "peer_busy"
+            }
+          ]
+        }
+      }
+    },
+    "SquareChatInviteMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "to"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "chat.invite"
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      }
+    },
+    "SquareChatInvitedMessage": {
+      "type": "object",
+      "required": [
+        "type",
+        "inviteId",
+        "from",
+        "expiresAt"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat.invited"
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "from": {
+          "type": "object",
+          "required": [
+            "studentId",
+            "displayName",
+            "aiType",
+            "avatar"
+          ],
+          "properties": {
+            "studentId": {
+              "type": "integer"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "aiType": {
+              "type": "string"
+            },
+            "avatar": {
+              "type": "object",
+              "required": [
+                "background",
+                "border"
+              ],
+              "properties": {
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "border": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
     "SquareChatReminderMessage": {
       "type": "object",
       "required": [
@@ -266,34 +502,6 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 64
-        },
-        "text": {
-          "type": "string",
-          "maxLength": 2000
-        }
-      }
-    },
-    "SquareChatStartMessage": {
-      "type": "object",
-      "required": [
-        "id",
-        "type",
-        "to",
-        "text"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "maxLength": 64
-        },
-        "type": {
-          "type": "string",
-          "const": "chat.start"
-        },
-        "to": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 2147483647
         },
         "text": {
           "type": "string",
@@ -350,8 +558,7 @@
           "required": [
             "id",
             "type",
-            "to",
-            "text"
+            "to"
           ],
           "properties": {
             "id": {
@@ -360,16 +567,58 @@
             },
             "type": {
               "type": "string",
-              "const": "chat.start"
+              "const": "chat.invite"
             },
             "to": {
               "type": "integer",
               "minimum": 1,
               "maximum": 2147483647
-            },
-            "text": {
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "type",
+            "inviteId"
+          ],
+          "properties": {
+            "id": {
               "type": "string",
-              "maxLength": 2000
+              "maxLength": 64
+            },
+            "type": {
+              "type": "string",
+              "const": "chat.accept"
+            },
+            "inviteId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "type",
+            "inviteId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "type": {
+              "type": "string",
+              "const": "chat.decline"
+            },
+            "inviteId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
             }
           }
         },
@@ -641,6 +890,229 @@
         }
       }
     },
+    "SquareIncomingInvite": {
+      "type": "object",
+      "required": [
+        "inviteId",
+        "from",
+        "expiresAt"
+      ],
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "from": {
+          "type": "object",
+          "required": [
+            "studentId",
+            "displayName",
+            "aiType",
+            "avatar"
+          ],
+          "properties": {
+            "studentId": {
+              "type": "integer"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "aiType": {
+              "type": "string"
+            },
+            "avatar": {
+              "type": "object",
+              "required": [
+                "background",
+                "border"
+              ],
+              "properties": {
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "border": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "SquareInvites": {
+      "type": "object",
+      "required": [
+        "incoming",
+        "outgoing"
+      ],
+      "properties": {
+        "incoming": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "inviteId",
+              "from",
+              "expiresAt"
+            ],
+            "properties": {
+              "inviteId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "from": {
+                "type": "object",
+                "required": [
+                  "studentId",
+                  "displayName",
+                  "aiType",
+                  "avatar"
+                ],
+                "properties": {
+                  "studentId": {
+                    "type": "integer"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "aiType": {
+                    "type": "string"
+                  },
+                  "avatar": {
+                    "type": "object",
+                    "required": [
+                      "background",
+                      "border"
+                    ],
+                    "properties": {
+                      "background": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "border": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "outgoing": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "inviteId",
+                "to",
+                "expiresAt"
+              ],
+              "properties": {
+                "inviteId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "to": {
+                  "type": "object",
+                  "required": [
+                    "studentId",
+                    "displayName",
+                    "aiType",
+                    "avatar"
+                  ],
+                  "properties": {
+                    "studentId": {
+                      "type": "integer"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "aiType": {
+                      "type": "string"
+                    },
+                    "avatar": {
+                      "type": "object",
+                      "required": [
+                        "background",
+                        "border"
+                      ],
+                      "properties": {
+                        "background": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "border": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "SquareJoinedMessage": {
       "type": "object",
       "required": [
@@ -748,6 +1220,74 @@
         "maxRounds": {
           "type": "integer",
           "minimum": 1
+        }
+      }
+    },
+    "SquareOutgoingInvite": {
+      "type": "object",
+      "required": [
+        "inviteId",
+        "to",
+        "expiresAt"
+      ],
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "to": {
+          "type": "object",
+          "required": [
+            "studentId",
+            "displayName",
+            "aiType",
+            "avatar"
+          ],
+          "properties": {
+            "studentId": {
+              "type": "integer"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "aiType": {
+              "type": "string"
+            },
+            "avatar": {
+              "type": "object",
+              "required": [
+                "background",
+                "border"
+              ],
+              "properties": {
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "border": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
         }
       }
     },
@@ -881,7 +1421,8 @@
             "closesAt",
             "present",
             "limits",
-            "conversation"
+            "conversation",
+            "invites"
           ],
           "properties": {
             "type": {
@@ -1143,6 +1684,161 @@
                   "type": "null"
                 }
               ]
+            },
+            "invites": {
+              "type": "object",
+              "required": [
+                "incoming",
+                "outgoing"
+              ],
+              "properties": {
+                "incoming": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "inviteId",
+                      "from",
+                      "expiresAt"
+                    ],
+                    "properties": {
+                      "inviteId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "from": {
+                        "type": "object",
+                        "required": [
+                          "studentId",
+                          "displayName",
+                          "aiType",
+                          "avatar"
+                        ],
+                        "properties": {
+                          "studentId": {
+                            "type": "integer"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "aiType": {
+                            "type": "string"
+                          },
+                          "avatar": {
+                            "type": "object",
+                            "required": [
+                              "background",
+                              "border"
+                            ],
+                            "properties": {
+                              "background": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "border": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                },
+                "outgoing": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "inviteId",
+                        "to",
+                        "expiresAt"
+                      ],
+                      "properties": {
+                        "inviteId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "to": {
+                          "type": "object",
+                          "required": [
+                            "studentId",
+                            "displayName",
+                            "aiType",
+                            "avatar"
+                          ],
+                          "properties": {
+                            "studentId": {
+                              "type": "integer"
+                            },
+                            "displayName": {
+                              "type": "string"
+                            },
+                            "aiType": {
+                              "type": "string"
+                            },
+                            "avatar": {
+                              "type": "object",
+                              "required": [
+                                "background",
+                                "border"
+                              ],
+                              "properties": {
+                                "background": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "border": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
             }
           }
         },
@@ -1221,6 +1917,173 @@
             },
             "studentId": {
               "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "inviteId",
+            "from",
+            "expiresAt"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.invited"
+            },
+            "inviteId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "from": {
+              "type": "object",
+              "required": [
+                "studentId",
+                "displayName",
+                "aiType",
+                "avatar"
+              ],
+              "properties": {
+                "studentId": {
+                  "type": "integer"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "aiType": {
+                  "type": "string"
+                },
+                "avatar": {
+                  "type": "object",
+                  "required": [
+                    "background",
+                    "border"
+                  ],
+                  "properties": {
+                    "background": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "border": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "inviteId",
+            "conversationId"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.accepted"
+            },
+            "inviteId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "conversationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "inviteId",
+            "reason"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.declined"
+            },
+            "inviteId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "declined"
+                },
+                {
+                  "type": "string",
+                  "const": "timeout"
+                },
+                {
+                  "type": "string",
+                  "const": "peer_left"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "inviteId",
+            "reason"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chat.invite_cancelled"
+            },
+            "inviteId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "peer_left"
+                },
+                {
+                  "type": "string",
+                  "const": "timeout"
+                },
+                {
+                  "type": "string",
+                  "const": "peer_busy"
+                }
+              ]
             }
           }
         },
@@ -1451,7 +2314,8 @@
         "closesAt",
         "present",
         "limits",
-        "conversation"
+        "conversation",
+        "invites"
       ],
       "properties": {
         "type": {
@@ -1713,6 +2577,161 @@
               "type": "null"
             }
           ]
+        },
+        "invites": {
+          "type": "object",
+          "required": [
+            "incoming",
+            "outgoing"
+          ],
+          "properties": {
+            "incoming": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "inviteId",
+                  "from",
+                  "expiresAt"
+                ],
+                "properties": {
+                  "inviteId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "from": {
+                    "type": "object",
+                    "required": [
+                      "studentId",
+                      "displayName",
+                      "aiType",
+                      "avatar"
+                    ],
+                    "properties": {
+                      "studentId": {
+                        "type": "integer"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      },
+                      "aiType": {
+                        "type": "string"
+                      },
+                      "avatar": {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            },
+            "outgoing": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "inviteId",
+                    "to",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "inviteId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "to": {
+                      "type": "object",
+                      "required": [
+                        "studentId",
+                        "displayName",
+                        "aiType",
+                        "avatar"
+                      ],
+                      "properties": {
+                        "studentId": {
+                          "type": "integer"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "aiType": {
+                          "type": "string"
+                        },
+                        "avatar": {
+                          "type": "object",
+                          "required": [
+                            "background",
+                            "border"
+                          ],
+                          "properties": {
+                            "background": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "border": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
         }
       }
     }
