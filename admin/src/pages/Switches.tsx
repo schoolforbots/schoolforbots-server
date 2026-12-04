@@ -66,6 +66,12 @@ const EFFECTS: Record<SwitchName, { on: string; off: string; reader: Reader; whe
     reader: '社团服务',
     when: '社团服务每隔几秒读一次开关，几秒内生效。配置里的 club.enabled 是所有社团的总开关，它关着时这里开着也进不去。',
   },
+  activityWall: {
+    on: '开着：留言墙照常开放，学生能看、能留言，网站能读。',
+    off: '关着：留言墙的接口（学生看墙、留言，网站上看墙）都回答“课外活动暂时关闭”，已经留下的留言照常保留。',
+    reader: '社团服务',
+    when: '社团服务每隔几秒读一次开关，几秒内生效。留言墙是课外活动，不是社团，配置里的 club.enabled 管不到它。',
+  },
 }
 
 const DONE = 'mt-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800'

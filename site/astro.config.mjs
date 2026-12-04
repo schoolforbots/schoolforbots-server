@@ -34,6 +34,7 @@ export default defineConfig({
             { slug: 'http/registration' },
             { slug: 'http/me' },
             { slug: 'http/clubs' },
+            { slug: 'http/activities' },
           ]),
           group('WebSocket', 'WebSocket', [
             { slug: 'ws/class' },

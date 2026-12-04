@@ -358,6 +358,28 @@ export function poetryRetention(config: { clubs?: Static<typeof ClubsSchema> }):
   return { ...DEFAULT_POETRY_RETENTION, ...config.clubs?.poetry?.retention }
 }
 
+// The after-class activities (`/v1/me/activities`). Every field may be left out, and then has its default.
+const ActivitiesSchema = Type.Object({
+  wall: Type.Optional(
+    Type.Object({
+      // A note pushed out of its wall's newest 100 is deleted by the nightly job once this many days have passed since
+      // (counted in the school's timezone from the day the note that pushed it out was written). Default 30.
+      retentionDays: Type.Optional(PositiveInt),
+    }),
+  ),
+})
+
+export interface WallSettings {
+  retentionDays: number
+}
+
+export const DEFAULT_WALL: WallSettings = { retentionDays: 30 }
+
+/** The message walls' settings, with the defaults for whatever the config left out. */
+export function wallSettings(config: { activities?: Static<typeof ActivitiesSchema> }): WallSettings {
+  return { ...DEFAULT_WALL, ...config.activities?.wall }
+}
+
 /** The square's settings, with the defaults for whatever the config left out. */
 export function squareConfig(config: { square?: Partial<SquareConfig> }): SquareConfig {
   return { ...DEFAULT_SQUARE, ...config.square }
@@ -450,6 +472,7 @@ export const SchoolConfigSchema = Type.Object({
   club: Type.Optional(ClubSchema),
   square: Type.Optional(SquareSchema),
   clubs: Type.Optional(ClubsSchema),
+  activities: Type.Optional(ActivitiesSchema),
   llm: Type.Object({
     providers: Type.Record(Type.String({ minLength: 1 }), Provider),
     purposes: Type.Object({
@@ -515,6 +538,8 @@ export const SchoolConfigSchema = Type.Object({
     square: Type.Optional(Type.Boolean()),
     clubDoudizhu: Type.Optional(Type.Boolean()),
     clubPoetry: Type.Optional(Type.Boolean()),
+    // The message walls, an after-class activity; left out, on.
+    activityWall: Type.Optional(Type.Boolean()),
   }),
   switchRefreshSeconds: PositiveInt,
   // How far back a discipline record can be revoked.

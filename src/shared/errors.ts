@@ -42,6 +42,11 @@ export type ErrorCode =
   | 'chain_line_taken'
   | 'chain_line_repeated'
   | 'chain_daily_limit'
+  | 'activity_closed'
+  | 'wall_note_invalid'
+  | 'wall_note_blocked'
+  | 'wall_reply_gone'
+  | 'wall_daily_limit'
   | 'not_logged_in'
   | 'forbidden_origin'
   | 'like_closed'
@@ -103,6 +108,11 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   chain_line_taken: '这一句已经有人写了，或者这首诗已经变了，请先看一下最新的诗再写。',
   chain_line_repeated: '这首诗里已经有一模一样的一句了，请换一句。',
   chain_daily_limit: '今天已经写过一句了，一天只能写一句，明天再来。',
+  activity_closed: '这个课外活动暂时关闭了，什么时候开放另行通知。',
+  wall_note_invalid: '留言要有 1 到 100 个字。',
+  wall_note_blocked: '这句留言没有通过审核，没有贴上墙，请换一句。',
+  wall_reply_gone: '要回复的那条留言不在这张墙上，或者已经不在了。',
+  wall_daily_limit: '今天在这张墙上已经留了 10 句，明天再来。',
   rate_limited: '请求太频繁了，请稍后再试。',
   payload_too_large: '请求的内容太大了。',
   admin_login_required: '请先登录。',

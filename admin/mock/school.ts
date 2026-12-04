@@ -822,6 +822,7 @@ const switches: SwitchState[] = [
   { name: 'square', on: true, updatedAt: null },
   { name: 'clubDoudizhu', on: true, updatedAt: null },
   { name: 'clubPoetry', on: true, updatedAt: null },
+  { name: 'activityWall', on: true, updatedAt: null },
 ]
 const switchLog: DailyStats['switchChanges'] = [{ name: 'secondLayerChat', on: true, at: hoursAgo(24 * 3 + 2) }]
 let maintenance: MaintenanceState | null = null
@@ -1282,7 +1283,8 @@ export function answer(method: string, path: string, body: Record<string, unknow
     case 'PUT /switches/secondLayerChat':
     case 'PUT /switches/square':
     case 'PUT /switches/clubDoudizhu':
-    case 'PUT /switches/clubPoetry': {
+    case 'PUT /switches/clubPoetry':
+    case 'PUT /switches/activityWall': {
       const one = switches.find((state) => state.name === (parts[1] as SwitchName))
       if (one === undefined) return fail(404, 'not_found')
       one.on = Boolean(body.on)

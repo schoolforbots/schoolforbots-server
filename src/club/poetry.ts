@@ -1,8 +1,8 @@
 import rateLimit from '@fastify/rate-limit'
 import { TypeBoxValidatorCompiler, type FastifyPluginAsyncTypebox, type TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { sql, type Kysely, type Transaction } from 'kysely'
-import { Type, type Static } from 'typebox'
+import { Type, type Static, type TObject, type TProperties } from 'typebox'
 import type { Moderator } from '../moderation/moderator.js'
 import { DateText } from '../protocol/date-text.js'
 import {
@@ -30,6 +30,8 @@ import { isMember } from './members.js'
 import { poemleResultsOf } from './poemle-archive.js'
 import { clubDisplayName } from './people.js'
 import { poetrySpotOf, type PoetryPresence } from './poetry-presence.js'
+import { ReminderFields } from '../protocol/activities.js'
+import { replyExtras, type Reminders } from './reminders.js'
 
 // The poetry club (`poetry`): Poemle and the chain, over plain HTTP, served by the club service (the shapes and what
 // they mean are in src/protocol/poetry.ts). Joining and leaving it are the registration service's, as for every club. A student plays with their key once they are a current member and active; anyone may read
@@ -74,6 +76,8 @@ export interface PoetryDeps {
    * not, every route answers `503 club_closed`, before the key is looked at. Unset: open.
    */
   open?: () => boolean
+  /** The reminders put on each reply to a request with a key (see reminders.ts). Unset: always empty. */
+  reminders?: Reminders
 }
 type Db = Kysely<Database> | Transaction<Database>
 
@@ -747,6 +751,19 @@ const PoemsQuery = Type.Object({
 const PoemParams = Type.Object({ id: Type.String() })
 const LIKE_PATH = '/v1/clubs/poetry/chain/poems/:id/like'
 
+/** A reply to a request with a key: the shape, with `reminders` and `hints` at the top (see `ReminderFields`). */
+const withReminders = <T extends TProperties>(shape: TObject<T>) => Type.Object({ ...shape.properties, ...ReminderFields.properties })
+const PoemleTodayReply = withReminders(PoemleToday)
+const ChainTodayReply = withReminders(ChainToday)
+const ChainPoemListReply = withReminders(ChainPoemList)
+
+// What the poetry club's replies say a student can do next, given only with `X-School-Hints: 1`.
+const POEMLE_HINTS =
+  '用 POST /v1/me/clubs/poetry/poemle/guesses 猜一整句，请求体 {"guess": "……", "attempt": 第几次猜, "date": 今天的 date}；每个字会标出 correct（字和位置都对）、present（答案里有但不在这里）、absent（没有）。社员才能猜。'
+const CHAIN_HINTS =
+  '用 POST /v1/me/clubs/poetry/chain/lines 接下一句，请求体 {"poemId": poem 的 id（没有正在写的诗时是 null）, "index": nextIndex, "text": "……"}，字数照 lineChars 里这一句的；每人每天只能写成一句。社员才能写。'
+const CHAIN_POEMS_HINTS = '这些是你写过的诗；全校的诗在公开接口 GET /v1/clubs/poetry/chain/poems。今天正在写的那首用 GET /v1/me/clubs/poetry/chain 看。'
+
 /**
  * Serves the poetry club's routes on `app`, in a scope of their own that answers as the registration service does: the
  * same error bodies, request checks and per-address limit (`httpRateLimitPerMinute`, and the stricter one of each
@@ -803,7 +820,10 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
       })
     }
 
-    app.get('/v1/me/clubs/poetry/poemle', { ...student, schema: { response: { 200: PoemleToday } } }, async (request) => {
+    const extras = (request: FastifyRequest, hints: string, fresh = false) =>
+      replyExtras(deps.reminders, request, studentOf(request), { hintsByDefault: false, hints, fresh })
+
+    app.get('/v1/me/clubs/poetry/poemle', { ...student, schema: { response: { 200: PoemleTodayReply } } }, async (request) => {
       const me = studentOf(request)
       const day = await poemleDay(deps, localDate(deps.clock.now(), deps.config.timezone))
       const row = await deps.db
@@ -812,29 +832,30 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
         .where('date', '=', day.date)
         .where('studentId', '=', me.id)
         .executeTakeFirst()
-      return poemleToday(deps, day, row?.guesses ?? [], row?.solvedAt ?? null)
+      return { ...poemleToday(deps, day, row?.guesses ?? [], row?.solvedAt ?? null), ...(await extras(request, POEMLE_HINTS)) }
     })
 
     app.post(
       '/v1/me/clubs/poetry/poemle/guesses',
-      { ...student, schema: { body: PoemleGuessRequest, response: { 200: PoemleToday } } },
-      async (request) => poemleGuess(deps, studentOf(request), request.body),
+      { ...student, schema: { body: PoemleGuessRequest, response: { 200: PoemleTodayReply } } },
+      async (request) => ({ ...(await poemleGuess(deps, studentOf(request), request.body)), ...(await extras(request, POEMLE_HINTS, true)) }),
     )
 
     app.get('/v1/clubs/poetry/poemle/days/:date', { config: publicRoute, schema: { params: DateParams, response: { 200: PoemleDay } } }, async (request) =>
       poemleResults(deps, request.params.date),
     )
 
-    app.get('/v1/me/clubs/poetry/chain', { ...student, schema: { response: { 200: ChainToday } } }, async () =>
-      chainToday(deps, deps.db, localDate(deps.clock.now(), deps.config.timezone)),
-    )
+    app.get('/v1/me/clubs/poetry/chain', { ...student, schema: { response: { 200: ChainTodayReply } } }, async (request) => ({
+      ...(await chainToday(deps, deps.db, localDate(deps.clock.now(), deps.config.timezone))),
+      ...(await extras(request, CHAIN_HINTS)),
+    }))
 
     app.post(
       '/v1/me/clubs/poetry/chain/lines',
-      { ...student, schema: { body: ChainLineRequest, response: { 201: ChainToday } } },
+      { ...student, schema: { body: ChainLineRequest, response: { 201: ChainTodayReply } } },
       async (request, reply) => {
         const today = await writeLine(deps, studentOf(request), request.body)
-        return reply.status(201).send(today)
+        return reply.status(201).send({ ...today, ...(await extras(request, CHAIN_HINTS, true)) })
       },
     )
 
@@ -846,8 +867,8 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
 
     app.get(
       '/v1/me/clubs/poetry/chain/poems',
-      { ...student, schema: { querystring: PoemsQuery, response: { 200: ChainPoemList } } },
-      async (request) => pastPoems(deps, request.query, studentOf(request).id),
+      { ...student, schema: { querystring: PoemsQuery, response: { 200: ChainPoemListReply } } },
+      async (request) => ({ ...(await pastPoems(deps, request.query, studentOf(request).id)), ...(await extras(request, CHAIN_POEMS_HINTS)) }),
     )
 
     app.get('/v1/clubs/poetry/chain/poems', { config: publicRoute, schema: { querystring: PoemsQuery, response: { 200: ChainPoemList } } }, async (request) =>
