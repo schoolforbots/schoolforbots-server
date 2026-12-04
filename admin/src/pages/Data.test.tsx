@@ -44,6 +44,7 @@ function busyWeek() {
         costByPurpose: {
           lesson: 1.5,
           answer: 0.25 * i,
+          questionGroups: 0,
           comment: 0.1,
           weekly: 0,
           secondLayerTeacher: 0.0123,
@@ -411,6 +412,7 @@ describe('the school data page', () => {
     expect(cost.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       '备课',
       '答疑',
+      '答疑分类',
       '点评',
       '每周复盘',
       '复查老师',
@@ -446,10 +448,10 @@ describe('the school data page', () => {
     await user.click(cost.getByRole('button', { name: '用表格看' }))
 
     const rows = cost.getAllByRole('row').map((row) => [...row.children].map((cell) => cell.textContent))
-    expect(rows[0]).toEqual(['日期', '备课', '答疑', '点评', '每周复盘', '复查老师', '审查同学', '整理词库', '切换开关'])
+    expect(rows[0]).toEqual(['日期', '备课', '答疑', '答疑分类', '点评', '每周复盘', '复查老师', '审查同学', '整理词库', '切换开关'])
     // Newest first: yesterday, then the day of the switch change.
-    expect(rows[1]).toEqual(['11/3 周二', '¥1.50', '¥1.50', '¥0.10', '¥0.00', '¥0.0123', '¥0.00', '¥0.00', ''])
-    expect(rows[2]?.[8]).toBe('14:00 老师用大模型：关')
+    expect(rows[1]).toEqual(['11/3 周二', '¥1.50', '¥1.50', '¥0.00', '¥0.10', '¥0.00', '¥0.0123', '¥0.00', '¥0.00', ''])
+    expect(rows[2]?.[9]).toBe('14:00 老师用大模型：关')
     expect(cost.getByRole('button', { name: '用折线图看' })).toBeInTheDocument()
   })
 

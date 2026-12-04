@@ -514,9 +514,22 @@ describe('writeSummaries', () => {
 
       await writeSummaries(deps(), session, { live: false })
 
+      // Written before answers went to groups: the one asker is all the askers.
       const answers = [
-        { segment: 1, askedBy: { studentId: a.id, displayName: a.name }, question: '彩虹是怎么来的？', answer: '光被水珠折开了。' },
-        { segment: 2, askedBy: { studentId: b.id, displayName: b.name }, question: '天为什么是蓝的？', answer: '因为蓝光散射得多。' },
+        {
+          segment: 1,
+          askedBy: { studentId: a.id, displayName: a.name },
+          question: '彩虹是怎么来的？',
+          answer: '光被水珠折开了。',
+          askers: [{ studentId: a.id, displayName: a.name, question: '彩虹是怎么来的？' }],
+        },
+        {
+          segment: 2,
+          askedBy: { studentId: b.id, displayName: b.name },
+          question: '天为什么是蓝的？',
+          answer: '因为蓝光散射得多。',
+          askers: [{ studentId: b.id, displayName: b.name, question: '天为什么是蓝的？' }],
+        },
       ]
       expect(await stored(session, a)).toMatchObject({
         teacherAnswers: answers,
@@ -532,6 +545,37 @@ describe('writeSummaries', () => {
       expect(await stored(session, c)).toMatchObject({ teacherAnswers: answers, myQuestions: [] })
       // Another student's unpicked question never shows in a summary.
       expect(JSON.stringify(await stored(session, b))).not.toContain('光为什么会拐弯')
+    })
+
+    test('an answer to a group carries its askers; a question is picked when its asker is among them with its words', async () => {
+      const { session, students } = await room()
+      session0 = session
+      const [a, b, c] = students as [Student, Student, Student]
+      await attend(session, students)
+      await say(session, a, null, '光为什么会拐弯？', { kind: 'question' })
+      await say(session, b, null, '光为啥会弯？', { kind: 'question' })
+      await say(session, b, null, '光会不会累？', { kind: 'question' })
+      await say(session, c, null, '彩虹是怎么来的？', { kind: 'question' })
+      const askers = [
+        { studentId: a.id, displayName: a.name, question: '光为什么会拐弯？' },
+        { studentId: b.id, displayName: b.name, question: '光为啥会弯？' },
+      ]
+      const answer = `${a.name} #…、${b.name} #…，你们都问到了这个问题。因为折射。`
+      const payload = { kind: 'qa', segment: 1, studentId: a.id, displayName: a.name, question: '光为什么会拐弯？', answer, askers }
+      await event(session, 'qa-1#2', payload)
+
+      await writeSummaries(deps(), session, { live: false })
+
+      const teacherAnswers = [{ segment: 1, askedBy: { studentId: a.id, displayName: a.name }, question: '光为什么会拐弯？', answer, askers }]
+      expect(await stored(session, a)).toMatchObject({ teacherAnswers, myQuestions: [{ question: '光为什么会拐弯？', picked: true }] })
+      expect(await stored(session, b)).toMatchObject({
+        teacherAnswers,
+        myQuestions: [
+          { question: '光为啥会弯？', picked: true },
+          { question: '光会不会累？', picked: false },
+        ],
+      })
+      expect(await stored(session, c)).toMatchObject({ myQuestions: [{ question: '彩虹是怎么来的？', picked: false }] })
     })
 
     test("a question the moderator stopped is not among the student's own", async () => {

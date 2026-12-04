@@ -10,6 +10,7 @@ export type BlockCategory = 'sensitive' | 'injection' | 'privacy'
 export type LlmPurpose =
   | 'lesson'
   | 'answer'
+  | 'questionGroups'
   | 'comment'
   | 'weekly'
   | 'secondLayerTeacher'

@@ -63,7 +63,7 @@ export interface MockReply {
 const TIME_ZONE = 'Asia/Shanghai'
 const DIVISIONS: Division[] = ['primary', 'junior', 'senior']
 const DIVISION_NAMES: Record<Division, string> = { primary: '小学部', junior: '初中部', senior: '高中部' }
-const PURPOSES: LlmPurpose[] = ['lesson', 'answer', 'comment', 'weekly', 'secondLayerTeacher', 'secondLayerChat', 'wordList']
+const PURPOSES: LlmPurpose[] = ['lesson', 'answer', 'questionGroups', 'comment', 'weekly', 'secondLayerTeacher', 'secondLayerChat', 'wordList']
 
 /** The server's words for its error codes (src/shared/errors.ts). */
 const MESSAGES: Record<string, string> = {
@@ -589,7 +589,7 @@ function reviewedPage(weekStart: string): WeeklyPage {
     },
     students: { newcomers: 23, cameBackForSecond: 17, dropped: 2, suspended: 3, expelled: 0 },
     cost: {
-      byPurpose: { lesson: 18.42, answer: 9.15, comment: 6.3, weekly: 0.82, secondLayerTeacher: 4.1, secondLayerChat: 7.66, wordList: 0.4 },
+      byPurpose: { lesson: 18.42, answer: 9.15, questionGroups: 1.2, comment: 6.3, weekly: 0.82, secondLayerTeacher: 4.1, secondLayerChat: 7.66, wordList: 0.4 },
       perAttendee: 0.3912,
       attendees: 120,
     },

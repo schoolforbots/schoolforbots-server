@@ -8,11 +8,11 @@ import {
   newBots,
   studentPerson,
   studentPersonWithClass,
-  studentTag,
   withoutClass,
 } from '../../src/club/people.js'
 import { ClubPerson, ClubPersonWithClass } from '../../src/protocol/club.js'
 import { DEFAULT_CLUB, loadSchoolConfig } from '../../src/shared/config.js'
+import { studentTag } from '../../src/shared/identity.js'
 
 const config = loadSchoolConfig('config/school.example.json')
 const xiaoyu = { id: 37, ownerName: '阿杰', aiName: '小鱼' }

@@ -9,6 +9,7 @@ import { createOpenAiCompatible } from '../../src/llm/openai-compatible.js'
 import { extractJson } from '../../src/llm/json.js'
 import { LlmContentRefused, LlmTruncated, LlmUnavailable, type LlmResponse } from '../../src/llm/provider.js'
 import { MemoryMailer } from '../../src/registration/mailer.js'
+import { purposeRoute } from '../../src/shared/config.js'
 import type { Database } from '../../src/shared/schema.js'
 import { exampleConfig } from '../helpers/app.js'
 import { createTestClock } from '../helpers/clock.js'
@@ -41,6 +42,7 @@ const config = {
       ...base.llm.purposes,
       lesson: { provider: 'a', model: 'a-1' },
       answer: { provider: 'b', model: 'b-1' },
+      questionGroups: { provider: 'b', model: 'b-1' },
       comment: { provider: 'a', model: 'a-1' },
       weekly: { provider: 'a', model: 'a-1' },
       secondLayerTeacher: { provider: 'a', model: 'a-1' },
@@ -520,6 +522,8 @@ describe('fake mode', () => {
 
   test('the other purposes give their fixed shapes', async () => {
     expect(extractJson((await run('answer')).text)).toMatchObject({ pick: 1, answer: expect.any(String) })
+    expect(extractJson((await run('answer')).text)).toMatchObject({ answers: [{ group: 1, answer: expect.any(String) }] })
+    expect(extractJson((await run('questionGroups')).text)).toEqual({ groups: [] })
     expect(extractJson((await run('weekly')).text)).toEqual({ removeRules: [], directions: [] })
     expect(extractJson((await run('wordList')).text)).toEqual({ suggestions: [] })
     const items = JSON.stringify([{ id: 4, text: 'a' }, { id: 9, text: 'b' }])
@@ -542,6 +546,14 @@ describe('buildProviders', () => {
     } catch (err) {
       expect(String(err)).not.toContain('sk-secret')
     }
+  })
+
+  test('a purpose the config leaves out goes where the purpose it falls back to goes', () => {
+    const { questionGroups: _, ...purposes } = config.llm.purposes
+    const without = { ...config, llm: { ...config.llm, purposes: { ...purposes, answer: { provider: 'a', model: 'a-1' } } } }
+    expect(purposeRoute(without, 'questionGroups')).toEqual({ provider: 'a', model: 'a-1' })
+    expect(purposeRoute(config, 'questionGroups')).toEqual({ provider: 'b', model: 'b-1' })
+    expect(Object.keys(buildProviders(without, { KEY_A: 'sk-a' }))).toEqual(['a'])
   })
 
   test('skips a provider no purpose uses', () => {

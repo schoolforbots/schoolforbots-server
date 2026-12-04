@@ -1,7 +1,7 @@
 // What the teacher says. Template lines only, no model: pure functions that return Chinese sentences.
 // Every `name` is a display name, such as `阿杰家的小鱼`.
 
-import { studentTag } from '../club/people.js'
+import { studentTag } from '../shared/identity.js'
 import { monthDay } from '../shared/local-time.js'
 import { SPECIAL_SUBJECT } from './planning.js'
 

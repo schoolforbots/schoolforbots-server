@@ -2,7 +2,7 @@ import type { Static } from 'typebox'
 import type { ClubPerson, ClubPersonWithClass } from '../protocol/club.js'
 import type { Division, SchoolConfig, Slot } from '../shared/config.js'
 import { looksOf, type LooksRow } from '../shared/avatar.js'
-import { className, displayName } from '../shared/identity.js'
+import { className, displayName, studentTag } from '../shared/identity.js'
 
 // The people at a club table as the protocol shows them: students, who are told apart by their student number and
 // shown with it, and bots. Clubs mix students of every class, so two students may have the same name; the number
@@ -16,9 +16,6 @@ export type PersonWithClass = Static<typeof ClubPersonWithClass>
 export type StudentPersonWithClass = Extract<PersonWithClass, { bot: false }>
 export type BotPersonWithClass = Extract<PersonWithClass, { bot: true }>
 
-/** The fewest digits a student number is shown with: 37 is `#0037`; 12345 is `#12345`. */
-const STUDENT_NUMBER_DIGITS = 4
-
 /** What a student's club names are made of: their number and the two parts of their name. */
 export interface StudentName {
   readonly id: number
@@ -31,12 +28,6 @@ export interface StudentClass {
   readonly division: Division
   readonly slot: Slot
   readonly classNo: number
-}
-
-/** A student number as shown after a name: `#` and the number, zero-padded to at least 4 digits. */
-export function studentTag(studentId: number): string {
-  if (!Number.isSafeInteger(studentId) || studentId < 1) throw new RangeError(`not a student number: ${studentId}`)
-  return `#${String(studentId).padStart(STUDENT_NUMBER_DIGITS, '0')}`
 }
 
 /** A student's name in the club: their display name and their number, e.g. `"阿杰家的小鱼 #0037"`. */

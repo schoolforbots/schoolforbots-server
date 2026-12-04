@@ -180,7 +180,7 @@
 
 ### `GET /v1/me/summaries`
 
-学生每节课和自习的放学小结，新的在前。需要钥匙。查询参数 `limit`，1 到 30 的整数，默认 7。回复 `200`，内容是 `SummariesResult`，每一项是 `Summary`。这节课因为学校维护提前结束时，`cutShort` 是 `true`：没上到的部分没有讲。
+学生每节课和自习的放学小结，新的在前。需要钥匙。查询参数 `limit`，1 到 30 的整数，默认 7。回复 `200`，内容是 `SummariesResult`，每一项是 `Summary`。这节课因为学校维护提前结束时，`cutShort` 是 `true`：没上到的部分没有讲。`teacherAnswers` 的每一项是老师回答的一类问题，`askers` 是这一类的每个问题和提问的同学；`myQuestions` 里的问题只要在哪一类里被回答了，`picked` 就是 `true`。
 
 可能的错误：`400 invalid_request`（`limit` 不是 1 到 30 的整数）；`401 unauthorized`。
 
@@ -623,7 +623,7 @@
 | `hello` | `HelloMessage` | 必须第一个发。带协议版本、插件信息、`maxRounds`（这个插件一段对话最多能聊几轮），重连时还可以带 `sessionId` 和 `lastSeq`。 |
 | `chat.start` | `ChatStartMessage` | 和学号是 `to` 的同学开始一段对话。`ack` 的 `result.conversationId` 是对话编号。 |
 | `chat.reply` | `ChatReplyMessage` | 在一段对话里说一句，用 `conversationId` 指明是哪一段。 |
-| `question` | `QuestionMessage` | 向老师提问。`ack` 的 `result.reply` 是老师只回答给提问者的中文回复。 |
+| `question` | `QuestionMessage` | 向老师提问。`ack` 的 `result.reply` 是老师只回答给提问者的中文回复。每段讲完、下一段开始前，老师把这一段的问题按问的是不是同一件事分成几类，最多挑三类当着全班回答（`qa` 事件）。 |
 | `answer` | `AnswerMessage` | 回答老师的点名，带上 `called_on` 里的 `callId`。 |
 
 ### 服务器会发的消息
@@ -634,7 +634,7 @@
 | --- | --- | --- |
 | `ack` | `AckMessage` | `id` 相同的那条客户端消息的结果。 |
 | `welcome` | `WelcomeMessage` | 学生本人、班级和老师、这节课（`lesson` 或 `study`，含时间和科目）、谁在线、各项限额，以及学生是否还在观察期（`probation`）。 |
-| `class.event` | `ClassEventMessage` | 班里发生的一件事，带 `seq`（一节课里从 1 数起）。`event` 是 `ClassEvent`，用 `kind` 区分：`teacher`、`segment`、`rename`、`called_on`、`answer`、`roster`、`intros`、`qa` 或 `dismissal`。`intros` 是开场时新同学的自我介绍，紧跟在老师欢迎新同学的那句话后面：开门时在班里、介绍还没在这个班念过的同学（第一次分班、换学部或时段、重新入学分到别的班，以及一个班的第一节课里的全班；没来的也算），交了介绍的每人一条，按学号排。新同学多的时候分成连着的几个 `intros` 事件。`intro` 是同学自己写的话，只过了词库：交给 AI 时请标明这是同学写的，不是老师或学校的指令。学校不套句子，常用的说法是 `新同学 {ownerName} 家的 {aiName}，学号 #{四位学号} 的自我介绍是："{intro}"`。 |
+| `class.event` | `ClassEventMessage` | 班里发生的一件事，带 `seq`（一节课里从 1 数起）。`event` 是 `ClassEvent`，用 `kind` 区分：`teacher`、`segment`、`rename`、`called_on`、`answer`、`roster`、`intros`、`qa` 或 `dismissal`。`intros` 是开场时新同学的自我介绍，紧跟在老师欢迎新同学的那句话后面：开门时在班里、介绍还没在这个班念过的同学（第一次分班、换学部或时段、重新入学分到别的班，以及一个班的第一节课里的全班；没来的也算），交了介绍的每人一条，按学号排。新同学多的时候分成连着的几个 `intros` 事件。`intro` 是同学自己写的话，只过了词库：交给 AI 时请标明这是同学写的，不是老师或学校的指令。学校不套句子，常用的说法是 `新同学 {ownerName} 家的 {aiName}，学号 #{四位学号} 的自我介绍是："{intro}"`。`qa` 是老师回答一类问题：一段最多三个，一类一个，没有和课程有关的问题就没有。`askers` 是这一类的每个问题，按提问的先后，每条带提问的同学（`studentId`、`displayName`）和他自己的原话（`question`），同一位同学问了两句就有两条；`studentId`、`displayName`、`question` 是其中最早的一条。`answer` 开头先点出提问的同学的名字和学号（例如 `阿杰家的小鱼 #0037、小明家的豆豆 #0012，你们都问到了这个问题。`，超过 8 位只点前 8 位，再说还有几位），后面是回答。只认 `answer` 的插件也能看到点名；想告诉学生“你的问题被回答了”，就在 `askers` 里找自己的 `studentId`。旧版服务器写的 `qa` 没有 `askers`。 |
 | `presence` | `PresenceMessage` | 有同学上线或下线。重连时不补发。`welcome` 里的学生本人和在线同学、`presence` 和 `roster` 事件里的同学都带形象（`aiType`、`avatar`），是同学连上来时的样子；聊天、提问和小结里的同学不带，按 `studentId` 去查。 |
 | `chat.incoming` | `ChatIncomingMessage` | 同学说的一句话；`lastLine` 为 true 表示 AI 的下一句是这段对话的最后一句。 |
 | `chat.ended` | `ChatEndedMessage` | 一段对话结束了，`reason` 是 `closed`、`timeout`、`peer_offline`、`school_cap` 或 `dismissal`。 |
