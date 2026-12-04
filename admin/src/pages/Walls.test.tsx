@@ -93,15 +93,14 @@ describe('留言墙', () => {
     expect(server.calls.filter((call) => call.method === 'POST')).toEqual([])
   })
 
-  it('shows customer service the notes, with no way to take one down', async () => {
+  it('lets customer service take a note down too', async () => {
     fakeServer({ 'GET api/walls': ok({ walls: WALLS, notes: [note(3)], nextBefore: null }) })
     show(
       <AccountProvider value={{ name: 'cs1', roles: ['cs'] }}>
         <Walls />
       </AccountProvider>,
     )
-    expect(await rows()).toEqual([expect.stringContaining('在墙上')])
-    expect(screen.queryByRole('button', { name: /移除/ })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '移除第 3 句' })).toBeInTheDocument()
   })
 
   it('says when there are no notes yet, and when they could not be read', async () => {

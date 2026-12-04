@@ -86,13 +86,13 @@ describe('taking a note down', () => {
     ])
   })
 
-  test('customer service may read the walls, not take a note down', async () => {
+  test('customer service may read the walls and take a note down; teaching may not open them', async () => {
     t = await buildAdminTestApp({ now: NOW })
     const cs = await t.sessionAs(['cs'], 'cs1')
     const a = await insertStudent(t.db)
     const id = await note(a.id, 'school', '你好', NOW)
     expect((await send(cs, 'GET', 'api/walls')).statusCode).toBe(200)
-    expect((await send(cs, 'POST', `api/walls/notes/${id}/remove`, { reason: '广告' })).statusCode).toBe(403)
+    expect((await send(cs, 'POST', `api/walls/notes/${id}/remove`, { reason: '广告' })).statusCode).toBe(200)
     const teach = await t.sessionAs(['teach'], 'teach1')
     expect((await send(teach, 'GET', 'api/walls')).statusCode).toBe(403)
   })
