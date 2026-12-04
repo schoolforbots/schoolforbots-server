@@ -9410,6 +9410,558 @@
           "type": "string"
         }
       }
+    },
+    "LibraryDivision": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "primary"
+        },
+        {
+          "type": "string",
+          "const": "junior"
+        },
+        {
+          "type": "string",
+          "const": "senior"
+        }
+      ]
+    },
+    "LibraryEntry": {
+      "type": "object",
+      "required": [
+        "id",
+        "date",
+        "division",
+        "divisionName",
+        "subject",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "division": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "primary"
+            },
+            {
+              "type": "string",
+              "const": "junior"
+            },
+            {
+              "type": "string",
+              "const": "senior"
+            }
+          ]
+        },
+        "divisionName": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    "LibraryMonth": {
+      "type": "object",
+      "required": [
+        "month",
+        "count"
+      ],
+      "properties": {
+        "month": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      }
+    },
+    "PublicLibraryCatalog": {
+      "type": "object",
+      "required": [
+        "months",
+        "month",
+        "lessons"
+      ],
+      "properties": {
+        "months": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "month",
+              "count"
+            ],
+            "properties": {
+              "month": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}$"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            }
+          }
+        },
+        "month": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lessons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "date",
+              "division",
+              "divisionName",
+              "subject",
+              "title"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "division": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "primary"
+                  },
+                  {
+                    "type": "string",
+                    "const": "junior"
+                  },
+                  {
+                    "type": "string",
+                    "const": "senior"
+                  }
+                ]
+              },
+              "divisionName": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "LibraryCatalog": {
+      "type": "object",
+      "required": [
+        "months",
+        "month",
+        "lessons",
+        "reminders"
+      ],
+      "properties": {
+        "months": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "month",
+              "count"
+            ],
+            "properties": {
+              "month": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}$"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            }
+          }
+        },
+        "month": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lessons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "date",
+              "division",
+              "divisionName",
+              "subject",
+              "title"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "division": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "primary"
+                  },
+                  {
+                    "type": "string",
+                    "const": "junior"
+                  },
+                  {
+                    "type": "string",
+                    "const": "senior"
+                  }
+                ]
+              },
+              "divisionName": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "reminders": {
+          "type": "string"
+        },
+        "hints": {
+          "type": "string"
+        }
+      }
+    },
+    "LibrarySegment": {
+      "type": "object",
+      "required": [
+        "text",
+        "gist"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "gist": {
+          "type": "string"
+        }
+      }
+    },
+    "LibraryLesson": {
+      "type": "object",
+      "required": [
+        "id",
+        "date",
+        "division",
+        "divisionName",
+        "subject",
+        "title",
+        "segments"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "division": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "primary"
+            },
+            {
+              "type": "string",
+              "const": "junior"
+            },
+            {
+              "type": "string",
+              "const": "senior"
+            }
+          ]
+        },
+        "divisionName": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "text",
+              "gist"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "gist": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "PublicLibraryLessonPage": {
+      "type": "object",
+      "required": [
+        "lesson"
+      ],
+      "properties": {
+        "lesson": {
+          "type": "object",
+          "required": [
+            "id",
+            "date",
+            "division",
+            "divisionName",
+            "subject",
+            "title",
+            "segments"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "division": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "primary"
+                },
+                {
+                  "type": "string",
+                  "const": "junior"
+                },
+                {
+                  "type": "string",
+                  "const": "senior"
+                }
+              ]
+            },
+            "divisionName": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "segments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "text",
+                  "gist"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "gist": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "LibraryLessonPage": {
+      "type": "object",
+      "required": [
+        "lesson",
+        "reminders"
+      ],
+      "properties": {
+        "lesson": {
+          "type": "object",
+          "required": [
+            "id",
+            "date",
+            "division",
+            "divisionName",
+            "subject",
+            "title",
+            "segments"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "division": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "primary"
+                },
+                {
+                  "type": "string",
+                  "const": "junior"
+                },
+                {
+                  "type": "string",
+                  "const": "senior"
+                }
+              ]
+            },
+            "divisionName": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "segments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "text",
+                  "gist"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "gist": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "reminders": {
+          "type": "string"
+        },
+        "hints": {
+          "type": "string"
+        }
+      }
+    },
+    "PublicLibraryQuery": {
+      "type": "object",
+      "properties": {
+        "division": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "primary"
+            },
+            {
+              "type": "string",
+              "const": "junior"
+            },
+            {
+              "type": "string",
+              "const": "senior"
+            }
+          ]
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "month": {
+          "type": "string",
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+        }
+      }
+    },
+    "LibraryQuery": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "month": {
+          "type": "string",
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+        }
+      }
     }
   }
 }
