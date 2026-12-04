@@ -118,7 +118,7 @@ const slotOf = (q: Queue, date: string, division: Division) =>
 
 describe('the review queue', () => {
   const FAILED = '大模型暂时不可用（超时、网络出错或服务繁忙）'
-  const empty = { flags: 0, lessonId: null, version: null, topic: null, generationFailed: null, locked: false }
+  const empty = { flags: 0, lessonId: null, version: null, topic: null, title: null, generationFailed: null, locked: false }
   const slot = (division: Division, more: object) => ({ ...empty, division, label: LABELS[division], ...more })
 
   test('names today as the school’s calendar has it, not the server’s clock', async () => {
@@ -163,18 +163,18 @@ describe('the review queue', () => {
     }
 
     expect(slotOf(q, MON, 'primary')).toEqual(
-      slot('primary', { status: 'pending', lessonId: waiting, version: 1, locked: true }),
+      slot('primary', { status: 'pending', lessonId: waiting, version: 1, locked: true, title: expect.any(String) }),
     )
     expect((await api('GET', `lessons/${waiting}`)).json().locked).toBe(true)
     expect(slotOf(q, MON, 'junior')).toEqual(
-      slot('junior', { status: 'approved', lessonId: taught, version: 1, locked: true }),
+      slot('junior', { status: 'approved', lessonId: taught, version: 1, locked: true, title: expect.any(String) }),
     )
     // No senior class has begun today: the day is still open for the division.
     expect(slotOf(q, MON, 'senior')).toEqual(slot('senior', { status: 'missing' }))
     expect(slotOf(q, TUE, 'primary')).toEqual(
-      slot('primary', { status: 'flagged', flags: 2, lessonId: flagged, version: 2 }),
+      slot('primary', { status: 'flagged', flags: 2, lessonId: flagged, version: 2, title: expect.any(String) }),
     )
-    expect(slotOf(q, TUE, 'junior')).toEqual(slot('junior', { status: 'approved', lessonId: approved, version: 1 }))
+    expect(slotOf(q, TUE, 'junior')).toEqual(slot('junior', { status: 'approved', lessonId: approved, version: 1, title: expect.any(String) }))
     expect(slotOf(q, TUE, 'senior')).toEqual(
       slot('senior', { status: 'missing', generationFailed: { attempts: 2, lastError: FAILED } }),
     )

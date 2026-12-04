@@ -259,12 +259,20 @@
 .ui-table:not(.ui-table-plain) > tbody > tr:nth-child(even) {
   background: var(--color-row-stripe);
 }
-.ui-table > tbody > tr:hover {
+/* Every row lights up under the pointer, a striped one too: the stripe's selector is the stronger, so it is named
+   again here. */
+.ui-table > tbody > tr:hover,
+.ui-table:not(.ui-table-plain) > tbody > tr:nth-child(even):hover {
   background: color-mix(in srgb, var(--color-accent-soft) 35%, var(--card));
 }
-/* A line that was stopped: pale red, whatever its stripe. */
+/* A line that was stopped: pale red, whatever its stripe, a deeper red under the pointer. */
+.ui-table:not(.ui-table-plain) > tbody > tr.row-blocked,
 .ui-table > tbody > tr.row-blocked {
   background: var(--color-red-50);
+}
+.ui-table:not(.ui-table-plain) > tbody > tr.row-blocked:hover,
+.ui-table > tbody > tr.row-blocked:hover {
+  background: var(--color-red-100);
 }
 .ui-table > tbody > tr:hover > :first-child {
   box-shadow: var(--shadow-chosen);

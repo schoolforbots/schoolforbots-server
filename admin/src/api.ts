@@ -129,6 +129,8 @@ export interface QueueSlot {
   lessonId: number | null
   version: number | null
   topic: string | null
+  /** The title of the lesson made for the day; `null` with no lesson yet. */
+  title: string | null
   generationFailed: { attempts: number; lastError: string } | null
   /** A class of the division has begun that day: the lesson can no longer change. */
   locked: boolean

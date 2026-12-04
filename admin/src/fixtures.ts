@@ -116,6 +116,7 @@ export function queueSlot(division: QueueSlot['division'], slot: Partial<QueueSl
     lessonId: 1,
     version: 1,
     topic: null,
+    title: '光的折射',
     generationFailed: null,
     locked: false,
     ...slot,
