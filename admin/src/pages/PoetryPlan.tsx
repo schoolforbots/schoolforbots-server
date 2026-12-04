@@ -175,10 +175,14 @@ function PoemleDialog({
   )
 }
 
-function Plan({ plan, onAsk }: { plan: PoetryPlan; onAsk: (asking: Asking) => void }) {
+/** The days shown until the rest are asked for: a week, today first. */
+export const FIRST_DAYS = 7
+
+function Plan({ plan, all, onAsk }: { plan: PoetryPlan; all: boolean; onAsk: (asking: Asking) => void }) {
+  const days = all ? plan.days : plan.days.slice(0, FIRST_DAYS)
   return (
     <DataTable caption="古诗词社排期" quietCaption head={['日期', '诗词接龙', '诗乐']} wide>
-      {plan.days.map(({ date, chain, poemle }) => (
+      {days.map(({ date, chain, poemle }) => (
         <tr key={date}>
           <td className={`${CELL} whitespace-nowrap`}>
             {dayName(date)}
@@ -237,6 +241,7 @@ export function PoetryPlanCard() {
   const titleId = useId()
   const plan = useLoad<PoetryPlan>(POETRY_PLAN_PATH)
   const [asking, setAsking] = useState<Asking>()
+  const [all, setAll] = useState(false)
   const done = (next: PoetryPlan) => {
     plan.set(next)
     setAsking(undefined)
@@ -244,7 +249,7 @@ export function PoetryPlanCard() {
   const close = () => setAsking(undefined)
 
   let body
-  if (plan.data !== undefined) body = <Plan plan={plan.data} onAsk={setAsking} />
+  if (plan.data !== undefined) body = <Plan plan={plan.data} all={all} onAsk={setAsking} />
   else if (plan.error !== undefined) body = <Failed what="古诗词社排期" reason={plan.error.message} retry={plan.reload} />
   else body = <Loading what="古诗词社排期" />
 
@@ -254,13 +259,20 @@ export function PoetryPlanCard() {
         <span className="inline-flex items-center gap-2">
           古诗词社排期
           <Tip about="古诗词社排期">
-            今天起 30 天。没指定的日子照旧：接龙按题目列表轮换，诗乐当天第一个人来时从句库里随机挑。指定的题目和诗句只在后台看得到，当天才给学生。
+            今天起 30 天，先列最近 7 天。没指定的日子照旧：接龙按题目列表轮换，诗乐当天第一个人来时从句库里随机挑。指定的题目和诗句只在后台看得到，当天才给学生。
           </Tip>
         </span>
       }
       titleId={titleId}
     >
       <div className="mt-4">{body}</div>
+      {plan.data !== undefined && plan.data.days.length > FIRST_DAYS && (
+        <div className="mt-3">
+          <Button size="small" type="text" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? `只看最近 ${FIRST_DAYS} 天` : `看全部 ${plan.data.days.length} 天`}
+          </Button>
+        </div>
+      )}
       {asking?.what === 'chain' && plan.data !== undefined && (
         <ChainDialog date={asking.date} chain={asking.chain} cipai={plan.data.cipai} onDone={done} onCancel={close} />
       )}

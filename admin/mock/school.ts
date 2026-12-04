@@ -413,6 +413,7 @@ function queueDays(): LessonQueue['days'] {
           lessonId: null,
           version: null,
           topic,
+          title: null,
           generationFailed: failed === undefined ? null : { attempts: 3, lastError: '大模型回复的格式不对：缺少第 4 段的要点。' },
           locked: false,
         }
@@ -425,6 +426,7 @@ function queueDays(): LessonQueue['days'] {
         lessonId: lesson.id,
         version: lesson.version,
         topic: lesson.topic,
+        title: lesson.title,
         generationFailed: null,
         locked: lesson.locked,
       }

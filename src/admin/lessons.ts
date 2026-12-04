@@ -57,6 +57,8 @@ export interface QueueSlot {
   version: number | null
   /** The topic given for the day, which the lesson is made about. */
   topic: string | null
+  /** The title of the lesson made for the day (`null` with no lesson): what is taught, given a topic or not. */
+  title: string | null
   /** The last failure to make the lesson, while it has not been made. */
   generationFailed: { attempts: number; lastError: string } | null
   /**
@@ -100,7 +102,7 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
 
   const lessons = await db
     .selectFrom('lessons as l')
-    .select(['l.id', 'l.date', 'l.division', 'l.version', 'l.approvedAt'])
+    .select(['l.id', 'l.date', 'l.division', 'l.version', 'l.approvedAt', 'l.title'])
     .select(sql<number>`jsonb_array_length(l.flags)`.as('flagCount'))
     .where('l.date', 'in', dates)
     .execute()
@@ -142,6 +144,7 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
         lessonId: lesson?.id ?? null,
         version: lesson?.version ?? null,
         topic: find(topics, date, division)?.topic ?? null,
+        title: lesson?.title ?? null,
         generationFailed: failure === undefined ? null : { attempts: failure.attempts, lastError: failure.lastError },
         locked: find(begun, date, division) !== undefined,
       }

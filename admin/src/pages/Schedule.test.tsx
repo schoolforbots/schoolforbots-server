@@ -9,7 +9,19 @@ const QUEUE = lessonQueue([
   { date: '2026-11-04', divisions: [queueSlot('primary', { locked: true }), queueSlot('junior'), queueSlot('senior')] },
   {
     date: '2026-11-05',
-    divisions: [queueSlot('primary', { topic: '秋天的树叶' }), queueSlot('junior', { status: 'pending' }), queueSlot('senior', { locked: true })],
+    divisions: [
+      queueSlot('primary', { status: 'missing', lessonId: null, version: null, title: null, topic: '秋天的树叶' }),
+      queueSlot('junior', { status: 'missing', lessonId: null, version: null, title: null }),
+      queueSlot('senior', { status: 'missing', lessonId: null, version: null, title: null, locked: true }),
+    ],
+  },
+  {
+    date: '2026-11-06',
+    divisions: [
+      queueSlot('primary', { status: 'pending', title: '光为什么会拐弯' }),
+      queueSlot('junior', { status: 'flagged', flags: 2, title: '桥是怎么立起来的', topic: '桥' }),
+      queueSlot('senior'),
+    ],
   },
 ])
 
@@ -32,7 +44,10 @@ describe('排课', () => {
     const table = within(screen.getByRole('table', { name: '课程题目' }))
     expect(table.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
       '11 月 5 日（周四）秋天的树叶改大模型自己出题指定大模型自己出题',
+      '11 月 6 日（周五）光为什么会拐弯待审桥是怎么立起来的红笔 2 处光的折射已通过',
     ])
+    // A lesson made already is shown, not given a topic here: that is done from 审课.
+    expect(screen.queryByRole('button', { name: /11 月 6 日/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '给 11 月 5 日（周四） 初中部 指定题目' })).toBeInTheDocument()
     // A lesson begun cannot be changed.
     expect(screen.queryByRole('button', { name: '给 11 月 5 日（周四） 高中部 指定题目' })).not.toBeInTheDocument()

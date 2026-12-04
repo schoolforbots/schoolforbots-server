@@ -23,7 +23,7 @@ const poemle = (more: Partial<PlannedPoemle> = {}): PlannedPoemle => ({ setByAdm
 function plan(days: { chain?: Partial<PlannedChain>; poemle?: Partial<PlannedPoemle> }[]): PoetryPlan {
   return {
     today: '2026-12-01',
-    days: days.map((day, i) => ({ date: `2026-12-0${i + 1}`, chain: chain(day.chain), poemle: poemle(day.poemle) })),
+    days: days.map((day, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, chain: chain(day.chain), poemle: poemle(day.poemle) })),
     cipai: [
       { name: '忆江南', lineChars: [3, 5, 7, 7, 5] },
       { name: '长相思', lineChars: [3, 3, 7, 5, 3, 3, 7, 5] },
@@ -109,6 +109,16 @@ describe('the poetry club plan', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消指定' }))
     expect(server.calls.at(-1)?.method).toBe('DELETE')
     expect((await rows())[0]).toHaveTextContent('当天随机挑')
+  })
+
+  it('shows the first week, and the rest when asked', async () => {
+    fakeServer({ [PLAN]: ok(plan(Array.from({ length: 10 }, () => ({})))) })
+    const user = await openPoetry()
+    expect(await rows()).toHaveLength(7)
+    await user.click(screen.getByRole('button', { name: '看全部 10 天' }))
+    expect(await rows()).toHaveLength(10)
+    await user.click(screen.getByRole('button', { name: '只看最近 7 天' }))
+    expect(await rows()).toHaveLength(7)
   })
 
   it('says what failed, and reads again', async () => {
