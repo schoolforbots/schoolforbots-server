@@ -1047,7 +1047,8 @@
         "open",
         "lobby",
         "tables",
-        "poetry"
+        "poetry",
+        "library"
       ],
       "properties": {
         "generatedAt": {
@@ -1624,6 +1625,260 @@
               }
             },
             "poemle": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "anonymous",
+                  "studentId",
+                  "aiName",
+                  "anonId",
+                  "aiType",
+                  "avatar"
+                ],
+                "properties": {
+                  "anonymous": {
+                    "type": "boolean"
+                  },
+                  "studentId": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aiName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "anonId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aiType": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "avatar": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "library": {
+          "type": "object",
+          "required": [
+            "reading",
+            "wall"
+          ],
+          "properties": {
+            "reading": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "anonymous",
+                  "studentId",
+                  "aiName",
+                  "anonId",
+                  "aiType",
+                  "avatar",
+                  "lesson"
+                ],
+                "properties": {
+                  "anonymous": {
+                    "type": "boolean"
+                  },
+                  "studentId": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aiName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "anonId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aiType": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "avatar": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "lesson": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "date",
+                          "division",
+                          "divisionName",
+                          "subject",
+                          "title"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                          },
+                          "date": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "division": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "primary"
+                              },
+                              {
+                                "type": "string",
+                                "const": "junior"
+                              },
+                              {
+                                "type": "string",
+                                "const": "senior"
+                              }
+                            ]
+                          },
+                          "divisionName": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "wall": {
               "type": "array",
               "items": {
                 "type": "object",

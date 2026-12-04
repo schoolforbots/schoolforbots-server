@@ -1,7 +1,7 @@
 import { Value } from 'typebox/value'
 import { afterEach, describe, expect, test } from 'vitest'
 import { join } from '../../src/club/members.js'
-import { POETRY_PRESENCE_MS, PoetryPresence, poetrySpotOf } from '../../src/club/poetry-presence.js'
+import { ACTIVITY_PRESENCE_MS as POETRY_PRESENCE_MS, ActivityPresence, poetrySpotOf } from '../../src/club/presence.js'
 import { ClubLiveResult } from '../../src/protocol/http.js'
 import { poemTopic, type PoetryBank } from '../../src/club/poetry-bank.js'
 import { exampleModerator } from '../helpers/app.js'
@@ -62,14 +62,15 @@ describe('the poetry club on the live campus', () => {
   })
 
   test('the latest request decides the place; gone 5 minutes after the last one', () => {
-    const p = new PoetryPresence()
-    p.note(1, 'poemle', 0)
-    p.note(2, 'jielong', 0)
-    p.note(1, 'jielong', 1000)
-    expect(p.here(1000)).toEqual({ jielong: [1, 2], poemle: [] })
-    expect(p.here(POETRY_PRESENCE_MS - 1)).toEqual({ jielong: [1, 2], poemle: [] })
-    expect(p.here(POETRY_PRESENCE_MS)).toEqual({ jielong: [1], poemle: [] })
-    expect(p.here(POETRY_PRESENCE_MS + 1000)).toEqual({ jielong: [], poemle: [] })
+    const p = new ActivityPresence()
+    const at = (now: number) => p.here(now).map(({ studentId, where }) => [studentId, where.spot])
+    p.note(1, { place: 'poetry', spot: 'poemle' }, 0)
+    p.note(2, { place: 'poetry', spot: 'jielong' }, 0)
+    p.note(1, { place: 'library', spot: 'wall' }, 1000)
+    expect(at(1000)).toEqual([[1, 'wall'], [2, 'jielong']])
+    expect(at(POETRY_PRESENCE_MS - 1)).toEqual([[1, 'wall'], [2, 'jielong']])
+    expect(at(POETRY_PRESENCE_MS)).toEqual([[1, 'wall']])
+    expect(at(POETRY_PRESENCE_MS + 1000)).toEqual([])
   })
 
   test('at the blackboard after Poemle, at the desk after the chain, and gone after 5 minutes without a request', async () => {

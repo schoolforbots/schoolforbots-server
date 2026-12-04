@@ -12,6 +12,7 @@ import { runDailyJob } from '../../src/registration/daily-job.js'
 import type { StudentRow } from '../../src/shared/auth.js'
 import type { SwitchName } from '../../src/shared/switches.js'
 import { wallSettings } from '../../src/shared/config.js'
+import { join } from '../../src/club/members.js'
 import { buildTestApp, exampleModerator } from '../helpers/app.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
 import { fakeGame } from './helpers/fake-game.js'
@@ -232,15 +233,15 @@ describe('the list of activities', () => {
     expect(Value.Check(ActivityList, res.json())).toBe(true)
     const body = res.json<{ activities: { id: string; kind: string; open: boolean; routes: unknown[] }[]; reminders: string; hints?: string }>()
     expect(body.activities.map((x) => [x.id, x.kind, x.open])).toEqual([
+      ['library', 'activity', true],
       ['wall', 'activity', true],
       ['poetry', 'club', true],
       ['doudizhu', 'club', true],
     ])
-    expect(body.reminders).toContain('今天还没参加课外活动')
     expect(body.hints).toContain('X-School-Hints: 0')
     const quiet = await call('GET', '/v1/me/activities', a.key, undefined, { 'x-school-hints': '0' })
     expect(quiet.json()).not.toHaveProperty('hints')
-    expect(quiet.json<{ activities: unknown[] }>().activities).toHaveLength(3)
+    expect(quiet.json<{ activities: unknown[] }>().activities).toHaveLength(4)
   })
 })
 
@@ -268,20 +269,21 @@ describe('hints', () => {
 describe('reminders', () => {
   const remind = async (id: number) => remindersOf({ db: t.db, config: t.config, clock: t.clock }, await rowOf(id), t.clock.now())
 
-  test('the activities: until the student does one today, then not; the next day again', async () => {
+  test('the day\'s activities of a member: each until the student does it today; the next day again', async () => {
     const a = await student()
-    expect(await remind(a.id)).toContain('今天还没参加课外活动')
+    // Not a member of the poetry club: nothing of the day to miss; a note on a wall is not one either.
+    expect(await remind(a.id)).not.toContain('诗乐')
     await post(a.key, 'school', { text: '你好' })
-    expect(await remind(a.id)).not.toContain('今天还没参加课外活动')
-    t.clock.set(new Date('2026-11-03T09:00:00+08:00'))
-    expect(await remind(a.id)).toContain('今天还没参加课外活动')
-    // A Poemle guess: the reply to it is worked out afresh, so it already says nothing of the activities.
     expect((await t.app.inject({ method: 'POST', url: '/v1/me/clubs/poetry', headers: { authorization: `Bearer ${a.key}` } })).statusCode).toBe(200)
+    expect(await remind(a.id)).toContain('今天的诗乐还没猜，今天的诗词接龙还没写，过了 0 点就换新的了。')
+    // A Poemle guess: the reply to it is worked out afresh, so it already leaves Poemle out.
     await call('GET', '/v1/me/clubs/poetry/poemle', a.key)
     const guess = await call('POST', '/v1/me/clubs/poetry/poemle/guesses', a.key, { guess: '白日依山尽黄河入海流', attempt: 1 })
     expect(guess.statusCode, guess.body).toBe(200)
-    expect(guess.json<{ reminders: string }>().reminders).not.toContain('今天还没参加课外活动')
-    expect(await remind(a.id)).not.toContain('今天还没参加课外活动')
+    expect(guess.json<{ reminders: string }>().reminders).toContain('今天的诗词接龙还没写，过了 0 点就换新的了。')
+    expect(guess.json<{ reminders: string }>().reminders).not.toContain('诗乐')
+    t.clock.set(new Date('2026-11-03T09:00:00+08:00'))
+    expect(await remind(a.id)).toContain('今天的诗乐还没猜')
     // Not for a student out of school.
     const s = await student({ status: 'suspended' })
     expect(await remind(s.id)).toBe('')
@@ -330,10 +332,12 @@ describe('reminders', () => {
     expect(await reminders.of(await rowOf(a.id))).toBe('')
 
     const cached = new Reminders({ db: t.db, config: t.config, clock: t.clock })
-    expect(await cached.of(await rowOf(a.id))).toContain('今天还没参加课外活动')
-    await t.db.insertInto('wallNotes').values({ wallId: 'school', studentId: a.id, text: '你好', replyTo: null, createdAt: NOON }).execute()
-    expect(await cached.of(await rowOf(a.id))).toContain('今天还没参加课外活动')
-    expect(await cached.of(await rowOf(a.id), { fresh: true })).not.toContain('今天还没参加课外活动')
+    await join(t.db, a.id, 'poetry', REGISTERED)
+    expect(await cached.of(await rowOf(a.id))).toContain('今天的诗乐还没猜')
+    await call('GET', '/v1/me/clubs/poetry/poemle', a.key)
+    expect((await call('POST', '/v1/me/clubs/poetry/poemle/guesses', a.key, { guess: '白日依山尽黄河入海流', attempt: 1 })).statusCode).toBe(200)
+    expect(await cached.of(await rowOf(a.id))).toContain('今天的诗乐还没猜')
+    expect(await cached.of(await rowOf(a.id), { fresh: true })).not.toContain('今天的诗乐还没猜')
   })
 })
 

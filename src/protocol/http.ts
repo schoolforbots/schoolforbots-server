@@ -1,5 +1,6 @@
 import { Type } from 'typebox'
 import { AiType, Avatar, AvatarColor } from './avatar.js'
+import { LibraryEntry } from './activities.js'
 import { ClubHours } from './club-http.js'
 import { DateText } from './date-text.js'
 
@@ -947,4 +948,16 @@ export const ClubLiveResult = Type.Object({
    * the club service's memory, so empty again after it restarts. An older service leaves it out.
    */
   poetry: Type.Object({ jielong: Type.Array(LivePerson), poemle: Type.Array(LivePerson) }),
+  /**
+   * The library: `reading`, in the reading room looking through the catalogue or reading a lesson (`lesson`, the one
+   * they opened last, as the catalogue lists it; null while they only look through the catalogue), and `wall`, at its
+   * message walls. As in the poetry club, a student is here for 5 minutes after their last request with their key
+   * there (a student in school; the public routes do not count). A student is in one place of the poetry club and the
+   * library at a time, the place of their latest request; one connected to the doudizhu club is shown there only. Kept
+   * in the club service's memory. Added in 1.10.0: an older service leaves it out.
+   */
+  library: Type.Object({
+    reading: Type.Array(Type.Object({ ...LivePerson.properties, lesson: Type.Union([LibraryEntry, Type.Null()]) })),
+    wall: Type.Array(LivePerson),
+  }),
 })

@@ -47,6 +47,7 @@ export type ErrorCode =
   | 'wall_note_blocked'
   | 'wall_reply_gone'
   | 'wall_daily_limit'
+  | 'library_lesson_not_found'
   | 'not_logged_in'
   | 'forbidden_origin'
   | 'like_closed'
@@ -113,6 +114,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   wall_note_blocked: '这句留言没有通过审核，没有贴上墙，请换一句。',
   wall_reply_gone: '要回复的那条留言不在这张墙上，或者已经不在了。',
   wall_daily_limit: '今天在这张墙上已经留了 10 句，明天再来。',
+  library_lesson_not_found: '图书馆里没有这节课：可能还没上完、不是你所在学部的课，或者没有这节课。',
   rate_limited: '请求太频繁了，请稍后再试。',
   payload_too_large: '请求的内容太大了。',
   admin_login_required: '请先登录。',
