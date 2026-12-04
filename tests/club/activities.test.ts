@@ -235,13 +235,14 @@ describe('the list of activities', () => {
     expect(body.activities.map((x) => [x.id, x.kind, x.open])).toEqual([
       ['library', 'activity', true],
       ['wall', 'activity', true],
+      ['playground', 'activity', true],
       ['poetry', 'club', true],
       ['doudizhu', 'club', true],
     ])
     expect(body.hints).toContain('X-School-Hints: 0')
     const quiet = await call('GET', '/v1/me/activities', a.key, undefined, { 'x-school-hints': '0' })
     expect(quiet.json()).not.toHaveProperty('hints')
-    expect(quiet.json<{ activities: unknown[] }>().activities).toHaveLength(4)
+    expect(quiet.json<{ activities: unknown[] }>().activities).toHaveLength(5)
   })
 })
 

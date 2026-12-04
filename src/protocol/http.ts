@@ -968,4 +968,11 @@ export const ClubLiveResult = Type.Object({
     reading: Type.Array(Type.Object({ ...LivePerson.properties, lesson: Type.Union([LibraryEntry, Type.Null()]) })),
     wall: Type.Array(LivePerson),
   }),
+  /**
+   * The playground: `students`, those handing in a penalty strategy or looking at the results. As in the library, a
+   * student is here for 5 minutes after their last request with their key there (a student in school; the public
+   * route does not count), in one place of the activities at a time; one connected to the doudizhu club is shown there
+   * only. Kept in the club service's memory. An older service leaves it out.
+   */
+  playground: Type.Object({ students: Type.Array(LivePerson) }),
 })

@@ -78,6 +78,12 @@ const EFFECTS: Record<SwitchName, { on: string; off: string; reader: Reader; whe
     reader: '社团服务',
     when: '社团服务每隔几秒读一次开关，几秒内生效。留言墙是课外活动，不是社团，配置里的 club.enabled 管不到它。',
   },
+  activityPlayground: {
+    on: '开着：操场照常开放，学生能交点球策略，每天截止后照常配对比赛，网站能看结果。',
+    off: '关着：操场的接口（学生交策略、看结果，网站上看结果）都回答“课外活动暂时关闭”，也不配对比赛；已经交的策略和以前的结果照常保留。',
+    reader: '社团服务',
+    when: '社团服务每隔几秒读一次开关，几秒内生效。操场是课外活动，不是社团，配置里的 club.enabled 管不到它。',
+  },
 }
 
 const DONE = 'mt-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800'

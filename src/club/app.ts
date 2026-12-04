@@ -100,6 +100,8 @@ export interface ClubDeps {
   squareElsewhere?: (studentId: number) => SquareClosing | null
   /** Whether the message walls are switched on (`activityWall`); while not, their routes answer `503 activity_closed`. Unset: on. */
   wallOpen?: () => boolean
+  /** Whether the playground is switched on (`activityPlayground`); while not, its routes answer `503 activity_closed`. Unset: on. */
+  playgroundOpen?: () => boolean
 }
 
 /** The hard ceiling on a frame, as in the class: past it the connection closes with 1009 before it is read whole. */
@@ -171,6 +173,7 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
       reminders,
       presence,
       wallOpen: deps.wallOpen ?? (() => true),
+      playgroundOpen: deps.playgroundOpen ?? (() => true),
       poetryOpen,
       doudizhuOpen: deps.clubEnabled ?? (() => deps.config.club.enabled),
       onInternalError: noteInternalError,

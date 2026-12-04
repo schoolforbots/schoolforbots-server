@@ -306,6 +306,7 @@ export function switches(states: Partial<Record<SwitchState['name'], Partial<Swi
     { name: 'clubDoudizhu', on: true, updatedAt: null },
     { name: 'clubPoetry', on: true, updatedAt: null },
     { name: 'activityWall', on: true, updatedAt: null },
+    { name: 'activityPlayground', on: true, updatedAt: null },
   ]
   return { switches: defaults.map((state) => ({ ...state, ...states[state.name] })) }
 }

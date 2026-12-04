@@ -778,7 +778,70 @@ export interface WallReadsTable {
   updatedAt: Date
 }
 
+// The playground's penalty shoot-out (see src/club/penalties.ts).
+export type PenaltySide = 'L' | 'M' | 'R'
+export type MatchSide = 'a' | 'b'
+
+/** What a rule looks at: the other side's last shot or dive, or the score and the stage of the match. */
+export type PenaltyRule =
+  | { when: 'opponentLastShot' | 'opponentLastSave'; is: PenaltySide; shoot: PenaltySide }
+  | { when: 'opponentLastShot' | 'opponentLastSave'; is: PenaltySide; save: PenaltySide }
+  | { when: 'behind' | 'ahead' | 'level' | 'suddenDeath'; shoot: PenaltySide }
+  | { when: 'behind' | 'ahead' | 'level' | 'suddenDeath'; save: PenaltySide }
+
+/** A strategy: five shots, five dives, and up to five rules, the first that matches taking precedence over the lists. */
+export interface PenaltyStrategy {
+  shots: PenaltySide[]
+  saves: PenaltySide[]
+  rules?: PenaltyRule[]
+}
+
+export interface PenaltyKick {
+  /** From 1; past 5, sudden death. */
+  round: number
+  shooter: MatchSide
+  shot: PenaltySide
+  dive: PenaltySide
+  goal: boolean
+}
+
+/** A student's penalty strategy for a day on the playground (migration 0038), replaced until the day closes. */
+export interface PlaygroundStrategiesTable {
+  date: string
+  studentId: number
+  strategy: Json<PenaltyStrategy>
+  updatedAt: Date
+}
+
+/** A day whose playground matches were played (migration 0038), with its seed, an unsigned 32-bit integer. */
+export interface PlaygroundDaysTable {
+  date: string
+  seed: ColumnType<string, number, never>
+  playedAt: Date
+}
+
+/** A playground match (migration 0038): `bStudentId` null is the school's sparring partner. */
+export interface PlaygroundMatchesTable {
+  id: Generated<number>
+  date: string
+  division: Division
+  round: number
+  aStudentId: number
+  bStudentId: number | null
+  aStrategy: Json<PenaltyStrategy>
+  bStrategy: Json<PenaltyStrategy>
+  seed: ColumnType<string, number, never>
+  goalsA: number
+  goalsB: number
+  winner: MatchSide
+  decidedBy: 'kicks' | 'coin'
+  kicks: Json<PenaltyKick[]>
+}
+
 export interface Database {
+  playgroundStrategies: PlaygroundStrategiesTable
+  playgroundDays: PlaygroundDaysTable
+  playgroundMatches: PlaygroundMatchesTable
   wallNotes: WallNotesTable
   wallReads: WallReadsTable
   classes: ClassesTable
