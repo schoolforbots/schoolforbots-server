@@ -22,6 +22,7 @@ test('protocol export contains every v1 schema', () => {
     // the after-class activities
     'ActivityInfo', 'ActivityList', 'ActivityRoute', 'PublicWallPage', 'ReminderFields', 'WallId', 'WallList', 'WallNote', 'WallNoteRequest',
     'WallNoteResult', 'WallPage', 'WallPerson', 'WallReplyTo', 'WallSummary',
+    'LibraryDivision', 'LibraryEntry', 'LibraryMonth', 'PublicLibraryCatalog', 'LibraryCatalog', 'LibrarySegment', 'LibraryLesson', 'PublicLibraryLessonPage', 'LibraryLessonPage', 'PublicLibraryQuery', 'LibraryQuery',
   ].sort())
 })
 
