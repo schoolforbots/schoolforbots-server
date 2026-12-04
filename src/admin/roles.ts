@@ -29,9 +29,9 @@ export const ROUTE_ROLES: Record<string, readonly AdminRole[] | typeof ANY> = {
   'GET /weekly/weeks': ['ops'],
   'POST /exclusions': ['ops'],
   'GET /clubs/doudizhu': ['ops'],
-  // 留言墙: operations look after it and take notes down; customer service may read it.
+  // 留言墙: operations and customer service look after it and may take notes down.
   'GET /walls': ['ops', 'cs'],
-  'POST /walls/notes/:id/remove': ['ops'],
+  'POST /walls/notes/:id/remove': ['ops', 'cs'],
 
   'GET /lessons/queue': ['teach'],
   'GET /lessons/:id': ['teach'],

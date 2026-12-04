@@ -1,5 +1,4 @@
 import { useId, useRef, useState } from 'react'
-import { useMay } from '../account.js'
 import { removeWallNote, request, useLoad, wallsPath, type ApiError, type WallFilter, type WallId, type WallNoteRow, type WallNotesPage } from '../api.js'
 import { Confirm } from '../components/Confirm.js'
 import { Empty, Failed, Loading } from '../components/States.js'
@@ -45,7 +44,6 @@ export function Walls() {
   const zone = useSchoolZone()
   const titleId = useId()
   const ids = { wall: useId(), student: useId(), q: useId(), date: useId(), reason: useId() }
-  const mayRemove = useMay('ops')
   // What the fields say, and what the list is narrowed to (set by 筛选).
   const [fields, setFields] = useState<WallFilter>(NO_FILTER)
   const [filter, setFilter] = useState<WallFilter>(NO_FILTER)
@@ -172,12 +170,10 @@ export function Walls() {
                       {`${note.removed.by} 于 ${moment(note.removed.at, zone)}：${note.removed.reason}`}
                     </span>
                   </span>
-                ) : mayRemove ? (
+                ) : (
                   <Button size="small" onClick={(event) => ask(note, event.currentTarget)} aria-label={`移除第 ${note.id} 句`}>
                     移除
                   </Button>
-                ) : (
-                  <Badge tone="green">在墙上</Badge>
                 )}
               </td>
             </tr>
@@ -261,7 +257,7 @@ export function Walls() {
           <span className="inline-flex items-center gap-2">
             留言墙
             <Tip about="留言墙">
-              全校一张、小学部初中部高中部各一张。学生在每张墙上看到最新的 100 句；被挤出去的留言和移除的留言，过一段时间由夜里的例行任务删掉。{mayRemove ? '不合适的留言可以移除，要写原因。' : '移除留言要找运营团队。'}
+              全校一张、小学部初中部高中部各一张。学生在每张墙上看到最新的 100 句；被挤出去的留言和移除的留言，过一段时间由夜里的例行任务删掉。不合适的留言可以移除，要写原因。
             </Tip>
           </span>
         }
