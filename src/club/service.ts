@@ -9,6 +9,8 @@ import type { Switches } from '../shared/switches.js'
 import type { Database } from '../shared/schema.js'
 import { squareConfig } from '../shared/config.js'
 import type { Moderator } from '../moderation/moderator.js'
+import type { SecondLayer } from '../moderation/second-layer.js'
+import { disciplineRecorder } from '../class/discipline.js'
 import { SQUARE_IN_GAME, SQUARE_STOPPING, squareMaintenanceClosing, squareRefusal, squareStandings } from '../square/connection.js'
 import { Square } from '../square/square.js'
 import { buildClubApp, type ClubDeps } from './app.js'
@@ -80,8 +82,11 @@ export interface ClubServiceDeps {
   poetry?: ClubDeps['poetry']
   /** The activities' routes, served when set (see `ClubDeps.activities`). */
   activities?: ClubDeps['activities']
-  /** The after-class square, served when set, its lines checked with `moderator` (see `ClubDeps.square`). */
-  square?: { moderator: Moderator }
+  /**
+   * The after-class square, served when set, its lines checked with `moderator` (see `ClubDeps.square`), and with
+   * `secondLayer` too while the `secondLayerSquare` switch is on (none without a model).
+   */
+  square?: { moderator: Moderator; secondLayer?: SecondLayer }
 }
 
 export interface ClubService {
@@ -160,6 +165,8 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
       : new Square({
           db,
           moderator: deps.square.moderator,
+          ...(deps.square.secondLayer === undefined ? {} : { secondLayer: deps.square.secondLayer }),
+          discipline: disciplineRecorder,
           config: () => squareConfig(config),
           maxMessageChars: config.chat.maxMessageChars,
           log: (obj, msg) => app.log.info(obj, msg),

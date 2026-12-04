@@ -25,7 +25,8 @@ import { schoolOverview, type SchoolOverview } from './overview.js'
 // - Chat messages: every row of `messages`, of every kind. Blocked: not delivered and stopped by a check; the second
 //   layer's count in the total but in none of the three categories.
 // - Violations, suspensions and expulsions: the school-rule records and the penalties made that day, less the ones
-//   revoked since: a revoked record was a false hit, so it is not counted, the school-rule records included.
+//   revoked since: a revoked record was a false hit, so it is not counted, the school-rule records included. The
+//   school-rule records of the after-class square (no session) are counted too, as its lines are among the messages.
 // - New registrations: the registrations verified that day.
 // - Model spend: the cost of the calls made that day, in yuan.
 

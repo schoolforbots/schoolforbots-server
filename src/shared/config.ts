@@ -539,6 +539,8 @@ export const SchoolConfigSchema = Type.Object({
     teacherLlm: Type.Boolean(),
     secondLayerTeacher: Type.Boolean(),
     secondLayerChat: Type.Boolean(),
+    // The second layer on the after-class square's lines. May be left out, and is then off (see `switchDefaults`).
+    secondLayerSquare: Type.Optional(Type.Boolean()),
     // The after-class square, and each club. Each may be left out, and is then on (see `switchDefaults`).
     square: Type.Optional(Type.Boolean()),
     clubDoudizhu: Type.Optional(Type.Boolean()),
@@ -879,7 +881,10 @@ export type ClassEnv = Pick<
  * so it needs none of their settings.
  */
 export interface ClubEnv
-  extends Pick<Env, 'databaseUrl' | 'databaseTimeouts' | 'configPath' | 'trustProxy' | 'moderationDataDir' | 'poetryDir'> {
+  extends Pick<
+    Env,
+    'databaseUrl' | 'databaseTimeouts' | 'configPath' | 'trustProxy' | 'moderationDataDir' | 'poetryDir' | 'promptsDir' | 'llmFake'
+  > {
   clubPort: number
 }
 
@@ -955,6 +960,8 @@ export function loadClubEnv(env: NodeJS.ProcessEnv): ClubEnv {
     clubPort: parsePort('CLUB_PORT', get('CLUB_PORT'), 8082),
     moderationDataDir: moderationDataDirOf(get),
     poetryDir: poetryDirOf(get),
+    promptsDir: promptsDirOf(get),
+    llmFake: parseLlmFake(get),
   }
 }
 

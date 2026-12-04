@@ -1,7 +1,10 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { FastifyBaseLogger } from 'fastify'
+import { buildProviders, createLlm } from '../llm/client.js'
+import { loadPrompts } from '../llm/prompts.js'
 import { loadModerationData } from '../moderation/load.js'
 import { startLiveModerator } from '../moderation/rules.js'
+import { createSecondLayer } from '../moderation/second-layer.js'
 import { recordOpsEvent, recordStart } from '../ops/events.js'
 import { systemClock } from '../shared/clock.js'
 import { loadClubEnv, loadSchoolConfig } from '../shared/config.js'
@@ -16,10 +19,15 @@ import { createClubService, startClubService } from './service.js'
 import { loadWordLists } from './word-lists.js'
 
 async function main(): Promise<void> {
-  // Only what this service uses: no mail and no model. The word lists check the poetry club's chain lines and the
-  // message walls' notes.
+  // Only what this service uses: no mail. The word lists check the poetry club's chain lines and the message walls'
+  // notes; the model is only for the second check of the square's lines.
   const env = loadClubEnv(process.env)
   const config = loadSchoolConfig(env.configPath)
+  // The model's prompts and providers are read before anything starts, as in the class service: a missing prompt file
+  // or key stops the start.
+  const prompts = loadPrompts(env.promptsDir)
+  const providers = env.llmFake ? {} : buildProviders(config, process.env)
+  if (env.llmFake) console.warn('[club] LLM_FAKE=1：大模型的每次调用都只拿写死的回复，不联网也不花钱（仅限本地开发使用）')
   // The word lists are read before anything starts: a missing or malformed list stops the start.
   const wordLists = loadWordLists(config.club.wordLists)
   const poetry = loadPoetryBank(env.poetryDir)
@@ -36,6 +44,7 @@ async function main(): Promise<void> {
   let logger: FastifyBaseLogger | undefined
   const log = {
     info: (obj: unknown, msg?: string) => logger?.info(obj, msg),
+    warn: (obj: unknown, msg?: string) => logger?.warn(obj, msg),
     error: (obj: unknown, msg?: string) => logger?.error(obj, msg),
   }
 
@@ -49,6 +58,11 @@ async function main(): Promise<void> {
   const maintenance = await startMaintenanceWatch({ db, config, log })
   // Each club's runtime switch, read every `switchRefreshSeconds` as in the other services; also before the first tick.
   const switches = await startSwitches({ db, config, clock: systemClock, log })
+
+  // The model, with the cost of every call recorded, for the second check of the square's lines (the
+  // `secondLayerSquare` switch). The monthly budget is watched by the registration service, as for the class service.
+  const llm = createLlm({ db, config, clock: systemClock, providers, fake: env.llmFake, log })
+  const secondLayer = createSecondLayer({ config, llm, switches, prompts, log })
 
   // What the alert mails count: a failed tick or round, a room that failed, an unexpected error in a connection.
   // Noted without holding anything up; a failed write is only logged.
@@ -73,7 +87,7 @@ async function main(): Promise<void> {
     switches,
     poetry: { poetry, moderator },
     activities: { moderator },
-    square: { moderator },
+    square: { moderator, secondLayer },
     trustProxy: env.trustProxy,
     logger: { level: process.env.LOG_LEVEL ?? 'info' },
     onInternalError: noteInternalError,

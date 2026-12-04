@@ -20,6 +20,7 @@ export type SwitchName =
   | 'teacherLlm'
   | 'secondLayerTeacher'
   | 'secondLayerChat'
+  | 'secondLayerSquare'
   | 'square'
   | 'clubDoudizhu'
   | 'clubPoetry'

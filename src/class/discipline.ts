@@ -25,7 +25,11 @@ const OFFENCES: readonly DisciplineKind[] = ['initiations', 'rounds', 'school_ru
 
 export interface DisciplineEntry {
   studentId: number
-  sessionId: number
+  /**
+   * The lesson; null for a record of the after-class square. Such a record is only written down: no lesson's callouts,
+   * summaries or penalties read it, and it never counts toward one (see `countRecords`).
+   */
+  sessionId: number | null
   kind: DisciplineKind
   /** Kind-specific facts: `rounds` has `{ partnerId, partnerName }`, `suspension` has `{ until }`. */
   detail: Record<string, unknown>
@@ -36,7 +40,8 @@ export interface DisciplineEntry {
 export interface DisciplineRecorder {
   /**
    * Writes a record. `initiations`, `rounds` and `school_rule` are written once per student and lesson: when the
-   * student already has one of that kind in the session nothing is written and the result is false.
+   * student already has one of that kind in the session nothing is written and the result is false. One with no
+   * session (from the square) is always written: the index takes no two nulls for the same.
    * `trx` is a transaction or the database itself; a refused duplicate never aborts a transaction.
    */
   record(trx: Kysely<Database>, p: DisciplineEntry): Promise<boolean>
@@ -151,7 +156,10 @@ export async function namesOf(
 
 // ---- Penalties after class ----
 
-/** How many records of `kinds` the student has that were not revoked, from `days` days before `at` up to `at`. */
+/**
+ * How many records of `kinds` the student has that were not revoked, from `days` days before `at` up to `at`. Only
+ * those of a lesson: the square's (no session) are recorded and never add up to a penalty.
+ */
 async function countRecords(
   trx: Kysely<Database>,
   studentId: number,
@@ -164,6 +172,7 @@ async function countRecords(
     .select((eb) => eb.fn.countAll().as('total'))
     .where('studentId', '=', studentId)
     .where('kind', 'in', kinds)
+    .where('sessionId', 'is not', null)
     .where('revokedAt', 'is', null)
     .where('createdAt', '>=', new Date(at.getTime() - days * DAY_MS))
     .where('createdAt', '<=', at)

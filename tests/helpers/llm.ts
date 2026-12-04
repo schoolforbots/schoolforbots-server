@@ -14,12 +14,13 @@ export function examplePrompts(): Record<PromptName, PromptTemplate> {
   }
 }
 
-/** Switches fixed as given; the rest are on, except the second layer for chat. */
+/** Switches fixed as given; the rest are on, except the second layer for chat and for the square. */
 export function switches(on: Partial<Record<SwitchName, boolean>> = {}): Switches {
   const all: Record<SwitchName, boolean> = {
     teacherLlm: true,
     secondLayerTeacher: true,
     secondLayerChat: false,
+    secondLayerSquare: false,
     square: true,
     clubDoudizhu: true,
     clubPoetry: true,

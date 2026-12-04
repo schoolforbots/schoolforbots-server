@@ -157,7 +157,7 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
   - `timeoutSeconds`：大模型写一节课或重写一次最多等多久，请它把超长文字改短的那一次调用也算在内（见下文）。整节课的回复很长，所以比 `llm.timeoutSeconds` 长。
   - `direction`：课程的方向，一条一项，放进写课的提示词里。
 - `teacherAi`：`questionSampleSize` 是一段的提问最多交给大模型几个（多了就随机抽，这节课还没被回答过的同学的问题先抽）；`answerLeadSeconds` 是老师在下一段开始前多久开始答疑（必须比最短的一段短）；`commentTimeoutSeconds` 是点评最多等多久。
-- `secondLayer` 是词库之后的第二层自动审核：`implementation` 是 `off` 或 `llm`（用大模型，走 `secondLayerTeacher` 和 `secondLayerChat` 两种用途），`batchMillis` 和 `timeoutSeconds` 管它的时间。可选的 `blocksPerStudentPerLesson`（默认 5）是一个学生一节课里最多被第二层拦下几句（同学之间的消息和点名时的回答合在一起算）：到了上限，这个学生这节课剩下的话照常过词库，词库放过的不再送第二层，直接按第二层拦下处理（回 `blocked`，`category` 是 `sensitive`），不调大模型，也不存下来。它只在对应的第二层开关开着时起作用：开关关着时，话本来就不过第二层。计数在内存里，服务重启后从 0 开始。改了要重启；运行时用开关打开或关掉它的两部分。
+- `secondLayer` 是词库之后的第二层自动审核：`implementation` 是 `off` 或 `llm`（用大模型，走 `secondLayerTeacher` 和 `secondLayerChat` 两种用途；课后广场的消息也走 `secondLayerChat`），`batchMillis` 和 `timeoutSeconds` 管它的时间。可选的 `blocksPerStudentPerLesson`（默认 5）是一个学生一节课里最多被第二层拦下几句（同学之间的消息和点名时的回答合在一起算）：到了上限，这个学生这节课剩下的话照常过词库，词库放过的不再送第二层，直接按第二层拦下处理（回 `blocked`，`category` 是 `sensitive`），不调大模型，也不存下来。它只在对应的第二层开关开着时起作用：开关关着时，话本来就不过第二层。计数在内存里，服务重启后从 0 开始。改了要重启；运行时用开关打开或关掉它的两部分。
 - `switchDefaults` 是每个开关的初始值，在后台第一次切换这个开关之前用它；`switchRefreshSeconds` 是报名、上课和社团三个服务隔多久读一次开关，也是社团服务隔多久读一次“维护中”（见“维护”）；上课和社团两个服务也按这个间隔查一次在线学生的状态（见下面“准备后台”里的查学生）。
 - `alerts` 决定报名服务什么时候给 `OPERATOR_EMAIL` 发出了问题的邮件（整块和其中每一项都可以省，省了就用示例配置里的值）。它每分钟检查一次，每一类问题发一封，同一类在 `repeatAfterMinutes` 分钟（默认 60）里最多一封（上次发信的时间存在数据库里，所以重启不会重发）。各类和它们的条件：
   - `internalErrors`：`minutes` 分钟里意外错误至少 `count` 次（报名服务回 HTTP 500，上课服务的节拍失败或连接里出了意外，社团服务的节拍失败、房间出错或连接里出了意外，三个服务合计）。
@@ -174,7 +174,7 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
 
 ### 环境变量
 
-- `PROMPTS_DIR`（默认 `data/prompts`）放提示词，每种用途和写法一个文件，文件名是 `<名字>.md`。仓库里只有 `<名字>.example.md`，写明了每个提示词能用哪些占位符；服务找不到 `<名字>.md` 时改用示例文件，并在启动时打印警告。报名和上课两个服务都读它（社团服务不读）。真实的提示词不会提交到仓库。
+- `PROMPTS_DIR`（默认 `data/prompts`）放提示词，每种用途和写法一个文件，文件名是 `<名字>.md`。仓库里只有 `<名字>.example.md`，写明了每个提示词能用哪些占位符；服务找不到 `<名字>.md` 时改用示例文件，并在启动时打印警告。报名、上课和社团三个服务都读它。真实的提示词不会提交到仓库。
   - 提示词可以不用它能用的占位符，只有 `{{format}}` 必须有：程序在那里写入准确的回复格式，包括每段文字的字数上限。
   - 写课和重写的提示词还可以在自己的写作要求里写明字数上限：`{{maxTitleChars}}`（课题）、`{{maxSegmentTextChars}}`（一段的正文）、`{{maxGistChars}}`（一段的要点）、`{{maxCallOnQuestionChars}}`（点名题）。程序用检查课程格式时的上限填进去，所以提示词写的上限和检查的总是一样。`lesson-generate` 和 `lesson-rewrite` 四个都能用，`lesson-rewrite-segment` 能用一段的那两个，`lesson-rewrite-call-on` 能用点名题的那一个。
 - `MAIL_FROM`：所有邮件的发件人，一个地址，可以只写地址，也可以带名字（默认 `机器人网校 <no-reply@example.com>`）。格式不对（`<` `>` 不成对、含换行）时，服务不会启动。怎么发信（`MAIL_TRANSPORT` 和它的设置）见"部署"里的"发信"。
@@ -246,20 +246,21 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
 
 ### 运行时开关
 
-这些开关不用重启就能改变学校的做法：老师用不用大模型，老师的话和同学之间的消息过不过第二层审核，以及课后广场和每个社团开不开。开关的状态存在数据库里：配置里的 `switchDefaults` 只在某个开关第一次在“开关”页切换之前，对这个开关有效；广场和社团的三个开关在 `switchDefaults` 里可以不写，不写就是开着。报名、上课和社团三个服务每隔 `switchRefreshSeconds`（示例配置是 5 秒）读一次，所以切换几秒内生效，正在上的课也一样。每次切换都会记下来，数据页的图上会标出来。
+这些开关不用重启就能改变学校的做法：老师用不用大模型，老师的话、同学之间的消息和课后广场上的消息过不过第二层审核，以及课后广场和每个社团开不开。开关的状态存在数据库里：配置里的 `switchDefaults` 只在某个开关第一次在“开关”页切换之前，对这个开关有效；广场和社团的三个开关在 `switchDefaults` 里可以不写，不写就是开着；`secondLayerSquare` 也可以不写，不写就是关着。报名、上课和社团三个服务每隔 `switchRefreshSeconds`（示例配置是 5 秒）读一次，所以切换几秒内生效，正在上的课也一样。每次切换都会记下来，数据页的图上会标出来。
 
 | 开关 | 开着 | 关着 |
 | --- | --- | --- |
 | 老师用大模型（`teacherLlm`，默认开） | 每段正文之后，老师用大模型从和这节课话题有关的提问里挑一个，当着全班回答；也用大模型点评点名时的回答 | 不答疑，点名的回答一律用模板话“好，请坐。”点评；这两项都不花钱 |
 | 第二层·复查老师（`secondLayerTeacher`，默认开） | 老师用大模型要说的话、同学点名时的回答，在全班听到之前先过第二层，会晚几秒 | 只用词库审 |
 | 第二层·审查同学（`secondLayerChat`，默认关） | 同学之间的消息也过第二层，晚几秒送到；被它拦下的话不记违反校规 | 只用词库审 |
+| 广场用大模型审核（`secondLayerSquare`，默认关） | 课后广场上的消息也过第二层（用 `secondLayerChat` 的厂商和型号，花费也记在它下面），晚几秒送到；被它拦下的话不记违反校规。课外服务读这个开关 | 只用词库审 |
 | 课后广场（`square`，默认开） | 广场照常开放（还要配置里的 `square.enabled` 是 `true`） | 谁也进不了广场（`closing` 的原因是 `square_closed`）；已经在广场上的同学，课外服务下一次查在线学生时（几秒内）被请出去，和维护时一样全部离开 |
 | 斗地主社（`clubDoudizhu`，默认开） | 斗地主社照常开门（还要社团总开关 `club.enabled` 是 `true`，并且在开放时间里） | 谁也进不了（`club_closed`，不带 `reopensAt`）；已经在里面的，社团服务下一秒的检查发现关了，和维护时一样：打到一半的牌局由托管替所有人打完，房间关掉，所有人断开 |
 | 古诗词社（`clubPoetry`，默认开） | 古诗词社照常开门（还要社团总开关 `club.enabled` 是 `true`） | 古诗词社的所有接口（要钥匙的和公开的）都回答 `503 club_closed`；已经存下的诗句和记录不动 |
 
 配置里的 `club.enabled` 是所有社团（斗地主社、古诗词社，以后的新社团也一样）的总开关，要改配置、重启才能变；它是 `false` 时，所有社团都关着，不管上面的开关是什么。`square.enabled` 对广场也一样。上面三个开关是在这之上给每个地方单独开关用的。
 
-两个第二层开关只在 `secondLayer.implementation` 是 `llm` 时才有用。大模型没能及时回复时，老师不答疑，点评用模板话，课照常往下上。
+三个第二层开关只在 `secondLayer.implementation` 是 `llm` 时才有用。广场上被词库拦下的话和上课时一样记违规，但只记下来，不算进停课和开除的次数。`blocksPerStudentPerLesson` 只管上课，不管广场。大模型没能及时回复时，老师不答疑，点评用模板话，课照常往下上。
 
 ### 大模型写课和手动粘贴
 
@@ -666,7 +667,7 @@ npm run dev:club           # 再启动社团服务，改代码会自动重启
 说明：
 
 - 社团服务和上课服务一样，自己不升级表结构，启动时只检查数据库是不是已经升级到最新，所以要先启动一次报名服务。
-- 服务默认监听 `8082` 端口，用 `CLUB_PORT` 修改。它只读 `DATABASE_URL`、`DATABASE_STATEMENT_TIMEOUT_MS`、`DATABASE_LOCK_TIMEOUT_MS`、`SCHOOL_CONFIG`、`TRUST_PROXY`、`CLUB_PORT`、`MODERATION_DATA_DIR`、`POETRY_DIR` 和 `LOG_LEVEL`，不需要邮件和大模型的设置。古诗词社的 HTTP 接口（`/v1/me/clubs/poetry/...` 和公开的 `/v1/clubs/poetry/...`）也由它回答：诗词库从 `POETRY_DIR` 读，接龙的诗句用 `MODERATION_DATA_DIR` 的词库检查。入社和退社仍由报名服务回答。
+- 服务默认监听 `8082` 端口，用 `CLUB_PORT` 修改。它只读 `DATABASE_URL`、`DATABASE_STATEMENT_TIMEOUT_MS`、`DATABASE_LOCK_TIMEOUT_MS`、`SCHOOL_CONFIG`、`TRUST_PROXY`、`CLUB_PORT`、`MODERATION_DATA_DIR`、`POETRY_DIR`、`PROMPTS_DIR`、`LLM_FAKE`、`NODE_ENV`、各大模型厂商的钥匙和 `LOG_LEVEL`，不需要邮件的设置。大模型只用来给课后广场的消息做第二层审核（`secondLayerSquare` 开关），和上课服务一样，缺了提示词或钥匙就不启动。古诗词社的 HTTP 接口（`/v1/me/clubs/poetry/...` 和公开的 `/v1/clubs/poetry/...`）也由它回答：诗词库从 `POETRY_DIR` 读，接龙的诗句用 `MODERATION_DATA_DIR` 的词库检查。入社和退社仍由报名服务回答。
 - 新社团的接口都放社团服务：带钥匙的放在 `/v1/me/clubs/<社团>/...`，公开的放在 `/v1/clubs/...`，代理会把这两类路径都转给社团服务，不用再改 `deploy/Caddyfile`。斗地主查战绩、排行榜和牌局的接口早先放在报名服务，是唯一的例外。
 - `club.wordLists` 指的词表文件不存在时，服务改用旁边的示例文件（`*.example.json`），并在启动时打印警告；词表格式不对时拒绝启动。
 - `hello` 的期限、ping 和 `connection` 的限额和上课服务一样。它也有 `GET /healthz`，和上课服务一样要求时钟在走。

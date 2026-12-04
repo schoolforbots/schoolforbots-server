@@ -6,7 +6,7 @@ import { LlmContentRefused } from '../llm/provider.js'
 import type { SchoolConfig } from '../shared/config.js'
 import type { Switches } from '../shared/switches.js'
 
-export type SecondLayerSource = 'teacher' | 'chat'
+export type SecondLayerSource = 'teacher' | 'chat' | 'square'
 export type SecondVerdict = 'pass' | 'blocked'
 
 export interface SecondLayer {
@@ -26,9 +26,18 @@ export interface SecondLayerDeps {
 /** One model call carries at most this many lines; a larger batch is split into chunks sent in parallel. */
 const MAX_ITEMS_PER_CALL = 50
 
-const SOURCES: Record<SecondLayerSource, { purpose: LlmPurpose; switch: 'secondLayerTeacher' | 'secondLayerChat'; label: string }> = {
+/**
+ * Each source's purpose (its provider, model and cost), switch and the words that tell the model where the lines come
+ * from. The square's lines are messages between classmates too: they go with the class chat's purpose, under a switch
+ * of their own.
+ */
+const SOURCES: Record<
+  SecondLayerSource,
+  { purpose: LlmPurpose; switch: 'secondLayerTeacher' | 'secondLayerChat' | 'secondLayerSquare'; label: string }
+> = {
   teacher: { purpose: 'secondLayerTeacher', switch: 'secondLayerTeacher', label: '要在课堂上当众念出的话' },
   chat: { purpose: 'secondLayerChat', switch: 'secondLayerChat', label: '同学之间的消息' },
+  square: { purpose: 'secondLayerChat', switch: 'secondLayerSquare', label: '课后广场上同学之间的消息' },
 }
 
 const FORMAT =

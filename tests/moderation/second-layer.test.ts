@@ -18,6 +18,7 @@ function switches(on: Partial<Record<SwitchName, boolean>> = {}): Switches {
     teacherLlm: true,
     secondLayerTeacher: true,
     secondLayerChat: true,
+    secondLayerSquare: true,
     square: true,
     clubDoudizhu: true,
     clubPoetry: true,
@@ -201,6 +202,20 @@ describe('second layer', () => {
     // The teacher's source carries the call-on answers too: whatever is read out to the class.
     expect(calls.find((c) => c.purpose === 'secondLayerTeacher')!.user).toContain('来源：要在课堂上当众念出的话\n')
     expect(calls.find((c) => c.purpose === 'secondLayerChat')!.user).toContain('来源：同学之间的消息\n')
+  })
+
+  test('the square has a switch of its own, and goes with the purpose of the chat between classmates', async () => {
+    const { llm, calls } = fakeLlm((items) => reply(items, [1]))
+    const off = make(llm, switches({ secondLayerSquare: false }))
+    expect(off.enabled('square')).toBe(false)
+    expect(await off.check('square', 'x')).toBe('pass')
+    expect(calls).toHaveLength(0)
+    // The chat's switch does not turn it on or off.
+    const on = make(llm, switches({ secondLayerChat: false, secondLayerSquare: true }))
+    expect(on.enabled('chat')).toBe(false)
+    expect(await Promise.all([on.check('square', 'a'), on.check('chat', 'b')])).toEqual(['blocked', 'pass'])
+    expect(calls.map((c) => c.purpose)).toEqual(['secondLayerChat'])
+    expect(calls[0]!.user).toContain('来源：课后广场上同学之间的消息\n')
   })
 
   test('more than 50 items are split into calls of at most 50', async () => {

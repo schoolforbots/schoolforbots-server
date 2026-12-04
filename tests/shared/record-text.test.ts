@@ -27,6 +27,16 @@ describe('recordText', () => {
     expect(text('expulsion', { until: '2026-12-02T17:00:00.000Z', alsoApplied: [12] })).toBe('被开除，12月3日 01:00 前不能重新报名')
   })
 
+  test('a stopped line on the after-class square says so', () => {
+    const square = { place: 'square', conversationId: 'c' }
+    expect(recordText({ kind: 'school_rule', detail: { category: 'sensitive', quote: '这是原话', ...square } }, BEIJING)).toBe(
+      '在课后广场想说的话违反校规，被拦下了，我当时想说："这是原话"',
+    )
+    expect(recordText({ kind: 'privacy_block', detail: { quote: '138****5678', ...square } }, BEIJING)).toBe(
+      '在课后广场拦下了我一句可能说漏你隐私的话："138****5678"',
+    )
+  })
+
   test('what the admin did by hand starts with 老师手动', () => {
     const text = (kind: Parameters<typeof recordText>[0]['kind'], detail: Record<string, unknown> = {}) =>
       recordText({ kind, detail }, BEIJING)

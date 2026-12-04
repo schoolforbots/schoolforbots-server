@@ -218,11 +218,14 @@ describe('the entry point', () => {
     return port
   }
 
-  /** Runs src/club/main.ts with `env`; gives what it printed, as it prints it. */
+  /**
+   * Runs src/club/main.ts with `env`; gives what it printed, as it prints it. The model is the fake one: the service
+   * needs a provider key otherwise, for the second check of the square's lines.
+   */
   function run(env: Record<string, string>) {
     const output: string[] = []
     child = spawn(process.execPath, ['--import', 'tsx', 'src/club/main.ts'], {
-      env: { PATH: process.env.PATH ?? '', SystemRoot: process.env.SystemRoot ?? '', ...env },
+      env: { PATH: process.env.PATH ?? '', SystemRoot: process.env.SystemRoot ?? '', LLM_FAKE: '1', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     child.stdout!.on('data', (d) => void output.push(String(d)))
