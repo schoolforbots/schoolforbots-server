@@ -288,7 +288,7 @@ export interface WsHandshakeConfig {
 
 export const DEFAULT_WS_HANDSHAKE: WsHandshakeConfig = { upgradesPerIpPerMinute: 60, authFailuresPerIpPerMinute: 10 }
 
-// The after-class square (`GET /v1/square` on the class service). Every field may be left out (see `DEFAULT_SQUARE`).
+// The after-class square (`GET /v1/square` on the club service). Every field may be left out (see `DEFAULT_SQUARE`).
 const SquareSchema = Type.Object({
   // The master switch: off, nobody comes in and everyone there is sent away within seconds.
   enabled: Type.Optional(Type.Boolean()),

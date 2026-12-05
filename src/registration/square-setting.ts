@@ -4,7 +4,7 @@ import type { RegistrationDeps } from './app.js'
 import { requireStudent, studentOf } from '../shared/auth.js'
 
 // Whether the student may go to the after-class square (PATCH /v1/me/square). Off by default: the owner turns it on.
-// The class service reads it at the door, and again every few seconds for those on the square, so a student whose
+// The club service reads it at the door, and again every few seconds for those on the square, so a student whose
 // owner turns it off is sent away within seconds.
 
 export function squareSettingRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
