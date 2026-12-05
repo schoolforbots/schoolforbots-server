@@ -306,8 +306,8 @@ export const PenaltyKick = Type.Object({
 })
 
 /**
- * A match: its day, round of the day, the two sides, the score, the winner, how it was decided (`kicks`, or
- * `coin` when still level after the extra rounds) and every kick in order.
+ * A match: its day, round of the day, the two sides, the score, the winner (null for a draw), how it ended (`kicks`,
+ * one side scored more, or `draw`, still level after the extra rounds) and every kick in order.
  */
 export const PlaygroundMatch = Type.Object({
   id: PositiveInteger,
@@ -317,18 +317,23 @@ export const PlaygroundMatch = Type.Object({
   b: PlaygroundPlayer,
   goalsA: Count,
   goalsB: Count,
-  winner: Type.Union([Type.Literal('a'), Type.Literal('b')]),
-  decidedBy: Type.Union([Type.Literal('kicks'), Type.Literal('coin')]),
+  winner: Type.Union([Type.Literal('a'), Type.Literal('b'), Type.Null()]),
+  decidedBy: Type.Union([Type.Literal('kicks'), Type.Literal('draw')]),
   kicks: Type.Array(PenaltyKick),
 })
 
-/** A student's line in the whole school's standings of a day: ranked by wins, then goal difference, then goals scored. */
+/**
+ * A student's line in the whole school's standings of a day: `points` are 3 a win, 1 a draw, 0 a loss; ranked by
+ * points, then goal difference, then goals scored.
+ */
 export const PlaygroundStanding = Type.Object({
   rank: PositiveInteger,
   player: PlaygroundPlayer,
   played: Count,
   wins: Count,
+  draws: Count,
   losses: Count,
+  points: Count,
   goalsFor: Count,
   goalsAgainst: Count,
   goalDifference: Type.Integer(),

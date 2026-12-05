@@ -100,6 +100,13 @@ const ALLOWED: { file: string; calls: string[]; reason: string }[] = [
       'drops NOT NULL from chain_poems.chars for a ci, which has no chars; the old version only writes poems, with ' +
       'chars, which the new check constraint accepts',
   },
+  {
+    file: '0040_playground_draws.ts',
+    calls: ['alterColumn'],
+    reason:
+      'drops NOT NULL from playground_matches.winner for a draw (winner null); the old version still writes a winner ' +
+      'on every match, and its decided_by values (kicks, coin) stay allowed by the new check constraint',
+  },
 ]
 
 /** The source of `up`: everything before `down` is declared. */

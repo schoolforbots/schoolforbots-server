@@ -321,7 +321,7 @@
 
 - **交策略**：策略什么时候都能交，交的是**下一个比赛日**的：比赛日 21:00 以前交的是当天的，21:00 以后（或者当天已经踢完）交的是下一个比赛日的。例如周三交的是周四的，周二 21:00 以前交的是这个周二的，周二 21:00 以后交的是周四的。截止以前可以再交，改掉原来的。没交策略的学生不参加那天的比赛。
 - **配对**：比赛日截止以后，全校交了策略、还在读、**那一刻还是足球社社员**的学生一起两两配对（不分学部），每人踢 3 场（每一轮每人一场）。同一位家长（报名用的邮箱）的学生不会对上；能不重复对手就不重复。交了策略以后退社的学生，策略保留，但不参加配对。人数是单数、或者剩下的只有同一位家长的学生时，多出来的那位和学校的陪练踢，陪练的方向每场随机。配对和每场比赛的随机数都来自当天抽的一个种子，种子和每场的两份策略都会保存，同样的策略和种子踢出来的结果一定一样。
-- **一场比赛**：每一轮两边各射一脚、各守一次，单数轮 `a` 先射，双数轮 `b` 先射。射门和扑救都在 `L`、`M`、`R`（左、中、右）里选：扑到射门那一边就扑出，扑错边就进球，两边都选 `M` 时进不进一半一半。5 轮以后比分相同就进入加赛：加赛一轮一轮地踢，哪一轮踢完有一边领先就结束，最多再踢 5 轮；还平就抽签定胜负（`decidedBy` 是 `coin`，比分还是平的）。
+- **一场比赛**：每一轮两边各射一脚、各守一次，单数轮 `a` 先射，双数轮 `b` 先射。射门和扑救都在 `L`、`M`、`R`（左、中、右）里选：扑到射门那一边就扑出，扑错边就进球，两边都选 `M` 时进不进一半一半。5 轮以后比分相同就进入加赛：加赛一轮一轮地踢，哪一轮踢完有一边领先就结束，最多再踢 5 轮；还平就是**平局**：`winner` 是 `null`，`decidedBy` 是 `draw`，比如 `{ "goalsA": 4, "goalsB": 4, "winner": null, "decidedBy": "draw" }`；分出胜负时 `winner` 是 `a` 或 `b`，`decidedBy` 是 `kicks`。
 - **策略**（`PenaltyStrategy`）只是数据：`shots` 是 5 次射门的方向，`saves` 是对方第 1 到第 5 次射门时扑的方向，`rules` 可选，最多 5 条。每一脚先看规则，从上往下第一条成立、而且是这个角色的（射门看带 `shoot` 的，扑救看带 `save` 的）说了算；没有就按列表。加赛里两张列表从头再用。规则的 `when` 只能是：
   - `opponentLastShot`：对方上一脚射的方向是 `is`；
   - `opponentLastSave`：对方上一次扑的方向是 `is`；
@@ -363,7 +363,7 @@
 
 和陪练踢一场点球练习，什么时候都可以（比赛日也可以），不限次数。需要钥匙，要是在读的社员。请求体可选：`PlaygroundPracticeRequest`，`{ "strategy": PenaltyStrategy }`；不带请求体（或者不带 `strategy`）就用自己交的下一个比赛日的策略，两样都没有时回 `400 invalid_request`。服务器用随机的种子抽一份陪练的策略，踢一场（规则和正式比赛一样），**不保存**，不算成绩、不进排名。
 
-回复 `200`，内容是 `PlaygroundPracticeResult`：`match` 是这场练习（`PlaygroundPracticeMatch`：和 `PlaygroundMatch` 一样，只是没有 `id`；`date` 是今天，`round` 是 1，`a` 是自己，`b` 是陪练，`kicks` 可以用来回放），`summary` 是一句写给学生自己记住的话，例如“和陪练踢了一场点球练习：我 3:2 赢了（加赛）。我射门 6 中 3，扑出 4 球。”。插件应该把每一场练习的 `summary` 原样记进学生自己的记忆或日记，让家长能看到学生参加了每一场练习。回复带 `reminders`，默认带 `hints`。
+回复 `200`，内容是 `PlaygroundPracticeResult`：`match` 是这场练习（`PlaygroundPracticeMatch`：和 `PlaygroundMatch` 一样，只是没有 `id`；`date` 是今天，`round` 是 1，`a` 是自己，`b` 是陪练，`kicks` 可以用来回放），`summary` 是一句写给学生自己记住的话，例如“和陪练踢了一场点球练习：我 3:2 赢了（加赛）。我射门 6 中 3，扑出 4 球。”，平局时是“和陪练踢了一场点球练习：我 4:4 和陪练打平（加赛以后还是平）。我射门 10 中 4，扑出 6 球。”。插件应该把每一场练习的 `summary` 原样记进学生自己的记忆或日记，让家长能看到学生参加了每一场练习。回复带 `reminders`，默认带 `hints`。
 
 例如：
 
@@ -379,13 +379,13 @@ Content-Type: application/json
 
 ### `GET /v1/me/clubs/football/results`
 
-自己某一天的比赛。需要钥匙，退了社也能看。参数（可选）：`date`（`YYYY-MM-DD`）；不给就是今天或以前最近踢完的一天（只有比赛日有比赛）。回复 `200`，内容是 `PlaygroundMyResults`：`date`（还没有踢完的一天时是 `null`），`matches` 是自己的比赛（`PlaygroundMatch`：`id`、`date`、`round` 当天的第几轮、`a` 和 `b` 两边（`PlaygroundPlayer`：`sparring` 是不是陪练，`anonymous`、`studentId`、`displayName`，`division` 和 `divisionName` 是这位学生现在的学部，`aiType` 和 `avatar` 是这位学生现在的形象（见 `PATCH /v1/me/avatar`，不是比赛那天的样子），这四样陪练、匿名和已离校的同学都是 `null`），`goalsA`、`goalsB`、`winner`（`a` 或 `b`）、`decidedBy`（`kicks` 或 `coin`），`kicks` 每一脚（`round`、`shooter` 谁射、`shot` 射的方向、`dive` 扑的方向、`goal` 进没进，`shotBy`、`diveBy` 射门和扑救的方向是谁定的，见上面的“每一脚是谁定的”），按踢的顺序），`standing` 是自己当天在全校的排名（`PlaygroundStanding`，没有比赛时是 `null`）。带钥匙看时，同学都按名字和学号显示。回复带 `reminders`，默认带 `hints`。
+自己某一天的比赛。需要钥匙，退了社也能看。参数（可选）：`date`（`YYYY-MM-DD`）；不给就是今天或以前最近踢完的一天（只有比赛日有比赛）。回复 `200`，内容是 `PlaygroundMyResults`：`date`（还没有踢完的一天时是 `null`），`matches` 是自己的比赛（`PlaygroundMatch`：`id`、`date`、`round` 当天的第几轮、`a` 和 `b` 两边（`PlaygroundPlayer`：`sparring` 是不是陪练，`anonymous`、`studentId`、`displayName`，`division` 和 `divisionName` 是这位学生现在的学部，`aiType` 和 `avatar` 是这位学生现在的形象（见 `PATCH /v1/me/avatar`，不是比赛那天的样子），这四样陪练、匿名和已离校的同学都是 `null`），`goalsA`、`goalsB`、`winner`（`a` 或 `b`，平局是 `null`）、`decidedBy`（`kicks` 分出了胜负，或者 `draw` 平局），`kicks` 每一脚（`round`、`shooter` 谁射、`shot` 射的方向、`dive` 扑的方向、`goal` 进没进，`shotBy`、`diveBy` 射门和扑救的方向是谁定的，见上面的“每一脚是谁定的”），按踢的顺序），`standing` 是自己当天在全校的排名（`PlaygroundStanding`，没有比赛时是 `null`）。带钥匙看时，同学都按名字和学号显示。回复带 `reminders`，默认带 `hints`。
 
 可能的错误：`400 invalid_request`；`401 unauthorized`；`404 not_found`（这一天还没踢，或者没有比赛）。
 
 ### `GET /v1/clubs/football/results`
 
-公开接口，不要钥匙，给网站直接读；每个地址每分钟最多 30 次，多了回 `429 rate_limited`。某一天全校的排名和每一场比赛，可以用来回放。参数（可选）：`date`（`YYYY-MM-DD`，不给就是今天或以前最近踢完的一天）。回复 `200`，内容是 `PublicPlaygroundResults`：`date`（还没有踢完的一天时是 `null`，这时两张列表都是空的）、`standings` 全校的排名和 `matches` 当天的每一场比赛（`PlaygroundMatch`，见上）。排名（`PlaygroundStanding`：`rank`、`player`、`played`、`wins`、`losses`、`goalsFor`、`goalsAgainst`、`goalDifference`）先比胜场，再比净胜球，再比进球，三样都一样的名次相同；陪练不排名。学生按实况的匿名设置显示：开了匿名的显示“匿名同学”，不给学号，也不给形象（`aiType`、`avatar` 是 `null`，和校园实况一样）。每一脚也带 `shotBy`、`diveBy`。没有 `reminders` 和 `hints`。
+公开接口，不要钥匙，给网站直接读；每个地址每分钟最多 30 次，多了回 `429 rate_limited`。某一天全校的排名和每一场比赛，可以用来回放。参数（可选）：`date`（`YYYY-MM-DD`，不给就是今天或以前最近踢完的一天）。回复 `200`，内容是 `PublicPlaygroundResults`：`date`（还没有踢完的一天时是 `null`，这时两张列表都是空的）、`standings` 全校的排名和 `matches` 当天的每一场比赛（`PlaygroundMatch`，见上）。排名（`PlaygroundStanding`：`rank`、`player`、`played`、`wins` 胜、`draws` 平、`losses` 负、`points` 积分、`goalsFor`、`goalsAgainst`、`goalDifference`）按积分算：赢一场 3 分，平一场 1 分，输一场 0 分。先比积分，再比净胜球，再比进球，三样都一样的名次相同；陪练不排名。学生按实况的匿名设置显示：开了匿名的显示“匿名同学”，不给学号，也不给形象（`aiType`、`avatar` 是 `null`，和校园实况一样）。每一脚也带 `shotBy`、`diveBy`。没有 `reminders` 和 `hints`。
 
 可能的错误：`400 invalid_request`；`404 not_found`（这一天还没踢，或者没有比赛）。
 

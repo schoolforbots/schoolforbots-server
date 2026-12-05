@@ -2,7 +2,7 @@ import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { playMatch, type PenaltyStrategy } from '../../src/club/penalties.js'
 import { join, leave } from '../../src/club/members.js'
-import { nextMatchDay, playDay, playDueDays, practiceSummary } from '../../src/club/playground.js'
+import { nextMatchDay, playDay, playDueDays, practiceSummary, standingsOf } from '../../src/club/playground.js'
 import { createClubService, type ClubService } from '../../src/club/service.js'
 import {
   PlaygroundMyResults,
@@ -303,7 +303,9 @@ describe('the results', () => {
       for (const k of m.kicks) expect(['rule' in k.shotBy || 'list' in k.shotBy, 'rule' in k.diveBy || 'list' in k.diveBy]).toEqual([true, true])
     }
     expect(body.standing).toMatchObject({ played: 3, player: { studentId: a.id } })
-    expect(body.standing.wins + body.standing.losses).toBe(3)
+    const { wins, draws, losses, points } = body.standing
+    expect(wins + draws + losses).toBe(3)
+    expect(points).toBe(3 * wins + draws)
 
     const asked = await call('GET', `/v1/me/clubs/football/results?date=${TODAY}`, a.key)
     expect(asked.json().matches).toEqual(body.matches)
@@ -328,10 +330,10 @@ describe('the results', () => {
     expect(ids).toContain(c.id)
     expect(ids).not.toContain(b.id)
     expect(body.standings.find((l: { player: { anonymous: boolean } }) => l.player.anonymous).player.displayName).toBe('匿名同学')
-    const lines = body.standings as { rank: number; wins: number; goalDifference: number; goalsFor: number }[]
+    const lines = body.standings as { rank: number; points: number; goalDifference: number; goalsFor: number }[]
     for (let i = 1; i < lines.length; i++) {
       const [x, y] = [lines[i - 1]!, lines[i]!]
-      const order = x.wins - y.wins || x.goalDifference - y.goalDifference || x.goalsFor - y.goalsFor
+      const order = x.points - y.points || x.goalDifference - y.goalDifference || x.goalsFor - y.goalsFor
       expect(order).toBeGreaterThanOrEqual(0)
       expect(y.rank).toBe(order === 0 ? x.rank : i + 1)
     }
@@ -473,10 +475,115 @@ describe('practice', () => {
     expect(practiceSummary({ goalsA: 3, goalsB: 2, winner: 'a', decidedBy: 'kicks', kicks: extra })).toBe(
       '和陪练踢了一场点球练习：我 3:2 赢了（加赛）。我射门 6 中 3，扑出 4 球。',
     )
-    const coin = [...level, ...[6, 7, 8, 9, 10].flatMap((r) => [kick(r, 'a', false), kick(r, 'b', false)])]
-    expect(practiceSummary({ goalsA: 2, goalsB: 2, winner: 'b', decidedBy: 'coin', kicks: coin })).toBe(
-      '和陪练踢了一场点球练习：我 2:2 打平，加赛以后还是平，抽签输了。我射门 10 中 2，扑出 8 球。',
+    const draw = [...level, ...[6, 7, 8, 9, 10].flatMap((r) => [kick(r, 'a', false), kick(r, 'b', false)])]
+    expect(practiceSummary({ goalsA: 2, goalsB: 2, winner: null, decidedBy: 'draw', kicks: draw })).toBe(
+      '和陪练踢了一场点球练习：我 2:2 和陪练打平（加赛以后还是平）。我射门 10 中 2，扑出 8 球。',
     )
+  })
+})
+
+describe('draws and points', () => {
+  type Line = { id: number; rank: number; wins: number; draws: number; losses: number; points: number; goalDifference: number }
+  const player = (id: number) => ({ sparring: false, anonymous: false, studentId: id, displayName: `${id}`, division: null, divisionName: null, aiType: null, avatar: null })
+  /** A match between `aId` and `bId` (null: the sparring partner), its winner from the score. */
+  const match = (aId: number, bId: number | null, goalsA: number, goalsB: number) => ({
+    id: 1,
+    date: TODAY,
+    round: 1,
+    a: player(aId),
+    b: player(bId ?? 0),
+    goalsA,
+    goalsB,
+    winner: goalsA === goalsB ? null : goalsA > goalsB ? ('a' as const) : ('b' as const),
+    decidedBy: goalsA === goalsB ? ('draw' as const) : ('kicks' as const),
+    kicks: [],
+    aId,
+    bId,
+  })
+  const lines = (ms: ReturnType<typeof match>[]) =>
+    (standingsOf(ms) as Line[]).map(({ id, rank, wins, draws, losses, points, goalDifference }) => ({ id, rank, wins, draws, losses, points, goalDifference }))
+
+  test('a win is 3 points, a draw 1, a loss 0; ranked by points, then goal difference, then goals scored; equal in all three share a rank', () => {
+    expect(
+      lines([
+        // 1: two draws (2 points). 2: a draw and a loss (1). 3: a win and a draw (4). 4: a loss and a win.
+        match(1, 2, 3, 3),
+        match(1, 3, 4, 4),
+        match(3, 4, 5, 3),
+        match(2, 4, 3, 5),
+        // 5 and 6: one win each, 4:3, against the sparring partner (not ranked): level in all three, a shared rank.
+        match(5, null, 4, 3),
+        match(6, null, 4, 3),
+      ]),
+    ).toEqual([
+      { id: 3, rank: 1, wins: 1, draws: 1, losses: 0, points: 4, goalDifference: 2 },
+      // 5 and 6 before 4: the same points, a better goal difference.
+      { id: 5, rank: 2, wins: 1, draws: 0, losses: 0, points: 3, goalDifference: 1 },
+      { id: 6, rank: 2, wins: 1, draws: 0, losses: 0, points: 3, goalDifference: 1 },
+      { id: 4, rank: 4, wins: 1, draws: 0, losses: 1, points: 3, goalDifference: 0 },
+      { id: 1, rank: 5, wins: 0, draws: 2, losses: 0, points: 2, goalDifference: 0 },
+      { id: 2, rank: 6, wins: 0, draws: 1, losses: 1, points: 1, goalDifference: -2 },
+    ])
+  })
+
+  test('three draws are worth one win: level on points, goal difference decides', () => {
+    const out = lines([match(1, null, 1, 1), match(1, null, 1, 1), match(1, null, 1, 1), match(2, null, 9, 0), match(2, null, 0, 1), match(2, null, 0, 1)])
+    expect(out.map((l) => [l.id, l.points, l.goalDifference])).toEqual([
+      [2, 3, 7],
+      [1, 3, 0],
+    ])
+  })
+
+  test('a stored match from before draws (decided by a coin, level) is read as a draw with no winner', async () => {
+    const [a, b] = [await student(), await student()]
+    await t.db.insertInto('playgroundDays').values({ date: TODAY, seed: 1, playedAt: CLOSING }).execute()
+    const kicks = [1, 2, 3, 4, 5].flatMap((round) => [
+      { round, shooter: 'a' as const, shot: 'L' as const, dive: 'L' as const, goal: false, shotBy: { list: round }, diveBy: { list: round } },
+      { round, shooter: 'b' as const, shot: 'L' as const, dive: 'L' as const, goal: false, shotBy: { list: round }, diveBy: { list: round } },
+    ])
+    await t.db
+      .insertInto('playgroundMatches')
+      .values({
+        date: TODAY,
+        division: 'junior',
+        round: 1,
+        aStudentId: a.id,
+        bStudentId: b.id,
+        aStrategy: JSON.stringify(STRATEGY),
+        bStrategy: JSON.stringify(OTHER),
+        seed: 1,
+        goalsA: 0,
+        goalsB: 0,
+        winner: 'b',
+        decidedBy: 'coin',
+        kicks: JSON.stringify(kicks),
+      })
+      .execute()
+    t.clock.set(new Date(CLOSING.getTime() + 60_000))
+    const res = await call('GET', '/v1/clubs/football/results')
+    expect(Value.Check(PublicPlaygroundResults, res.json())).toBe(true)
+    expect(res.json().matches).toMatchObject([{ goalsA: 0, goalsB: 0, winner: null, decidedBy: 'draw' }])
+    expect(res.json().standings).toMatchObject([
+      { rank: 1, wins: 0, draws: 1, losses: 0, points: 1, player: { studentId: a.id } },
+      { rank: 1, wins: 0, draws: 1, losses: 0, points: 1, player: { studentId: b.id } },
+    ])
+    const mine = await call('GET', '/v1/me/clubs/football/results', b.key)
+    expect(Value.Check(PlaygroundMyResults, mine.json())).toBe(true)
+    expect(mine.json().matches).toMatchObject([{ winner: null, decidedBy: 'draw' }])
+  })
+
+  test('a day played with a draw keeps it: winner null, decided by draw', async () => {
+    // Both sides always dive to the other's only shot: every kick saved, a draw after ten rounds.
+    const [a, b] = [await student(), await student()]
+    const keeper: PenaltyStrategy = { shots: ['L', 'L', 'L', 'L', 'L'], saves: ['L', 'L', 'L', 'L', 'L'] }
+    for (const s of [a, b]) expect((await submit(s.key, keeper)).statusCode).toBe(200)
+    await playDay({ db: t.db, config: t.config }, TODAY, CLOSING, 3)
+    const rows = await matches()
+    expect(rows).toHaveLength(3)
+    for (const m of rows) expect([m.goalsA, m.goalsB, m.winner, m.decidedBy]).toEqual([0, 0, null, 'draw'])
+    t.clock.set(new Date(CLOSING.getTime() + 60_000))
+    const res = await call('GET', '/v1/me/clubs/football/results', a.key)
+    expect(res.json().standing).toMatchObject({ played: 3, wins: 0, draws: 3, losses: 0, points: 3 })
   })
 })
 

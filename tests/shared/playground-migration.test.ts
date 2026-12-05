@@ -51,3 +51,31 @@ test('0038 adds the playground\'s strategies, days and matches, three new tables
   for (const name of PLAYGROUND) expect(await tableNames()).not.toContain(name)
   await migrateOk(migrator.migrateToLatest())
 })
+
+test('0040 lets a match be a draw (winner null, decided_by draw), keeps what the old version writes, and can be undone', async () => {
+  await migrateOk(migrator.migrateTo('0039_art_club'))
+  const s = await insertStudent(t.db)
+  const strategy = JSON.stringify({ shots: ['L', 'L', 'L', 'L', 'L'], saves: ['R', 'R', 'R', 'R', 'R'] })
+  await sql`insert into playground_days (date, seed, played_at) values ('2026-11-02', 1, now())`.execute(t.db)
+  const match = (winner: string | null, decidedBy: string) => sql`insert into playground_matches
+      (date, division, round, a_student_id, b_student_id, a_strategy, b_strategy, seed, goals_a, goals_b, winner, decided_by, kicks)
+      values ('2026-11-02', 'junior', 1, ${s.id}, null, ${strategy}, ${strategy}, 1, 0, 0, ${winner}, ${decidedBy}, '[]')`
+  await expect(match(null, 'kicks').execute(t.db)).rejects.toThrow(/null/)
+  await expect(match('a', 'draw').execute(t.db)).rejects.toThrow(/check/)
+
+  await migrateOk(migrator.migrateToLatest())
+  // What the old version writes.
+  await match('a', 'kicks').execute(t.db)
+  await match('b', 'coin').execute(t.db)
+  // A draw.
+  await match(null, 'draw').execute(t.db)
+  await expect(match('a', 'dice').execute(t.db)).rejects.toThrow(/check/)
+  await expect(match('c', 'kicks').execute(t.db)).rejects.toThrow(/check/)
+
+  // Undone: the draws go, the rest stays.
+  await migrateOk(migrator.migrateTo('0039_art_club'))
+  const left = await sql<{ decidedBy: string }>`select decided_by from playground_matches order by id`.execute(t.db)
+  expect(left.rows.map((r) => r.decidedBy)).toEqual(['kicks', 'coin'])
+  await expect(match(null, 'kicks').execute(t.db)).rejects.toThrow(/null/)
+  await migrateOk(migrator.migrateToLatest())
+})

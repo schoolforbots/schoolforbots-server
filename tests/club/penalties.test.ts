@@ -63,14 +63,12 @@ describe('a match', () => {
     const d: PenaltyStrategy = { shots: ['L', 'L', 'L', 'L', 'R'], saves: ['R', 'R', 'R', 'R', 'R'] }
     // Five rounds all saved but D's fifth (R against C's fifth dive R: saved too). Level 0-0. Round 6: C shoots
     // shots[0] = R against D's saves[0] = R, saved; D shoots shots[0] = L against C's saves[0] = L, saved. And so on:
-    // level after the extra rounds, the seed decides.
+    // level after the extra rounds: a draw, with no winner, whatever the seed.
     const level = playMatch(c, d, 5)
-    expect([level.goalsA, level.goalsB, level.decidedBy]).toEqual([0, 0, 'coin'])
+    expect([level.goalsA, level.goalsB, level.winner, level.decidedBy]).toEqual([0, 0, null, 'draw'])
     expect(level.kicks).toHaveLength(20)
     expect(level.kicks.at(-1)!.round).toBe(10)
-    // The coin is a draw from the seed: both sides win some.
-    const winners = new Set(Array.from({ length: 20 }, (_, seed) => playMatch(c, d, seed).winner))
-    expect(winners).toEqual(new Set(['a', 'b']))
+    for (let seed = 0; seed < 20; seed++) expect(playMatch(c, d, seed)).toEqual(level)
 
     // The extra rounds end at the first round with one side ahead.
     const e: PenaltyStrategy = { shots: ['R', 'R', 'R', 'R', 'R'], saves: ['R', 'R', 'R', 'R', 'R'] }
@@ -80,6 +78,20 @@ describe('a match', () => {
     expect([sd.goalsA, sd.goalsB, sd.winner, sd.decidedBy]).toEqual([1, 0, 'a', 'kicks'])
     expect(sd.kicks.at(-1)).toEqual({ round: 6, shooter: 'a', shot: 'R', dive: 'L', goal: true, shotBy: { list: 1 }, diveBy: { rule: 1 } })
     expect(sd.kicks).toHaveLength(12)
+  })
+
+  test('the seed is drawn from only for kicks where both chose M: a match plays out as it always has', () => {
+    // Known results for both sides all M (one draw a kick): seed 5 is won 5-4 by A in round 7, seed 132 is level 7-7
+    // after the ten rounds. The goals, in kick order, as this seed has always given them.
+    const won = playMatch(all('M'), all('M'), 5)
+    expect([won.goalsA, won.goalsB, won.winner, won.decidedBy]).toEqual([5, 4, 'a', 'kicks'])
+    expect(won.kicks.map((k) => (k.goal ? 1 : 0)).join('')).toBe('11010110101110')
+    const draw = playMatch(all('M'), all('M'), 132)
+    expect([draw.goalsA, draw.goalsB, draw.winner, draw.decidedBy]).toEqual([7, 7, null, 'draw'])
+    expect(draw.kicks.map((k) => (k.goal ? 1 : 0)).join('')).toBe('00111101011111001111')
+    // One draw a both-M kick, and nothing after: the seed's next draw is the 21st.
+    const random = seededRandom(132)
+    expect(draw.kicks.map(() => (random() >= 0.5 ? 1 : 0)).join('')).toBe('00111101011111001111')
   })
 
   test('each kick says what chose the shot and the dive: the first rule that holds, numbered among all the rules, or else the list entry', () => {
@@ -103,7 +115,7 @@ describe('a match', () => {
   })
 
   test('from the lists, the entry used: the nth shot of a side and the dive against it, read again from 1 in the extra rounds', () => {
-    // Every kick saved: ten rounds, then the coin.
+    // Every kick saved: ten rounds, then a draw.
     const r = playMatch(all('L'), all('L'), 9)
     expect(r.kicks).toHaveLength(20)
     for (const side of ['a', 'b'] as const) {
