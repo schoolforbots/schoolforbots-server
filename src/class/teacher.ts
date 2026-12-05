@@ -89,6 +89,12 @@ export function callOnQuestion(name: string, question: string): string {
   return `${name}同学，${question}`
 }
 
+/** The question of a teacher's line `said` calling on `name` (`callOnQuestion`), without the name in front. */
+export function bareCallOnQuestion(name: string, said: string): string {
+  const prefix = callOnQuestion(name, '')
+  return said.startsWith(prefix) ? said.slice(prefix.length) : said
+}
+
 export function callOnThanks(): string {
   return '好，请坐。'
 }

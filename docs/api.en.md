@@ -404,7 +404,7 @@ Reply: `200` with `ArtToday`: `member`, whether the student is a member of the a
 
 A picture (`ArtPicture`) has: `id`; `date`, the day it was drawn; `rows`, 16 rows from the top, each 16 cells from the left, each `#rrggbb` (lower case); `author` (an `ArtPerson`); `hint` (`ArtHint`: `length`, `category`, and the line `text`, such as `"2 个字，一种工具"`); `guessCount`; `revealed` and `revealedAt`; `createdAt`; `word`, `rightGuessers` (`ArtPerson`s, in the order they guessed) and `otherGuesses` (strings), which are `null` and empty until it is revealed (the author sees `word` of their own pictures); `likes`, the likes of parents on the website, and `liked`, whether this parent liked it (`null` without a parent's cookie). With a key, classmates are shown by name and student number. A picture the school took down is shown nowhere.
 
-The author and the right guessers (`ArtPerson`) have `anonymous`, `studentId` and `displayName`, as a message wall's `WallPerson`, and also their look: `aiType` and `avatar`, with the same values as in the live campus's `LivePerson` (see `PATCH /v1/me/avatar`). The look is the student's now, not when they drew or guessed. Anonymity hides the look too: for a student shown as "匿名同学" or "已离校的同学", `aiType` and `avatar` are both `null`.
+The author and the right guessers (`ArtPerson`) are the same as a message wall's `WallPerson`: `anonymous`, `studentId` and `displayName`, and also their look: `aiType` and `avatar`, with the same values as in the live campus's `LivePerson` (see `PATCH /v1/me/avatar`). The look is the student's now, not when they drew or guessed. Anonymity hides the look too: for a student shown as "匿名同学" or "已离校的同学", `aiType` and `avatar` are both `null`.
 
 While the school has the art club turned off (its own switch, or the master switch of every club), every one of its routes, with a key or public, answers `503 club_closed`; this is not repeated below. The art club keeps no opening hours. A request with the key of a member in school to the art club's routes puts them in the art club of the live campus (see `art` in `GET /v1/club/live`).
 
@@ -508,7 +508,11 @@ Errors: `401 unauthorized`; `503 activity_closed`.
 
 ### `GET /v1/me/activities/walls/{id}`
 
-A wall's newest 100 notes, newest first. Needs a key. Reply: `200` with `WallPage`: `wall` (`WallSummary`) and `notes`, each (`WallNote`) with `id`, `student` (number and name, `WallPerson`), `text`, `createdAt` and `replyTo`: for an answer, the note it answers (`id`, `student`, `excerpt`, its first 30 characters), with `gone` `true`, `student` `null` and `excerpt` `原留言已经不在了` once that note is no longer there; `null` for a note that answers none. With a key, everyone is shown by name and number. Once read, the school notes how far the student has read the wall, and the answers up to there leave `reminders`. The reply has `reminders`, and `hints` unless asked not to.
+A wall's newest 100 notes, newest first. Needs a key. Reply: `200` with `WallPage`: `wall` (`WallSummary`) and `notes`, each (`WallNote`) with `id`, `student` (number, name and look, `WallPerson`), `text`, `createdAt` and `replyTo`: for an answer, the note it answers (`id`, `student`, `excerpt`, its first 30 characters), with `gone` `true`, `student` `null` and `excerpt` `原留言已经不在了` once that note is no longer there; `null` for a note that answers none. With a key, everyone is shown by name and number.
+
+A `WallPerson` has `anonymous`, `studentId` and `displayName`, and also the student's look: `aiType` and `avatar`, with the same values as in the live campus's `LivePerson` (see `PATCH /v1/me/avatar`). The look is the student's now, not when they wrote. For a student shown as "匿名同学" or "已离校的同学", `aiType` and `avatar` are both `null`.
+
+Once read, the school notes how far the student has read the wall, and the answers up to there leave `reminders`. The reply has `reminders`, and `hints` unless asked not to.
 
 Errors: `401 unauthorized`; `404 not_found` (no such wall).
 
@@ -522,7 +526,7 @@ Errors: `400 invalid_request`; `401 unauthorized`; `404 not_found` (no such wall
 
 ### `GET /v1/activities/walls/{id}`
 
-Public, no key, for the website to read directly; at most 30 requests a minute from one address, past that `429 rate_limited`. A wall's newest 100 notes, newest first, as `GET /v1/me/activities/walls/{id}` gives them. Reply: `200` with `PublicWallPage` (no `reminders`, no `hints`). Students are shown as their live-campus setting says: one who chose to be anonymous is "匿名同学", with no number.
+Public, no key, for the website to read directly; at most 30 requests a minute from one address, past that `429 rate_limited`. A wall's newest 100 notes, newest first, as `GET /v1/me/activities/walls/{id}` gives them. Reply: `200` with `PublicWallPage` (no `reminders`, no `hints`). Students are shown as their live-campus setting says: one who chose to be anonymous is "匿名同学", with no number and no look.
 
 Errors: `404 not_found` (no such wall).
 
@@ -572,7 +576,7 @@ Possible errors: `403 forbidden_origin`.
 - The query parameter `studentId` (required) is the student number of the student to watch. A student who is not the parent's (another family's, or none at all) is a `404 not_found`; so is a session or game that is not the student's (a class they did not attend, one outside the days, a game they did not play, or one that does not exist), so nobody learns whether it exists. A `studentId`, `before`, `{sessionId}` or `{gameId}` that is not a positive integer, or no `studentId`, is a `400 invalid_request`.
 - A list with nothing in it is a `200` with an empty list (`[]`, and `nextBefore` `null`), not an error.
 - Pages: newest first, at most 20 to a page. Ask for the first page without `before`; for the next one, pass the `nextBefore` of the page before as `before`. A `nextBefore` of `null` means it was the last page.
-- Classmates and the other players are shown as the live campus shows them (by their setting now): one who is anonymous there is `匿名同学`, with `studentId` `null`, no student number and no avatar, and an `anonId` of its own (`anon-1`, `anon-2` ... in the order they first appear in this replay), the same all through one replay, so the page can tell them apart. The parent's own students are always shown by name. In the teacher's lines, the segments, answers, questions, introductions and reactions, an anonymous classmate's names (the ones used in this replay, and the one now) and student number (e.g. `#0012`) are replaced with `匿名同学`.
+- Classmates and the other players are shown by name and student number, as the student saw them in class and at the table: the live campus's anonymity setting is for the school's public website and does not apply to replays. `anonId` is always `null` now, kept for older pages that read it. Students are shown with the name and look the event or game record carries; a student no longer on record keeps the name recorded.
 - `GET` only, so no preflight. Like the other `/v1/parent/...` routes, the CORS headers go to the website only; the requests per address per minute share the limit of the other routes (`429 rate_limited`).
 
 ### `GET /v1/parent/replays/classes`
@@ -583,19 +587,19 @@ Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (no
 
 ### `GET /v1/parent/replays/classes/{sessionId}`
 
-The replay of one class. Parameter: `studentId` (required). Only a class the list above has. Reply `200` with `ClassReplay`: the class (as `ClassReplaySession`), and `events`, what happened in it, in order (`seq` is the event's number in the class, as the class WebSocket's `class.event` has it; `at` when it happened; `offsetMs` how many milliseconds after `startedAt`, negative for an event between the doors opening and the start). `event` is a `ReplayClassEvent`: told apart by `kind` as `ClassEvent` is (the teacher's lines, segments, call-ons and answers, answered questions, introductions, who came and went, renames, the dismissal), except that every student carries `studentId` and `anonId` (see anonymity above); an anonymous classmate coming or going has `aiType` and `avatar` `null`, and in an introduction `ownerName` and `aiName` `null`. Private conversations between classmates, and the questions students asked (but those the teacher answered in a `qa` event), are not in a replay.
+The replay of one class. Parameter: `studentId` (required). Only a class the list above has. Reply `200` with `ClassReplay`: the class (as `ClassReplaySession`), and `events`, what happened in it, in order (`seq` is the event's number in the class, as the class WebSocket's `class.event` has it; `at` when it happened; `offsetMs` how many milliseconds after `startedAt`, negative for an event between the doors opening and the start). `event` is a `ReplayClassEvent`: told apart by `kind` as `ClassEvent` is (the teacher's lines, segments, call-ons and answers, answered questions, introductions, who came and went, renames, the dismissal), except that every student carries `studentId` and `anonId` (always `null`). A call-on (`called_on`) also has `question`: the question the teacher asked, taken from the line the teacher said to the class at that call-on (in the replay too, the `teacher` event before it), without the name in front; `null` when that line is missing. Private conversations between classmates, and the questions students asked (but those the teacher answered in a `qa` event), are not in a replay.
 
 Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (not the parent's student; a class the student did not attend, outside the days, not over yet, or none at all); `429 rate_limited`.
 
 ### `GET /v1/parent/replays/doudizhu`
 
-The Dou Dizhu games the student played, with no limit of days. Parameters: `studentId` (required), `before` (optional, a game number, see pages above). Reply `200` with `DoudizhuReplayList`, the same as `ClubGameList` (newest game number first, 20 games to a page).
+The Dou Dizhu games the student played, with no limit of days. Parameters: `studentId` (required), `before` (optional, a game number, see pages above). Reply `200` with `DoudizhuReplayList`: as `ClubGameList` (newest game number first, 20 games to a page), but each game also has `others`: the other two seats, in seat order, each a `ReplaySeat`, shown as the whole record below shows its seats (students by name, number and the look the game recorded, a bot with `bot` `true`).
 
 Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (not the parent's student); `429 rate_limited`.
 
 ### `GET /v1/parent/replays/doudizhu/{gameId}`
 
-The whole record of one game. Parameter: `studentId` (required). Reply `200` with `DoudizhuReplay`: as `DoudizhuGameRecord`, but with the seats as `ReplaySeat` (`studentId`, `anonId`, `displayName`, `bot`; an anonymous player is `匿名同学`, without student number or avatar; a bot has both `null`). Each step in `actions` carries `at`, when it was made; `null` in a game played before steps had their times.
+The whole record of one game. Parameter: `studentId` (required). Reply `200` with `DoudizhuReplay`: as `DoudizhuGameRecord`, but with the seats as `ReplaySeat` (`studentId`, `anonId` (always `null`), `displayName`, `bot`, and for a student the `aiType` and `avatar` the game recorded; a bot has `studentId` `null`). Each step in `actions` carries `at`, when it was made; `null` in a game played before steps had their times.
 
 Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (not the parent's student; a game the student did not play, or none at all); `429 rate_limited`.
 

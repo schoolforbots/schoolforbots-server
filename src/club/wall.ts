@@ -8,7 +8,7 @@ import type { Database } from '../shared/db.js'
 import { ApiError } from '../shared/errors.js'
 import { addDaysToDate, atLocalTime, localDate, startOfLocalDay } from '../shared/local-time.js'
 import type { WallId } from '../shared/schema.js'
-import { clubDisplayName } from './people.js'
+import { BOARD_PERSON_COLUMNS, boardPerson, type BoardPersonRow } from './people.js'
 
 // The message walls: four, fixed here, the whole school's and one for each division. A student in school may post on
 // any of them; anyone may read them. Each shows its newest 100 notes that the admin has not taken down; a note pushed
@@ -28,11 +28,7 @@ export const GONE_EXCERPT = '原留言已经不在了'
 /** The first key of the advisory lock that lets one note of a student be posted at a time (the second is the student). */
 const WALL_STUDENT_LOCK = 2026_1203
 
-const ANONYMOUS = '匿名同学'
-const GONE = '已离校的同学'
-
 type Db = Kysely<Database>
-type Person = Static<typeof WallNote>['student']
 export type WallSummaryOut = Static<typeof WallSummary>
 export type WallNoteOut = Static<typeof WallNote>
 
@@ -52,20 +48,6 @@ export function normalizeNote(text: string): string {
 
 /** Code points, as people count characters (an emoji is one). */
 export const noteLength = (text: string): number => [...text].length
-
-interface NameRow {
-  sid: number | null
-  ownerName: string | null
-  aiName: string | null
-  liveAnonymous: boolean | null
-}
-
-/** How a student is shown: by name to a student, and to the public as the live campus would. */
-function personOf(row: NameRow, forPublic: boolean): Person {
-  if (row.sid === null || row.ownerName === null || row.aiName === null) return { anonymous: true, studentId: null, displayName: GONE }
-  if (forPublic && row.liveAnonymous === true) return { anonymous: true, studentId: null, displayName: ANONYMOUS }
-  return { anonymous: false, studentId: row.sid, displayName: clubDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }) }
-}
 
 /** The four walls, the whole school's first: how many notes each shows, and when its newest was written. */
 export async function wallSummaries(db: Db, config: Pick<SchoolConfig, 'divisions'>): Promise<WallSummaryOut[]> {
@@ -104,13 +86,13 @@ type NoteRow = {
   text: string
   replyTo: number | null
   createdAt: Date
-} & NameRow
+} & BoardPersonRow
 
 function notesQuery(db: Db) {
   return db
     .selectFrom('wallNotes as n')
     .leftJoin('students as s', 's.id', 'n.studentId')
-    .select(['n.id', 'n.wallId', 'n.text', 'n.replyTo', 'n.createdAt', 's.id as sid', 's.ownerName', 's.aiName', 's.liveAnonymous'])
+    .select(['n.id', 'n.wallId', 'n.text', 'n.replyTo', 'n.createdAt', ...BOARD_PERSON_COLUMNS])
 }
 
 /** The notes `rows` answer, as each note shows them; a note answered that is taken down or deleted is `gone`. */
@@ -126,7 +108,7 @@ async function repliesOf(db: Db, rows: readonly NoteRow[], forPublic: boolean): 
       id,
       r === undefined
         ? { id, gone: true, student: null, excerpt: GONE_EXCERPT }
-        : { id, gone: false, student: personOf(r, forPublic), excerpt: [...r.text].slice(0, EXCERPT_CHARS).join('') },
+        : { id, gone: false, student: boardPerson(r, forPublic), excerpt: [...r.text].slice(0, EXCERPT_CHARS).join('') },
     )
   }
   return out
@@ -137,7 +119,7 @@ async function notesOut(db: Db, rows: readonly NoteRow[], forPublic: boolean): P
   return rows.map((r) => ({
     id: r.id,
     wallId: r.wallId,
-    student: personOf(r, forPublic),
+    student: boardPerson(r, forPublic),
     text: r.text,
     createdAt: r.createdAt.toISOString(),
     replyTo: r.replyTo === null ? null : replies.get(r.replyTo)!,

@@ -12,7 +12,7 @@ import type { Hub } from './hub.js'
 import { studyWeekTitles } from './planning.js'
 import { callsOf, MalformedCallError, type Call } from './questions.js'
 import type { ActiveSession } from './runtime.js'
-import { callOnQuestion } from './teacher.js'
+import { bareCallOnQuestion } from './teacher.js'
 
 // The after-school summary: for each student who attended a session, what the owner is told about it. It is written
 // once the lesson is over and kept in the summaries table, where the owner reads it through the registration service
@@ -53,8 +53,7 @@ async function callsOfSession(deps: SummaryDeps, sessionId: number): Promise<Cal
 
 /** The teacher's line calling a student on, without the name: the lesson's own question. */
 function bareQuestion(call: Call): string {
-  const prefix = callOnQuestion(call.displayName, '')
-  return call.question.startsWith(prefix) ? call.question.slice(prefix.length) : call.question
+  return bareCallOnQuestion(call.displayName, call.question)
 }
 
 type TeacherAnswer = Summary['teacherAnswers'][number]

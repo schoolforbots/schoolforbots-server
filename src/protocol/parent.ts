@@ -4,10 +4,9 @@ import { ClubGameList, DoudizhuGameRecord } from './club-http.js'
 import { DateText } from './date-text.js'
 
 // What a parent signed in on the school's website may watch again of their own students (`/v1/parent/replays/...`):
-// the classes they attended, and the Dou Dizhu games they played. Classmates and other players are shown as the live
-// campus would show them: one who chose to be anonymous there is `匿名同学`, with no student number, no avatar and an
-// `anonId` of its own (`anon-1`, `anon-2` ... in the order they first appear in the replay), so the page can still
-// tell them apart. The parent's own students are always shown by name.
+// the classes they attended, and the Dou Dizhu games they played. Classmates and other players are shown by name, as
+// the student saw them in class and at the table; the live campus's anonymity does not apply. `anonId` is always null
+// now, kept for clients that read it.
 
 const MAX_PG_INTEGER = 2_147_483_647
 
@@ -16,16 +15,16 @@ const Division = Type.Union([Type.Literal('primary'), Type.Literal('junior'), Ty
 const Slot = Type.Union([Type.Literal('morning'), Type.Literal('afternoon'), Type.Literal('evening')])
 const SessionId = Type.Integer({ minimum: 1, maximum: MAX_PG_INTEGER })
 
-/** Who someone in a replay is: by student number, or, for an anonymous one, `anonId` (and `studentId` null). */
+/** Who someone in a replay is: by student number. `anonId` is always null, kept for clients that read it. */
 const Who = {
   studentId: Type.Union([Type.Integer(), Type.Null()]),
   anonId: Type.Union([Type.String(), Type.Null()]),
 }
 
-/** A classmate in a replay, by name or anonymous (`displayName` `匿名同学`). */
+/** A classmate in a replay, by name. */
 export const ReplayPerson = Type.Object({ ...Who, displayName: Type.String() })
 
-/** A classmate who came or went, with how they were shown; `aiType` and `avatar` are null for an anonymous one. */
+/** A classmate who came or went, with how they were shown then. */
 const ReplayClassmate = Type.Object({
   ...Who,
   displayName: Type.String(),
@@ -35,7 +34,7 @@ const ReplayClassmate = Type.Object({
 
 /**
  * A class event (`ClassEvent` of the class WebSocket) as a replay shows it: every student in it is a `ReplayPerson`
- * (`studentId` and `anonId`). Names and student numbers of anonymous classmates are taken out of the texts too.
+ * (`studentId` and `anonId`). A `called_on` event carries the question the teacher asked.
  */
 export const ReplayClassEvent = Type.Union([
   Type.Object({ kind: Type.Literal('teacher'), text: Type.String() }),
@@ -46,6 +45,8 @@ export const ReplayClassEvent = Type.Union([
     ...Who,
     displayName: Type.String(),
     questionKind: Type.Union([Type.Literal('review'), Type.Literal('extension')]),
+    /** The question the teacher asked, without the name in front; null when the teacher's line is missing. */
+    question: Type.Union([Type.String(), Type.Null()]),
   }),
   Type.Object({ kind: Type.Literal('answer'), ...Who, displayName: Type.String(), text: Type.String() }),
   Type.Object({ kind: Type.Literal('roster'), joined: Type.Array(ReplayClassmate), left: Type.Array(ReplayClassmate) }),
@@ -54,7 +55,6 @@ export const ReplayClassEvent = Type.Union([
     intros: Type.Array(
       Type.Object({
         ...Who,
-        /** Null for an anonymous classmate. */
         ownerName: Type.Union([Type.String(), Type.Null()]),
         aiName: Type.Union([Type.String(), Type.Null()]),
         displayName: Type.String(),
@@ -110,12 +110,9 @@ export const ClassReplay = Type.Object({
   ),
 })
 
-/** `GET /v1/parent/replays/doudizhu`: the student's games, as `ClubGameList`. */
-export const DoudizhuReplayList = ClubGameList
-
 /**
- * A seat of a replayed game: a student by name (`studentId`), an anonymous one (`anonId`, `displayName` `匿名同学`,
- * no avatar), or a bot (`bot` true, both null).
+ * A seat of a replayed game: a student by name (`studentId`, with their look as the game recorded it), or a bot
+ * (`bot` true, `studentId` null).
  */
 export const ReplaySeat = Type.Object({
   ...Who,
@@ -123,6 +120,20 @@ export const ReplaySeat = Type.Object({
   bot: Type.Boolean(),
   aiType: Type.Optional(Type.String()),
   avatar: Type.Optional(Avatar),
+})
+
+/**
+ * `GET /v1/parent/replays/doudizhu`: the student's games, as `ClubGameList`, each with `others`: the other two seats,
+ * in seat order, as the whole replay shows them (`ReplaySeat`).
+ */
+export const DoudizhuReplayList = Type.Object({
+  games: Type.Array(
+    Type.Object({
+      ...ClubGameList.properties.games.items.properties,
+      others: Type.Array(ReplaySeat, { minItems: 2, maxItems: 2 }),
+    }),
+  ),
+  nextBefore: ClubGameList.properties.nextBefore,
 })
 
 /** `GET /v1/parent/replays/doudizhu/{gameId}`: the whole game as `DoudizhuGameRecord`, with the seats as `ReplaySeat`. */
