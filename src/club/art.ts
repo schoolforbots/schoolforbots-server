@@ -2,8 +2,9 @@ import { randomInt } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import type { Static } from 'typebox'
 import type { Moderator } from '../moderation/moderator.js'
-import type { ArtOffer, ArtPicture, WallPerson } from '../protocol/activities.js'
+import type { ArtOffer, ArtPerson, ArtPicture } from '../protocol/activities.js'
 import type { StudentRow } from '../shared/auth.js'
+import { looksOf } from '../shared/avatar.js'
 import { artSettings, type SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { ApiError } from '../shared/errors.js'
@@ -32,7 +33,7 @@ import { clubDisplayName } from './people.js'
 // it everywhere at once.
 
 type Db = Kysely<Database>
-type Person = Static<typeof WallPerson>
+type Person = Static<typeof ArtPerson>
 export type ArtPictureOut = Static<typeof ArtPicture>
 
 /** How many guesses reveal a picture. */
@@ -313,12 +314,23 @@ interface NameCols {
   ownerName: string | null
   aiName: string | null
   liveAnonymous: boolean | null
+  aiType: string | null
+  avatarBackground: string | null
+  avatarBorder: string | null
 }
 
+// Anonymity hides the look too: one shown as anonymous or gone has no robot type or avatar.
 function personOf(row: NameCols, forPublic: boolean): Person {
-  if (row.sid === null || row.ownerName === null || row.aiName === null) return { anonymous: true, studentId: null, displayName: GONE }
-  if (forPublic && row.liveAnonymous === true) return { anonymous: true, studentId: null, displayName: ANONYMOUS }
-  return { anonymous: false, studentId: row.sid, displayName: clubDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }) }
+  if (row.sid === null || row.ownerName === null || row.aiName === null || row.aiType === null) {
+    return { anonymous: true, studentId: null, displayName: GONE, aiType: null, avatar: null }
+  }
+  if (forPublic && row.liveAnonymous === true) return { anonymous: true, studentId: null, displayName: ANONYMOUS, aiType: null, avatar: null }
+  return {
+    anonymous: false,
+    studentId: row.sid,
+    displayName: clubDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }),
+    ...looksOf({ aiType: row.aiType, avatarBackground: row.avatarBackground, avatarBorder: row.avatarBorder }),
+  }
 }
 
 /** Pictures `ids` not taken down, as `viewer` sees them, in the order of `ids`. */
@@ -341,6 +353,9 @@ export async function pictureViews(db: Db, ids: readonly number[], viewer: ArtVi
       's.ownerName',
       's.aiName',
       's.liveAnonymous',
+      's.aiType',
+      's.avatarBackground',
+      's.avatarBorder',
     ])
     .where('p.id', 'in', [...ids])
     .where('p.removedAt', 'is', null)
@@ -352,7 +367,18 @@ export async function pictureViews(db: Db, ids: readonly number[], viewer: ArtVi
       : await db
           .selectFrom('artGuesses as g')
           .leftJoin('students as s', 's.id', 'g.studentId')
-          .select(['g.pictureId', 'g.guess', 'g.correct', 's.id as sid', 's.ownerName', 's.aiName', 's.liveAnonymous'])
+          .select([
+            'g.pictureId',
+            'g.guess',
+            'g.correct',
+            's.id as sid',
+            's.ownerName',
+            's.aiName',
+            's.liveAnonymous',
+            's.aiType',
+            's.avatarBackground',
+            's.avatarBorder',
+          ])
           .where('g.pictureId', 'in', revealedIds)
           .orderBy('g.createdAt')
           .orderBy('g.studentId')

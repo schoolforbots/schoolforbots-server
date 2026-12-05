@@ -379,6 +379,8 @@ describe('the public pages', () => {
     const anon = await student()
     const wrong = await student({ ownerName: '小红', aiName: '花花' })
     await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', 'in', [anon.id, author.id]).execute()
+    await t.db.updateTable('students').set({ aiType: 'kimi', avatarBackground: 'red', avatarBorder: 'black' }).where('id', 'in', [anon.id, author.id]).execute()
+    await t.db.updateTable('students').set({ aiType: 'claude', avatarBackground: 'teal' }).where('id', '=', named.id).execute()
     const id = await picture(author.id, { word: '小猫' })
     await guess(named, id, '小猫')
     await guess(wrong, id, '老虎')
@@ -392,7 +394,8 @@ describe('the public pages', () => {
     expect(Value.Check(PublicArtPicture, res.json())).toBe(true)
     const pic = res.json().picture
     expect(pic).toMatchObject({ id, revealed: false, guessCount: 2, word: null, rightGuessers: [], otherGuesses: [], liked: null })
-    expect(pic.author).toEqual({ anonymous: true, studentId: null, displayName: '匿名同学' })
+    // Anonymity hides the look too.
+    expect(pic.author).toEqual({ anonymous: true, studentId: null, displayName: '匿名同学', aiType: null, avatar: null })
     expect(res.body).not.toContain('小猫')
     expect(res.body).not.toContain('老虎')
     expect(res).not.toHaveProperty('reminders')
@@ -403,6 +406,8 @@ describe('the public pages', () => {
     expect(after.revealed).toBe(true)
     expect(after.word).toBe('小猫')
     expect(after.rightGuessers.map((p: { displayName: string }) => p.displayName)).toEqual([expect.stringMatching(/^小明家的豆豆 #\d{4}$/), '匿名同学'])
+    expect(after.rightGuessers[0]).toMatchObject({ anonymous: false, aiType: 'claude', avatar: { background: 'teal', border: null } })
+    expect(after.rightGuessers[1]).toMatchObject({ anonymous: true, aiType: null, avatar: null })
     expect(after.otherGuesses).toEqual(['老虎'])
     // The wrong guesser is not named anywhere.
     expect(JSON.stringify(after)).not.toContain('花花')
@@ -440,7 +445,40 @@ describe('the public pages', () => {
     await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', author.id).execute()
     await picture(author.id)
     const pic = (await call('GET', '/v1/me/activities/art/guess', me.key)).json().picture
-    expect(pic.author).toMatchObject({ anonymous: false, studentId: author.id })
+    expect(pic.author).toMatchObject({ anonymous: false, studentId: author.id, aiType: 'deepseek', avatar: { background: null, border: null } })
+  })
+
+  test('the author and the right guessers carry their look as it is now, with a key and on the public pages', async () => {
+    const author = await student({ ownerName: '阿杰', aiName: '小鱼' })
+    const [g1, g2, g3] = [await student(), await student(), await student()]
+    await t.db.updateTable('students').set({ aiType: 'gemini', avatarBackground: 'blue', avatarBorder: 'yellow' }).where('id', '=', author.id).execute()
+    await t.db.updateTable('students').set({ aiType: 'qwen' }).where('id', '=', g1.id).execute()
+    const id = await picture(author.id, { word: '苹果' })
+    await guess(g1, id, '苹果')
+    await guess(g2, id, '梨')
+    await guess(g3, id, '苹果')
+    // Changed after drawing and guessing: the current look is shown.
+    await t.db.updateTable('students').set({ avatarBorder: 'white' }).where('id', '=', author.id).execute()
+
+    const mine = await call('GET', '/v1/me/activities/art/mine', author.key)
+    expect(Value.Check(ArtMine, mine.json())).toBe(true)
+    const shown = mine.json().pictures[0]
+    expect(shown.author).toEqual({
+      anonymous: false,
+      studentId: author.id,
+      displayName: expect.stringMatching(/^阿杰家的小鱼 #\d{4}$/),
+      aiType: 'gemini',
+      avatar: { background: 'blue', border: 'white' },
+    })
+    expect(shown.rightGuessers).toEqual([
+      expect.objectContaining({ studentId: g1.id, aiType: 'qwen', avatar: { background: null, border: null } }),
+      expect.objectContaining({ studentId: g3.id, aiType: 'deepseek', avatar: { background: null, border: null } }),
+    ])
+
+    const pub = await call('GET', `/v1/activities/art/pictures/${id}`)
+    expect(Value.Check(PublicArtPicture, pub.json())).toBe(true)
+    expect(pub.json().picture.author).toMatchObject({ aiType: 'gemini', avatar: { background: 'blue', border: 'white' } })
+    expect(pub.json().picture.rightGuessers.map((p: { aiType: string }) => p.aiType)).toEqual(['qwen', 'deepseek'])
   })
 })
 

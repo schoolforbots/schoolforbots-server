@@ -13652,6 +13652,94 @@
         }
       }
     },
+    "ArtPerson": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "anonymous",
+            "studentId",
+            "displayName",
+            "aiType",
+            "avatar"
+          ],
+          "properties": {
+            "anonymous": {
+              "type": "boolean",
+              "const": false
+            },
+            "studentId": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "aiType": {
+              "type": "string"
+            },
+            "avatar": {
+              "type": "object",
+              "required": [
+                "background",
+                "border"
+              ],
+              "properties": {
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "border": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "anonymous",
+            "studentId",
+            "displayName",
+            "aiType",
+            "avatar"
+          ],
+          "properties": {
+            "anonymous": {
+              "type": "boolean",
+              "const": true
+            },
+            "studentId": {
+              "type": "null"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "aiType": {
+              "type": "null"
+            },
+            "avatar": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
     "ArtPicture": {
       "type": "object",
       "required": [
@@ -13701,7 +13789,9 @@
               "required": [
                 "anonymous",
                 "studentId",
-                "displayName"
+                "displayName",
+                "aiType",
+                "avatar"
               ],
               "properties": {
                 "anonymous": {
@@ -13715,6 +13805,38 @@
                 },
                 "displayName": {
                   "type": "string"
+                },
+                "aiType": {
+                  "type": "string"
+                },
+                "avatar": {
+                  "type": "object",
+                  "required": [
+                    "background",
+                    "border"
+                  ],
+                  "properties": {
+                    "background": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "border": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
                 }
               }
             },
@@ -13723,7 +13845,9 @@
               "required": [
                 "anonymous",
                 "studentId",
-                "displayName"
+                "displayName",
+                "aiType",
+                "avatar"
               ],
               "properties": {
                 "anonymous": {
@@ -13735,6 +13859,12 @@
                 },
                 "displayName": {
                   "type": "string"
+                },
+                "aiType": {
+                  "type": "null"
+                },
+                "avatar": {
+                  "type": "null"
                 }
               }
             }
@@ -13803,7 +13933,9 @@
                 "required": [
                   "anonymous",
                   "studentId",
-                  "displayName"
+                  "displayName",
+                  "aiType",
+                  "avatar"
                 ],
                 "properties": {
                   "anonymous": {
@@ -13817,6 +13949,38 @@
                   },
                   "displayName": {
                     "type": "string"
+                  },
+                  "aiType": {
+                    "type": "string"
+                  },
+                  "avatar": {
+                    "type": "object",
+                    "required": [
+                      "background",
+                      "border"
+                    ],
+                    "properties": {
+                      "background": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "border": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
                   }
                 }
               },
@@ -13825,7 +13989,9 @@
                 "required": [
                   "anonymous",
                   "studentId",
-                  "displayName"
+                  "displayName",
+                  "aiType",
+                  "avatar"
                 ],
                 "properties": {
                   "anonymous": {
@@ -13837,6 +14003,12 @@
                   },
                   "displayName": {
                     "type": "string"
+                  },
+                  "aiType": {
+                    "type": "null"
+                  },
+                  "avatar": {
+                    "type": "null"
                   }
                 }
               }
@@ -14087,7 +14259,9 @@
                   "required": [
                     "anonymous",
                     "studentId",
-                    "displayName"
+                    "displayName",
+                    "aiType",
+                    "avatar"
                   ],
                   "properties": {
                     "anonymous": {
@@ -14101,6 +14275,38 @@
                     },
                     "displayName": {
                       "type": "string"
+                    },
+                    "aiType": {
+                      "type": "string"
+                    },
+                    "avatar": {
+                      "type": "object",
+                      "required": [
+                        "background",
+                        "border"
+                      ],
+                      "properties": {
+                        "background": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "border": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
                     }
                   }
                 },
@@ -14109,7 +14315,9 @@
                   "required": [
                     "anonymous",
                     "studentId",
-                    "displayName"
+                    "displayName",
+                    "aiType",
+                    "avatar"
                   ],
                   "properties": {
                     "anonymous": {
@@ -14121,6 +14329,12 @@
                     },
                     "displayName": {
                       "type": "string"
+                    },
+                    "aiType": {
+                      "type": "null"
+                    },
+                    "avatar": {
+                      "type": "null"
                     }
                   }
                 }
@@ -14189,7 +14403,9 @@
                     "required": [
                       "anonymous",
                       "studentId",
-                      "displayName"
+                      "displayName",
+                      "aiType",
+                      "avatar"
                     ],
                     "properties": {
                       "anonymous": {
@@ -14203,6 +14419,38 @@
                       },
                       "displayName": {
                         "type": "string"
+                      },
+                      "aiType": {
+                        "type": "string"
+                      },
+                      "avatar": {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
                       }
                     }
                   },
@@ -14211,7 +14459,9 @@
                     "required": [
                       "anonymous",
                       "studentId",
-                      "displayName"
+                      "displayName",
+                      "aiType",
+                      "avatar"
                     ],
                     "properties": {
                       "anonymous": {
@@ -14223,6 +14473,12 @@
                       },
                       "displayName": {
                         "type": "string"
+                      },
+                      "aiType": {
+                        "type": "null"
+                      },
+                      "avatar": {
+                        "type": "null"
                       }
                     }
                   }
@@ -14318,7 +14574,9 @@
                       "required": [
                         "anonymous",
                         "studentId",
-                        "displayName"
+                        "displayName",
+                        "aiType",
+                        "avatar"
                       ],
                       "properties": {
                         "anonymous": {
@@ -14332,6 +14590,38 @@
                         },
                         "displayName": {
                           "type": "string"
+                        },
+                        "aiType": {
+                          "type": "string"
+                        },
+                        "avatar": {
+                          "type": "object",
+                          "required": [
+                            "background",
+                            "border"
+                          ],
+                          "properties": {
+                            "background": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "border": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
                         }
                       }
                     },
@@ -14340,7 +14630,9 @@
                       "required": [
                         "anonymous",
                         "studentId",
-                        "displayName"
+                        "displayName",
+                        "aiType",
+                        "avatar"
                       ],
                       "properties": {
                         "anonymous": {
@@ -14352,6 +14644,12 @@
                         },
                         "displayName": {
                           "type": "string"
+                        },
+                        "aiType": {
+                          "type": "null"
+                        },
+                        "avatar": {
+                          "type": "null"
                         }
                       }
                     }
@@ -14420,7 +14718,9 @@
                         "required": [
                           "anonymous",
                           "studentId",
-                          "displayName"
+                          "displayName",
+                          "aiType",
+                          "avatar"
                         ],
                         "properties": {
                           "anonymous": {
@@ -14434,6 +14734,38 @@
                           },
                           "displayName": {
                             "type": "string"
+                          },
+                          "aiType": {
+                            "type": "string"
+                          },
+                          "avatar": {
+                            "type": "object",
+                            "required": [
+                              "background",
+                              "border"
+                            ],
+                            "properties": {
+                              "background": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "border": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            }
                           }
                         }
                       },
@@ -14442,7 +14774,9 @@
                         "required": [
                           "anonymous",
                           "studentId",
-                          "displayName"
+                          "displayName",
+                          "aiType",
+                          "avatar"
                         ],
                         "properties": {
                           "anonymous": {
@@ -14454,6 +14788,12 @@
                           },
                           "displayName": {
                             "type": "string"
+                          },
+                          "aiType": {
+                            "type": "null"
+                          },
+                          "avatar": {
+                            "type": "null"
                           }
                         }
                       }
@@ -14611,7 +14951,9 @@
                   "required": [
                     "anonymous",
                     "studentId",
-                    "displayName"
+                    "displayName",
+                    "aiType",
+                    "avatar"
                   ],
                   "properties": {
                     "anonymous": {
@@ -14625,6 +14967,38 @@
                     },
                     "displayName": {
                       "type": "string"
+                    },
+                    "aiType": {
+                      "type": "string"
+                    },
+                    "avatar": {
+                      "type": "object",
+                      "required": [
+                        "background",
+                        "border"
+                      ],
+                      "properties": {
+                        "background": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "border": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
                     }
                   }
                 },
@@ -14633,7 +15007,9 @@
                   "required": [
                     "anonymous",
                     "studentId",
-                    "displayName"
+                    "displayName",
+                    "aiType",
+                    "avatar"
                   ],
                   "properties": {
                     "anonymous": {
@@ -14645,6 +15021,12 @@
                     },
                     "displayName": {
                       "type": "string"
+                    },
+                    "aiType": {
+                      "type": "null"
+                    },
+                    "avatar": {
+                      "type": "null"
                     }
                   }
                 }
@@ -14713,7 +15095,9 @@
                     "required": [
                       "anonymous",
                       "studentId",
-                      "displayName"
+                      "displayName",
+                      "aiType",
+                      "avatar"
                     ],
                     "properties": {
                       "anonymous": {
@@ -14727,6 +15111,38 @@
                       },
                       "displayName": {
                         "type": "string"
+                      },
+                      "aiType": {
+                        "type": "string"
+                      },
+                      "avatar": {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
                       }
                     }
                   },
@@ -14735,7 +15151,9 @@
                     "required": [
                       "anonymous",
                       "studentId",
-                      "displayName"
+                      "displayName",
+                      "aiType",
+                      "avatar"
                     ],
                     "properties": {
                       "anonymous": {
@@ -14747,6 +15165,12 @@
                       },
                       "displayName": {
                         "type": "string"
+                      },
+                      "aiType": {
+                        "type": "null"
+                      },
+                      "avatar": {
+                        "type": "null"
                       }
                     }
                   }
@@ -14847,7 +15271,9 @@
                     "required": [
                       "anonymous",
                       "studentId",
-                      "displayName"
+                      "displayName",
+                      "aiType",
+                      "avatar"
                     ],
                     "properties": {
                       "anonymous": {
@@ -14861,6 +15287,38 @@
                       },
                       "displayName": {
                         "type": "string"
+                      },
+                      "aiType": {
+                        "type": "string"
+                      },
+                      "avatar": {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
                       }
                     }
                   },
@@ -14869,7 +15327,9 @@
                     "required": [
                       "anonymous",
                       "studentId",
-                      "displayName"
+                      "displayName",
+                      "aiType",
+                      "avatar"
                     ],
                     "properties": {
                       "anonymous": {
@@ -14881,6 +15341,12 @@
                       },
                       "displayName": {
                         "type": "string"
+                      },
+                      "aiType": {
+                        "type": "null"
+                      },
+                      "avatar": {
+                        "type": "null"
                       }
                     }
                   }
@@ -14949,7 +15415,9 @@
                       "required": [
                         "anonymous",
                         "studentId",
-                        "displayName"
+                        "displayName",
+                        "aiType",
+                        "avatar"
                       ],
                       "properties": {
                         "anonymous": {
@@ -14963,6 +15431,38 @@
                         },
                         "displayName": {
                           "type": "string"
+                        },
+                        "aiType": {
+                          "type": "string"
+                        },
+                        "avatar": {
+                          "type": "object",
+                          "required": [
+                            "background",
+                            "border"
+                          ],
+                          "properties": {
+                            "background": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "border": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
                         }
                       }
                     },
@@ -14971,7 +15471,9 @@
                       "required": [
                         "anonymous",
                         "studentId",
-                        "displayName"
+                        "displayName",
+                        "aiType",
+                        "avatar"
                       ],
                       "properties": {
                         "anonymous": {
@@ -14983,6 +15485,12 @@
                         },
                         "displayName": {
                           "type": "string"
+                        },
+                        "aiType": {
+                          "type": "null"
+                        },
+                        "avatar": {
+                          "type": "null"
                         }
                       }
                     }
@@ -15073,7 +15581,9 @@
                         "required": [
                           "anonymous",
                           "studentId",
-                          "displayName"
+                          "displayName",
+                          "aiType",
+                          "avatar"
                         ],
                         "properties": {
                           "anonymous": {
@@ -15087,6 +15597,38 @@
                           },
                           "displayName": {
                             "type": "string"
+                          },
+                          "aiType": {
+                            "type": "string"
+                          },
+                          "avatar": {
+                            "type": "object",
+                            "required": [
+                              "background",
+                              "border"
+                            ],
+                            "properties": {
+                              "background": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "border": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            }
                           }
                         }
                       },
@@ -15095,7 +15637,9 @@
                         "required": [
                           "anonymous",
                           "studentId",
-                          "displayName"
+                          "displayName",
+                          "aiType",
+                          "avatar"
                         ],
                         "properties": {
                           "anonymous": {
@@ -15107,6 +15651,12 @@
                           },
                           "displayName": {
                             "type": "string"
+                          },
+                          "aiType": {
+                            "type": "null"
+                          },
+                          "avatar": {
+                            "type": "null"
                           }
                         }
                       }
@@ -15175,7 +15725,9 @@
                           "required": [
                             "anonymous",
                             "studentId",
-                            "displayName"
+                            "displayName",
+                            "aiType",
+                            "avatar"
                           ],
                           "properties": {
                             "anonymous": {
@@ -15189,6 +15741,38 @@
                             },
                             "displayName": {
                               "type": "string"
+                            },
+                            "aiType": {
+                              "type": "string"
+                            },
+                            "avatar": {
+                              "type": "object",
+                              "required": [
+                                "background",
+                                "border"
+                              ],
+                              "properties": {
+                                "background": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "border": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
                             }
                           }
                         },
@@ -15197,7 +15781,9 @@
                           "required": [
                             "anonymous",
                             "studentId",
-                            "displayName"
+                            "displayName",
+                            "aiType",
+                            "avatar"
                           ],
                           "properties": {
                             "anonymous": {
@@ -15209,6 +15795,12 @@
                             },
                             "displayName": {
                               "type": "string"
+                            },
+                            "aiType": {
+                              "type": "null"
+                            },
+                            "avatar": {
+                              "type": "null"
                             }
                           }
                         }
@@ -15338,7 +15930,9 @@
                     "required": [
                       "anonymous",
                       "studentId",
-                      "displayName"
+                      "displayName",
+                      "aiType",
+                      "avatar"
                     ],
                     "properties": {
                       "anonymous": {
@@ -15352,6 +15946,38 @@
                       },
                       "displayName": {
                         "type": "string"
+                      },
+                      "aiType": {
+                        "type": "string"
+                      },
+                      "avatar": {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
                       }
                     }
                   },
@@ -15360,7 +15986,9 @@
                     "required": [
                       "anonymous",
                       "studentId",
-                      "displayName"
+                      "displayName",
+                      "aiType",
+                      "avatar"
                     ],
                     "properties": {
                       "anonymous": {
@@ -15372,6 +16000,12 @@
                       },
                       "displayName": {
                         "type": "string"
+                      },
+                      "aiType": {
+                        "type": "null"
+                      },
+                      "avatar": {
+                        "type": "null"
                       }
                     }
                   }
@@ -15440,7 +16074,9 @@
                       "required": [
                         "anonymous",
                         "studentId",
-                        "displayName"
+                        "displayName",
+                        "aiType",
+                        "avatar"
                       ],
                       "properties": {
                         "anonymous": {
@@ -15454,6 +16090,38 @@
                         },
                         "displayName": {
                           "type": "string"
+                        },
+                        "aiType": {
+                          "type": "string"
+                        },
+                        "avatar": {
+                          "type": "object",
+                          "required": [
+                            "background",
+                            "border"
+                          ],
+                          "properties": {
+                            "background": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "border": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
                         }
                       }
                     },
@@ -15462,7 +16130,9 @@
                       "required": [
                         "anonymous",
                         "studentId",
-                        "displayName"
+                        "displayName",
+                        "aiType",
+                        "avatar"
                       ],
                       "properties": {
                         "anonymous": {
@@ -15474,6 +16144,12 @@
                         },
                         "displayName": {
                           "type": "string"
+                        },
+                        "aiType": {
+                          "type": "null"
+                        },
+                        "avatar": {
+                          "type": "null"
                         }
                       }
                     }
@@ -15573,7 +16249,9 @@
                   "required": [
                     "anonymous",
                     "studentId",
-                    "displayName"
+                    "displayName",
+                    "aiType",
+                    "avatar"
                   ],
                   "properties": {
                     "anonymous": {
@@ -15587,6 +16265,38 @@
                     },
                     "displayName": {
                       "type": "string"
+                    },
+                    "aiType": {
+                      "type": "string"
+                    },
+                    "avatar": {
+                      "type": "object",
+                      "required": [
+                        "background",
+                        "border"
+                      ],
+                      "properties": {
+                        "background": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "border": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
                     }
                   }
                 },
@@ -15595,7 +16305,9 @@
                   "required": [
                     "anonymous",
                     "studentId",
-                    "displayName"
+                    "displayName",
+                    "aiType",
+                    "avatar"
                   ],
                   "properties": {
                     "anonymous": {
@@ -15607,6 +16319,12 @@
                     },
                     "displayName": {
                       "type": "string"
+                    },
+                    "aiType": {
+                      "type": "null"
+                    },
+                    "avatar": {
+                      "type": "null"
                     }
                   }
                 }
@@ -15675,7 +16393,9 @@
                     "required": [
                       "anonymous",
                       "studentId",
-                      "displayName"
+                      "displayName",
+                      "aiType",
+                      "avatar"
                     ],
                     "properties": {
                       "anonymous": {
@@ -15689,6 +16409,38 @@
                       },
                       "displayName": {
                         "type": "string"
+                      },
+                      "aiType": {
+                        "type": "string"
+                      },
+                      "avatar": {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
                       }
                     }
                   },
@@ -15697,7 +16449,9 @@
                     "required": [
                       "anonymous",
                       "studentId",
-                      "displayName"
+                      "displayName",
+                      "aiType",
+                      "avatar"
                     ],
                     "properties": {
                       "anonymous": {
@@ -15709,6 +16463,12 @@
                       },
                       "displayName": {
                         "type": "string"
+                      },
+                      "aiType": {
+                        "type": "null"
+                      },
+                      "avatar": {
+                        "type": "null"
                       }
                     }
                   }

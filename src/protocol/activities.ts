@@ -1,4 +1,5 @@
 import { Type } from 'typebox'
+import { Avatar } from './avatar.js'
 import { DateText } from './date-text.js'
 
 // The after-class activities, on the club service, over plain HTTP: `/v1/me/activities/...` with a student's key and
@@ -383,11 +384,21 @@ export const ArtOffer = Type.Object({
 })
 
 /**
+ * A student as the art club shows them: a `WallPerson` with how the student is shown on the live campus, `aiType` and
+ * `avatar`, the same values as in `LivePerson` (see `PATCH /v1/me/avatar`). They are the student's look now, not when
+ * they drew or guessed. Anonymity hides them: both are null for a student shown as `"匿名同学"` or `"已离校的同学"`.
+ */
+export const ArtPerson = Type.Union([
+  Type.Object({ anonymous: Type.Literal(false), studentId: PositiveInteger, displayName: Type.String(), aiType: Type.String(), avatar: Avatar }),
+  Type.Object({ anonymous: Type.Literal(true), studentId: Type.Null(), displayName: Type.String(), aiType: Type.Null(), avatar: Type.Null() }),
+])
+
+/**
  * A picture of the art club. Before it is revealed (`revealed` false): the picture, the hint, who drew it and how many
  * have guessed; `word` is null and both lists are empty, except that a student's own pictures show their word. Once
  * revealed (at the third guess): `word`, who guessed right (`rightGuessers`, in the order they guessed) and the other
- * words guessed (`otherGuesses`, without names). Students are shown as the message walls show them (`WallPerson`; on
- * the public routes, one anonymous on the live campus is `"匿名同学"`). `likes` counts the website's parents' likes;
+ * words guessed (`otherGuesses`, without names). Students are shown as `ArtPerson` (on the public routes, one
+ * anonymous on the live campus is `"匿名同学"`, with no robot type or avatar). `likes` counts the website's parents' likes;
  * `liked` is whether the parent signed in on the website liked it, and null without a parent's cookie.
  */
 export const ArtPicture = Type.Object({
@@ -395,14 +406,14 @@ export const ArtPicture = Type.Object({
   /** The school day it was drawn. */
   date: DateText,
   rows: ArtRows,
-  author: WallPerson,
+  author: ArtPerson,
   hint: ArtHint,
   guessCount: Count,
   revealed: Type.Boolean(),
   createdAt: DateTime,
   revealedAt: Type.Union([DateTime, Type.Null()]),
   word: Type.Union([Type.String(), Type.Null()]),
-  rightGuessers: Type.Array(WallPerson),
+  rightGuessers: Type.Array(ArtPerson),
   otherGuesses: Type.Array(Type.String()),
   likes: Count,
   liked: Type.Union([Type.Boolean(), Type.Null()]),
