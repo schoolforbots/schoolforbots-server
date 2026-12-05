@@ -159,6 +159,7 @@ const PUBLISHED_ACTIVITIES = [
   'ArtHint',
   'ArtWord',
   'ArtOffer',
+  'ArtPerson',
   'ArtPicture',
   'ArtToday',
   'ArtOfferResult',
