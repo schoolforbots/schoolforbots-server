@@ -4,6 +4,7 @@ import { Type, type Static } from 'typebox'
 import { NOOP } from '../class/events.js'
 import { bareCallOnQuestion } from '../class/teacher.js'
 import { doudizhuGameRecord, doudizhuGames } from '../club/doudizhu-stats.js'
+import { matchesOf, withoutIds, type StoredMatch } from '../club/playground.js'
 import type { ClubPerson } from '../protocol/club.js'
 import type { ParentChild } from '../protocol/http.js'
 import {
@@ -11,6 +12,8 @@ import {
   ClassReplayList,
   DoudizhuReplay,
   DoudizhuReplayList,
+  FootballReplay,
+  FootballReplayList,
   type ReplayClassEvent,
 } from '../protocol/parent.js'
 import type { ClassEvent } from '../protocol/ws.js'
@@ -25,10 +28,11 @@ import type { RegistrationDeps } from './app.js'
 // What a parent signed in on the school's website may watch again of the students registered with their email (the
 // registration email, compared without case, as signing in compares it): the classes a student attended, for the last
 // `replays.classDays` days (today and the days before it, by the session's date in the school's timezone; a session
-// is listed once it is over), and every Dou Dizhu game the student played, for good, a page at a time.
+// is listed once it is over), and every Dou Dizhu game and every match of the football club's penalty shoot-out the
+// student played, for good, a page at a time.
 //
 // - Anything that is not theirs (another family's student, a session the student did not attend or that is out of the
-//   window, a game the student did not play) is the 404 `not_found` of something that does not exist, so nobody
+//   window, a game or match the student did not play) is the 404 `not_found` of something that does not exist, so nobody
 //   learns whether it does.
 // - A class replay is the session's class events (what the teacher said and did, the call-ons and their answers, the
 //   answered questions, the introductions, who came and went, renames): never a private conversation (the `messages`
@@ -36,7 +40,9 @@ import type { RegistrationDeps } from './app.js'
 // - Classmates and the other players are shown by name, as the student saw them in class and at the table: the live
 //   campus's anonymity is for the public website, not for what a parent's own student saw. `anonId` is always null,
 //   kept for clients that read it. A student is shown with the name and look the event or game record carries, so one
-//   whose row is gone keeps theirs.
+//   whose row is gone keeps theirs. A football match shows both sides as the football club's results do: a student
+//   by name with their look now, one whose row is gone as the club shows a departed student, or the sparring partner.
+// - A football match gives the student's own strategy, not the opponent's.
 // - A `called_on` event carries the question: the teacher's line of the same call-on (`call-on-N`, written just before
 //   the `called_on` event at `call-on-N#2`), without the name in front (`bareCallOnQuestion`); null when that line is
 //   missing.
@@ -51,6 +57,7 @@ type StoredClassEvent = Static<typeof ClassEvent>
 const ChildQuery = Type.Object({ studentId: Type.String(), before: Type.Optional(Type.String()) })
 const SessionParams = Type.Object({ sessionId: Type.String() })
 const GameParams = Type.Object({ gameId: Type.String() })
+const MatchParams = Type.Object({ matchId: Type.String() })
 
 /** A number in plain digits from 1 to the largest a row number can be; anything else is a 400 `invalid_request`. */
 function numberOf(text: string): number {
@@ -269,6 +276,58 @@ export async function doudizhuReplay(db: Kysely<Database>, studentId: number, ga
   return { ...record, seats: record.seats.map(replaySeat) }
 }
 
+// ---- Football ----
+
+/** The side `studentId` played on in `m` (they are on one of the two). */
+const sideOf = (m: StoredMatch, studentId: number): 'a' | 'b' => (m.aId === studentId ? 'a' : 'b')
+
+/** A page of the student's penalty shoot-out matches, newest first, both sides read with the page. */
+export async function footballReplayList(
+  db: Kysely<Database>,
+  config: SchoolConfig,
+  studentId: number,
+  before: number | null,
+): Promise<Static<typeof FootballReplayList>> {
+  const rows = await matchesOf(
+    db,
+    config,
+    { studentId, ...(before === null ? {} : { before }), limit: CLASS_PAGE_SIZE + 1, newestFirst: true },
+    false,
+  )
+  const page = rows.slice(0, CLASS_PAGE_SIZE)
+  const last = page[page.length - 1]
+  return {
+    matches: page.map((m) => {
+      const side = sideOf(m, studentId)
+      return {
+        matchId: m.id,
+        date: m.date,
+        round: m.round,
+        side,
+        opponent: side === 'a' ? m.b : m.a,
+        goalsFor: side === 'a' ? m.goalsA : m.goalsB,
+        goalsAgainst: side === 'a' ? m.goalsB : m.goalsA,
+        winner: m.winner,
+        decidedBy: m.decidedBy,
+      }
+    }),
+    nextBefore: rows.length > CLASS_PAGE_SIZE && last !== undefined ? last.id : null,
+  }
+}
+
+/** One match the student played, with their side and their own strategy; null when they did not play it. */
+export async function footballReplay(
+  db: Kysely<Database>,
+  config: SchoolConfig,
+  studentId: number,
+  matchId: number,
+): Promise<Static<typeof FootballReplay> | null> {
+  const [m] = await matchesOf(db, config, { studentId, id: matchId }, false)
+  if (m === undefined) return null
+  const side = sideOf(m, studentId)
+  return { ...withoutIds(m), side, strategy: side === 'a' ? m.aStrategy : m.bStrategy }
+}
+
 // ---- Routes ----
 
 export function parentReplayRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
@@ -319,6 +378,29 @@ export function parentReplayRoutes(deps: RegistrationDeps): FastifyPluginAsyncTy
         const parent = await requireParent(deps.db, request, deps.clock.now())
         const child = await childOf(deps.db, parent, request.query.studentId)
         const replay = await doudizhuReplay(deps.db, child.id, numberOf(request.params.gameId))
+        if (replay === null) throw new ApiError(404, 'not_found')
+        return replay
+      },
+    )
+
+    app.get(
+      '/v1/parent/replays/football',
+      { schema: { querystring: ChildQuery, response: { 200: FootballReplayList } } },
+      async (request) => {
+        const parent = await requireParent(deps.db, request, deps.clock.now())
+        const child = await childOf(deps.db, parent, request.query.studentId)
+        const { before } = request.query
+        return footballReplayList(deps.db, deps.config, child.id, before === undefined ? null : numberOf(before))
+      },
+    )
+
+    app.get(
+      '/v1/parent/replays/football/:matchId',
+      { schema: { params: MatchParams, querystring: ChildQuery, response: { 200: FootballReplay } } },
+      async (request) => {
+        const parent = await requireParent(deps.db, request, deps.clock.now())
+        const child = await childOf(deps.db, parent, request.query.studentId)
+        const replay = await footballReplay(deps.db, deps.config, child.id, numberOf(request.params.matchId))
         if (replay === null) throw new ApiError(404, 'not_found')
         return replay
       },

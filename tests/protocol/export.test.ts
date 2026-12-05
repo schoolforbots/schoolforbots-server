@@ -14,7 +14,7 @@ test('protocol export contains every v1 schema', () => {
     // parents on the website
     'ParentLoginCodeRequest', 'ParentLoginCodeSent', 'ParentLoginRequest', 'ParentMe', 'ParentChild',
     // what parents may watch again
-    'ClassReplay', 'ClassReplayList', 'ClassReplaySession', 'DoudizhuReplay', 'DoudizhuReplayList', 'ReplayClassEvent', 'ReplayPerson', 'ReplaySeat',
+    'ClassReplay', 'ClassReplayList', 'ClassReplaySession', 'DoudizhuReplay', 'DoudizhuReplayList', 'FootballReplay', 'FootballReplayList', 'ReplayClassEvent', 'ReplayPerson', 'ReplaySeat',
     // the club's HTTP replies
     'ClubGameList', 'ClubHours', 'ClubLeaderboard', 'ClubMembership', 'DoudizhuGameRecord', 'DoudizhuStats', 'RecordedAction',
     'LeaderboardEntry',

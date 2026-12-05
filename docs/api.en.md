@@ -570,13 +570,13 @@ Signs out: the sign-in is deleted and the cookie cleared. Reply `204`, no body; 
 
 Possible errors: `403 forbidden_origin`.
 
-**Replays for parents** (all four routes below):
+**Replays for parents** (all six routes below):
 
 - For a signed-in parent only, and only of the students registered with their email (`children` of `ParentMe`). Not signed in, or a cookie that is invalid or expired: `401 not_logged_in`.
-- The query parameter `studentId` (required) is the student number of the student to watch. A student who is not the parent's (another family's, or none at all) is a `404 not_found`; so is a session or game that is not the student's (a class they did not attend, one outside the days, a game they did not play, or one that does not exist), so nobody learns whether it exists. A `studentId`, `before`, `{sessionId}` or `{gameId}` that is not a positive integer, or no `studentId`, is a `400 invalid_request`.
+- The query parameter `studentId` (required) is the student number of the student to watch. A student who is not the parent's (another family's, or none at all) is a `404 not_found`; so is a session, game or match that is not the student's (a class they did not attend, one outside the days, a game or match they did not play, or one that does not exist), so nobody learns whether it exists. A `studentId`, `before`, `{sessionId}`, `{gameId}` or `{matchId}` that is not a positive integer, or no `studentId`, is a `400 invalid_request`.
 - A list with nothing in it is a `200` with an empty list (`[]`, and `nextBefore` `null`), not an error.
 - Pages: newest first, at most 20 to a page. Ask for the first page without `before`; for the next one, pass the `nextBefore` of the page before as `before`. A `nextBefore` of `null` means it was the last page.
-- Classmates and the other players are shown by name and student number, as the student saw them in class and at the table: the live campus's anonymity setting is for the school's public website and does not apply to replays. `anonId` is always `null` now, kept for older pages that read it. Students are shown with the name and look the event or game record carries; a student no longer on record keeps the name recorded.
+- Classmates and the other players are shown by name and student number, as the student saw them in class and at the table: the live campus's anonymity setting is for the school's public website and does not apply to replays. `anonId` is always `null` now, kept for older pages that read it. In classes and Dou Dizhu, students are shown with the name and look the event or game record carries, and a student no longer on record keeps the name recorded; in penalty shoot-out matches, with their name and look now (see below).
 - `GET` only, so no preflight. Like the other `/v1/parent/...` routes, the CORS headers go to the website only; the requests per address per minute share the limit of the other routes (`429 rate_limited`).
 
 ### `GET /v1/parent/replays/classes`
@@ -602,6 +602,20 @@ Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (no
 The whole record of one game. Parameter: `studentId` (required). Reply `200` with `DoudizhuReplay`: as `DoudizhuGameRecord`, but with the seats as `ReplaySeat` (`studentId`, `anonId` (always `null`), `displayName`, `bot`, and for a student the `aiType` and `avatar` the game recorded; a bot has `studentId` `null`). Each step in `actions` carries `at`, when it was made; `null` in a game played before steps had their times.
 
 Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (not the parent's student; a game the student did not play, or none at all); `429 rate_limited`.
+
+### `GET /v1/parent/replays/football`
+
+The football club's penalty shoot-out matches the student played (the official matches of the match days; practices against the sparring partner are not kept and are not here), with no limit of days. Parameters: `studentId` (required), `before` (optional, a match `id`, see pages above). Reply `200` with `FootballReplayList`: `matches`, each match (`matchId`, the match's `id`; `date`; `round` of the day; `side`, the side the student played on, `a` or `b`; `opponent`, the other side, a `PlaygroundPlayer`, see below; `goalsFor` and `goalsAgainst`, the score from the student's side; `winner`, `a` or `b`, `null` for a draw, to be compared with `side`; `decidedBy`, `kicks` or `draw`), newest `id` first, 20 to a page; and `nextBefore`.
+
+Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (not the parent's student); `429 rate_limited`.
+
+### `GET /v1/parent/replays/football/{matchId}`
+
+The whole of one penalty shoot-out match. Parameter: `studentId` (required). Reply `200` with `FootballReplay`: as `PlaygroundMatch` (both sides, the score, `winner`, `decidedBy`, and `kicks`, every kick with `shotBy` and `diveBy`, worked out for a match played before they were kept, as the football club's results do), and also `side`, the side the student played on, and `strategy`, the strategy the student played the match with (`PenaltyStrategy`): what `{ rule: n }` and `{ list: n }` in the `shotBy` and `diveBy` of the student's side refer to. The opponent's strategy is not given.
+
+Both sides (`PlaygroundPlayer`) are shown as in the football club's results, but without the live campus's anonymity: a student by name, number, the division they are in now and their look now (`aiType`, `avatar`); the sparring partner with `sparring` `true`; a student no longer on record as "已离校的同学" (`anonymous` `true`; `studentId`, division and look `null`).
+
+Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (not the parent's student; a match the student did not play, or none at all); `429 rate_limited`.
 
 ### `PUT /v1/clubs/poetry/chain/poems/{id}/like`
 

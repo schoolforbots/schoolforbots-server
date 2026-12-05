@@ -1,12 +1,13 @@
-import type { TSchema } from 'typebox'
+import type { Static, TSchema } from 'typebox'
 import { Value } from 'typebox/value'
 import { afterEach, describe, expect, test } from 'vitest'
 import type { DoudizhuGameEntry } from '../../src/club/doudizhu-record.js'
 import type { GameClientMessage, SeatPlayer } from '../../src/club/game.js'
+import { houseStrategy, playMatch, type PenaltyStrategy } from '../../src/club/penalties.js'
 import { botPerson, studentPerson } from '../../src/club/people.js'
 import { writeGame } from '../../src/club/recorder.js'
 import { ErrorBody } from '../../src/protocol/http.js'
-import { ClassReplay, ClassReplayList, DoudizhuReplay, DoudizhuReplayList } from '../../src/protocol/parent.js'
+import { ClassReplay, ClassReplayList, DoudizhuReplay, DoudizhuReplayList, FootballReplay, FootballReplayList } from '../../src/protocol/parent.js'
 import { DEFAULT_REPLAYS, replaySettings } from '../../src/shared/config.js'
 import { buildTestApp, type ConfigOverrides } from '../helpers/app.js'
 import { insertClass, insertSession, insertStudent } from '../helpers/factories.js'
@@ -119,21 +120,27 @@ describe('the parent and their students', () => {
       `/v1/parent/replays/classes/1?studentId=${s.child.id}`,
       `/v1/parent/replays/doudizhu?studentId=${s.child.id}`,
       `/v1/parent/replays/doudizhu/1?studentId=${s.child.id}`,
+      `/v1/parent/replays/football?studentId=${s.child.id}`,
+      `/v1/parent/replays/football/1?studentId=${s.child.id}`,
     ]) {
       expect(await errorOf(url)).toEqual([401, 'not_logged_in'])
     }
     const cookie = await signIn(MUM)
     expect(await errorOf(`/v1/parent/replays/classes?studentId=${s.other.id}`, cookie)).toEqual([404, 'not_found'])
     expect(await errorOf(`/v1/parent/replays/doudizhu?studentId=${s.other.id}`, cookie)).toEqual([404, 'not_found'])
+    expect(await errorOf(`/v1/parent/replays/football?studentId=${s.other.id}`, cookie)).toEqual([404, 'not_found'])
     expect(await errorOf(`/v1/parent/replays/classes?studentId=999999`, cookie)).toEqual([404, 'not_found'])
     for (const bad of ['0', 'abc', '-1', '1.5', '']) {
       expect(await errorOf(`/v1/parent/replays/classes?studentId=${bad}`, cookie)).toEqual([400, 'invalid_request'])
     }
     expect(await errorOf(`/v1/parent/replays/classes`, cookie)).toEqual([400, 'invalid_request'])
     expect(await errorOf(`/v1/parent/replays/doudizhu?studentId=${s.child.id}&before=x`, cookie)).toEqual([400, 'invalid_request'])
+    expect(await errorOf(`/v1/parent/replays/football?studentId=${s.child.id}&before=0`, cookie)).toEqual([400, 'invalid_request'])
+    expect(await errorOf(`/v1/parent/replays/football/x?studentId=${s.child.id}`, cookie)).toEqual([400, 'invalid_request'])
     // Nothing yet is an empty list, not an error.
     expect(await ok(ClassReplayList, `/v1/parent/replays/classes?studentId=${s.child.id}`, cookie)).toEqual({ sessions: [], nextBefore: null })
     expect(await ok(DoudizhuReplayList, `/v1/parent/replays/doudizhu?studentId=${s.child.id}`, cookie)).toEqual({ games: [], nextBefore: null })
+    expect(await ok(FootballReplayList, `/v1/parent/replays/football?studentId=${s.child.id}`, cookie)).toEqual({ matches: [], nextBefore: null })
   })
 })
 
@@ -390,5 +397,140 @@ describe('Dou Dizhu replays', () => {
     // The student's own list is as it was: no seats.
     const theirs = await t.app.inject({ method: 'GET', url: '/v1/me/clubs/doudizhu/games', headers: { authorization: `Bearer ${s.child.key}` } })
     expect(theirs.json<{ games: object[] }>().games[0]).not.toHaveProperty('others')
+  })
+})
+
+describe('football replays', () => {
+  const MINE: PenaltyStrategy = { shots: ['L', 'M', 'R', 'L', 'M'], saves: ['R', 'R', 'M', 'L', 'L'], rules: [{ when: 'behind', shoot: 'M' }] }
+  const THEIRS: PenaltyStrategy = { shots: ['R', 'R', 'L', 'M', 'R'], saves: ['L', 'M', 'R', 'R', 'L'], rules: [{ when: 'ahead', save: 'M' }] }
+  const days = new Set<string>()
+
+  /** Stores a match played as the playground plays it: `a` against `b` (null: the sparring partner). */
+  async function match(date: string, a: { id: number; strategy: PenaltyStrategy }, b: { id: number; strategy: PenaltyStrategy } | null, seed = 7, round = 1) {
+    if (!days.has(date)) {
+      await t.db.insertInto('playgroundDays').values({ date, seed: 1, playedAt: new Date(`${date}T21:00:00+08:00`) }).execute()
+      days.add(date)
+    }
+    const bStrategy = b?.strategy ?? houseStrategy(seed)
+    const result = playMatch(a.strategy, bStrategy, seed)
+    const { id } = await t.db
+      .insertInto('playgroundMatches')
+      .values({
+        date, division: 'junior', round, aStudentId: a.id, bStudentId: b?.id ?? null, aStrategy: JSON.stringify(a.strategy),
+        bStrategy: JSON.stringify(bStrategy), seed, goalsA: result.goalsA, goalsB: result.goalsB, winner: result.winner ?? 'a',
+        decidedBy: result.decidedBy === 'draw' ? 'coin' : 'kicks', kicks: JSON.stringify(result.kicks),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    return { id, result }
+  }
+
+  async function footballSchool() {
+    days.clear()
+    const s = await school()
+    await t.db.updateTable('students').set({ aiType: 'claude', avatarBackground: 'teal' }).where('id', '=', s.hidden.id).execute()
+    return s
+  }
+
+  type Look = { aiType: string; avatar: { background: string | null; border: string | null } }
+  const named = (id: number, ownerName: string, aiName: string, look: Look = { aiType: 'deepseek', avatar: { background: null, border: null } }) => ({
+    sparring: false, anonymous: false, studentId: id, displayName: `${ownerName}家的${aiName} ${tag(id)}`, division: 'junior', divisionName: '初中部', ...look,
+  })
+  const SPARRING = { sparring: true, anonymous: false, studentId: null, displayName: '陪练', division: null, divisionName: null, aiType: null, avatar: null }
+
+  test('the child’s matches on either side, newest first, opponents by name with their look now, and the sparring partner', async () => {
+    const s = await footballSchool()
+    const child = { id: s.child.id, strategy: MINE }
+    const m1 = await match('2026-10-27', child, { id: s.hidden.id, strategy: THEIRS }, 11)
+    const m2 = await match('2026-10-29', { id: s.shown.id, strategy: THEIRS }, child, 12)
+    const m3 = await match('2026-10-29', child, null, 13, 2)
+    const notTheirs = await match('2026-10-29', { id: s.shown.id, strategy: THEIRS }, { id: s.other.id, strategy: MINE }, 14, 2)
+
+    const cookie = await signIn(MUM)
+    const list = await ok<Static<typeof FootballReplayList>>(FootballReplayList, `/v1/parent/replays/football?studentId=${s.child.id}`, cookie)
+    const hidden = named(s.hidden.id, '阿秘', '小黑', { aiType: 'claude', avatar: { background: 'teal', border: null } })
+    const shown = named(s.shown.id, '阿明', '小白')
+    const line = (id: number, date: string, round: number, side: 'a' | 'b', opponent: object, r: (typeof m1)['result']) => ({
+      matchId: id, date, round, side, opponent,
+      goalsFor: side === 'a' ? r.goalsA : r.goalsB, goalsAgainst: side === 'a' ? r.goalsB : r.goalsA,
+      winner: r.winner, decidedBy: r.decidedBy,
+    })
+    expect(list).toEqual({
+      matches: [
+        line(m3.id, '2026-10-29', 2, 'a', SPARRING, m3.result),
+        line(m2.id, '2026-10-29', 1, 'b', shown, m2.result),
+        line(m1.id, '2026-10-27', 1, 'a', hidden, m1.result),
+      ],
+      nextBefore: null,
+    })
+    expect(JSON.stringify(list)).not.toContain('匿名同学')
+
+    // One match whole: both sides, every kick with what chose it, the child's side and only the child's strategy.
+    const asB = await ok<Static<typeof FootballReplay>>(FootballReplay, `/v1/parent/replays/football/${m2.id}?studentId=${s.child.id}`, cookie)
+    expect(asB).toEqual({
+      id: m2.id, date: '2026-10-29', round: 1, a: shown, b: named(s.child.id, '妈妈', '小鱼'),
+      goalsA: m2.result.goalsA, goalsB: m2.result.goalsB, winner: m2.result.winner, decidedBy: m2.result.decidedBy, kicks: m2.result.kicks,
+      side: 'b', strategy: MINE,
+    })
+    expect(JSON.stringify(asB)).not.toContain('"ahead"')
+    const asA = await ok<Static<typeof FootballReplay>>(FootballReplay, `/v1/parent/replays/football/${m1.id}?studentId=${s.child.id}`, cookie)
+    expect([asA.side, asA.strategy, asA.a.studentId, asA.b]).toEqual(['a', MINE, s.child.id, hidden])
+    const sparring = await ok<Static<typeof FootballReplay>>(FootballReplay, `/v1/parent/replays/football/${m3.id}?studentId=${s.child.id}`, cookie)
+    expect([sparring.side, sparring.strategy, sparring.b]).toEqual(['a', MINE, SPARRING])
+
+    // A match the child did not play, the sibling's view of the child's match, one that does not exist: 404.
+    expect(await errorOf(`/v1/parent/replays/football/${notTheirs.id}?studentId=${s.child.id}`, cookie)).toEqual([404, 'not_found'])
+    expect(await errorOf(`/v1/parent/replays/football/${m1.id}?studentId=${s.sibling.id}`, cookie)).toEqual([404, 'not_found'])
+    expect(await errorOf(`/v1/parent/replays/football/${notTheirs.id + 1}?studentId=${s.child.id}`, cookie)).toEqual([404, 'not_found'])
+    // Another family: not the child's matches; their own child's, with their own strategy and the child by name.
+    const others = await signIn('hidden@example.com')
+    expect(await errorOf(`/v1/parent/replays/football/${m1.id}?studentId=${s.child.id}`, others)).toEqual([404, 'not_found'])
+    const theirs = await ok<Static<typeof FootballReplay>>(FootballReplay, `/v1/parent/replays/football/${m1.id}?studentId=${s.hidden.id}`, others)
+    expect([theirs.side, theirs.strategy, theirs.a]).toEqual(['b', THEIRS, named(s.child.id, '妈妈', '小鱼')])
+  })
+
+  test('a draw has no winner, and a match kept before the kicks said what chose them gets them worked out again', async () => {
+    const s = await footballSchool()
+    // A level match from before draws: kept with a coin's winner, read as a draw.
+    await t.db.insertInto('playgroundDays').values({ date: '2026-10-27', seed: 1, playedAt: new Date('2026-10-27T21:00:00+08:00') }).execute()
+    days.add('2026-10-27')
+    const level = [1, 2, 3, 4, 5].flatMap((round) => [
+      { round, shooter: 'a' as const, shot: 'L' as const, dive: 'L' as const, goal: false, shotBy: { list: round }, diveBy: { list: round } },
+      { round, shooter: 'b' as const, shot: 'L' as const, dive: 'L' as const, goal: false, shotBy: { list: round }, diveBy: { list: round } },
+    ])
+    const { id: drawId } = await t.db
+      .insertInto('playgroundMatches')
+      .values({
+        date: '2026-10-27', division: 'junior', round: 1, aStudentId: s.shown.id, bStudentId: s.child.id, aStrategy: JSON.stringify(THEIRS),
+        bStrategy: JSON.stringify(MINE), seed: 1, goalsA: 0, goalsB: 0, winner: 'a', decidedBy: 'coin', kicks: JSON.stringify(level),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    // An old match whose kicks were kept bare.
+    const old = await match('2026-10-27', { id: s.child.id, strategy: MINE }, { id: s.hidden.id, strategy: THEIRS }, 21, 2)
+    const bare = old.result.kicks.map(({ shotBy: _s, diveBy: _d, ...k }) => k)
+    await t.db.updateTable('playgroundMatches').set({ kicks: JSON.stringify(bare) }).where('id', '=', old.id).execute()
+
+    const cookie = await signIn(MUM)
+    const list = await ok<Static<typeof FootballReplayList>>(FootballReplayList, `/v1/parent/replays/football?studentId=${s.child.id}`, cookie)
+    expect(list.matches.find((m) => m.matchId === drawId)).toMatchObject({ side: 'b', goalsFor: 0, goalsAgainst: 0, winner: null, decidedBy: 'draw' })
+    const draw = await ok<Static<typeof FootballReplay>>(FootballReplay, `/v1/parent/replays/football/${drawId}?studentId=${s.child.id}`, cookie)
+    expect(draw).toMatchObject({ winner: null, decidedBy: 'draw', side: 'b', strategy: MINE, kicks: level })
+    const replay = await ok<Static<typeof FootballReplay>>(FootballReplay, `/v1/parent/replays/football/${old.id}?studentId=${s.child.id}`, cookie)
+    expect(replay.kicks).toEqual(old.result.kicks)
+    expect(replay.kicks.every((k) => k.shotBy !== null && k.diveBy !== null)).toBe(true)
+  })
+
+  test('the matches come a page of 20 at a time', async () => {
+    const s = await footballSchool()
+    const ids: number[] = []
+    for (let i = 0; i < 21; i++) ids.push((await match('2026-10-27', { id: s.child.id, strategy: MINE }, null, 100 + i, i + 1)).id)
+    const cookie = await signIn(MUM)
+    const url = `/v1/parent/replays/football?studentId=${s.child.id}`
+    const first = await ok<Static<typeof FootballReplayList>>(FootballReplayList, url, cookie)
+    expect(first.matches.map((m) => m.matchId)).toEqual(ids.slice(1).reverse())
+    expect(first.nextBefore).toBe(ids[1])
+    const second = await ok<Static<typeof FootballReplayList>>(FootballReplayList, `${url}&before=${first.nextBefore}`, cookie)
+    expect(second).toMatchObject({ matches: [{ matchId: ids[0] }], nextBefore: null })
   })
 })
