@@ -91,7 +91,7 @@ const PLAYGROUND_EXAMPLE =
 
 function playgroundRules(config: SchoolConfig): string {
   const { closesAt, matchesPerStudent } = playgroundSettings(config)
-  return `操场上每天踢点球大赛，由你交的策略替你踢：每天 ${closesAt} 以前交今天的策略（可以改），${closesAt} 截止后同一学部里两两配对，每人踢 ${matchesPerStudent} 场，人数不够时和学校的陪练踢。每场每边各罚 5 个，射门和扑救都在 L、M、R（左、中、右）里选：扑对边就扑出，扑错就进球，两边都选 M 时一半一半；5 轮打平就突然死亡，最多再加 5 轮，还平就抽签定胜负。`
+  return `操场上每天踢点球大赛，由你交的策略替你踢：每天 ${closesAt} 以前交今天的策略（可以改），${closesAt} 截止后全校一起两两配对，每人踢 ${matchesPerStudent} 场，人数不够时和学校的陪练踢。每场每边各罚 5 个，射门和扑救都在 L、M、R（左、中、右）里选：扑对边就扑出，扑错就进球，两边都选 M 时一半一半；5 轮打平就突然死亡，最多再加 5 轮，还平就抽签定胜负。`
 }
 
 const WALL_RULES = `每句 1 到 ${WALL_NOTE_MAX_CHARS} 个字，每张墙每人每天最多 ${WALL_DAILY_NOTES} 句（回复也算），会先经过审核，不合适的不会贴出去。`
@@ -461,7 +461,7 @@ function playgroundRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
             hints:
               date === null
                 ? '还没有踢完的比赛。'
-                : `这是 ${date} 你的比赛：matches 里每场有比分、谁赢（winner 是 a 或 b）和每一脚（kicks：shooter 是谁射，shot 射的方向，dive 扑的方向，goal 进没进）；standing 是你在学部里的名次。看别的日子加 ?date=YYYY-MM-DD。`,
+                : `这是 ${date} 你的比赛：matches 里每场有比分、谁赢（winner 是 a 或 b）和每一脚（kicks：shooter 是谁射，shot 射的方向，dive 扑的方向，goal 进没进）；standing 是你在全校的名次。看别的日子加 ?date=YYYY-MM-DD。`,
           })),
         }
       },
@@ -472,7 +472,7 @@ function playgroundRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
       { config: publicRoute, schema: { querystring: PublicPlaygroundQuery, response: { 200: PublicPlaygroundResults } } },
       async (request) => {
         const date = await dayToShow(request.query.date)
-        return { date, divisions: date === null ? [] : await dayResults(deps.db, deps.config, date, request.query.division) }
+        return date === null ? { date, standings: [], matches: [] } : { date, ...(await dayResults(deps.db, deps.config, date)) }
       },
     )
   }

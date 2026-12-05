@@ -120,7 +120,7 @@ describe('handing in a strategy', () => {
 })
 
 describe('playing a day', () => {
-  test('at the closing, each student with a strategy plays three matches in their division, a pure function of what is stored', async () => {
+  test('at the closing, each student with a strategy plays three matches, the whole school together, a pure function of what is stored', async () => {
     const [a, b, c] = [await student(), await student(), await student()]
     const senior = await student({ division: 'senior' })
     const without = await student()
@@ -136,10 +136,13 @@ describe('playing a day', () => {
     for (const s of [a, b, c, senior]) expect(plays(s.id)).toBe(3)
     expect(plays(without.id)).toBe(0)
     expect(plays(gone.id)).toBe(0)
-    // The senior student, alone in the division, plays the sparring partner each round.
-    expect(rows.filter((m) => m.division === 'senior').every((m) => m.aStudentId === senior.id && m.bStudentId === null)).toBe(true)
-    // Three juniors: one of them with the sparring partner each round.
-    for (let round = 1; round <= 3; round++) expect(rows.filter((m) => m.division === 'junior' && m.round === round && m.bStudentId === null)).toHaveLength(1)
+    // Four entrants across two divisions, paired together: two matches a round, none with the sparring partner, and the
+    // senior student meets juniors.
+    for (let round = 1; round <= 3; round++) expect(rows.filter((m) => m.round === round)).toHaveLength(2)
+    expect(rows.every((m) => m.bStudentId !== null)).toBe(true)
+    expect(rows.filter((m) => m.aStudentId === senior.id || m.bStudentId === senior.id)).toHaveLength(3)
+    // The division column keeps side A's division.
+    for (const m of rows) expect(m.division).toBe(m.aStudentId === senior.id ? 'senior' : 'junior')
     for (const m of rows) {
       const result = playMatch(m.aStrategy, m.bStrategy, Number(m.seed))
       expect({ goalsA: m.goalsA, goalsB: m.goalsB, winner: m.winner, decidedBy: m.decidedBy, kicks: m.kicks }).toEqual(result)
@@ -220,41 +223,43 @@ describe('the results', () => {
     expect((await call('GET', '/v1/me/activities/playground/results?date=2026-02-30', a.key)).statusCode).toBe(400)
   })
 
-  test('the public results: every division, standings ranked, the anonymous shown as such, no key needed', async () => {
+  test('the public results: the whole school, standings ranked, the anonymous shown as such, no key needed', async () => {
     const { a, b, c } = await playedDay()
     const res = await call('GET', '/v1/activities/playground/results')
     expect(res.statusCode).toBe(200)
     expect(Value.Check(PublicPlaygroundResults, res.json())).toBe(true)
     const body = res.json()
     expect(body.date).toBe(TODAY)
-    expect(body.divisions.map((d: { division: string }) => d.division)).toEqual(['primary', 'junior', 'senior'])
-    const junior = body.divisions[1]
-    expect(junior.divisionName).toBe('初中部')
-    expect(junior.matches).toHaveLength(6)
-    expect(junior.standings).toHaveLength(3)
-    const ids = junior.standings.map((l: { player: { studentId: number | null } }) => l.player.studentId)
+    expect(Object.keys(body).sort()).toEqual(['date', 'matches', 'standings'])
+    expect(body.matches).toHaveLength(6)
+    expect(body.standings).toHaveLength(3)
+    const ids = body.standings.map((l: { player: { studentId: number | null } }) => l.player.studentId)
     expect(ids).toContain(a.id)
     expect(ids).toContain(c.id)
     expect(ids).not.toContain(b.id)
-    expect(junior.standings.find((l: { player: { anonymous: boolean } }) => l.player.anonymous).player.displayName).toBe('匿名同学')
-    const lines = junior.standings as { rank: number; wins: number; goalDifference: number; goalsFor: number }[]
+    expect(body.standings.find((l: { player: { anonymous: boolean } }) => l.player.anonymous).player.displayName).toBe('匿名同学')
+    const lines = body.standings as { rank: number; wins: number; goalDifference: number; goalsFor: number }[]
     for (let i = 1; i < lines.length; i++) {
       const [x, y] = [lines[i - 1]!, lines[i]!]
       const order = x.wins - y.wins || x.goalDifference - y.goalDifference || x.goalsFor - y.goalsFor
       expect(order).toBeGreaterThanOrEqual(0)
       expect(y.rank).toBe(order === 0 ? x.rank : i + 1)
     }
-    const sparring = junior.matches.filter((m: { b: { sparring: boolean } }) => m.b.sparring)
+    const sparring = body.matches.filter((m: { b: { sparring: boolean } }) => m.b.sparring)
     expect(sparring).toHaveLength(3)
-    expect(sparring[0].b).toEqual({ sparring: true, anonymous: false, studentId: null, displayName: '陪练' })
-
-    const one = await call('GET', '/v1/activities/playground/results?division=senior')
-    expect(one.json().divisions).toEqual([{ division: 'senior', divisionName: '高中部', standings: [], matches: [] }])
+    expect(sparring[0].b).toEqual({ sparring: true, anonymous: false, studentId: null, displayName: '陪练', division: null, divisionName: null })
+    // Each side shows its student's division; none for the anonymous.
+    for (const m of body.matches) {
+      for (const p of [m.a, m.b]) {
+        if (p.sparring || p.anonymous) expect([p.division, p.divisionName]).toEqual([null, null])
+        else expect([p.division, p.divisionName]).toEqual(['junior', '初中部'])
+      }
+    }
   })
 
   test('before any day was played, no date', async () => {
     const a = await student()
-    expect((await call('GET', '/v1/activities/playground/results')).json()).toEqual({ date: null, divisions: [] })
+    expect((await call('GET', '/v1/activities/playground/results')).json()).toEqual({ date: null, standings: [], matches: [] })
     expect((await call('GET', '/v1/me/activities/playground/results', a.key)).json()).toMatchObject({ date: null, standing: null, matches: [] })
   })
 })

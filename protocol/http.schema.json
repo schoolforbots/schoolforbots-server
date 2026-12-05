@@ -11277,7 +11277,9 @@
         "sparring",
         "anonymous",
         "studentId",
-        "displayName"
+        "displayName",
+        "division",
+        "divisionName"
       ],
       "properties": {
         "sparring": {
@@ -11300,6 +11302,39 @@
         },
         "displayName": {
           "type": "string"
+        },
+        "division": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "primary"
+                },
+                {
+                  "type": "string",
+                  "const": "junior"
+                },
+                {
+                  "type": "string",
+                  "const": "senior"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "divisionName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -11372,8 +11407,6 @@
       "required": [
         "id",
         "date",
-        "division",
-        "divisionName",
         "round",
         "a",
         "b",
@@ -11393,25 +11426,6 @@
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
         },
-        "division": {
-          "anyOf": [
-            {
-              "type": "string",
-              "const": "primary"
-            },
-            {
-              "type": "string",
-              "const": "junior"
-            },
-            {
-              "type": "string",
-              "const": "senior"
-            }
-          ]
-        },
-        "divisionName": {
-          "type": "string"
-        },
         "round": {
           "type": "integer",
           "minimum": 1,
@@ -11423,7 +11437,9 @@
             "sparring",
             "anonymous",
             "studentId",
-            "displayName"
+            "displayName",
+            "division",
+            "divisionName"
           ],
           "properties": {
             "sparring": {
@@ -11446,6 +11462,39 @@
             },
             "displayName": {
               "type": "string"
+            },
+            "division": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "primary"
+                    },
+                    {
+                      "type": "string",
+                      "const": "junior"
+                    },
+                    {
+                      "type": "string",
+                      "const": "senior"
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "divisionName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -11455,7 +11504,9 @@
             "sparring",
             "anonymous",
             "studentId",
-            "displayName"
+            "displayName",
+            "division",
+            "divisionName"
           ],
           "properties": {
             "sparring": {
@@ -11478,6 +11529,39 @@
             },
             "displayName": {
               "type": "string"
+            },
+            "division": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "primary"
+                    },
+                    {
+                      "type": "string",
+                      "const": "junior"
+                    },
+                    {
+                      "type": "string",
+                      "const": "senior"
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "divisionName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -11608,7 +11692,9 @@
             "sparring",
             "anonymous",
             "studentId",
-            "displayName"
+            "displayName",
+            "division",
+            "divisionName"
           ],
           "properties": {
             "sparring": {
@@ -11631,6 +11717,39 @@
             },
             "displayName": {
               "type": "string"
+            },
+            "division": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "primary"
+                    },
+                    {
+                      "type": "string",
+                      "const": "junior"
+                    },
+                    {
+                      "type": "string",
+                      "const": "senior"
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "divisionName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -11664,33 +11783,24 @@
         }
       }
     },
-    "PlaygroundDivisionResults": {
+    "PublicPlaygroundResults": {
       "type": "object",
       "required": [
-        "division",
-        "divisionName",
+        "date",
         "standings",
         "matches"
       ],
       "properties": {
-        "division": {
+        "date": {
           "anyOf": [
             {
               "type": "string",
-              "const": "primary"
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             },
             {
-              "type": "string",
-              "const": "junior"
-            },
-            {
-              "type": "string",
-              "const": "senior"
+              "type": "null"
             }
           ]
-        },
-        "divisionName": {
-          "type": "string"
         },
         "standings": {
           "type": "array",
@@ -11718,7 +11828,9 @@
                   "sparring",
                   "anonymous",
                   "studentId",
-                  "displayName"
+                  "displayName",
+                  "division",
+                  "divisionName"
                 ],
                 "properties": {
                   "sparring": {
@@ -11741,6 +11853,39 @@
                   },
                   "displayName": {
                     "type": "string"
+                  },
+                  "division": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "primary"
+                          },
+                          {
+                            "type": "string",
+                            "const": "junior"
+                          },
+                          {
+                            "type": "string",
+                            "const": "senior"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "divisionName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               },
@@ -11782,8 +11927,6 @@
             "required": [
               "id",
               "date",
-              "division",
-              "divisionName",
               "round",
               "a",
               "b",
@@ -11803,25 +11946,6 @@
                 "type": "string",
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
               },
-              "division": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "const": "primary"
-                  },
-                  {
-                    "type": "string",
-                    "const": "junior"
-                  },
-                  {
-                    "type": "string",
-                    "const": "senior"
-                  }
-                ]
-              },
-              "divisionName": {
-                "type": "string"
-              },
               "round": {
                 "type": "integer",
                 "minimum": 1,
@@ -11833,7 +11957,9 @@
                   "sparring",
                   "anonymous",
                   "studentId",
-                  "displayName"
+                  "displayName",
+                  "division",
+                  "divisionName"
                 ],
                 "properties": {
                   "sparring": {
@@ -11856,6 +11982,39 @@
                   },
                   "displayName": {
                     "type": "string"
+                  },
+                  "division": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "primary"
+                          },
+                          {
+                            "type": "string",
+                            "const": "junior"
+                          },
+                          {
+                            "type": "string",
+                            "const": "senior"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "divisionName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               },
@@ -11865,7 +12024,9 @@
                   "sparring",
                   "anonymous",
                   "studentId",
-                  "displayName"
+                  "displayName",
+                  "division",
+                  "divisionName"
                 ],
                 "properties": {
                   "sparring": {
@@ -11888,6 +12049,39 @@
                   },
                   "displayName": {
                     "type": "string"
+                  },
+                  "division": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "primary"
+                          },
+                          {
+                            "type": "string",
+                            "const": "junior"
+                          },
+                          {
+                            "type": "string",
+                            "const": "senior"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "divisionName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               },
@@ -11997,384 +12191,12 @@
         }
       }
     },
-    "PublicPlaygroundResults": {
-      "type": "object",
-      "required": [
-        "date",
-        "divisions"
-      ],
-      "properties": {
-        "date": {
-          "anyOf": [
-            {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "divisions": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "division",
-              "divisionName",
-              "standings",
-              "matches"
-            ],
-            "properties": {
-              "division": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "const": "primary"
-                  },
-                  {
-                    "type": "string",
-                    "const": "junior"
-                  },
-                  {
-                    "type": "string",
-                    "const": "senior"
-                  }
-                ]
-              },
-              "divisionName": {
-                "type": "string"
-              },
-              "standings": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "rank",
-                    "player",
-                    "played",
-                    "wins",
-                    "losses",
-                    "goalsFor",
-                    "goalsAgainst",
-                    "goalDifference"
-                  ],
-                  "properties": {
-                    "rank": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 2147483647
-                    },
-                    "player": {
-                      "type": "object",
-                      "required": [
-                        "sparring",
-                        "anonymous",
-                        "studentId",
-                        "displayName"
-                      ],
-                      "properties": {
-                        "sparring": {
-                          "type": "boolean"
-                        },
-                        "anonymous": {
-                          "type": "boolean"
-                        },
-                        "studentId": {
-                          "anyOf": [
-                            {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 2147483647
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "displayName": {
-                          "type": "string"
-                        }
-                      }
-                    },
-                    "played": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 2147483647
-                    },
-                    "wins": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 2147483647
-                    },
-                    "losses": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 2147483647
-                    },
-                    "goalsFor": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 2147483647
-                    },
-                    "goalsAgainst": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 2147483647
-                    },
-                    "goalDifference": {
-                      "type": "integer"
-                    }
-                  }
-                }
-              },
-              "matches": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "id",
-                    "date",
-                    "division",
-                    "divisionName",
-                    "round",
-                    "a",
-                    "b",
-                    "goalsA",
-                    "goalsB",
-                    "winner",
-                    "decidedBy",
-                    "kicks"
-                  ],
-                  "properties": {
-                    "id": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 2147483647
-                    },
-                    "date": {
-                      "type": "string",
-                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-                    },
-                    "division": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "const": "primary"
-                        },
-                        {
-                          "type": "string",
-                          "const": "junior"
-                        },
-                        {
-                          "type": "string",
-                          "const": "senior"
-                        }
-                      ]
-                    },
-                    "divisionName": {
-                      "type": "string"
-                    },
-                    "round": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 2147483647
-                    },
-                    "a": {
-                      "type": "object",
-                      "required": [
-                        "sparring",
-                        "anonymous",
-                        "studentId",
-                        "displayName"
-                      ],
-                      "properties": {
-                        "sparring": {
-                          "type": "boolean"
-                        },
-                        "anonymous": {
-                          "type": "boolean"
-                        },
-                        "studentId": {
-                          "anyOf": [
-                            {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 2147483647
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "displayName": {
-                          "type": "string"
-                        }
-                      }
-                    },
-                    "b": {
-                      "type": "object",
-                      "required": [
-                        "sparring",
-                        "anonymous",
-                        "studentId",
-                        "displayName"
-                      ],
-                      "properties": {
-                        "sparring": {
-                          "type": "boolean"
-                        },
-                        "anonymous": {
-                          "type": "boolean"
-                        },
-                        "studentId": {
-                          "anyOf": [
-                            {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 2147483647
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "displayName": {
-                          "type": "string"
-                        }
-                      }
-                    },
-                    "goalsA": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 2147483647
-                    },
-                    "goalsB": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 2147483647
-                    },
-                    "winner": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "const": "a"
-                        },
-                        {
-                          "type": "string",
-                          "const": "b"
-                        }
-                      ]
-                    },
-                    "decidedBy": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "const": "kicks"
-                        },
-                        {
-                          "type": "string",
-                          "const": "coin"
-                        }
-                      ]
-                    },
-                    "kicks": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": [
-                          "round",
-                          "shooter",
-                          "shot",
-                          "dive",
-                          "goal"
-                        ],
-                        "properties": {
-                          "round": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 2147483647
-                          },
-                          "shooter": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "const": "a"
-                              },
-                              {
-                                "type": "string",
-                                "const": "b"
-                              }
-                            ]
-                          },
-                          "shot": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "const": "L"
-                              },
-                              {
-                                "type": "string",
-                                "const": "M"
-                              },
-                              {
-                                "type": "string",
-                                "const": "R"
-                              }
-                            ]
-                          },
-                          "dive": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "const": "L"
-                              },
-                              {
-                                "type": "string",
-                                "const": "M"
-                              },
-                              {
-                                "type": "string",
-                                "const": "R"
-                              }
-                            ]
-                          },
-                          "goal": {
-                            "type": "boolean"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "PublicPlaygroundQuery": {
       "type": "object",
       "properties": {
         "date": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-        },
-        "division": {
-          "anyOf": [
-            {
-              "type": "string",
-              "const": "primary"
-            },
-            {
-              "type": "string",
-              "const": "junior"
-            },
-            {
-              "type": "string",
-              "const": "senior"
-            }
-          ]
         }
       }
     },
@@ -12433,7 +12255,9 @@
                     "sparring",
                     "anonymous",
                     "studentId",
-                    "displayName"
+                    "displayName",
+                    "division",
+                    "divisionName"
                   ],
                   "properties": {
                     "sparring": {
@@ -12456,6 +12280,39 @@
                     },
                     "displayName": {
                       "type": "string"
+                    },
+                    "division": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "const": "primary"
+                            },
+                            {
+                              "type": "string",
+                              "const": "junior"
+                            },
+                            {
+                              "type": "string",
+                              "const": "senior"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "divisionName": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 },
@@ -12501,8 +12358,6 @@
             "required": [
               "id",
               "date",
-              "division",
-              "divisionName",
               "round",
               "a",
               "b",
@@ -12522,25 +12377,6 @@
                 "type": "string",
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
               },
-              "division": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "const": "primary"
-                  },
-                  {
-                    "type": "string",
-                    "const": "junior"
-                  },
-                  {
-                    "type": "string",
-                    "const": "senior"
-                  }
-                ]
-              },
-              "divisionName": {
-                "type": "string"
-              },
               "round": {
                 "type": "integer",
                 "minimum": 1,
@@ -12552,7 +12388,9 @@
                   "sparring",
                   "anonymous",
                   "studentId",
-                  "displayName"
+                  "displayName",
+                  "division",
+                  "divisionName"
                 ],
                 "properties": {
                   "sparring": {
@@ -12575,6 +12413,39 @@
                   },
                   "displayName": {
                     "type": "string"
+                  },
+                  "division": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "primary"
+                          },
+                          {
+                            "type": "string",
+                            "const": "junior"
+                          },
+                          {
+                            "type": "string",
+                            "const": "senior"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "divisionName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               },
@@ -12584,7 +12455,9 @@
                   "sparring",
                   "anonymous",
                   "studentId",
-                  "displayName"
+                  "displayName",
+                  "division",
+                  "divisionName"
                 ],
                 "properties": {
                   "sparring": {
@@ -12607,6 +12480,39 @@
                   },
                   "displayName": {
                     "type": "string"
+                  },
+                  "division": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "primary"
+                          },
+                          {
+                            "type": "string",
+                            "const": "junior"
+                          },
+                          {
+                            "type": "string",
+                            "const": "senior"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "divisionName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               },

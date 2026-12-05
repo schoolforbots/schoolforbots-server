@@ -133,7 +133,6 @@ const PUBLISHED_ACTIVITIES = [
   'PenaltyKick',
   'PlaygroundMatch',
   'PlaygroundStanding',
-  'PlaygroundDivisionResults',
   'PublicPlaygroundResults',
   'PublicPlaygroundQuery',
   'PlaygroundResultsQuery',
