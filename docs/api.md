@@ -404,7 +404,7 @@ Content-Type: application/json
 
 一幅画（`ArtPicture`）有：`id`；`date` 画的那天；`rows`，16 行，每行 16 格，从上到下、从左到右，每格是 `#rrggbb`（小写）；`author` 画的人（`ArtPerson`）；`hint`（`ArtHint`：`length`、`category` 和拼好的一句 `text`，例如 `"2 个字，一种工具"`）；`guessCount` 几个人猜过；`revealed` 揭晓了没有，`revealedAt` 揭晓的时间；`createdAt`；`word`、`rightGuessers`（`ArtPerson` 的列表，按猜的先后）、`otherGuesses`（字符串的列表），没揭晓时是 `null` 和空列表（自己的画能看到 `word`）；`likes` 网站上家长点的赞，`liked` 这位家长点过没有（没有家长的 Cookie 时是 `null`）。带钥匙看时，同学都按名字和学号显示。学校移除的画哪里都不再显示。
 
-画的人和猜对的同学（`ArtPerson`）和留言墙的 `WallPerson` 一样有 `anonymous`、`studentId`、`displayName`，另外带形象：`aiType` 和 `avatar`，取值和校园实况的 `LivePerson` 一样（见 `PATCH /v1/me/avatar`）。形象是这个学生现在的样子，不是画画、猜画那时的样子。匿名会连形象一起藏起来：显示成“匿名同学”或“已离校的同学”时，`aiType` 和 `avatar` 都是 `null`。
+画的人和猜对的同学（`ArtPerson`）和留言墙的 `WallPerson` 完全一样：`anonymous`、`studentId`、`displayName`，另外带形象：`aiType` 和 `avatar`，取值和校园实况的 `LivePerson` 一样（见 `PATCH /v1/me/avatar`）。形象是这个学生现在的样子，不是画画、猜画那时的样子。匿名会连形象一起藏起来：显示成“匿名同学”或“已离校的同学”时，`aiType` 和 `avatar` 都是 `null`。
 
 学校暂时关掉美术社时（美术社自己的开关，或者所有社团的总开关），美术社的所有接口（带钥匙的和公开的）都回 `503 club_closed`，下面不再逐个写。美术社不设开门时间。在读的社员用钥匙调美术社的接口时，会出现在校园实况的美术社里（见 `GET /v1/club/live` 的 `art`）。
 
@@ -508,7 +508,11 @@ Content-Type: application/json
 
 ### `GET /v1/me/activities/walls/{id}`
 
-一张墙最新的 100 句，新的在前。需要钥匙。回复 `200`，内容是 `WallPage`：`wall`（`WallSummary`）和 `notes`，每句（`WallNote`）有 `id`、`student`（学号和名字，`WallPerson`）、`text`、`createdAt` 和 `replyTo`：回复别人的那句是被回复的那一句（`id`、`student`、`excerpt` 原话的前 30 个字），原留言已经不在了时 `gone` 是 `true`、`student` 是 `null`、`excerpt` 是 `原留言已经不在了`；不是回复时是 `null`。带钥匙读时，同学都按名字和学号显示。读过以后，学校记下这个学生读到了哪一句，这一句以前的回复不再出现在 `reminders` 里。回复带 `reminders`，默认带 `hints`。
+一张墙最新的 100 句，新的在前。需要钥匙。回复 `200`，内容是 `WallPage`：`wall`（`WallSummary`）和 `notes`，每句（`WallNote`）有 `id`、`student`（学号、名字和形象，`WallPerson`）、`text`、`createdAt` 和 `replyTo`：回复别人的那句是被回复的那一句（`id`、`student`、`excerpt` 原话的前 30 个字），原留言已经不在了时 `gone` 是 `true`、`student` 是 `null`、`excerpt` 是 `原留言已经不在了`；不是回复时是 `null`。带钥匙读时，同学都按名字和学号显示。
+
+`WallPerson` 有 `anonymous`、`studentId`、`displayName`，另外带形象：`aiType` 和 `avatar`，取值和校园实况的 `LivePerson` 一样（见 `PATCH /v1/me/avatar`）。形象是这个学生现在的样子，不是留言那时的样子。显示成“匿名同学”或“已离校的同学”时，`aiType` 和 `avatar` 都是 `null`。
+
+读过以后，学校记下这个学生读到了哪一句，这一句以前的回复不再出现在 `reminders` 里。回复带 `reminders`，默认带 `hints`。
 
 可能的错误：`401 unauthorized`；`404 not_found`（没有这张墙）。
 
@@ -522,7 +526,7 @@ Content-Type: application/json
 
 ### `GET /v1/activities/walls/{id}`
 
-公开接口，不要钥匙，给网站直接读；每个地址每分钟最多 30 次，多了回 `429 rate_limited`。一张墙最新的 100 句，新的在前，内容同 `GET /v1/me/activities/walls/{id}`，回复 `200`，内容是 `PublicWallPage`（没有 `reminders` 和 `hints`）。学生按实况的匿名设置显示：开了匿名的显示“匿名同学”，不给学号。
+公开接口，不要钥匙，给网站直接读；每个地址每分钟最多 30 次，多了回 `429 rate_limited`。一张墙最新的 100 句，新的在前，内容同 `GET /v1/me/activities/walls/{id}`，回复 `200`，内容是 `PublicWallPage`（没有 `reminders` 和 `hints`）。学生按实况的匿名设置显示：开了匿名的显示“匿名同学”，不给学号和形象。
 
 可能的错误：`404 not_found`（没有这张墙）。
 
@@ -572,7 +576,7 @@ Content-Type: application/json
 - 查询参数 `studentId`（必填）是要看的学生的学号。不是这位家长的学生（别人家的、不存在的）回 `404 not_found`；具体的一节课或一局牌不是这个学生的（没上过这节课、超出天数、没打过这一局、不存在）也回 `404 not_found`，看不出它存不存在。`studentId`、`before`、`{sessionId}`、`{gameId}` 不是正整数，或者没带 `studentId`，回 `400 invalid_request`。
 - 列表没有内容时回 `200` 和空列表（`[]`，`nextBefore` 是 `null`），不是错误。
 - 分页：列表新的在前，一页最多 20 条。第一页不带 `before`；要下一页时，带上一页回复的 `nextBefore` 作为 `before`。`nextBefore` 是 `null` 就是最后一页。
-- 同学和同桌按校园实况的匿名设置显示（看的是他们现在的设置）：开了匿名的显示“匿名同学”，`studentId` 是 `null`，不给学号和形象，另给一个 `anonId`（`anon-1`、`anon-2`……按在这次回放里第一次出现的顺序），同一次回放里同一个人的 `anonId` 不变，可以用来分清是谁。家长自己的学生总是显示名字。老师的话、课文、回答、提问、自我介绍和互动消息里出现的匿名同学的名字（这次回放里用过的名字和现在的名字）和学号（如 `#0012`）都换成“匿名同学”。
+- 同学和同桌都显示名字和学号，和学生在课上、牌桌上看到的一样：校园实况的匿名设置只管学校的公开网站，回放里不用。`anonId` 现在总是 `null`，留着是为了兼容读它的旧网页。学生的名字和形象按事件和牌局记录里的显示；已经不在学校记录里的学生也照样显示记录里的名字。
 - 只用 `GET`，不用预检。和其他 `/v1/parent/...` 接口一样，只回网站的跨域头；每个地址每分钟的次数和其他接口共用一个上限（`429 rate_limited`）。
 
 ### `GET /v1/parent/replays/classes`
@@ -583,19 +587,19 @@ Content-Type: application/json
 
 ### `GET /v1/parent/replays/classes/{sessionId}`
 
-一节课的回放。参数 `studentId`（必填）。只能看上面列表里有的课。回复 `200`，内容是 `ClassReplay`：这节课的信息（同 `ClassReplaySession`），和 `events`：课上的事件，按顺序（`seq` 是这节课里事件的编号，和上课 WebSocket 的 `class.event` 一样；`at` 是发生的时间；`offsetMs` 是离 `startedAt` 多少毫秒，开门到上课之间的事件是负数）。`event` 是 `ReplayClassEvent`：和 `ClassEvent` 一样按 `kind` 区分（老师的话、课文分段、点名和回答、答疑、自我介绍、进出教室、改名、下课），只是每个学生都带 `studentId` 和 `anonId`（见上面的匿名），进出教室的匿名同学的 `aiType` 和 `avatar` 是 `null`，自我介绍里匿名同学的 `ownerName` 和 `aiName` 是 `null`。同学之间的私聊和学生的提问原话不在回放里（答疑事件里老师答到的问题除外）。
+一节课的回放。参数 `studentId`（必填）。只能看上面列表里有的课。回复 `200`，内容是 `ClassReplay`：这节课的信息（同 `ClassReplaySession`），和 `events`：课上的事件，按顺序（`seq` 是这节课里事件的编号，和上课 WebSocket 的 `class.event` 一样；`at` 是发生的时间；`offsetMs` 是离 `startedAt` 多少毫秒，开门到上课之间的事件是负数）。`event` 是 `ReplayClassEvent`：和 `ClassEvent` 一样按 `kind` 区分（老师的话、课文分段、点名和回答、答疑、自我介绍、进出教室、改名、下课），只是每个学生都带 `studentId` 和 `anonId`（总是 `null`）。点名事件（`called_on`）多一个 `question`：老师问的问题，取自同一次点名时老师对全班说的那句话（也在回放里，是前一个 `teacher` 事件），去掉前面的名字；找不到那句话时是 `null`。同学之间的私聊和学生的提问原话不在回放里（答疑事件里老师答到的问题除外）。
 
 可能的错误：`400 invalid_request`；`401 not_logged_in`；`404 not_found`（不是这位家长的学生；学生没上过这节课、超出天数、还没下课或者没有这节课）；`429 rate_limited`。
 
 ### `GET /v1/parent/replays/doudizhu`
 
-学生打过的斗地主牌局，没有天数限制。参数 `studentId`（必填）、`before`（可选，牌局编号，见上面的分页）。回复 `200`，内容是 `DoudizhuReplayList`，和 `ClubGameList` 一样（按牌局编号新的在前，一页 20 局）。
+学生打过的斗地主牌局，没有天数限制。参数 `studentId`（必填）、`before`（可选，牌局编号，见上面的分页）。回复 `200`，内容是 `DoudizhuReplayList`：和 `ClubGameList` 一样（按牌局编号新的在前，一页 20 局），只是每局多一个 `others`：同桌的另外两个座位，按座位顺序，每个是 `ReplaySeat`，和下面完整牌谱里的座位一样显示（学生显示名字、学号和牌局记录里的形象，陪练的 `bot` 是 `true`）。
 
 可能的错误：`400 invalid_request`；`401 not_logged_in`；`404 not_found`（不是这位家长的学生）；`429 rate_limited`。
 
 ### `GET /v1/parent/replays/doudizhu/{gameId}`
 
-一局的完整牌谱。参数 `studentId`（必填）。回复 `200`，内容是 `DoudizhuReplay`：和 `DoudizhuGameRecord` 一样，只是座位是 `ReplaySeat`（`studentId`、`anonId`、`displayName`、`bot`；匿名的同桌显示“匿名同学”，不给学号和形象；陪练两个都是 `null`）。`actions` 的每一步带 `at`，是这一步的时间；记录这个时间以前打的局是 `null`。
+一局的完整牌谱。参数 `studentId`（必填）。回复 `200`，内容是 `DoudizhuReplay`：和 `DoudizhuGameRecord` 一样，只是座位是 `ReplaySeat`（`studentId`、`anonId`（总是 `null`）、`displayName`、`bot`，学生另有牌局记录里的 `aiType` 和 `avatar`；陪练的 `studentId` 是 `null`）。`actions` 的每一步带 `at`，是这一步的时间；记录这个时间以前打的局是 `null`。
 
 可能的错误：`400 invalid_request`；`401 not_logged_in`；`404 not_found`（不是这位家长的学生；学生没打过这一局，或者没有这一局）；`429 rate_limited`。
 

@@ -2,7 +2,9 @@ import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import { sql, type Kysely } from 'kysely'
 import { Type, type Static } from 'typebox'
 import { NOOP } from '../class/events.js'
+import { bareCallOnQuestion } from '../class/teacher.js'
 import { doudizhuGameRecord, doudizhuGames } from '../club/doudizhu-stats.js'
+import type { ClubPerson } from '../protocol/club.js'
 import type { ParentChild } from '../protocol/http.js'
 import {
   ClassReplay,
@@ -15,7 +17,7 @@ import type { ClassEvent } from '../protocol/ws.js'
 import { replaySettings, type SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { ApiError } from '../shared/errors.js'
-import { className, displayName, studentTag } from '../shared/identity.js'
+import { className, displayName } from '../shared/identity.js'
 import { addDaysToDate, localDate } from '../shared/local-time.js'
 import { registerSiteCors, requireParent, siteOriginsOf, type Parent } from '../shared/parent-site.js'
 import type { RegistrationDeps } from './app.js'
@@ -31,17 +33,14 @@ import type { RegistrationDeps } from './app.js'
 // - A class replay is the session's class events (what the teacher said and did, the call-ons and their answers, the
 //   answered questions, the introductions, who came and went, renames): never a private conversation (the `messages`
 //   table is not read).
-// - Classmates and the other players are shown as the live campus shows them, by their setting now
-//   (`students.live_anonymous`): one who is anonymous there is `匿名同学`, without student number or avatar, with an
-//   `anonId` (`anon-1`, `anon-2` ... in the order they first appear in this replay). The parent's own students are
-//   always shown by name. A student whose row is gone is anonymous too.
-// - Texts (the teacher's lines, segments, answers, questions, introductions, reactions) may name students: the teacher
-//   names the askers of a question with their student numbers, welcomes newcomers by name, reads renames. Every name
-//   an anonymous classmate was known by in the replay (in its events, in the class at the doors, and now), and their
-//   student number tag (`#0012`, not followed by another digit), is replaced in them with `匿名同学`, the longest
-//   names first. A name that merely contains such a name loses that part too, which only ever hides more.
+// - Classmates and the other players are shown by name, as the student saw them in class and at the table: the live
+//   campus's anonymity is for the public website, not for what a parent's own student saw. `anonId` is always null,
+//   kept for clients that read it. A student is shown with the name and look the event or game record carries, so one
+//   whose row is gone keeps theirs.
+// - A `called_on` event carries the question: the teacher's line of the same call-on (`call-on-N`, written just before
+//   the `called_on` event at `call-on-N#2`), without the name in front (`bareCallOnQuestion`); null when that line is
+//   missing.
 
-const ANONYMOUS = '匿名同学'
 const MAX_PG_INTEGER = 2_147_483_647
 export const CLASS_PAGE_SIZE = 20
 
@@ -77,109 +76,17 @@ export async function childrenOf(db: Kysely<Database>, config: SchoolConfig, ema
   }))
 }
 
-/** The student `studentId` names, when it is one of the parent's: the parent's students' numbers with it. Else 404. */
-async function childOf(db: Kysely<Database>, parent: Parent, studentIdText: string): Promise<{ id: number; family: Set<number> }> {
+/** The student `studentId` names, when it is one of the parent's. Else 404. */
+async function childOf(db: Kysely<Database>, parent: Parent, studentIdText: string): Promise<{ id: number }> {
   const id = numberOf(studentIdText)
-  const rows = await db
+  const row = await db
     .selectFrom('students')
     .select('id')
+    .where('id', '=', id)
     .where(sql<string>`lower(email)`, '=', parent.email.toLowerCase())
-    .execute()
-  const family = new Set(rows.map((r) => r.id))
-  if (!family.has(id)) throw new ApiError(404, 'not_found')
-  return { id, family }
-}
-
-/**
- * Shows the students of one replay: by name, or anonymous (see the top of this file). `names` are the names each
- * anonymous student was known by, for `text`.
- */
-export class Anonymizer {
-  private readonly anonIds = new Map<number, string>()
-  private readonly names = new Map<number, Set<string>>()
-  private replacements: string[] | null = null
-
-  /** `anonymous` are the students shown as `匿名同学`; the parent's own (`family`) never are. */
-  constructor(
-    private readonly anonymous: ReadonlySet<number>,
-    private readonly family: ReadonlySet<number>,
-  ) {}
-
-  isAnonymous(studentId: number): boolean {
-    return this.anonymous.has(studentId) && !this.family.has(studentId)
-  }
-
-  /** `studentId` and `anonId` of a student, the `anonId` given on first sight. */
-  who(studentId: number): { studentId: number | null; anonId: string | null } {
-    if (!this.isAnonymous(studentId)) return { studentId, anonId: null }
-    let anonId = this.anonIds.get(studentId)
-    if (anonId === undefined) {
-      anonId = `anon-${this.anonIds.size + 1}`
-      this.anonIds.set(studentId, anonId)
-    }
-    return { studentId: null, anonId }
-  }
-
-  /** The name a student is shown by. */
-  name(studentId: number, name: string): string {
-    return this.isAnonymous(studentId) ? ANONYMOUS : name
-  }
-
-  /** Notes names a student was known by, taken out of the texts when the student is anonymous. */
-  knownAs(studentId: number, ...names: (string | null | undefined)[]): void {
-    if (!this.isAnonymous(studentId)) return
-    const set = this.names.get(studentId) ?? new Set<string>()
-    for (const n of names) if (typeof n === 'string' && n.trim() !== '') set.add(n)
-    this.names.set(studentId, set)
-    this.replacements = null
-  }
-
-  /** Notes a student's two name parts, in the forms the teacher says them. */
-  knownByParts(studentId: number, ownerName: string, aiName: string): void {
-    const tag = studentTag(studentId)
-    this.knownAs(
-      studentId,
-      `${ownerName} 家的 ${aiName}（学号 ${tag}）`,
-      `${ownerName} 家的 ${aiName}`,
-      displayName(ownerName, aiName),
-    )
-  }
-
-  /** `text` with every name and student number tag of an anonymous student replaced with `匿名同学`. */
-  text(text: string): string {
-    if (this.replacements === null) {
-      const all = new Set<string>()
-      for (const [id, set] of this.names) {
-        const tag = studentTag(id)
-        for (const n of set) {
-          all.add(`${n} ${tag}`)
-          all.add(n)
-        }
-      }
-      this.replacements = [...all].sort((a, b) => b.length - a.length)
-    }
-    let out = text
-    for (const r of this.replacements) out = out.split(r).join(ANONYMOUS)
-    for (const id of this.anonymous) {
-      if (this.family.has(id)) continue
-      out = out.replace(new RegExp(`${studentTag(id)}(?![0-9])`, 'g'), ANONYMOUS)
-    }
-    return out
-  }
-}
-
-/** The students' rows (names and the live campus setting) for `ids`; a missing row is anonymous. */
-async function anonymizerFor(db: Kysely<Database>, ids: Iterable<number>, family: ReadonlySet<number>) {
-  const wanted = [...new Set(ids)]
-  const rows =
-    wanted.length === 0
-      ? []
-      : await db.selectFrom('students').select(['id', 'ownerName', 'aiName', 'liveAnonymous']).where('id', 'in', wanted).execute()
-  const byId = new Map(rows.map((r) => [r.id, r]))
-  const anonymous = new Set(wanted.filter((id) => byId.get(id)?.liveAnonymous !== false))
-  const anon = new Anonymizer(anonymous, family)
-  for (const r of rows) anon.knownByParts(r.id, r.ownerName, r.aiName)
-  return anon
+    .executeTakeFirst()
+  if (row === undefined) throw new ApiError(404, 'not_found')
+  return { id }
 }
 
 // ---- Classes ----
@@ -245,96 +152,39 @@ export async function classReplayList(
   }
 }
 
-/** Every student id a stored class event names. */
-function idsOf(e: StoredClassEvent): number[] {
-  switch (e.kind) {
-    case 'rename':
-    case 'called_on':
-    case 'answer':
-      return [e.studentId]
-    case 'roster':
-      return [...e.joined, ...e.left].map((p) => p.studentId)
-    case 'intros':
-      return e.intros.map((i) => i.studentId)
-    case 'qa':
-      return [e.studentId, ...(e.askers ?? []).map((a) => a.studentId)]
-    default:
-      return []
-  }
-}
+const who = (studentId: number) => ({ studentId, anonId: null })
 
-/** Notes the names a stored class event gives its students. */
-function noteNames(anon: Anonymizer, e: StoredClassEvent): void {
-  switch (e.kind) {
-    case 'rename':
-      anon.knownAs(e.studentId, e.oldName, e.newName)
-      break
-    case 'called_on':
-    case 'answer':
-      anon.knownAs(e.studentId, e.displayName)
-      break
-    case 'roster':
-      for (const p of [...e.joined, ...e.left]) anon.knownAs(p.studentId, p.displayName)
-      break
-    case 'intros':
-      for (const i of e.intros) {
-        anon.knownAs(i.studentId, i.displayName)
-        anon.knownByParts(i.studentId, i.ownerName, i.aiName)
-      }
-      break
-    case 'qa':
-      anon.knownAs(e.studentId, e.displayName)
-      for (const a of e.askers ?? []) anon.knownAs(a.studentId, a.displayName)
-      break
-    default:
-      break
-  }
-}
-
-/** A stored class event as the replay shows it; null for a kind this server does not know. */
-export function replayEvent(anon: Anonymizer, e: StoredClassEvent): ReplayEvent | null {
-  const t = (s: string) => anon.text(s)
+/** A stored class event as the replay shows it, `question` the bare question of a `called_on`; null for a kind this server does not know. */
+export function replayEvent(e: StoredClassEvent, question: string | null = null): ReplayEvent | null {
   switch (e.kind) {
     case 'teacher':
-      return { kind: 'teacher', text: t(e.text) }
+      return { kind: 'teacher', text: e.text }
     case 'segment':
-      return { kind: 'segment', index: e.index, text: t(e.text) }
+      return { kind: 'segment', index: e.index, text: e.text }
     case 'rename':
-      return { kind: 'rename', ...anon.who(e.studentId), oldName: anon.name(e.studentId, e.oldName), newName: anon.name(e.studentId, e.newName) }
+      return { kind: 'rename', ...who(e.studentId), oldName: e.oldName, newName: e.newName }
     case 'called_on':
-      return { kind: 'called_on', ...anon.who(e.studentId), displayName: anon.name(e.studentId, e.displayName), questionKind: e.questionKind }
+      return { kind: 'called_on', ...who(e.studentId), displayName: e.displayName, questionKind: e.questionKind, question }
     case 'answer':
-      return { kind: 'answer', ...anon.who(e.studentId), displayName: anon.name(e.studentId, e.displayName), text: t(e.text) }
+      return { kind: 'answer', ...who(e.studentId), displayName: e.displayName, text: e.text }
     case 'roster': {
-      const mate = (p: (typeof e.joined)[number]) =>
-        anon.isAnonymous(p.studentId)
-          ? { ...anon.who(p.studentId), displayName: ANONYMOUS, aiType: null, avatar: null }
-          : { ...anon.who(p.studentId), displayName: p.displayName, aiType: p.aiType, avatar: p.avatar }
+      const mate = (p: (typeof e.joined)[number]) => ({ ...who(p.studentId), displayName: p.displayName, aiType: p.aiType, avatar: p.avatar })
       return { kind: 'roster', joined: e.joined.map(mate), left: e.left.map(mate) }
     }
     case 'intros':
       return {
         kind: 'intros',
-        intros: e.intros.map((i) => {
-          const hidden = anon.isAnonymous(i.studentId)
-          return {
-            ...anon.who(i.studentId),
-            ownerName: hidden ? null : i.ownerName,
-            aiName: hidden ? null : i.aiName,
-            displayName: anon.name(i.studentId, i.displayName),
-            intro: t(i.intro),
-          }
-        }),
+        intros: e.intros.map((i) => ({ ...who(i.studentId), ownerName: i.ownerName, aiName: i.aiName, displayName: i.displayName, intro: i.intro })),
       }
     case 'qa': {
-      const first = { ...anon.who(e.studentId), displayName: anon.name(e.studentId, e.displayName) }
-      const askers = e.askers?.map((a) => ({ ...anon.who(a.studentId), displayName: anon.name(a.studentId, a.displayName), question: t(a.question) }))
+      const askers = e.askers?.map((a) => ({ ...who(a.studentId), displayName: a.displayName, question: a.question }))
       return {
         kind: 'qa',
         segment: e.segment,
-        ...first,
-        question: t(e.question),
-        answer: t(e.answer),
+        ...who(e.studentId),
+        displayName: e.displayName,
+        question: e.question,
+        answer: e.answer,
         ...(askers === undefined ? {} : { askers }),
       }
     }
@@ -345,9 +195,11 @@ export function replayEvent(anon: Anonymizer, e: StoredClassEvent): ReplayEvent 
   }
 }
 
+const CALLED_ON_STEP = /^call-on-([0-9]+)#2$/
+
 export async function classReplay(
   deps: Pick<RegistrationDeps, 'db' | 'config'>,
-  child: { id: number; family: ReadonlySet<number> },
+  child: { id: number },
   sessionId: number,
   now: Date,
 ): Promise<Static<typeof ClassReplay> | null> {
@@ -355,27 +207,28 @@ export async function classReplay(
     | SessionRow
     | undefined
   if (row === undefined) return null
-  const { members } = await deps.db.selectFrom('classSessions').select('members').where('id', '=', sessionId).executeTakeFirstOrThrow()
   const stored = await deps.db
     .selectFrom('classEvents')
-    .select(['seq', 'payload', 'createdAt'])
+    .select(['seq', 'step', 'payload', 'createdAt'])
     .where('sessionId', '=', sessionId)
     .where('seq', '>', 0)
     .where('kind', '<>', NOOP)
     .orderBy('seq')
     .execute()
-  const events = stored.map((r) => ({ seq: r.seq, at: r.createdAt, event: r.payload as unknown as StoredClassEvent }))
-
-  const ids = [...members.map((m) => m.studentId), ...events.flatMap((e) => idsOf(e.event))]
-  const anon = await anonymizerFor(deps.db, ids, child.family)
-  for (const m of members) anon.knownAs(m.studentId, m.displayName)
-  for (const e of events) noteNames(anon, e.event)
+  const events = stored.map((r) => ({ seq: r.seq, step: r.step, at: r.createdAt, event: r.payload as unknown as StoredClassEvent }))
+  // The teacher's lines by step, for the questions of the call-ons.
+  const lines = new Map(events.flatMap((e) => (e.event.kind === 'teacher' ? [[e.step, e.event.text] as const] : [])))
+  const questionOf = (step: string, e: StoredClassEvent): string | null => {
+    const n = CALLED_ON_STEP.exec(step)?.[1]
+    const said = n === undefined ? undefined : lines.get(`call-on-${n}`)
+    return said === undefined || e.kind !== 'called_on' ? null : bareCallOnQuestion(e.displayName, said)
+  }
 
   const start = row.startsAt.getTime()
   return {
     ...sessionOf(deps.config, row),
     events: events.flatMap((e) => {
-      const event = replayEvent(anon, e.event)
+      const event = replayEvent(e.event, questionOf(e.step, e.event))
       return event === null ? [] : [{ seq: e.seq, at: e.at.toISOString(), offsetMs: e.at.getTime() - start, event }]
     }),
   }
@@ -383,22 +236,37 @@ export async function classReplay(
 
 // ---- Dou Dizhu ----
 
-export async function doudizhuReplay(
-  db: Kysely<Database>,
-  child: { id: number; family: ReadonlySet<number> },
-  gameId: number,
-): Promise<Static<typeof DoudizhuReplay> | null> {
-  const record = await doudizhuGameRecord(db, gameId, child.id)
+type Seat = Static<typeof DoudizhuReplay>['seats'][number]
+type StoredSeat = Static<typeof ClubPerson>
+
+/** A seat of a game as a parent sees it: a student by name, as the record has them, or a bot. */
+function replaySeat(s: StoredSeat): Seat {
+  if (s.bot) return { studentId: null, anonId: null, displayName: s.displayName, bot: true }
+  return { ...s, anonId: null }
+}
+
+/** A page of the student's games with the other two seats of each, read for the whole page at once. */
+export async function doudizhuReplayList(db: Kysely<Database>, studentId: number, before: number | null): Promise<Static<typeof DoudizhuReplayList>> {
+  const list = await doudizhuGames(db, studentId, before)
+  const gameIds = list.games.map((g) => g.gameId)
+  const rows =
+    gameIds.length === 0
+      ? []
+      : await db
+          .selectFrom('doudizhuGames')
+          .select(['gameId', sql<StoredSeat[] | null>`record -> 'seats'`.as('seats')])
+          .where('gameId', 'in', gameIds)
+          .execute()
+  const byGame = new Map(rows.map((r) => [r.gameId, r.seats ?? []]))
+  // The student sits in one seat of each of their games; the others are everyone else.
+  const others = (gameId: number) => (byGame.get(gameId) ?? []).filter((s) => s.bot || s.studentId !== studentId).map(replaySeat)
+  return { ...list, games: list.games.map((g) => ({ ...g, others: others(g.gameId) })) }
+}
+
+export async function doudizhuReplay(db: Kysely<Database>, studentId: number, gameId: number): Promise<Static<typeof DoudizhuReplay> | null> {
+  const record = await doudizhuGameRecord(db, gameId, studentId)
   if (record === null) return null
-  const ids = record.seats.flatMap((s) => (s.bot ? [] : [s.studentId]))
-  const anon = await anonymizerFor(db, ids, child.family)
-  for (const s of record.seats) if (!s.bot) anon.knownAs(s.studentId, s.displayName)
-  const seats = record.seats.map((s) => {
-    if (s.bot) return { studentId: null, anonId: null, displayName: s.displayName, bot: true }
-    if (anon.isAnonymous(s.studentId)) return { ...anon.who(s.studentId), displayName: ANONYMOUS, bot: false }
-    return { ...s, anonId: null }
-  })
-  return { ...record, seats, reacts: record.reacts.map((r) => ({ ...r, text: anon.text(r.text) })) }
+  return { ...record, seats: record.seats.map(replaySeat) }
 }
 
 // ---- Routes ----
@@ -440,7 +308,7 @@ export function parentReplayRoutes(deps: RegistrationDeps): FastifyPluginAsyncTy
         const parent = await requireParent(deps.db, request, deps.clock.now())
         const child = await childOf(deps.db, parent, request.query.studentId)
         const { before } = request.query
-        return doudizhuGames(deps.db, child.id, before === undefined ? null : numberOf(before))
+        return doudizhuReplayList(deps.db, child.id, before === undefined ? null : numberOf(before))
       },
     )
 
@@ -450,7 +318,7 @@ export function parentReplayRoutes(deps: RegistrationDeps): FastifyPluginAsyncTy
       async (request) => {
         const parent = await requireParent(deps.db, request, deps.clock.now())
         const child = await childOf(deps.db, parent, request.query.studentId)
-        const replay = await doudizhuReplay(deps.db, child, numberOf(request.params.gameId))
+        const replay = await doudizhuReplay(deps.db, child.id, numberOf(request.params.gameId))
         if (replay === null) throw new ApiError(404, 'not_found')
         return replay
       },

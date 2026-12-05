@@ -1,4 +1,5 @@
 import type { Static } from 'typebox'
+import type { WallPerson } from '../protocol/activities.js'
 import type { ClubPerson, ClubPersonWithClass } from '../protocol/club.js'
 import type { Division, SchoolConfig, Slot } from '../shared/config.js'
 import { looksOf, type LooksRow } from '../shared/avatar.js'
@@ -40,6 +41,49 @@ export function studentPerson(student: StudentName & Partial<LooksRow>): Student
   const person: StudentPerson = { studentId: student.id, displayName: clubDisplayName(student), bot: false }
   if (student.aiType === undefined) return person
   return { ...person, ...looksOf({ aiType: student.aiType, avatarBackground: student.avatarBackground ?? null, avatarBorder: student.avatarBorder ?? null }) }
+}
+
+const ANONYMOUS = '匿名同学'
+const GONE = '已离校的同学'
+
+/** A student's row as the message walls and the art club read it, null throughout when the row is gone. */
+export interface BoardPersonRow {
+  sid: number | null
+  ownerName: string | null
+  aiName: string | null
+  liveAnonymous: boolean | null
+  aiType: string | null
+  avatarBackground: string | null
+  avatarBorder: string | null
+}
+
+/** The student columns to select (from `students as s`) for a `BoardPersonRow`. */
+export const BOARD_PERSON_COLUMNS = [
+  's.id as sid',
+  's.ownerName',
+  's.aiName',
+  's.liveAnonymous',
+  's.aiType',
+  's.avatarBackground',
+  's.avatarBorder',
+] as const
+
+/**
+ * A student as the message walls and the art club show them (`WallPerson`): by name, number and look to a student, and
+ * to the public as the live campus would. Anonymity hides the look too: one shown as anonymous or gone has no robot
+ * type or avatar.
+ */
+export function boardPerson(row: BoardPersonRow, forPublic: boolean): Static<typeof WallPerson> {
+  if (row.sid === null || row.ownerName === null || row.aiName === null || row.aiType === null) {
+    return { anonymous: true, studentId: null, displayName: GONE, aiType: null, avatar: null }
+  }
+  if (forPublic && row.liveAnonymous === true) return { anonymous: true, studentId: null, displayName: ANONYMOUS, aiType: null, avatar: null }
+  return {
+    anonymous: false,
+    studentId: row.sid,
+    displayName: clubDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }),
+    ...looksOf({ aiType: row.aiType, avatarBackground: row.avatarBackground, avatarBorder: row.avatarBorder }),
+  }
 }
 
 /** A student as a `ClubPersonWithClass`, with the class's name as everywhere else (`"初中部·晚班·3 班"`). */

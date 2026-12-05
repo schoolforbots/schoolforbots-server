@@ -2,16 +2,15 @@ import { randomInt } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import type { Static } from 'typebox'
 import type { Moderator } from '../moderation/moderator.js'
-import type { ArtOffer, ArtPerson, ArtPicture } from '../protocol/activities.js'
+import type { ArtOffer, ArtPicture } from '../protocol/activities.js'
 import type { StudentRow } from '../shared/auth.js'
-import { looksOf } from '../shared/avatar.js'
 import { artSettings, type SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { ApiError } from '../shared/errors.js'
 import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
 import type { ArtWordEntry } from '../shared/schema.js'
 import { normalizeAnswer, OFFERED_WORDS, type ArtBank } from './art-words.js'
-import { clubDisplayName } from './people.js'
+import { BOARD_PERSON_COLUMNS, boardPerson } from './people.js'
 
 // The art club: draw and guess on a 16×16 board, at any time, with no model anywhere. A current member in school
 // (`active`; membership is checked by its routes, art-routes.ts) chooses what to do:
@@ -33,7 +32,6 @@ import { clubDisplayName } from './people.js'
 // it everywhere at once.
 
 type Db = Kysely<Database>
-type Person = Static<typeof ArtPerson>
 export type ArtPictureOut = Static<typeof ArtPicture>
 
 /** How many guesses reveal a picture. */
@@ -43,9 +41,6 @@ export const GUESS_MAX_CHARS = 20
 /** Pictures a page of the gallery, and of a student's own pictures and guesses. */
 export const ART_PAGE = 20
 const BOARD = 16
-
-const ANONYMOUS = '匿名同学'
-const GONE = '已离校的同学'
 
 /** The day in the art club at `now`: its date, and the midnight that ends it (and today's offer). */
 export function artDay(config: Pick<SchoolConfig, 'timezone'>, now: Date): { date: string; endsAt: Date } {
@@ -309,30 +304,6 @@ export interface ArtViewer {
   parent: string | null
 }
 
-interface NameCols {
-  sid: number | null
-  ownerName: string | null
-  aiName: string | null
-  liveAnonymous: boolean | null
-  aiType: string | null
-  avatarBackground: string | null
-  avatarBorder: string | null
-}
-
-// Anonymity hides the look too: one shown as anonymous or gone has no robot type or avatar.
-function personOf(row: NameCols, forPublic: boolean): Person {
-  if (row.sid === null || row.ownerName === null || row.aiName === null || row.aiType === null) {
-    return { anonymous: true, studentId: null, displayName: GONE, aiType: null, avatar: null }
-  }
-  if (forPublic && row.liveAnonymous === true) return { anonymous: true, studentId: null, displayName: ANONYMOUS, aiType: null, avatar: null }
-  return {
-    anonymous: false,
-    studentId: row.sid,
-    displayName: clubDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }),
-    ...looksOf({ aiType: row.aiType, avatarBackground: row.avatarBackground, avatarBorder: row.avatarBorder }),
-  }
-}
-
 /** Pictures `ids` not taken down, as `viewer` sees them, in the order of `ids`. */
 export async function pictureViews(db: Db, ids: readonly number[], viewer: ArtViewer): Promise<ArtPictureOut[]> {
   if (ids.length === 0) return []
@@ -349,13 +320,7 @@ export async function pictureViews(db: Db, ids: readonly number[], viewer: ArtVi
       'p.guessCount',
       'p.createdAt',
       'p.revealedAt',
-      's.id as sid',
-      's.ownerName',
-      's.aiName',
-      's.liveAnonymous',
-      's.aiType',
-      's.avatarBackground',
-      's.avatarBorder',
+      ...BOARD_PERSON_COLUMNS,
     ])
     .where('p.id', 'in', [...ids])
     .where('p.removedAt', 'is', null)
@@ -371,13 +336,7 @@ export async function pictureViews(db: Db, ids: readonly number[], viewer: ArtVi
             'g.pictureId',
             'g.guess',
             'g.correct',
-            's.id as sid',
-            's.ownerName',
-            's.aiName',
-            's.liveAnonymous',
-            's.aiType',
-            's.avatarBackground',
-            's.avatarBorder',
+            ...BOARD_PERSON_COLUMNS,
           ])
           .where('g.pictureId', 'in', revealedIds)
           .orderBy('g.createdAt')
@@ -406,14 +365,14 @@ export async function pictureViews(db: Db, ids: readonly number[], viewer: ArtVi
         id: r.id,
         date: r.date,
         rows: rowsOf(r.pixels),
-        author: personOf(r, viewer.forPublic),
+        author: boardPerson(r, viewer.forPublic),
         hint: hintOf(r.word, r.category),
         guessCount: r.guessCount,
         revealed,
         createdAt: r.createdAt.toISOString(),
         revealedAt: r.revealedAt?.toISOString() ?? null,
         word: revealed || (viewer.studentId !== null && viewer.studentId === r.studentId) ? r.word : null,
-        rightGuessers: its.filter((g) => g.correct).map((g) => personOf(g, viewer.forPublic)),
+        rightGuessers: its.filter((g) => g.correct).map((g) => boardPerson(g, viewer.forPublic)),
         otherGuesses: its.filter((g) => !g.correct).map((g) => g.guess),
         likes: likes.get(id) ?? 0,
         liked: viewer.parent === null ? null : mine.has(id),

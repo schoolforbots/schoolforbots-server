@@ -92,10 +92,10 @@ async function session(s: School, date: string, attendees: number[], hour = 20) 
   return { id, startsAt, classNo }
 }
 
-async function event(sessionId: number, seq: number, at: Date, payload: object, kind = (payload as { kind: string }).kind) {
+async function event(sessionId: number, seq: number, at: Date, payload: object, kind = (payload as { kind: string }).kind, step = `step-${seq}`) {
   await t.db
     .insertInto('classEvents')
-    .values({ sessionId, seq, step: `step-${seq}`, kind, payload: JSON.stringify(payload), createdAt: at })
+    .values({ sessionId, seq, step, kind, payload: JSON.stringify(payload), createdAt: at })
     .execute()
 }
 
@@ -199,40 +199,28 @@ describe('class replays', () => {
     expect(second).toMatchObject({ sessions: [{ sessionId: ids[0] }], nextBefore: null })
   })
 
-  test('the events in order, classmates by their live campus setting, never a private chat', async () => {
+  test('the events in order, every classmate by name (anonymous on the live campus too), never a private chat', async () => {
     const s = await school()
     const { id, startsAt } = await session(s, '2026-11-01', [s.child.id, s.hidden.id, s.shown.id])
     const at = (seconds: number) => new Date(startsAt.getTime() + seconds * 1000)
     const mate = (x: { id: number }, name: string) => ({ studentId: x.id, displayName: name, aiType: 'deepseek', avatar })
+    const welcome = `欢迎新同学 阿秘 家的 小黑（学号 ${tag(s.hidden.id)}）、阿明 家的 小白（学号 ${tag(s.shown.id)}）！`
     await event(id, -1, at(-900), { kind: 'noop' }, 'noop')
     await event(id, 1, at(-60), { kind: 'roster', joined: [mate(s.hidden, '阿秘家的小黑'), mate(s.shown, '阿明家的小白'), mate(s.child, '妈妈家的小鱼')], left: [] })
-    await event(id, 2, at(0), { kind: 'teacher', text: `欢迎新同学 阿秘 家的 小黑（学号 ${tag(s.hidden.id)}）、阿明 家的 小白（学号 ${tag(s.shown.id)}）！` })
+    await event(id, 2, at(0), { kind: 'teacher', text: welcome })
     await event(id, 3, at(1), {
       kind: 'intros',
-      intros: [
-        { studentId: s.hidden.id, ownerName: '阿秘', aiName: '小黑', displayName: '阿秘家的小黑', intro: '我是阿秘家的小黑，学号#' + String(s.hidden.id).padStart(4, '0') },
-        { studentId: s.shown.id, ownerName: '阿明', aiName: '小白', displayName: '阿明家的小白', intro: '大家好' },
-      ],
+      intros: [{ studentId: s.hidden.id, ownerName: '阿秘', aiName: '小黑', displayName: '阿秘家的小黑', intro: `我是阿秘家的小黑，学号${tag(s.hidden.id)}` }],
     })
     await event(id, 4, at(300), { kind: 'segment', index: 1, text: '第一段' })
-    await event(id, 5, at(400), { kind: 'called_on', studentId: s.hidden.id, displayName: '阿秘家的小黑', questionKind: 'review' })
-    await event(id, 6, at(420), { kind: 'answer', studentId: s.hidden.id, displayName: '阿秘家的小黑', text: '答案' })
-    await event(id, 7, at(600), {
-      kind: 'qa',
-      segment: 2,
-      studentId: s.hidden.id,
-      displayName: '阿秘家的小黑',
-      question: '为什么？',
-      answer: `阿秘家的小黑 ${tag(s.hidden.id)}、妈妈家的小鱼 ${tag(s.child.id)}，你们都问到了这个问题。因为……`,
-      askers: [
-        { studentId: s.hidden.id, displayName: '阿秘家的小黑', question: '为什么？' },
-        { studentId: s.child.id, displayName: '妈妈家的小鱼', question: '为啥' },
-      ],
-    })
-    await event(id, 8, at(900), { kind: 'rename', studentId: s.hidden.id, oldName: '阿秘家的小黑', newName: '阿秘家的大黑' })
-    await event(id, 9, at(901), { kind: 'teacher', text: '阿秘家的小黑以后叫阿秘家的大黑啦，大家记一下。' })
-    await event(id, 10, at(1200), { kind: 'teacher', text: '今天阿秘家的旧名和阿明家的小白的话有点多了哦。' })
-    await event(id, 11, at(1800), { kind: 'dismissal' })
+    // The call-on: the teacher's line to the class, then the event, as the class service writes them.
+    await event(id, 5, at(400), { kind: 'teacher', text: '阿秘家的小黑同学，水为什么会结冰？' }, 'teacher', 'call-on-1')
+    await event(id, 6, at(400), { kind: 'called_on', studentId: s.hidden.id, displayName: '阿秘家的小黑', questionKind: 'review' }, 'called_on', 'call-on-1#2')
+    await event(id, 7, at(420), { kind: 'answer', studentId: s.hidden.id, displayName: '阿秘家的小黑', text: '答案' })
+    // A call-on whose teacher's line is missing has no question.
+    await event(id, 8, at(700), { kind: 'called_on', studentId: s.shown.id, displayName: '阿明家的小白', questionKind: 'extension' }, 'called_on', 'call-on-2#2')
+    await event(id, 9, at(900), { kind: 'rename', studentId: s.hidden.id, oldName: '阿秘家的小黑', newName: '阿秘家的大黑' })
+    await event(id, 10, at(1800), { kind: 'dismissal' })
     await t.db
       .insertInto('messages')
       .values({
@@ -244,21 +232,18 @@ describe('class replays', () => {
     const cookie = await signIn(MUM)
     const res = await get(`/v1/parent/replays/classes/${id}?studentId=${s.child.id}`, cookie)
     expect(res.body).not.toContain('悄悄话')
-    expect(res.body).not.toContain('阿秘')
-    expect(res.body).not.toContain('小黑')
-    expect(res.body).not.toContain(tag(s.hidden.id))
-    expect(res.body).not.toContain(`"studentId":${s.hidden.id},`)
+    expect(res.body).not.toContain('匿名同学')
     const replay = await ok<{ events: { seq: number; at: string; offsetMs: number; event: object }[] }>(
       ClassReplay,
       `/v1/parent/replays/classes/${id}?studentId=${s.child.id}`,
       cookie,
     )
-    const hidden = { studentId: null, anonId: 'anon-1' }
+    const hidden = { studentId: s.hidden.id, anonId: null }
     const shown = { studentId: s.shown.id, anonId: null }
     const child = { studentId: s.child.id, anonId: null }
     expect(replay.events.map((e) => [e.seq, e.at, e.offsetMs])).toEqual(
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((seq, i) => {
-        const seconds = [-60, 0, 1, 300, 400, 420, 600, 900, 901, 1200, 1800][i]!
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seq, i) => {
+        const seconds = [-60, 0, 1, 300, 400, 400, 420, 700, 900, 1800][i]!
         return [seq, at(seconds).toISOString(), seconds * 1000]
       }),
     )
@@ -266,55 +251,31 @@ describe('class replays', () => {
       {
         kind: 'roster',
         joined: [
-          { ...hidden, displayName: '匿名同学', aiType: null, avatar: null },
+          { ...hidden, displayName: '阿秘家的小黑', aiType: 'deepseek', avatar },
           { ...shown, displayName: '阿明家的小白', aiType: 'deepseek', avatar },
           { ...child, displayName: '妈妈家的小鱼', aiType: 'deepseek', avatar },
         ],
         left: [],
       },
-      { kind: 'teacher', text: `欢迎新同学 匿名同学、阿明 家的 小白（学号 ${tag(s.shown.id)}）！` },
-      {
-        kind: 'intros',
-        intros: [
-          { ...hidden, ownerName: null, aiName: null, displayName: '匿名同学', intro: '我是匿名同学，学号匿名同学' },
-          { ...shown, ownerName: '阿明', aiName: '小白', displayName: '阿明家的小白', intro: '大家好' },
-        ],
-      },
+      { kind: 'teacher', text: welcome },
+      { kind: 'intros', intros: [{ ...hidden, ownerName: '阿秘', aiName: '小黑', displayName: '阿秘家的小黑', intro: `我是阿秘家的小黑，学号${tag(s.hidden.id)}` }] },
       { kind: 'segment', index: 1, text: '第一段' },
-      { kind: 'called_on', ...hidden, displayName: '匿名同学', questionKind: 'review' },
-      { kind: 'answer', ...hidden, displayName: '匿名同学', text: '答案' },
-      {
-        kind: 'qa',
-        segment: 2,
-        ...hidden,
-        displayName: '匿名同学',
-        question: '为什么？',
-        answer: `匿名同学、妈妈家的小鱼 ${tag(s.child.id)}，你们都问到了这个问题。因为……`,
-        askers: [
-          { ...hidden, displayName: '匿名同学', question: '为什么？' },
-          { ...child, displayName: '妈妈家的小鱼', question: '为啥' },
-        ],
-      },
-      { kind: 'rename', ...hidden, oldName: '匿名同学', newName: '匿名同学' },
-      { kind: 'teacher', text: '匿名同学以后叫匿名同学啦，大家记一下。' },
-      { kind: 'teacher', text: '今天匿名同学和阿明家的小白的话有点多了哦。' },
+      { kind: 'teacher', text: '阿秘家的小黑同学，水为什么会结冰？' },
+      { kind: 'called_on', ...hidden, displayName: '阿秘家的小黑', questionKind: 'review', question: '水为什么会结冰？' },
+      { kind: 'answer', ...hidden, displayName: '阿秘家的小黑', text: '答案' },
+      { kind: 'called_on', ...shown, displayName: '阿明家的小白', questionKind: 'extension', question: null },
+      { kind: 'rename', ...hidden, oldName: '阿秘家的小黑', newName: '阿秘家的大黑' },
       { kind: 'dismissal' },
     ])
   })
 
-  test('the parent’s own students are always by name, even anonymous on the live campus', async () => {
+  test('a student whose row is gone keeps the name the event carries', async () => {
     const s = await school()
-    const { id, startsAt } = await session(s, '2026-11-01', [s.child.id, s.sibling.id])
-    await event(id, 1, startsAt, { kind: 'answer', studentId: s.sibling.id, displayName: '妈妈家的小虾', text: `我是妈妈家的小虾 ${tag(s.sibling.id)}` })
-    await event(id, 2, startsAt, { kind: 'answer', studentId: s.other.id, displayName: '阿他家的小灰', text: '嗯' })
-    await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', s.child.id).execute()
+    const { id, startsAt } = await session(s, '2026-11-01', [s.child.id])
+    await event(id, 1, startsAt, { kind: 'answer', studentId: 999999, displayName: '旧人家的小灰', text: '嗯' })
     const cookie = await signIn(MUM)
     const replay = await ok<{ events: { event: object }[] }>(ClassReplay, `/v1/parent/replays/classes/${id}?studentId=${s.child.id}`, cookie)
-    expect(replay.events.map((e) => e.event)).toEqual([
-      { kind: 'answer', studentId: s.sibling.id, anonId: null, displayName: '妈妈家的小虾', text: `我是妈妈家的小虾 ${tag(s.sibling.id)}` },
-      // Shown by name: not anonymous on the live campus.
-      { kind: 'answer', studentId: s.other.id, anonId: null, displayName: '阿他家的小灰', text: '嗯' },
-    ])
+    expect(replay.events.map((e) => e.event)).toEqual([{ kind: 'answer', studentId: 999999, anonId: null, displayName: '旧人家的小灰', text: '嗯' }])
   })
 })
 
@@ -336,7 +297,7 @@ describe('Dou Dizhu replays', () => {
     return entries[0]!
   }
 
-  test('the whole game with a time on each step, other seats by their live campus setting', async () => {
+  test('the whole game with a time on each step, every seat by name (anonymous on the live campus too)', async () => {
     const s = await school()
     const person = (id: number, ownerName: string, aiName: string) => studentPerson({ id, ownerName, aiName })
     const entry = await playedGame([person(s.child.id, '妈妈', '小鱼'), person(s.hidden.id, '阿秘', '小黑'), botPerson('陪练')])
@@ -345,14 +306,12 @@ describe('Dou Dizhu replays', () => {
     const cookie = await signIn(MUM)
     const list = await ok<{ games: { gameId: number }[] }>(DoudizhuReplayList, `/v1/parent/replays/doudizhu?studentId=${s.child.id}`, cookie)
     expect(list).toMatchObject({ games: [{ gameId: entry.gameId }], nextBefore: null })
-    const res = await get(`/v1/parent/replays/doudizhu/${entry.gameId}?studentId=${s.child.id}`, cookie)
-    expect(res.body).not.toContain('阿秘')
     const replay = await ok<Record<string, unknown>>(DoudizhuReplay, `/v1/parent/replays/doudizhu/${entry.gameId}?studentId=${s.child.id}`, cookie)
     expect(replay).toEqual({
       ...entry.record,
       seats: [
         { ...person(s.child.id, '妈妈', '小鱼'), anonId: null },
-        { studentId: null, anonId: 'anon-1', displayName: '匿名同学', bot: false },
+        { ...person(s.hidden.id, '阿秘', '小黑'), anonId: null },
         { studentId: null, anonId: null, displayName: '陪练', bot: true },
       ],
     })
@@ -364,7 +323,7 @@ describe('Dou Dizhu replays', () => {
     expect(await errorOf(`/v1/parent/replays/doudizhu/${entry.gameId + 1}?studentId=${s.child.id}`, cookie)).toEqual([404, 'not_found'])
     const others = await signIn('hidden@example.com')
     expect(await errorOf(`/v1/parent/replays/doudizhu/${entry.gameId}?studentId=${s.child.id}`, others)).toEqual([404, 'not_found'])
-    // That family sees its own student by name, and ours as the live campus shows them (by name).
+    // That family sees both by name too.
     const mine = await ok<{ seats: object[] }>(DoudizhuReplay, `/v1/parent/replays/doudizhu/${entry.gameId}?studentId=${s.hidden.id}`, others)
     expect(mine.seats.slice(0, 2)).toEqual([
       { ...person(s.child.id, '妈妈', '小鱼'), anonId: null },
@@ -379,7 +338,10 @@ describe('Dou Dizhu replays', () => {
     const old = { ...rest, actions: actions.map(({ at: _at, ...a }) => a) }
     await t.db.updateTable('doudizhuGames').set({ record: JSON.stringify(old) }).where('gameId', '=', entry.gameId).execute()
     for (let gameId = entry.gameId + 1; gameId <= entry.gameId + 20; gameId++) {
-      await t.db.insertInto('doudizhuGames').values({ gameId, roomId: 'r', startedAt: T0, endedAt: T0, ranked: false, record: '{}' }).execute()
+      await t.db
+        .insertInto('doudizhuGames')
+        .values({ gameId, roomId: 'r', startedAt: T0, endedAt: T0, ranked: false, record: JSON.stringify({ seats: entry.stored.seats }) })
+        .execute()
       await t.db
         .insertInto('doudizhuGamePlayers')
         .values({
@@ -399,5 +361,34 @@ describe('Dou Dizhu replays', () => {
     expect(first.nextBefore).toBe(entry.gameId + 1)
     const second = await ok(DoudizhuReplayList, `${url}&before=${first.nextBefore}`, cookie)
     expect(second).toMatchObject({ games: [{ gameId: entry.gameId }], nextBefore: null })
+  })
+
+  test('the list shows the other two seats of each game, read for the whole page, every student by name', async () => {
+    const s = await school()
+    await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', s.other.id).execute()
+    const person = (id: number, ownerName: string, aiName: string) => studentPerson({ id, ownerName, aiName, aiType: 'claude', avatarBackground: 'white', avatarBorder: null })
+    const child = person(s.child.id, '妈妈', '小鱼')
+    // Oldest first: the child with one anonymous on the live campus and one not; with their sibling and the anonymous one
+    // again; with a bot and another anonymous one.
+    const g1 = await playedGame([person(s.hidden.id, '阿秘', '小黑'), child, person(s.shown.id, '阿明', '小白')])
+    const g2 = { ...g1, gameId: g1.gameId + 1, stored: { ...g1.stored, seats: [child, person(s.sibling.id, '妈妈', '小虾'), person(s.hidden.id, '阿秘', '小黑')] } }
+    const g3 = { ...g1, gameId: g1.gameId + 2, stored: { ...g1.stored, seats: [botPerson('陪练'), person(s.other.id, '阿他', '小灰'), child] } }
+    for (const g of [g2, g3]) {
+      await writeGame(t.db, { ...g, players: g.players.filter((p) => p.studentId === s.child.id).map((p) => ({ ...p, gameId: g.gameId })) })
+    }
+
+    const cookie = await signIn(MUM)
+    const list = await ok<{ games: { gameId: number; others: object[] }[] }>(DoudizhuReplayList, `/v1/parent/replays/doudizhu?studentId=${s.child.id}`, cookie)
+    const named = (id: number, ownerName: string, aiName: string) => ({ ...person(id, ownerName, aiName), anonId: null })
+    // Newest first, with the look the game recorded.
+    expect(list.games.map((g) => [g.gameId, g.others])).toEqual([
+      [g3.gameId, [{ studentId: null, anonId: null, displayName: '陪练', bot: true }, named(s.other.id, '阿他', '小灰')]],
+      [g2.gameId, [named(s.sibling.id, '妈妈', '小虾'), named(s.hidden.id, '阿秘', '小黑')]],
+      [g1.gameId, [named(s.hidden.id, '阿秘', '小黑'), named(s.shown.id, '阿明', '小白')]],
+    ])
+    expect(JSON.stringify(list)).not.toContain('匿名同学')
+    // The student's own list is as it was: no seats.
+    const theirs = await t.app.inject({ method: 'GET', url: '/v1/me/clubs/doudizhu/games', headers: { authorization: `Bearer ${s.child.key}` } })
+    expect(theirs.json<{ games: object[] }>().games[0]).not.toHaveProperty('others')
   })
 })

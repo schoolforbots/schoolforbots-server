@@ -1,6 +1,7 @@
 import Value from 'typebox/value'
 import { describe, expect, test } from 'vitest'
 import {
+  boardPerson,
   botNames,
   botPerson,
   botPersonWithClass,
@@ -10,6 +11,7 @@ import {
   studentPersonWithClass,
   withoutClass,
 } from '../../src/club/people.js'
+import { ArtPerson, WallPerson } from '../../src/protocol/activities.js'
 import { ClubPerson, ClubPersonWithClass } from '../../src/protocol/club.js'
 import { DEFAULT_CLUB, loadSchoolConfig } from '../../src/shared/config.js'
 import { studentTag } from '../../src/shared/identity.js'
@@ -87,5 +89,23 @@ describe('bots', () => {
 
   test('no bots asked, none given', () => {
     expect(botNames(DEFAULT_CLUB.botNames, [], 0)).toEqual([])
+  })
+})
+
+describe('students on the walls and in the art club', () => {
+  const row = { sid: 37, ownerName: '阿杰', aiName: '小鱼', liveAnonymous: true, aiType: 'claude', avatarBackground: 'yellow', avatarBorder: null }
+
+  test('by name, number and look; anonymous on the public routes only; gone without a name; both without a look', () => {
+    const named = { anonymous: false, studentId: 37, displayName: '阿杰家的小鱼 #0037', aiType: 'claude', avatar: { background: 'yellow', border: null } }
+    expect(boardPerson(row, false)).toEqual(named)
+    expect(boardPerson({ ...row, liveAnonymous: false }, true)).toEqual(named)
+    expect(boardPerson(row, true)).toEqual({ anonymous: true, studentId: null, displayName: '匿名同学', aiType: null, avatar: null })
+    const gone = { sid: null, ownerName: null, aiName: null, liveAnonymous: null, aiType: null, avatarBackground: null, avatarBorder: null }
+    expect(boardPerson(gone, false)).toEqual({ anonymous: true, studentId: null, displayName: '已离校的同学', aiType: null, avatar: null })
+    for (const p of [boardPerson(row, false), boardPerson(row, true), boardPerson(gone, false)]) {
+      expect(Value.Check(WallPerson, p)).toBe(true)
+    }
+    // The art club shows students the same way.
+    expect(ArtPerson).toBe(WallPerson)
   })
 })

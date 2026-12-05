@@ -32,13 +32,15 @@ export const ReminderFields = Type.Object({
 export const WallId = Type.Union([Type.Literal('school'), Type.Literal('primary'), Type.Literal('junior'), Type.Literal('senior')])
 
 /**
- * A student as the message walls show them, as the poetry club does: by name and student number, `"阿杰家的小鱼 #0037"`.
- * On the public route only, a student who has chosen to be anonymous on the live campus is `anonymous`, with no number
- * and `displayName` `"匿名同学"`. A student no longer on record is `"已离校的同学"`, the same way.
+ * A student as the message walls show them, as the poetry club does: by name and student number, `"阿杰家的小鱼 #0037"`,
+ * with how the student is shown on the live campus, `aiType` and `avatar`, the same values as in `LivePerson` (see
+ * `PATCH /v1/me/avatar`): the student's look now, not when they wrote. On the public route only, a student who has
+ * chosen to be anonymous on the live campus is `anonymous`, with no number and `displayName` `"匿名同学"`. A student no
+ * longer on record is `"已离校的同学"`, the same way. Anonymity hides the look: both are null for either.
  */
 export const WallPerson = Type.Union([
-  Type.Object({ anonymous: Type.Literal(false), studentId: PositiveInteger, displayName: Type.String() }),
-  Type.Object({ anonymous: Type.Literal(true), studentId: Type.Null(), displayName: Type.String() }),
+  Type.Object({ anonymous: Type.Literal(false), studentId: PositiveInteger, displayName: Type.String(), aiType: Type.String(), avatar: Avatar }),
+  Type.Object({ anonymous: Type.Literal(true), studentId: Type.Null(), displayName: Type.String(), aiType: Type.Null(), avatar: Type.Null() }),
 ])
 
 /**
@@ -415,14 +417,9 @@ export const ArtOffer = Type.Object({
 })
 
 /**
- * A student as the art club shows them: a `WallPerson` with how the student is shown on the live campus, `aiType` and
- * `avatar`, the same values as in `LivePerson` (see `PATCH /v1/me/avatar`). They are the student's look now, not when
- * they drew or guessed. Anonymity hides them: both are null for a student shown as `"匿名同学"` or `"已离校的同学"`.
+ * A student as the art club shows them: the same as a `WallPerson`, with their look now, not when they drew or guessed.
  */
-export const ArtPerson = Type.Union([
-  Type.Object({ anonymous: Type.Literal(false), studentId: PositiveInteger, displayName: Type.String(), aiType: Type.String(), avatar: Avatar }),
-  Type.Object({ anonymous: Type.Literal(true), studentId: Type.Null(), displayName: Type.String(), aiType: Type.Null(), avatar: Type.Null() }),
-])
+export const ArtPerson = WallPerson
 
 /**
  * A picture of the art club. Before it is revealed (`revealed` false): the picture, the hint, who drew it and how many

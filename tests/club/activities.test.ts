@@ -176,6 +176,39 @@ describe('the walls', () => {
     expect(list.json<{ activities: { id: string; open: boolean }[] }>().activities.find((x) => x.id === 'wall')?.open).toBe(false)
   })
 
+  test('notes and the notes they answer show the student\'s look now; the anonymous have none on the public wall', async () => {
+    const a = await student()
+    const b = await student()
+    const look = (id: number, aiType: string, avatarBackground: string | null) =>
+      t.db.updateTable('students').set({ aiType, avatarBackground, avatarBorder: null }).where('id', '=', id).execute()
+    await look(a.id, 'claude', 'yellow')
+    await look(b.id, 'qwen', null)
+    const original = (await post(a.key, 'school', { text: '第一句' })).json<{ note: { id: number } }>().note.id
+    const reply = await post(b.key, 'school', { text: '回复', replyTo: original })
+    expect(Value.Check(WallNoteResult, reply.json())).toBe(true)
+    expect(reply.json()).toMatchObject({
+      note: {
+        student: { studentId: b.id, aiType: 'qwen', avatar: { background: null, border: null } },
+        replyTo: { student: { studentId: a.id, aiType: 'claude', avatar: { background: 'yellow', border: null } } },
+      },
+    })
+    // The look now, not when the note was written.
+    await look(a.id, 'claude', 'blue')
+    const mine = await call('GET', '/v1/me/activities/walls/school', b.key)
+    expect(Value.Check(WallPage, mine.json())).toBe(true)
+    const notes = mine.json<{ notes: { student: object; replyTo: { student: object } | null }[] }>().notes
+    expect(notes[1]!.student).toMatchObject({ studentId: a.id, avatar: { background: 'blue', border: null } })
+    expect(notes[0]!.replyTo!.student).toMatchObject({ studentId: a.id, avatar: { background: 'blue', border: null } })
+    // Anonymous on the live campus: no look on the public wall, in a note or the note it answers.
+    await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', a.id).execute()
+    const page = await call('GET', '/v1/activities/walls/school')
+    expect(Value.Check(PublicWallPage, page.json())).toBe(true)
+    const hidden = { anonymous: true, studentId: null, displayName: '匿名同学', aiType: null, avatar: null }
+    expect(page.json()).toMatchObject({
+      notes: [{ text: '回复', student: { studentId: b.id, aiType: 'qwen' }, replyTo: { student: hidden } }, { text: '第一句', student: hidden }],
+    })
+  })
+
   test('the public wall needs no key, shows the anonymous as such, has no reminders, and is limited', async () => {
     const a = await student()
     await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', a.id).execute()
