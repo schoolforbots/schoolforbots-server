@@ -445,6 +445,24 @@ export function squareConfig(config: { square?: Partial<SquareConfig> }): Square
   return { ...DEFAULT_SQUARE, ...config.square }
 }
 
+// What parents may watch again on the website (`/v1/parent/replays/...`). Every field may be left out.
+const ReplaysSchema = Type.Object({
+  // How many days of classes a parent may watch again: today and the days before it, by the session's date in the
+  // school's timezone. Default 7.
+  classDays: Type.Optional(Type.Integer({ minimum: 1, maximum: 366 })),
+})
+
+export interface ReplaySettings {
+  classDays: number
+}
+
+export const DEFAULT_REPLAYS: ReplaySettings = { classDays: 7 }
+
+/** The replays' settings, with the defaults for whatever the config left out. */
+export function replaySettings(config: { replays?: Static<typeof ReplaysSchema> }): ReplaySettings {
+  return { ...DEFAULT_REPLAYS, ...config.replays }
+}
+
 export const SchoolConfigSchema = Type.Object({
   timezone: Type.String({ minLength: 1 }),
   classSize: Type.Object({ standard: PositiveInt, max: PositiveInt }),
@@ -533,6 +551,7 @@ export const SchoolConfigSchema = Type.Object({
   square: Type.Optional(SquareSchema),
   clubs: Type.Optional(ClubsSchema),
   activities: Type.Optional(ActivitiesSchema),
+  replays: Type.Optional(ReplaysSchema),
   llm: Type.Object({
     providers: Type.Record(Type.String({ minLength: 1 }), Provider),
     purposes: Type.Object({

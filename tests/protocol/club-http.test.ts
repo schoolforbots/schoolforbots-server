@@ -142,9 +142,10 @@ describe('games', () => {
     seats: [student, other, bot],
     dealt: [hand('3'), hand('4'), hand('5')], bottom: ['3', 'K', '大王'],
     actions: [
-      { turn: 1, seat: 1, action: 'bid', bid: 3, auto: null },
-      { turn: 2, seat: 1, action: 'play', move: { type: 'single', name: '单牌', cards: ['4'] }, auto: null },
-      { turn: 3, seat: 2, action: 'pass', auto: 'bot' },
+      { turn: 1, seat: 1, action: 'bid', bid: 3, auto: null, at },
+      { turn: 2, seat: 1, action: 'play', move: { type: 'single', name: '单牌', cards: ['4'] }, auto: null, at: later },
+      // A game recorded before steps had their times.
+      { turn: 3, seat: 2, action: 'pass', auto: 'bot', at: null },
     ],
     reacts: [
       { at, from: 0, to: 1, kind: 'phrase', content: 'p01', text: '快点吧' },

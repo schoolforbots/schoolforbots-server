@@ -262,9 +262,11 @@ export async function doudizhuGameRecord(
   if (row === undefined) return null
   // The stored record is the whole one without the game's own columns, with the rules (not shown).
   const { rules: _rules, ...rest } = row.record as unknown as StoredDoudizhuRecord
-  // The game's own columns win over anything of the same name in the stored record.
+  // The game's own columns win over anything of the same name in the stored record. A game stored before steps had
+  // their times has steps without `at`: null.
   return {
     ...rest,
+    actions: (rest.actions ?? []).map((a) => ({ ...a, at: a.at ?? null })),
     gameId: row.gameId,
     startedAt: row.startedAt.toISOString(),
     endedAt: row.endedAt.toISOString(),

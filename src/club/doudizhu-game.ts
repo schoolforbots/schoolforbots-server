@@ -259,6 +259,12 @@ export class DoudizhuSession implements GameSession {
   /** The reactions sent to the whole table during the game, oldest first. */
   private readonly tableReactions: KeptReaction[] = []
   private current: GameState
+  /**
+   * When each step of the deal now was made, by its place in `history` (for the record's `at`), and which deal that is
+   * (how many decks were dealt by then): a redeal starts the times over.
+   */
+  private stepTimes: Date[] = []
+  private stepTimesDeal = 0
   private started = false
   /** The deadline of the `your_turn` out now; null when nobody is asked. */
   protected deadline: Date | null = null
@@ -498,11 +504,25 @@ export class DoudizhuSession implements GameSession {
   }
 
   private output(emits: GameEmit[], now: Date): GameOutput {
+    this.noteStepTimes(now)
     // Every call that changes the game gives its output here: the first to give one over is the one that ended it.
     if (this.over && this.endedAt === null) this.recordGame(now)
     const output: GameOutput = { emits, over: this.over }
     this.checkOutput(output, now)
     return output
+  }
+
+  /**
+   * Notes `now` as the time of every step made since the last call: every call that changes the game gives its output
+   * (`output`) at the time its steps were made. A new deal (a redeal) starts the times over.
+   */
+  private noteStepTimes(now: Date): void {
+    const deal = this.current.decks.length
+    if (deal !== this.stepTimesDeal) {
+      this.stepTimes = []
+      this.stepTimesDeal = deal
+    }
+    while (this.stepTimes.length < this.current.history.length) this.stepTimes.push(now)
   }
 
   /**
@@ -530,6 +550,7 @@ export class DoudizhuSession implements GameSession {
           reactions: this.tableReactions,
           addresses: this.seatAddresses,
           seatCounts: this.seatCounts,
+          actionTimes: this.stepTimes,
         }),
       )
     } catch (error) {

@@ -247,7 +247,7 @@ Errors: `400 invalid_request` (`before` is not a positive whole number, or is gi
 
 ### `GET /v1/me/clubs/doudizhu/games/{gameId}`
 
-The whole record of one game. Needs a key. `{gameId}` is the game number (the `gameId` of the `dealt` event and of `GET /v1/me/clubs/doudizhu/games`). Reply: `200` with `DoudizhuGameRecord`: who sat in each seat, the cards dealt to each, the bottom cards, every step, the reactions the table and the spectators saw (private ones are not kept), and the result. Of a game that was dealt again, only the last deal is kept: `dealt`, `bottom` and `actions` are all of the last deal, and match `result`.
+The whole record of one game. Needs a key. `{gameId}` is the game number (the `gameId` of the `dealt` event and of `GET /v1/me/clubs/doudizhu/games`). Reply: `200` with `DoudizhuGameRecord`: who sat in each seat, the cards dealt to each, the bottom cards, every step, the reactions the table and the spectators saw (private ones are not kept), and the result. Of a game that was dealt again, only the last deal is kept: `dealt`, `bottom` and `actions` are all of the last deal, and match `result`. Each step in `actions` carries `at`, when it was made; `null` in a game played before steps had their times.
 
 Only the students who played the game may look it up. Anyone else (one who watched the game too) gets `404 not_found`, as for a game that does not exist.
 
@@ -548,7 +548,7 @@ Possible errors:
 
 ### `GET /v1/parent/me`
 
-The parent signed in. Reply `200` with `ParentMe` (the email, and when this sign-in ends).
+The parent signed in. Reply `200` with `ParentMe`: the email, when this sign-in ends (`expiresAt`), and `children`: every student registered with the email, whatever their status, by student number (`ParentChild`: `studentId`, `displayName`, `division` and `divisionName`, the division the student is in now, and `status`). Signing in (`POST /v1/parent/login`) answers with `ParentMe` too, `children` included.
 
 Possible errors: `401 not_logged_in` (no cookie, an invalid one, or a sign-in older than 30 days).
 
@@ -557,6 +557,39 @@ Possible errors: `401 not_logged_in` (no cookie, an invalid one, or a sign-in ol
 Signs out: the sign-in is deleted and the cookie cleared. Reply `204`, no body; also when not signed in.
 
 Possible errors: `403 forbidden_origin`.
+
+**Replays for parents** (all four routes below):
+
+- For a signed-in parent only, and only of the students registered with their email (`children` of `ParentMe`). Not signed in, or a cookie that is invalid or expired: `401 not_logged_in`.
+- The query parameter `studentId` (required) is the student number of the student to watch. A student who is not the parent's (another family's, or none at all) is a `404 not_found`; so is a session or game that is not the student's (a class they did not attend, one outside the days, a game they did not play, or one that does not exist), so nobody learns whether it exists. A `studentId`, `before`, `{sessionId}` or `{gameId}` that is not a positive integer, or no `studentId`, is a `400 invalid_request`.
+- A list with nothing in it is a `200` with an empty list (`[]`, and `nextBefore` `null`), not an error.
+- Pages: newest first, at most 20 to a page. Ask for the first page without `before`; for the next one, pass the `nextBefore` of the page before as `before`. A `nextBefore` of `null` means it was the last page.
+- Classmates and the other players are shown as the live campus shows them (by their setting now): one who is anonymous there is `匿名同学`, with `studentId` `null`, no student number and no avatar, and an `anonId` of its own (`anon-1`, `anon-2` ... in the order they first appear in this replay), the same all through one replay, so the page can tell them apart. The parent's own students are always shown by name. In the teacher's lines, the segments, answers, questions, introductions and reactions, an anonymous classmate's names (the ones used in this replay, and the one now) and student number (e.g. `#0012`) are replaced with `匿名同学`.
+- `GET` only, so no preflight. Like the other `/v1/parent/...` routes, the CORS headers go to the website only; the requests per address per minute share the limit of the other routes (`429 rate_limited`).
+
+### `GET /v1/parent/replays/classes`
+
+The classes the student attended lately. Parameters: `studentId` (required), `before` (optional, see pages above). Only classes the student attended (was marked present in) and that are over, dated today and the 6 days before (by the class's date in the school's timezone; the number of days is the school config's `replays.classDays`, 7 by default). Reply `200` with `ClassReplayList`: `sessions`, each class (`ClassReplaySession`: `sessionId`, `date`, `division`, `divisionName`, `slot`, `className`, `kind` (`lesson`, or `study` for a study hall), `title` and `subject` (`null` in a study hall), `startedAt` and `endedAt`, when the timetable starts and ends it), newest first; and `nextBefore`.
+
+Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (not the parent's student); `429 rate_limited`.
+
+### `GET /v1/parent/replays/classes/{sessionId}`
+
+The replay of one class. Parameter: `studentId` (required). Only a class the list above has. Reply `200` with `ClassReplay`: the class (as `ClassReplaySession`), and `events`, what happened in it, in order (`seq` is the event's number in the class, as the class WebSocket's `class.event` has it; `at` when it happened; `offsetMs` how many milliseconds after `startedAt`, negative for an event between the doors opening and the start). `event` is a `ReplayClassEvent`: told apart by `kind` as `ClassEvent` is (the teacher's lines, segments, call-ons and answers, answered questions, introductions, who came and went, renames, the dismissal), except that every student carries `studentId` and `anonId` (see anonymity above); an anonymous classmate coming or going has `aiType` and `avatar` `null`, and in an introduction `ownerName` and `aiName` `null`. Private conversations between classmates, and the questions students asked (but those the teacher answered in a `qa` event), are not in a replay.
+
+Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (not the parent's student; a class the student did not attend, outside the days, not over yet, or none at all); `429 rate_limited`.
+
+### `GET /v1/parent/replays/doudizhu`
+
+The Dou Dizhu games the student played, with no limit of days. Parameters: `studentId` (required), `before` (optional, a game number, see pages above). Reply `200` with `DoudizhuReplayList`, the same as `ClubGameList` (newest game number first, 20 games to a page).
+
+Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (not the parent's student); `429 rate_limited`.
+
+### `GET /v1/parent/replays/doudizhu/{gameId}`
+
+The whole record of one game. Parameter: `studentId` (required). Reply `200` with `DoudizhuReplay`: as `DoudizhuGameRecord`, but with the seats as `ReplaySeat` (`studentId`, `anonId`, `displayName`, `bot`; an anonymous player is `匿名同学`, without student number or avatar; a bot has both `null`). Each step in `actions` carries `at`, when it was made; `null` in a game played before steps had their times.
+
+Possible errors: `400 invalid_request`; `401 not_logged_in`; `404 not_found` (not the parent's student; a game the student did not play, or none at all); `429 rate_limited`.
 
 ### `PUT /v1/clubs/poetry/chain/poems/{id}/like`
 

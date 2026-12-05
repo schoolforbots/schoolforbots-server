@@ -2,6 +2,7 @@ import * as activities from './activities.js'
 import * as club from './club.js'
 import * as clubHttp from './club-http.js'
 import * as http from './http.js'
+import * as parent from './parent.js'
 import * as poetry from './poetry.js'
 import * as square from './square.js'
 import * as ws from './ws.js'
@@ -33,6 +34,7 @@ const PUBLISHED_HTTP = [
   'ParentLoginCodeSent',
   'ParentLoginRequest',
   'ParentMe',
+  'ParentChild',
   'LivePerson',
   'LiveRequest',
   'LiveResult',
@@ -77,7 +79,19 @@ const PUBLISHED_CLUB_HTTP = [
   'ClubLeaderboard',
   'ClubGameList',
   'DoudizhuGameRecord',
+  'RecordedAction',
 ] as const satisfies readonly (keyof typeof clubHttp)[]
+
+const PUBLISHED_PARENT = [
+  'ReplayPerson',
+  'ReplayClassEvent',
+  'ClassReplaySession',
+  'ClassReplayList',
+  'ClassReplay',
+  'DoudizhuReplayList',
+  'ReplaySeat',
+  'DoudizhuReplay',
+] as const satisfies readonly (keyof typeof parent)[]
 
 const PUBLISHED_POETRY = [
   'PoetryPerson',
@@ -168,6 +182,7 @@ export function exportProtocol(): { version: 'v1'; $defs: Record<string, unknown
     $defs: Object.fromEntries([
       ...PUBLISHED_HTTP.map((name) => [name, http[name]]),
       ...PUBLISHED_CLUB_HTTP.map((name) => [name, clubHttp[name]]),
+      ...PUBLISHED_PARENT.map((name) => [name, parent[name]]),
       ...PUBLISHED_POETRY.map((name) => [name, poetry[name]]),
       ...PUBLISHED_ACTIVITIES.map((name) => [name, activities[name]]),
     ]),

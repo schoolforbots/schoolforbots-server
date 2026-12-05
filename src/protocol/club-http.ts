@@ -1,5 +1,5 @@
 import { Type } from 'typebox'
-import { Cards, ClubId, ClubPerson, ClubStatsSummary, DoudizhuResult, GameId, Seat, TableAction } from './club.js'
+import { Absent, Auto, BidValue, Cards, ClubId, ClubPerson, ClubStatsSummary, DoudizhuResult, GameId, Move, Seat, Turn } from './club.js'
 import { DateText } from './date-text.js'
 
 // The replies of the clubs' HTTP API that the registration service answers: joining and leaving a club, and the Dou
@@ -108,10 +108,24 @@ export const ClubGameList = Type.Object({
   nextBefore: Type.Union([GameId, Type.Null()]),
 })
 
+/** When a recorded step was made; null in a game recorded before steps had their times. */
+const ActionAt = Type.Union([DateTime, Type.Null()])
+
+/**
+ * One step of a recorded game: a `TableAction` with `at`, when it was made (null in a game recorded before steps had
+ * their times).
+ */
+export const RecordedAction = Type.Union([
+  Type.Object({ turn: Turn, seat: Seat, action: Type.Literal('bid'), bid: BidValue, move: Absent, auto: Auto, at: ActionAt }),
+  Type.Object({ turn: Turn, seat: Seat, action: Type.Literal('play'), move: Move, bid: Absent, auto: Auto, at: ActionAt }),
+  Type.Object({ turn: Turn, seat: Seat, action: Type.Literal('pass'), bid: Absent, move: Absent, auto: Auto, at: ActionAt }),
+])
+
 /**
  * `GET /v1/me/clubs/doudizhu/games/{gameId}`: the whole of one game, for the three who played it
  * only. `seats` is who sat where and `dealt` the cards each seat was dealt, both by seat; `bottom` is the bottom cards.
- * `actions` is every step by `turn`. `reacts` are the reactions the whole table saw, with seats for who sent them and
+ * `actions` is every step by `turn`, each with `at`, when it was made (null in a game recorded before steps had their
+ * times). `reacts` are the reactions the whole table saw, with seats for who sent them and
  * whom they named (`to` null for nobody), and `text` what was shown. `result` is how the game ended.
  */
 export const DoudizhuGameRecord = Type.Object({
@@ -121,7 +135,7 @@ export const DoudizhuGameRecord = Type.Object({
   seats: Type.Array(ClubPerson, { minItems: 3, maxItems: 3 }),
   dealt: Type.Array(Cards, { minItems: 3, maxItems: 3 }),
   bottom: Cards,
-  actions: Type.Array(TableAction),
+  actions: Type.Array(RecordedAction),
   reacts: Type.Array(
     Type.Object({
       at: DateTime,

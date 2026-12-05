@@ -19,7 +19,8 @@ const PUBLISHED = [
 ]
 
 // Plain scalars that the published schemas carry inline; a plugin needs no definition of its own for them.
-const NOT_PUBLISHED = ['ClubId', 'RoomId', 'GameId', 'Turn', 'Seq', 'ClubSeat', 'Seat']
+// Absent, Auto and BidValue are parts of `TableAction`, used again by the recorded steps of `RecordedAction`.
+const NOT_PUBLISHED = ['ClubId', 'RoomId', 'GameId', 'Turn', 'Seq', 'ClubSeat', 'Seat', 'Absent', 'Auto', 'BidValue']
 
 test('club protocol export contains every club message and the types they are made of', () => {
   const p = exportClubProtocol()

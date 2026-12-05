@@ -12,9 +12,11 @@ test('protocol export contains every v1 schema', () => {
     'SchoolRulesResult', 'SchoolRulesVersionResult', 'SchoolStatsResult', 'SquareRequest', 'SquareResult', 'SummariesResult', 'Summary', 'TimetableResult', 'VerifyRequest', 'VerifyResult',
     'WithdrawResult',
     // parents on the website
-    'ParentLoginCodeRequest', 'ParentLoginCodeSent', 'ParentLoginRequest', 'ParentMe',
+    'ParentLoginCodeRequest', 'ParentLoginCodeSent', 'ParentLoginRequest', 'ParentMe', 'ParentChild',
+    // what parents may watch again
+    'ClassReplay', 'ClassReplayList', 'ClassReplaySession', 'DoudizhuReplay', 'DoudizhuReplayList', 'ReplayClassEvent', 'ReplayPerson', 'ReplaySeat',
     // the club's HTTP replies
-    'ClubGameList', 'ClubHours', 'ClubLeaderboard', 'ClubMembership', 'DoudizhuGameRecord', 'DoudizhuStats',
+    'ClubGameList', 'ClubHours', 'ClubLeaderboard', 'ClubMembership', 'DoudizhuGameRecord', 'DoudizhuStats', 'RecordedAction',
     'LeaderboardEntry',
     // the poetry club
     'ChainForm', 'ChainLikeResult', 'ChainLine', 'ChainLineRequest', 'ChainOpenPoem', 'ChainPoem', 'ChainPoemList', 'ChainToday', 'PoemleCommonChar', 'PoemleDay', 'PoemleGuess',

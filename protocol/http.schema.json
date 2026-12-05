@@ -2610,7 +2610,8 @@
       "type": "object",
       "required": [
         "email",
-        "expiresAt"
+        "expiresAt",
+        "children"
       ],
       "properties": {
         "email": {
@@ -2619,6 +2620,139 @@
         "expiresAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "studentId",
+              "displayName",
+              "division",
+              "divisionName",
+              "status"
+            ],
+            "properties": {
+              "studentId": {
+                "type": "integer"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "division": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "primary"
+                  },
+                  {
+                    "type": "string",
+                    "const": "junior"
+                  },
+                  {
+                    "type": "string",
+                    "const": "senior"
+                  }
+                ]
+              },
+              "divisionName": {
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pending"
+                  },
+                  {
+                    "type": "string",
+                    "const": "waitlisted"
+                  },
+                  {
+                    "type": "string",
+                    "const": "active"
+                  },
+                  {
+                    "type": "string",
+                    "const": "suspended"
+                  },
+                  {
+                    "type": "string",
+                    "const": "dropped"
+                  },
+                  {
+                    "type": "string",
+                    "const": "expelled"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "ParentChild": {
+      "type": "object",
+      "required": [
+        "studentId",
+        "displayName",
+        "division",
+        "divisionName",
+        "status"
+      ],
+      "properties": {
+        "studentId": {
+          "type": "integer"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "division": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "primary"
+            },
+            {
+              "type": "string",
+              "const": "junior"
+            },
+            {
+              "type": "string",
+              "const": "senior"
+            }
+          ]
+        },
+        "divisionName": {
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "pending"
+            },
+            {
+              "type": "string",
+              "const": "waitlisted"
+            },
+            {
+              "type": "string",
+              "const": "active"
+            },
+            {
+              "type": "string",
+              "const": "suspended"
+            },
+            {
+              "type": "string",
+              "const": "dropped"
+            },
+            {
+              "type": "string",
+              "const": "expelled"
+            }
+          ]
         }
       }
     },
@@ -6228,7 +6362,8 @@
                   "seat",
                   "action",
                   "bid",
-                  "auto"
+                  "auto",
+                  "at"
                 ],
                 "properties": {
                   "turn": {
@@ -6275,6 +6410,17 @@
                         "const": "closing"
                       }
                     ]
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               },
@@ -6285,7 +6431,8 @@
                   "seat",
                   "action",
                   "move",
-                  "auto"
+                  "auto",
+                  "at"
                 ],
                 "properties": {
                   "turn": {
@@ -6469,6 +6616,17 @@
                         "const": "closing"
                       }
                     ]
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               },
@@ -6478,7 +6636,8 @@
                   "turn",
                   "seat",
                   "action",
-                  "auto"
+                  "auto",
+                  "at"
                 ],
                 "properties": {
                   "turn": {
@@ -6521,6 +6680,2914 @@
                       {
                         "type": "string",
                         "const": "closing"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "reacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "at",
+              "from",
+              "to",
+              "kind",
+              "content",
+              "text"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "from": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
+              },
+              "to": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "emoji"
+                  },
+                  {
+                    "type": "string",
+                    "const": "phrase"
+                  },
+                  {
+                    "type": "string",
+                    "const": "text"
+                  }
+                ]
+              },
+              "content": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "result": {
+          "type": "object",
+          "required": [
+            "gameId",
+            "outcome",
+            "landlord",
+            "base",
+            "doublings",
+            "multiplier",
+            "capped",
+            "scores",
+            "hands",
+            "bottom",
+            "ranked"
+          ],
+          "properties": {
+            "gameId": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "outcome": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "landlord_won"
+                },
+                {
+                  "type": "string",
+                  "const": "farmers_won"
+                },
+                {
+                  "type": "string",
+                  "const": "no_landlord"
+                }
+              ]
+            },
+            "landlord": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "base": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "doublings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "seat"
+                ],
+                "properties": {
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "bomb"
+                      },
+                      {
+                        "type": "string",
+                        "const": "rocket"
+                      },
+                      {
+                        "type": "string",
+                        "const": "spring"
+                      },
+                      {
+                        "type": "string",
+                        "const": "anti_spring"
+                      }
+                    ]
+                  },
+                  "seat": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "multiplier": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "capped": {
+              "type": "boolean"
+            },
+            "scores": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "hands": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "3"
+                    },
+                    {
+                      "type": "string",
+                      "const": "4"
+                    },
+                    {
+                      "type": "string",
+                      "const": "5"
+                    },
+                    {
+                      "type": "string",
+                      "const": "6"
+                    },
+                    {
+                      "type": "string",
+                      "const": "7"
+                    },
+                    {
+                      "type": "string",
+                      "const": "8"
+                    },
+                    {
+                      "type": "string",
+                      "const": "9"
+                    },
+                    {
+                      "type": "string",
+                      "const": "10"
+                    },
+                    {
+                      "type": "string",
+                      "const": "J"
+                    },
+                    {
+                      "type": "string",
+                      "const": "Q"
+                    },
+                    {
+                      "type": "string",
+                      "const": "K"
+                    },
+                    {
+                      "type": "string",
+                      "const": "A"
+                    },
+                    {
+                      "type": "string",
+                      "const": "2"
+                    },
+                    {
+                      "type": "string",
+                      "const": "小王"
+                    },
+                    {
+                      "type": "string",
+                      "const": "大王"
+                    }
+                  ]
+                },
+                "maxItems": 20
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "bottom": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "3"
+                      },
+                      {
+                        "type": "string",
+                        "const": "4"
+                      },
+                      {
+                        "type": "string",
+                        "const": "5"
+                      },
+                      {
+                        "type": "string",
+                        "const": "6"
+                      },
+                      {
+                        "type": "string",
+                        "const": "7"
+                      },
+                      {
+                        "type": "string",
+                        "const": "8"
+                      },
+                      {
+                        "type": "string",
+                        "const": "9"
+                      },
+                      {
+                        "type": "string",
+                        "const": "10"
+                      },
+                      {
+                        "type": "string",
+                        "const": "J"
+                      },
+                      {
+                        "type": "string",
+                        "const": "Q"
+                      },
+                      {
+                        "type": "string",
+                        "const": "K"
+                      },
+                      {
+                        "type": "string",
+                        "const": "A"
+                      },
+                      {
+                        "type": "string",
+                        "const": "2"
+                      },
+                      {
+                        "type": "string",
+                        "const": "小王"
+                      },
+                      {
+                        "type": "string",
+                        "const": "大王"
+                      }
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 20
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ranked": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "RecordedAction": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "turn",
+            "seat",
+            "action",
+            "bid",
+            "auto",
+            "at"
+          ],
+          "properties": {
+            "turn": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "seat": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            },
+            "action": {
+              "type": "string",
+              "const": "bid"
+            },
+            "bid": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            "move": {
+              "not": {}
+            },
+            "auto": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "const": "timeout"
+                },
+                {
+                  "type": "string",
+                  "const": "trustee"
+                },
+                {
+                  "type": "string",
+                  "const": "bot"
+                },
+                {
+                  "type": "string",
+                  "const": "closing"
+                }
+              ]
+            },
+            "at": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "turn",
+            "seat",
+            "action",
+            "move",
+            "auto",
+            "at"
+          ],
+          "properties": {
+            "turn": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "seat": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            },
+            "action": {
+              "type": "string",
+              "const": "play"
+            },
+            "move": {
+              "type": "object",
+              "required": [
+                "type",
+                "name",
+                "cards"
+              ],
+              "properties": {
+                "type": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "single"
+                    },
+                    {
+                      "type": "string",
+                      "const": "pair"
+                    },
+                    {
+                      "type": "string",
+                      "const": "trio"
+                    },
+                    {
+                      "type": "string",
+                      "const": "trio_solo"
+                    },
+                    {
+                      "type": "string",
+                      "const": "trio_pair"
+                    },
+                    {
+                      "type": "string",
+                      "const": "straight"
+                    },
+                    {
+                      "type": "string",
+                      "const": "pair_straight"
+                    },
+                    {
+                      "type": "string",
+                      "const": "trio_straight"
+                    },
+                    {
+                      "type": "string",
+                      "const": "plane_solo"
+                    },
+                    {
+                      "type": "string",
+                      "const": "plane_pair"
+                    },
+                    {
+                      "type": "string",
+                      "const": "four_two_solo"
+                    },
+                    {
+                      "type": "string",
+                      "const": "four_two_pair"
+                    },
+                    {
+                      "type": "string",
+                      "const": "bomb"
+                    },
+                    {
+                      "type": "string",
+                      "const": "rocket"
+                    }
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "cards": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "3"
+                      },
+                      {
+                        "type": "string",
+                        "const": "4"
+                      },
+                      {
+                        "type": "string",
+                        "const": "5"
+                      },
+                      {
+                        "type": "string",
+                        "const": "6"
+                      },
+                      {
+                        "type": "string",
+                        "const": "7"
+                      },
+                      {
+                        "type": "string",
+                        "const": "8"
+                      },
+                      {
+                        "type": "string",
+                        "const": "9"
+                      },
+                      {
+                        "type": "string",
+                        "const": "10"
+                      },
+                      {
+                        "type": "string",
+                        "const": "J"
+                      },
+                      {
+                        "type": "string",
+                        "const": "Q"
+                      },
+                      {
+                        "type": "string",
+                        "const": "K"
+                      },
+                      {
+                        "type": "string",
+                        "const": "A"
+                      },
+                      {
+                        "type": "string",
+                        "const": "2"
+                      },
+                      {
+                        "type": "string",
+                        "const": "小王"
+                      },
+                      {
+                        "type": "string",
+                        "const": "大王"
+                      }
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 20
+                }
+              }
+            },
+            "bid": {
+              "not": {}
+            },
+            "auto": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "const": "timeout"
+                },
+                {
+                  "type": "string",
+                  "const": "trustee"
+                },
+                {
+                  "type": "string",
+                  "const": "bot"
+                },
+                {
+                  "type": "string",
+                  "const": "closing"
+                }
+              ]
+            },
+            "at": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "turn",
+            "seat",
+            "action",
+            "auto",
+            "at"
+          ],
+          "properties": {
+            "turn": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "seat": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            },
+            "action": {
+              "type": "string",
+              "const": "pass"
+            },
+            "bid": {
+              "not": {}
+            },
+            "move": {
+              "not": {}
+            },
+            "auto": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "const": "timeout"
+                },
+                {
+                  "type": "string",
+                  "const": "trustee"
+                },
+                {
+                  "type": "string",
+                  "const": "bot"
+                },
+                {
+                  "type": "string",
+                  "const": "closing"
+                }
+              ]
+            },
+            "at": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "ReplayPerson": {
+      "type": "object",
+      "required": [
+        "studentId",
+        "anonId",
+        "displayName"
+      ],
+      "properties": {
+        "studentId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "anonId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "displayName": {
+          "type": "string"
+        }
+      }
+    },
+    "ReplayClassEvent": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "text"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "teacher"
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "index",
+            "text"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "segment"
+            },
+            "index": {
+              "type": "integer"
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "studentId",
+            "anonId",
+            "oldName",
+            "newName"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "rename"
+            },
+            "studentId": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "anonId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "oldName": {
+              "type": "string"
+            },
+            "newName": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "studentId",
+            "anonId",
+            "displayName",
+            "questionKind"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "called_on"
+            },
+            "studentId": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "anonId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "questionKind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "review"
+                },
+                {
+                  "type": "string",
+                  "const": "extension"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "studentId",
+            "anonId",
+            "displayName",
+            "text"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "answer"
+            },
+            "studentId": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "anonId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "joined",
+            "left"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "roster"
+            },
+            "joined": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "studentId",
+                  "anonId",
+                  "displayName",
+                  "aiType",
+                  "avatar"
+                ],
+                "properties": {
+                  "studentId": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "anonId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "aiType": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "avatar": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "left": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "studentId",
+                  "anonId",
+                  "displayName",
+                  "aiType",
+                  "avatar"
+                ],
+                "properties": {
+                  "studentId": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "anonId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "aiType": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "avatar": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "background",
+                          "border"
+                        ],
+                        "properties": {
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "border": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "intros"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "intros"
+            },
+            "intros": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "studentId",
+                  "anonId",
+                  "ownerName",
+                  "aiName",
+                  "displayName",
+                  "intro"
+                ],
+                "properties": {
+                  "studentId": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "anonId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "ownerName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aiName": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "intro": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "segment",
+            "studentId",
+            "anonId",
+            "displayName",
+            "question",
+            "answer"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "qa"
+            },
+            "segment": {
+              "type": "integer"
+            },
+            "studentId": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "anonId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "question": {
+              "type": "string"
+            },
+            "answer": {
+              "type": "string"
+            },
+            "askers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "studentId",
+                  "anonId",
+                  "displayName",
+                  "question"
+                ],
+                "properties": {
+                  "studentId": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "anonId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "question": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "dismissal"
+            }
+          }
+        }
+      ]
+    },
+    "ClassReplaySession": {
+      "type": "object",
+      "required": [
+        "sessionId",
+        "date",
+        "division",
+        "divisionName",
+        "slot",
+        "className",
+        "kind",
+        "title",
+        "subject",
+        "startedAt",
+        "endedAt"
+      ],
+      "properties": {
+        "sessionId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "division": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "primary"
+            },
+            {
+              "type": "string",
+              "const": "junior"
+            },
+            {
+              "type": "string",
+              "const": "senior"
+            }
+          ]
+        },
+        "divisionName": {
+          "type": "string"
+        },
+        "slot": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "morning"
+            },
+            {
+              "type": "string",
+              "const": "afternoon"
+            },
+            {
+              "type": "string",
+              "const": "evening"
+            }
+          ]
+        },
+        "className": {
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "lesson"
+            },
+            {
+              "type": "string",
+              "const": "study"
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "ClassReplayList": {
+      "type": "object",
+      "required": [
+        "sessions",
+        "nextBefore"
+      ],
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "sessionId",
+              "date",
+              "division",
+              "divisionName",
+              "slot",
+              "className",
+              "kind",
+              "title",
+              "subject",
+              "startedAt",
+              "endedAt"
+            ],
+            "properties": {
+              "sessionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "division": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "primary"
+                  },
+                  {
+                    "type": "string",
+                    "const": "junior"
+                  },
+                  {
+                    "type": "string",
+                    "const": "senior"
+                  }
+                ]
+              },
+              "divisionName": {
+                "type": "string"
+              },
+              "slot": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "morning"
+                  },
+                  {
+                    "type": "string",
+                    "const": "afternoon"
+                  },
+                  {
+                    "type": "string",
+                    "const": "evening"
+                  }
+                ]
+              },
+              "className": {
+                "type": "string"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "lesson"
+                  },
+                  {
+                    "type": "string",
+                    "const": "study"
+                  }
+                ]
+              },
+              "title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "subject": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "startedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "endedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "nextBefore": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ClassReplay": {
+      "type": "object",
+      "required": [
+        "sessionId",
+        "date",
+        "division",
+        "divisionName",
+        "slot",
+        "className",
+        "kind",
+        "title",
+        "subject",
+        "startedAt",
+        "endedAt",
+        "events"
+      ],
+      "properties": {
+        "sessionId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "division": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "primary"
+            },
+            {
+              "type": "string",
+              "const": "junior"
+            },
+            {
+              "type": "string",
+              "const": "senior"
+            }
+          ]
+        },
+        "divisionName": {
+          "type": "string"
+        },
+        "slot": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "morning"
+            },
+            {
+              "type": "string",
+              "const": "afternoon"
+            },
+            {
+              "type": "string",
+              "const": "evening"
+            }
+          ]
+        },
+        "className": {
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "lesson"
+            },
+            {
+              "type": "string",
+              "const": "study"
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "seq",
+              "at",
+              "offsetMs",
+              "event"
+            ],
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "offsetMs": {
+                "type": "integer"
+              },
+              "event": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "text"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "teacher"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "index",
+                      "text"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "segment"
+                      },
+                      "index": {
+                        "type": "integer"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "studentId",
+                      "anonId",
+                      "oldName",
+                      "newName"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "rename"
+                      },
+                      "studentId": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "anonId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "oldName": {
+                        "type": "string"
+                      },
+                      "newName": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "studentId",
+                      "anonId",
+                      "displayName",
+                      "questionKind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "called_on"
+                      },
+                      "studentId": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "anonId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "displayName": {
+                        "type": "string"
+                      },
+                      "questionKind": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "review"
+                          },
+                          {
+                            "type": "string",
+                            "const": "extension"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "studentId",
+                      "anonId",
+                      "displayName",
+                      "text"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "answer"
+                      },
+                      "studentId": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "anonId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "displayName": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "joined",
+                      "left"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "roster"
+                      },
+                      "joined": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "studentId",
+                            "anonId",
+                            "displayName",
+                            "aiType",
+                            "avatar"
+                          ],
+                          "properties": {
+                            "studentId": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "anonId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "displayName": {
+                              "type": "string"
+                            },
+                            "aiType": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "avatar": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "background",
+                                    "border"
+                                  ],
+                                  "properties": {
+                                    "background": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "border": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "left": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "studentId",
+                            "anonId",
+                            "displayName",
+                            "aiType",
+                            "avatar"
+                          ],
+                          "properties": {
+                            "studentId": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "anonId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "displayName": {
+                              "type": "string"
+                            },
+                            "aiType": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "avatar": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "background",
+                                    "border"
+                                  ],
+                                  "properties": {
+                                    "background": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "border": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "intros"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "intros"
+                      },
+                      "intros": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "studentId",
+                            "anonId",
+                            "ownerName",
+                            "aiName",
+                            "displayName",
+                            "intro"
+                          ],
+                          "properties": {
+                            "studentId": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "anonId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ownerName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "aiName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "displayName": {
+                              "type": "string"
+                            },
+                            "intro": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "segment",
+                      "studentId",
+                      "anonId",
+                      "displayName",
+                      "question",
+                      "answer"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "qa"
+                      },
+                      "segment": {
+                        "type": "integer"
+                      },
+                      "studentId": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "anonId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "displayName": {
+                        "type": "string"
+                      },
+                      "question": {
+                        "type": "string"
+                      },
+                      "answer": {
+                        "type": "string"
+                      },
+                      "askers": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "studentId",
+                            "anonId",
+                            "displayName",
+                            "question"
+                          ],
+                          "properties": {
+                            "studentId": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "anonId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "displayName": {
+                              "type": "string"
+                            },
+                            "question": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "dismissal"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "DoudizhuReplayList": {
+      "type": "object",
+      "required": [
+        "games",
+        "nextBefore"
+      ],
+      "properties": {
+        "games": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "gameId",
+              "endedAt",
+              "outcome",
+              "role",
+              "score",
+              "multiplier",
+              "ranked"
+            ],
+            "properties": {
+              "gameId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "endedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "outcome": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "landlord_won"
+                  },
+                  {
+                    "type": "string",
+                    "const": "farmers_won"
+                  },
+                  {
+                    "type": "string",
+                    "const": "no_landlord"
+                  }
+                ]
+              },
+              "role": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "landlord"
+                  },
+                  {
+                    "type": "string",
+                    "const": "farmer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "score": {
+                "type": "integer"
+              },
+              "multiplier": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "ranked": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "nextBefore": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ReplaySeat": {
+      "type": "object",
+      "required": [
+        "studentId",
+        "anonId",
+        "displayName",
+        "bot"
+      ],
+      "properties": {
+        "studentId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "anonId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "boolean"
+        },
+        "aiType": {
+          "type": "string"
+        },
+        "avatar": {
+          "type": "object",
+          "required": [
+            "background",
+            "border"
+          ],
+          "properties": {
+            "background": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "border": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "DoudizhuReplay": {
+      "type": "object",
+      "required": [
+        "gameId",
+        "startedAt",
+        "endedAt",
+        "seats",
+        "dealt",
+        "bottom",
+        "actions",
+        "reacts",
+        "result"
+      ],
+      "properties": {
+        "gameId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "seats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "studentId",
+              "anonId",
+              "displayName",
+              "bot"
+            ],
+            "properties": {
+              "studentId": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "anonId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "bot": {
+                "type": "boolean"
+              },
+              "aiType": {
+                "type": "string"
+              },
+              "avatar": {
+                "type": "object",
+                "required": [
+                  "background",
+                  "border"
+                ],
+                "properties": {
+                  "background": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "border": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "dealt": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "3"
+                },
+                {
+                  "type": "string",
+                  "const": "4"
+                },
+                {
+                  "type": "string",
+                  "const": "5"
+                },
+                {
+                  "type": "string",
+                  "const": "6"
+                },
+                {
+                  "type": "string",
+                  "const": "7"
+                },
+                {
+                  "type": "string",
+                  "const": "8"
+                },
+                {
+                  "type": "string",
+                  "const": "9"
+                },
+                {
+                  "type": "string",
+                  "const": "10"
+                },
+                {
+                  "type": "string",
+                  "const": "J"
+                },
+                {
+                  "type": "string",
+                  "const": "Q"
+                },
+                {
+                  "type": "string",
+                  "const": "K"
+                },
+                {
+                  "type": "string",
+                  "const": "A"
+                },
+                {
+                  "type": "string",
+                  "const": "2"
+                },
+                {
+                  "type": "string",
+                  "const": "小王"
+                },
+                {
+                  "type": "string",
+                  "const": "大王"
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "bottom": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "3"
+              },
+              {
+                "type": "string",
+                "const": "4"
+              },
+              {
+                "type": "string",
+                "const": "5"
+              },
+              {
+                "type": "string",
+                "const": "6"
+              },
+              {
+                "type": "string",
+                "const": "7"
+              },
+              {
+                "type": "string",
+                "const": "8"
+              },
+              {
+                "type": "string",
+                "const": "9"
+              },
+              {
+                "type": "string",
+                "const": "10"
+              },
+              {
+                "type": "string",
+                "const": "J"
+              },
+              {
+                "type": "string",
+                "const": "Q"
+              },
+              {
+                "type": "string",
+                "const": "K"
+              },
+              {
+                "type": "string",
+                "const": "A"
+              },
+              {
+                "type": "string",
+                "const": "2"
+              },
+              {
+                "type": "string",
+                "const": "小王"
+              },
+              {
+                "type": "string",
+                "const": "大王"
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 20
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "turn",
+                  "seat",
+                  "action",
+                  "bid",
+                  "auto",
+                  "at"
+                ],
+                "properties": {
+                  "turn": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "seat": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  },
+                  "action": {
+                    "type": "string",
+                    "const": "bid"
+                  },
+                  "bid": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3
+                  },
+                  "move": {
+                    "not": {}
+                  },
+                  "auto": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "const": "timeout"
+                      },
+                      {
+                        "type": "string",
+                        "const": "trustee"
+                      },
+                      {
+                        "type": "string",
+                        "const": "bot"
+                      },
+                      {
+                        "type": "string",
+                        "const": "closing"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "turn",
+                  "seat",
+                  "action",
+                  "move",
+                  "auto",
+                  "at"
+                ],
+                "properties": {
+                  "turn": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "seat": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  },
+                  "action": {
+                    "type": "string",
+                    "const": "play"
+                  },
+                  "move": {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "name",
+                      "cards"
+                    ],
+                    "properties": {
+                      "type": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "single"
+                          },
+                          {
+                            "type": "string",
+                            "const": "pair"
+                          },
+                          {
+                            "type": "string",
+                            "const": "trio"
+                          },
+                          {
+                            "type": "string",
+                            "const": "trio_solo"
+                          },
+                          {
+                            "type": "string",
+                            "const": "trio_pair"
+                          },
+                          {
+                            "type": "string",
+                            "const": "straight"
+                          },
+                          {
+                            "type": "string",
+                            "const": "pair_straight"
+                          },
+                          {
+                            "type": "string",
+                            "const": "trio_straight"
+                          },
+                          {
+                            "type": "string",
+                            "const": "plane_solo"
+                          },
+                          {
+                            "type": "string",
+                            "const": "plane_pair"
+                          },
+                          {
+                            "type": "string",
+                            "const": "four_two_solo"
+                          },
+                          {
+                            "type": "string",
+                            "const": "four_two_pair"
+                          },
+                          {
+                            "type": "string",
+                            "const": "bomb"
+                          },
+                          {
+                            "type": "string",
+                            "const": "rocket"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "cards": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "const": "3"
+                            },
+                            {
+                              "type": "string",
+                              "const": "4"
+                            },
+                            {
+                              "type": "string",
+                              "const": "5"
+                            },
+                            {
+                              "type": "string",
+                              "const": "6"
+                            },
+                            {
+                              "type": "string",
+                              "const": "7"
+                            },
+                            {
+                              "type": "string",
+                              "const": "8"
+                            },
+                            {
+                              "type": "string",
+                              "const": "9"
+                            },
+                            {
+                              "type": "string",
+                              "const": "10"
+                            },
+                            {
+                              "type": "string",
+                              "const": "J"
+                            },
+                            {
+                              "type": "string",
+                              "const": "Q"
+                            },
+                            {
+                              "type": "string",
+                              "const": "K"
+                            },
+                            {
+                              "type": "string",
+                              "const": "A"
+                            },
+                            {
+                              "type": "string",
+                              "const": "2"
+                            },
+                            {
+                              "type": "string",
+                              "const": "小王"
+                            },
+                            {
+                              "type": "string",
+                              "const": "大王"
+                            }
+                          ]
+                        },
+                        "minItems": 1,
+                        "maxItems": 20
+                      }
+                    }
+                  },
+                  "bid": {
+                    "not": {}
+                  },
+                  "auto": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "const": "timeout"
+                      },
+                      {
+                        "type": "string",
+                        "const": "trustee"
+                      },
+                      {
+                        "type": "string",
+                        "const": "bot"
+                      },
+                      {
+                        "type": "string",
+                        "const": "closing"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "turn",
+                  "seat",
+                  "action",
+                  "auto",
+                  "at"
+                ],
+                "properties": {
+                  "turn": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "seat": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  },
+                  "action": {
+                    "type": "string",
+                    "const": "pass"
+                  },
+                  "bid": {
+                    "not": {}
+                  },
+                  "move": {
+                    "not": {}
+                  },
+                  "auto": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "const": "timeout"
+                      },
+                      {
+                        "type": "string",
+                        "const": "trustee"
+                      },
+                      {
+                        "type": "string",
+                        "const": "bot"
+                      },
+                      {
+                        "type": "string",
+                        "const": "closing"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
                       }
                     ]
                   }

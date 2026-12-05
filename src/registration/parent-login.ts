@@ -18,6 +18,7 @@ import { generateCode, hashSecret } from '../shared/secrets.js'
 import type { RegistrationDeps } from './app.js'
 import { ApiError, DAILY_MAIL_CAP_MESSAGE } from '../shared/errors.js'
 import { isMailServiceFault, mailErrorKind } from './mail-errors.js'
+import { childrenOf } from './parent-replays.js'
 import { codeMatches, fail, normalizeEmail, type Outcome } from './verification.js'
 
 // Parents signing in to the school's website with their registration email: a six-digit code is mailed, and entering
@@ -122,12 +123,12 @@ export function parentLoginRoutes(deps: RegistrationDeps): FastifyPluginAsyncTyp
           .execute((trx) => verify(trx, deps, { email, ip: request.ip, failures }, request.body.code, now))
         // Thrown only after the commit: a wrong code keeps its attempt + 1.
         if (!outcome.ok) throw outcome.error
-        return meOf(await startParentSession(deps.db, reply, email, now))
+        return meOf(deps, await startParentSession(deps.db, reply, email, now))
       },
     )
 
     app.get('/v1/parent/me', { schema: { response: { 200: ParentMe } } }, async (request) =>
-      meOf(await requireParent(deps.db, request, deps.clock.now())),
+      meOf(deps, await requireParent(deps.db, request, deps.clock.now())),
     )
 
     app.post('/v1/parent/logout', fromSite, async (request, reply) => {
@@ -137,8 +138,8 @@ export function parentLoginRoutes(deps: RegistrationDeps): FastifyPluginAsyncTyp
   }
 }
 
-function meOf(parent: Parent): Static<typeof ParentMe> {
-  return { email: parent.email, expiresAt: parent.expiresAt.toISOString() }
+async function meOf(deps: RegistrationDeps, parent: Parent): Promise<Static<typeof ParentMe>> {
+  return { email: parent.email, expiresAt: parent.expiresAt.toISOString(), children: await childrenOf(deps.db, deps.config, parent.email) }
 }
 
 async function requestCode(
