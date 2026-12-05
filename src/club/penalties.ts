@@ -7,13 +7,13 @@
 // - Each round, both sides shoot once and keep once. In odd rounds side A shoots first, in even rounds side B.
 // - The shooter picks L, M or R; the keeper dives L, M or R. The same side but M: saved. Different sides: a goal. Both
 //   M: saved or a goal, one chance in two, by the match's seed.
-// - Five rounds. Still level: sudden death, one more round at a time (up to `SUDDEN_DEATH_ROUNDS`), until one round
+// - Five rounds. Still level: extra rounds, one more round at a time (up to `EXTRA_ROUNDS`), until one round
 //   ends with one side ahead. Still level after those: the seed picks the winner, one chance in two (`decidedBy:
 //   'coin'`), the score staying level.
 // - Each kick is decided by the side's strategy (`PenaltyStrategy`): its first rule that matches the moment and says
 //   what to do in that role (`shoot` when shooting, `save` when keeping), or else its list: the side's nth shot is
 //   `shots[n]` and its dive against the other side's nth shot is `saves[n]`, the lists read again from the start in
-//   sudden death.
+//   the extra rounds.
 //
 // The seed is an unsigned 32-bit integer; the draws come from mulberry32, one for each kick where both chose M, in
 // the order of the kicks, then one for a coin at the end.
@@ -27,13 +27,13 @@ export interface MatchResult {
   goalsA: number
   goalsB: number
   winner: MatchSide
-  /** `kicks`: one side scored more; `coin`: level after sudden death, the seed picked the winner. */
+  /** `kicks`: one side scored more; `coin`: level after the extra rounds, the seed picked the winner. */
   decidedBy: 'kicks' | 'coin'
   kicks: PenaltyKick[]
 }
 
 export const REGULAR_ROUNDS = 5
-export const SUDDEN_DEATH_ROUNDS = 5
+export const EXTRA_ROUNDS = 5
 export const PENALTY_SIDES: readonly PenaltySide[] = ['L', 'M', 'R']
 
 /** A stream of draws in [0, 1) from a 32-bit seed (mulberry32). */
@@ -70,7 +70,7 @@ function ruleMatches(rule: PenaltyRule, me: SideState, them: SideState, round: n
       return me.goals > them.goals
     case 'level':
       return me.goals === them.goals
-    case 'suddenDeath':
+    case 'extraRounds':
       return round > REGULAR_ROUNDS
   }
 }
@@ -108,7 +108,7 @@ export function playMatch(a: PenaltyStrategy, b: PenaltyStrategy, seed: number):
     kicks.push({ round, shooter, shot, dive, goal })
   }
 
-  for (let round = 1; round <= REGULAR_ROUNDS + SUDDEN_DEATH_ROUNDS; round++) {
+  for (let round = 1; round <= REGULAR_ROUNDS + EXTRA_ROUNDS; round++) {
     if (round > REGULAR_ROUNDS && sides.a.state.goals !== sides.b.state.goals) break
     const first: MatchSide = round % 2 === 1 ? 'a' : 'b'
     kick(round, first)

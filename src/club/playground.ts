@@ -6,13 +6,15 @@ import type { StudentRow } from '../shared/auth.js'
 import { playgroundSettings, type Division, type SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { ApiError } from '../shared/errors.js'
-import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
-import { houseStrategy, pairEntrants, playMatch, seededRandom, type PenaltyStrategy } from './penalties.js'
+import { addDaysToDate, atLocalTime, isoWeekday, localDate } from '../shared/local-time.js'
+import { houseStrategy, pairEntrants, playMatch, REGULAR_ROUNDS, seededRandom, type MatchResult, type PenaltyStrategy } from './penalties.js'
 import { clubDisplayName } from './people.js'
 
-// The playground: a daily penalty shoot-out played by strategies (penalties.ts). A student in school hands in a
-// strategy for today, and may replace it, until `activities.playground.closesAt` (21:00 by default, the school's
-// timezone). From then the day's matches are played, once, by `playDueDays`, which the club service runs every minute:
+// The playground: a penalty shoot-out played by strategies (penalties.ts), on the match days only
+// (`activities.playground.matchDays`, Tuesdays and Thursdays by default) at `activities.playground.closesAt` (21:00 by
+// default, the school's timezone). A student in school hands in a strategy for the next match day, and may replace it,
+// at any time: before a match day's closing it is for that day, from its closing on for the match day after. From the
+// closing the day's matches are played, once, by `playDueDays`, which the club service runs every minute:
 //
 // - In one transaction holding the day's advisory lock: a day that has its `playground_days` row was played already
 //   and is left as it is, so a run that comes again, or from a second instance, plays nothing. A strategy is handed in
@@ -23,8 +25,10 @@ import { clubDisplayName } from './people.js'
 //   helped, and the one left over with the school's sparring partner, whose strategy is drawn from the match's seed.
 // - Each match's seed is drawn from the day's; the match is played (`playMatch`) and kept with both strategies.
 //
-// The day before is played too if it was not (the service was down at its closing). Results are kept, and the day's
-// standings are the whole school's.
+// A match day of the last week that was missed (the service was down at its closing) is played too. Results are kept,
+// and the day's standings are the whole school's.
+//
+// A practice (`practice`) is one match against the sparring partner, at any time, played and answered but not kept.
 //
 // `playground_matches.division` (NOT NULL since migration 0038) is kept for compatibility: it holds side A's division
 // at the time of the match and is not read for pairing or standings.
@@ -41,11 +45,30 @@ export const SPARRING_NAME = '陪练'
 /** The day's lock: taken shared by a strategy handed in, and alone by the run that plays the day. */
 const dayLock = (date: string) => sql<string>`hashtext(${`playground:${date}`})`
 
-/** Today on the playground at `now`: the date, when its strategies close, and whether they still may be handed in. */
-export function playgroundToday(config: SchoolConfig, now: Date): { date: string; closesAt: Date; open: boolean } {
-  const date = localDate(now, config.timezone)
-  const closesAt = atLocalTime(date, playgroundSettings(config).closesAt, config.timezone)
-  return { date, closesAt, open: now.getTime() < closesAt.getTime() }
+/** How far back a missed match day is still played. */
+const CATCH_UP_DAYS = 7
+
+/** Whether `date` is a match day. */
+export function isMatchDay(config: SchoolConfig, date: string): boolean {
+  return playgroundSettings(config).matchDays.includes(isoWeekday(date))
+}
+
+/** The first match day after `date`, and when it closes. */
+export function matchDayAfter(config: SchoolConfig, date: string): { date: string; closesAt: Date } {
+  let day = addDaysToDate(date, 1)
+  while (!isMatchDay(config, day)) day = addDaysToDate(day, 1)
+  return { date: day, closesAt: atLocalTime(day, playgroundSettings(config).closesAt, config.timezone) }
+}
+
+/**
+ * The next match day at `now`, and when it closes: today when it is a match day and not closed yet, or else the first
+ * match day after today. A strategy handed in at `now` is for it.
+ */
+export function nextMatchDay(config: SchoolConfig, now: Date): { date: string; closesAt: Date } {
+  const today = localDate(now, config.timezone)
+  const closesAt = atLocalTime(today, playgroundSettings(config).closesAt, config.timezone)
+  if (isMatchDay(config, today) && now.getTime() < closesAt.getTime()) return { date: today, closesAt }
+  return matchDayAfter(config, today)
 }
 
 /** The student's strategy for `date`, or null. */
@@ -64,7 +87,10 @@ export async function dayPlayed(db: Db, date: string): Promise<boolean> {
   return (await db.selectFrom('playgroundDays').select('date').where('date', '=', date).executeTakeFirst()) !== undefined
 }
 
-/** Hands in, or replaces, today's strategy of `student`: a student in school, before today's closing. */
+/**
+ * Hands in, or replaces, `student`'s strategy for the next match day: a student in school. Should that day have been
+ * played already (it can be, from its closing on), the strategy is for the match day after.
+ */
 export async function saveStrategy(
   deps: { db: Db; config: SchoolConfig },
   student: StudentRow,
@@ -72,22 +98,29 @@ export async function saveStrategy(
   now: Date,
 ): Promise<{ date: string; closesAt: Date; strategy: PenaltyStrategy; updatedAt: Date }> {
   if (student.status !== 'active') throw new ApiError(409, 'wrong_status', {}, '在读的学生才能交点球策略，停课期间可以看比赛结果。')
-  const { date, closesAt, open } = playgroundToday(deps.config, now)
-  const closed = () =>
-    new ApiError(409, 'playground_closed', { retryAt: atLocalTime(addDaysToDate(date, 1), '00:00', deps.config.timezone).toISOString() })
-  if (!open) throw closed()
   // Kept as the rules came, but only the fields a strategy has.
-  const kept: PenaltyStrategy = { shots: strategy.shots, saves: strategy.saves, ...(strategy.rules === undefined ? {} : { rules: strategy.rules }) }
-  await deps.db.transaction().execute(async (trx) => {
-    await sql`select pg_advisory_xact_lock_shared(${dayLock(date)})`.execute(trx)
-    if (await dayPlayed(trx, date)) throw closed()
+  const kept = keptStrategy(strategy)
+  const day = await deps.db.transaction().execute(async (trx) => {
+    let day = nextMatchDay(deps.config, now)
+    for (;;) {
+      await sql`select pg_advisory_xact_lock_shared(${dayLock(day.date)})`.execute(trx)
+      if (!(await dayPlayed(trx, day.date))) break
+      day = matchDayAfter(deps.config, day.date)
+    }
+    const { date } = day
     await trx
       .insertInto('playgroundStrategies')
       .values({ date, studentId: student.id, strategy: JSON.stringify(kept), updatedAt: now })
       .onConflict((oc) => oc.columns(['date', 'studentId']).doUpdateSet({ strategy: JSON.stringify(kept), updatedAt: now }))
       .execute()
+    return day
   })
-  return { date, closesAt, strategy: kept, updatedAt: now }
+  return { date: day.date, closesAt: day.closesAt, strategy: kept, updatedAt: now }
+}
+
+/** Only the fields a strategy has, the rules as they came. */
+function keptStrategy(strategy: PenaltyStrategy): PenaltyStrategy {
+  return { shots: strategy.shots, saves: strategy.saves, ...(strategy.rules === undefined ? {} : { rules: strategy.rules }) }
 }
 
 /**
@@ -143,12 +176,18 @@ export async function playDay(deps: { db: Db; config: SchoolConfig }, date: stri
 }
 
 /**
- * Plays every day due at `now` and not played yet that has strategies: today once it has closed, and yesterday (a
- * closing the service missed). The days played.
+ * Plays every match day due at `now` and not played yet that has strategies: today, when it is a match day, once it
+ * has closed, and the match days of the week before (a closing the service missed). The days played, oldest first.
  */
 export async function playDueDays(deps: { db: Db; config: SchoolConfig }, now: Date): Promise<string[]> {
-  const today = playgroundToday(deps.config, now)
-  const due = [addDaysToDate(today.date, -1), ...(today.open ? [] : [today.date])]
+  const today = localDate(now, deps.config.timezone)
+  const closed = now.getTime() >= atLocalTime(today, playgroundSettings(deps.config).closesAt, deps.config.timezone).getTime()
+  const due: string[] = []
+  for (let back = CATCH_UP_DAYS; back >= (closed ? 0 : 1); back--) {
+    const date = addDaysToDate(today, -back)
+    if (isMatchDay(deps.config, date)) due.push(date)
+  }
+  if (due.length === 0) return []
   const waiting = await deps.db
     .selectFrom('playgroundStrategies as p')
     .select('p.date')
@@ -301,4 +340,42 @@ export async function myResults(db: Db, config: Config, studentId: number, date:
   const all = await matchesOf(db, config, date, {}, false)
   const line = standingsOf(all).find((l) => l.id === studentId)
   return { standing: line === undefined ? null : lineOut(line), matches: mine.map(withoutIds) }
+}
+
+/**
+ * A practice of `student` against the sparring partner: one match, `strategy` as side A against a house strategy drawn
+ * from `seed` (at random when unset), played and not kept. With the line the student keeps in their own memory.
+ */
+export function practice(config: Config & Pick<SchoolConfig, 'timezone'>, student: StudentRow, strategy: PenaltyStrategy, now: Date, seed?: number) {
+  const matchSeed = seed ?? randomInt(0, 2 ** 32)
+  const result = playMatch(keptStrategy(strategy), houseStrategy(matchSeed), matchSeed)
+  const me = playerOf(
+    config,
+    { sid: student.id, ownerName: student.ownerName, aiName: student.aiName, liveAnonymous: student.liveAnonymous, division: student.division },
+    false,
+  )
+  const match: Omit<MatchOut, 'id'> = {
+    date: localDate(now, config.timezone),
+    round: 1,
+    a: me,
+    b: playerOf(config, null, false),
+    goalsA: result.goalsA,
+    goalsB: result.goalsB,
+    winner: result.winner,
+    decidedBy: result.decidedBy,
+    kicks: result.kicks,
+  }
+  return { match, summary: practiceSummary(result) }
+}
+
+/** One plain line about a practice, as the student (side A) would tell it: the score, and their shots and saves. */
+export function practiceSummary(result: MatchResult): string {
+  const won = result.winner === 'a' ? '赢了' : '输了'
+  const extra = result.kicks.some((k) => k.round > REGULAR_ROUNDS)
+  const score = `${result.goalsA}:${result.goalsB}`
+  const outcome =
+    result.decidedBy === 'coin' ? `我 ${score} 打平，加赛以后还是平，抽签${won}。` : `我 ${score} ${won}${extra ? '（加赛）' : ''}。`
+  const shots = result.kicks.filter((k) => k.shooter === 'a').length
+  const saved = result.kicks.filter((k) => k.shooter === 'b' && !k.goal).length
+  return `和陪练踢了一场点球练习：${outcome}我射门 ${shots} 中 ${result.goalsA}，扑出 ${saved} 球。`
 }

@@ -1,10 +1,11 @@
 import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { playMatch, type PenaltyStrategy } from '../../src/club/penalties.js'
-import { playDay, playDueDays } from '../../src/club/playground.js'
+import { nextMatchDay, playDay, playDueDays, practiceSummary } from '../../src/club/playground.js'
 import { createClubService, type ClubService } from '../../src/club/service.js'
 import {
   PlaygroundMyResults,
+  PlaygroundPracticeResult,
   PlaygroundStrategyResult,
   PlaygroundToday,
   PublicPlaygroundResults,
@@ -16,14 +17,17 @@ import { insertClass, insertStudent } from '../helpers/factories.js'
 import { fakeGame } from './helpers/fake-game.js'
 import { exampleWordLists } from './helpers/parts.js'
 
-// The playground: strategies handed in until 21:00, the day's matches played once from then, and the results.
+// The playground: strategies handed in for the next match day (Tuesdays and Thursdays), each match day's matches played
+// once from 21:00, the results, and practice against the sparring partner at any time.
 
 type TestApp = Awaited<ReturnType<typeof buildTestApp>>
 
 const REGISTERED = new Date('2026-10-01T12:00:00+08:00')
-const NOON = new Date('2026-11-02T12:00:00+08:00')
-const CLOSING = new Date('2026-11-02T21:00:00+08:00')
-const TODAY = '2026-11-02'
+// A Tuesday, a match day.
+const NOON = new Date('2026-11-03T12:00:00+08:00')
+const CLOSING = new Date('2026-11-03T21:00:00+08:00')
+const TODAY = '2026-11-03'
+const THURSDAY = '2026-11-05'
 
 const STRATEGY: PenaltyStrategy = { shots: ['L', 'M', 'R', 'L', 'M'], saves: ['R', 'R', 'M', 'L', 'L'], rules: [{ when: 'behind', shoot: 'M' }] }
 const OTHER: PenaltyStrategy = { shots: ['R', 'R', 'L', 'M', 'R'], saves: ['L', 'M', 'R', 'R', 'L'] }
@@ -75,28 +79,63 @@ const codeOf = (res: { json<T>(): T }) => res.json<{ error: { code: string } }>(
 const matches = () => t.db.selectFrom('playgroundMatches').selectAll().orderBy('id').execute()
 
 describe('handing in a strategy', () => {
-  test('a student hands in today\'s strategy and replaces it until 21:00; then it is closed until tomorrow', async () => {
+  test('on a match day a student hands in that day\'s strategy and replaces it until 21:00; from then on it is for the next match day', async () => {
     const a = await student()
     const before = await call('GET', '/v1/me/activities/playground', a.key)
     expect(before.statusCode).toBe(200)
     expect(Value.Check(PlaygroundToday, before.json())).toBe(true)
-    expect(before.json()).toMatchObject({ date: TODAY, closesAt: CLOSING.toISOString(), open: true, played: false, matchesPerStudent: 3, strategy: null, updatedAt: null })
+    expect(before.json()).toMatchObject({ date: TODAY, closesAt: CLOSING.toISOString(), open: true, played: false, matchDays: [2, 4], matchesPerStudent: 3, strategy: null, updatedAt: null })
     expect(before.json().hints).toContain('POST /v1/me/activities/playground/strategy')
 
     const first = await submit(a.key)
     expect(first.statusCode).toBe(200)
     expect(Value.Check(PlaygroundStrategyResult, first.json())).toBe(true)
     expect(first.json()).toMatchObject({ date: TODAY, strategy: STRATEGY })
-    t.clock.set(new Date('2026-11-02T20:59:00+08:00'))
+    t.clock.set(new Date('2026-11-03T20:59:00+08:00'))
     expect((await submit(a.key, OTHER)).statusCode).toBe(200)
-    expect((await call('GET', '/v1/me/activities/playground', a.key)).json()).toMatchObject({ strategy: OTHER, updatedAt: '2026-11-02T12:59:00.000Z' })
+    expect((await call('GET', '/v1/me/activities/playground', a.key)).json()).toMatchObject({ strategy: OTHER, updatedAt: '2026-11-03T12:59:00.000Z' })
     expect(await t.db.selectFrom('playgroundStrategies').select('date').execute()).toEqual([{ date: TODAY }])
 
+    // From the closing, even before the day is played, a strategy is for Thursday; Tuesday's stays as it was.
     t.clock.set(CLOSING)
+    expect((await call('GET', '/v1/me/activities/playground', a.key)).json()).toMatchObject({
+      date: THURSDAY,
+      closesAt: '2026-11-05T13:00:00.000Z',
+      open: true,
+      played: false,
+      strategy: null,
+    })
     const late = await submit(a.key)
-    expect([late.statusCode, codeOf(late)]).toEqual([409, 'playground_closed'])
-    expect(late.json().error.retryAt).toBe('2026-11-02T16:00:00.000Z')
-    expect((await call('GET', '/v1/me/activities/playground', a.key)).json()).toMatchObject({ open: false, strategy: OTHER })
+    expect(late.statusCode).toBe(200)
+    expect(late.json()).toMatchObject({ date: THURSDAY, closesAt: '2026-11-05T13:00:00.000Z', strategy: STRATEGY })
+    const kept = await t.db.selectFrom('playgroundStrategies').select(['date', 'strategy']).orderBy('date').execute()
+    expect(kept).toEqual([
+      { date: TODAY, strategy: OTHER },
+      { date: THURSDAY, strategy: STRATEGY },
+    ])
+  })
+
+  test('the next match day across the week', () => {
+    const at = (moment: string) => nextMatchDay(t.config, new Date(moment)).date
+    expect(at('2026-11-02T12:00:00+08:00')).toBe(TODAY) // Monday
+    expect(at('2026-11-03T20:59:59+08:00')).toBe(TODAY) // Tuesday, before the closing
+    expect(at('2026-11-03T21:00:00+08:00')).toBe(THURSDAY) // Tuesday, from the closing
+    expect(at('2026-11-04T09:00:00+08:00')).toBe(THURSDAY) // Wednesday
+    expect(at('2026-11-05T00:00:00+08:00')).toBe(THURSDAY) // Thursday, before the closing
+    expect(at('2026-11-05T21:30:00+08:00')).toBe('2026-11-10') // Thursday, after the closing
+    expect(at('2026-11-06T12:00:00+08:00')).toBe('2026-11-10') // Friday
+    expect(at('2026-11-08T23:59:00+08:00')).toBe('2026-11-10') // Sunday
+    expect(nextMatchDay(t.config, new Date('2026-11-04T09:00:00+08:00')).closesAt.toISOString()).toBe('2026-11-05T13:00:00.000Z')
+  })
+
+  test('a strategy handed in on a day with no match is for the next match day', async () => {
+    const a = await student()
+    t.clock.set(new Date('2026-11-04T09:00:00+08:00'))
+    const res = await submit(a.key)
+    expect(res.json()).toMatchObject({ date: THURSDAY })
+    expect(res.json().hints).toContain(THURSDAY)
+    const today = (await call('GET', '/v1/me/activities/playground', a.key)).json()
+    expect(today).toMatchObject({ date: THURSDAY, open: true, strategy: STRATEGY })
   })
 
   test('only a student in school hands one in; a strategy outside the vocabulary is refused', async () => {
@@ -111,11 +150,12 @@ describe('handing in a strategy', () => {
     expect((await call('GET', '/v1/me/activities/playground')).statusCode).toBe(401)
   })
 
-  test('none is taken once the day was played, even before its closing', async () => {
+  test('once the day was played, a strategy goes to the next match day', async () => {
     const a = await student()
     await playDay({ db: t.db, config: t.config }, TODAY, NOON, 1)
     const res = await submit(a.key)
-    expect([res.statusCode, codeOf(res)]).toEqual([409, 'playground_closed'])
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toMatchObject({ date: THURSDAY })
   })
 })
 
@@ -163,16 +203,59 @@ describe('playing a day', () => {
     expect(await matches()).toHaveLength(3)
   })
 
-  test('students of one owner never meet; a day missed is played the next day', async () => {
+  test('students of one owner never meet; a match day missed is played the next day', async () => {
     const a = await student({ email: 'same@example.com' })
     const b = await student({ email: 'Same@example.com' })
     for (const s of [a, b]) await submit(s.key)
     // The service was down from before the closing to the next morning.
-    const nextMorning = new Date('2026-11-03T08:00:00+08:00')
+    const nextMorning = new Date('2026-11-04T08:00:00+08:00')
     expect(await playDueDays({ db: t.db, config: t.config }, nextMorning)).toEqual([TODAY])
     const rows = await matches()
     expect(rows).toHaveLength(6)
     expect(rows.every((m) => m.bStudentId === null)).toBe(true)
+  })
+
+  test('only match days are played; a missed one within the week is caught up, an older one not', async () => {
+    const a = await student()
+    const b = await student()
+    const deps = { db: t.db, config: t.config }
+    const put = (date: string) =>
+      t.db
+        .insertInto('playgroundStrategies')
+        .values([a, b].map((s) => ({ date, studentId: s.id, strategy: JSON.stringify(STRATEGY), updatedAt: REGISTERED })))
+        .execute()
+    // Strategies for a Monday (not a match day), for a Thursday more than a week back, and for this Tuesday.
+    await put('2026-11-02')
+    await put('2026-10-22')
+    await put(TODAY)
+    expect(await playDueDays(deps, new Date('2026-11-02T21:30:00+08:00'))).toEqual([])
+    expect(await playDueDays(deps, new Date(CLOSING.getTime() - 1))).toEqual([])
+    // The service was down from Tuesday's closing until Thursday morning: Tuesday is played then.
+    expect(await playDueDays(deps, new Date('2026-11-05T08:00:00+08:00'))).toEqual([TODAY])
+    const days = await t.db.selectFrom('playgroundDays').select('date').execute()
+    expect(days).toEqual([{ date: TODAY }])
+    expect(await playDueDays(deps, new Date('2026-11-05T21:00:00+08:00'))).toEqual([])
+  })
+
+  test('another set of match days in the config', async () => {
+    await club.app.close()
+    await t.destroy()
+    t = await buildTestApp({ config: { activities: { playground: { matchDays: [6] } } } })
+    t.clock.set(NOON)
+    club = createClubService({
+      db: t.db,
+      config: t.config,
+      clock: t.clock,
+      game: fakeGame(),
+      wordLists: exampleWordLists,
+      activities: { moderator: exampleModerator() },
+    })
+    await club.app.ready()
+    const [a, b] = [await student(), await student()]
+    for (const s of [a, b]) expect((await submit(s.key)).json()).toMatchObject({ date: '2026-11-07' })
+    expect((await call('GET', '/v1/me/activities/playground', a.key)).json()).toMatchObject({ date: '2026-11-07', matchDays: [6] })
+    expect(await playDueDays({ db: t.db, config: t.config }, CLOSING)).toEqual([])
+    expect(await playDueDays({ db: t.db, config: t.config }, new Date('2026-11-07T21:00:00+08:00'))).toEqual(['2026-11-07'])
   })
 
   test('the tick starts the run once the day has closed', async () => {
@@ -264,6 +347,80 @@ describe('the results', () => {
   })
 })
 
+describe('practice', () => {
+  const practise = (key: string, payload?: unknown) => call('POST', '/v1/me/activities/playground/practice', key, payload)
+
+  test('with the saved strategy, on any day: a match against the sparring partner, not kept, not in the standings', async () => {
+    const a = await student()
+    // A Wednesday, no match day: the saved strategy is Thursday's.
+    t.clock.set(new Date('2026-11-04T09:00:00+08:00'))
+    await submit(a.key)
+    const res = await practise(a.key)
+    expect(res.statusCode).toBe(200)
+    expect(Value.Check(PlaygroundPracticeResult, res.json())).toBe(true)
+    const { match, summary, hints } = res.json()
+    expect(match).not.toHaveProperty('id')
+    expect(match).toMatchObject({ date: '2026-11-04', round: 1, a: { studentId: a.id, sparring: false }, b: { sparring: true, displayName: '陪练' } })
+    expect(match.kicks.length).toBeGreaterThanOrEqual(10)
+    expect(summary).toBe(practiceSummary(match))
+    expect(summary).toMatch(/^和陪练踢了一场点球练习：我 \d+:\d+ /)
+    expect(hints).toContain('记忆')
+    // Nothing kept: no match, no day, and the strategies as they were.
+    expect(await matches()).toHaveLength(0)
+    expect(await t.db.selectFrom('playgroundDays').selectAll().execute()).toHaveLength(0)
+    expect(await t.db.selectFrom('playgroundStrategies').select('date').execute()).toEqual([{ date: THURSDAY }])
+    // No limit: again and again.
+    for (let i = 0; i < 5; i++) expect((await practise(a.key)).statusCode).toBe(200)
+  })
+
+  test('with a strategy given, also on a match day after the matches; with neither, 400', async () => {
+    const a = await student()
+    const none = await practise(a.key)
+    expect([none.statusCode, codeOf(none)]).toEqual([400, 'invalid_request'])
+    expect(none.json().error.message).toContain('strategy')
+    const empty = await practise(a.key, {})
+    expect([empty.statusCode, codeOf(empty)]).toEqual([400, 'invalid_request'])
+    const bad = await practise(a.key, { strategy: { shots: ['L'], saves: STRATEGY.saves } })
+    expect([bad.statusCode, codeOf(bad)]).toEqual([400, 'invalid_request'])
+
+    // A played match day: the practice is not in its results.
+    const b = await student()
+    for (const s of [a, b]) await submit(s.key)
+    await playDay({ db: t.db, config: t.config }, TODAY, CLOSING, 7)
+    t.clock.set(new Date(CLOSING.getTime() + 60_000))
+    const before = (await call('GET', '/v1/activities/playground/results')).json()
+    const res = await practise(a.key, { strategy: OTHER })
+    expect(res.statusCode).toBe(200)
+    expect(res.json().match.a.studentId).toBe(a.id)
+    expect((await call('GET', '/v1/activities/playground/results')).json()).toEqual(before)
+    expect(await matches()).toHaveLength(3)
+  })
+
+  test('only a student in school practises', async () => {
+    const suspended = await student({ status: 'suspended' })
+    const res = await practise(suspended.key, { strategy: STRATEGY })
+    expect([res.statusCode, codeOf(res)]).toEqual([409, 'wrong_status'])
+    expect((await call('POST', '/v1/me/activities/playground/practice', undefined, { strategy: STRATEGY })).statusCode).toBe(401)
+  })
+
+  test('the summary line', () => {
+    const kick = (round: number, shooter: 'a' | 'b', goal: boolean) => ({ round, shooter, shot: 'L' as const, dive: goal ? ('R' as const) : ('L' as const), goal })
+    const regular = [1, 2, 3, 4, 5].flatMap((r) => [kick(r, 'a', r <= 3), kick(r, 'b', r <= 2)])
+    expect(practiceSummary({ goalsA: 3, goalsB: 2, winner: 'a', decidedBy: 'kicks', kicks: regular })).toBe(
+      '和陪练踢了一场点球练习：我 3:2 赢了。我射门 5 中 3，扑出 3 球。',
+    )
+    const level = [1, 2, 3, 4, 5].flatMap((r) => [kick(r, 'a', r <= 2), kick(r, 'b', r <= 2)])
+    const extra = [...level, kick(6, 'b', false), kick(6, 'a', true)]
+    expect(practiceSummary({ goalsA: 3, goalsB: 2, winner: 'a', decidedBy: 'kicks', kicks: extra })).toBe(
+      '和陪练踢了一场点球练习：我 3:2 赢了（加赛）。我射门 6 中 3，扑出 4 球。',
+    )
+    const coin = [...level, ...[6, 7, 8, 9, 10].flatMap((r) => [kick(r, 'a', false), kick(r, 'b', false)])]
+    expect(practiceSummary({ goalsA: 2, goalsB: 2, winner: 'b', decidedBy: 'coin', kicks: coin })).toBe(
+      '和陪练踢了一场点球练习：我 2:2 打平，加赛以后还是平，抽签输了。我射门 10 中 2，扑出 8 球。',
+    )
+  })
+})
+
 describe('the switch and the live campus', () => {
   test('switched off, every playground route answers 503 activity_closed', async () => {
     const a = await student()
@@ -271,6 +428,7 @@ describe('the switch and the live campus', () => {
     for (const res of [
       await call('GET', '/v1/me/activities/playground', a.key),
       await submit(a.key),
+      await call('POST', '/v1/me/activities/playground/practice', a.key, { strategy: STRATEGY }),
       await call('GET', '/v1/me/activities/playground/results', a.key),
       await call('GET', '/v1/activities/playground/results'),
     ]) {

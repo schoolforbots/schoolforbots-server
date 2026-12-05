@@ -50,8 +50,8 @@ describe('a match', () => {
     expect(playMatch(all('M'), all('M'), seedWithFirstDraw(false)).kicks[0]!.goal).toBe(true)
   })
 
-  test('level after five: sudden death, the lists read again from the start, until a round ends with one side ahead', () => {
-    // One side ahead after five: no sudden death.
+  test('level after five: extra rounds, the lists read again from the start, until a round ends with one side ahead', () => {
+    // One side ahead after five: no extra rounds.
     const a: PenaltyStrategy = { shots: ['L', 'R', 'R', 'R', 'R'], saves: ['L', 'L', 'L', 'L', 'L'] }
     const b: PenaltyStrategy = { shots: ['L', 'L', 'L', 'L', 'L'], saves: ['R', 'R', 'R', 'R', 'R'] }
     const r = playMatch(a, b, 3)
@@ -63,7 +63,7 @@ describe('a match', () => {
     const d: PenaltyStrategy = { shots: ['L', 'L', 'L', 'L', 'R'], saves: ['R', 'R', 'R', 'R', 'R'] }
     // Five rounds all saved but D's fifth (R against C's fifth dive R: saved too). Level 0-0. Round 6: C shoots
     // shots[0] = R against D's saves[0] = R, saved; D shoots shots[0] = L against C's saves[0] = L, saved. And so on:
-    // level after sudden death, the seed decides.
+    // level after the extra rounds, the seed decides.
     const level = playMatch(c, d, 5)
     expect([level.goalsA, level.goalsB, level.decidedBy]).toEqual([0, 0, 'coin'])
     expect(level.kicks).toHaveLength(20)
@@ -72,11 +72,11 @@ describe('a match', () => {
     const winners = new Set(Array.from({ length: 20 }, (_, seed) => playMatch(c, d, seed).winner))
     expect(winners).toEqual(new Set(['a', 'b']))
 
-    // Sudden death ends at the first round with one side ahead.
+    // The extra rounds end at the first round with one side ahead.
     const e: PenaltyStrategy = { shots: ['R', 'R', 'R', 'R', 'R'], saves: ['R', 'R', 'R', 'R', 'R'] }
-    const f: PenaltyStrategy = { shots: ['R', 'R', 'R', 'R', 'R'], saves: ['R', 'R', 'R', 'R', 'R'], rules: [{ when: 'suddenDeath', save: 'L' }] }
+    const f: PenaltyStrategy = { shots: ['R', 'R', 'R', 'R', 'R'], saves: ['R', 'R', 'R', 'R', 'R'], rules: [{ when: 'extraRounds', save: 'L' }] }
     const sd = playMatch(e, f, 9)
-    // Round 6 is even: B (f) shoots first, saved; A (e) shoots R against f's sudden-death dive L: in.
+    // Round 6 is even: B (f) shoots first, saved; A (e) shoots R against f's extra-round dive L: in.
     expect([sd.goalsA, sd.goalsB, sd.winner, sd.decidedBy]).toEqual([1, 0, 'a', 'kicks'])
     expect(sd.kicks.at(-1)).toEqual({ round: 6, shooter: 'a', shot: 'R', dive: 'L', goal: true })
     expect(sd.kicks).toHaveLength(12)

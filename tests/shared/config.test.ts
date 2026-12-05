@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { loadClassEnv, loadClubEnv, loadEnv, loadSchoolConfig, purposeRoute, splitSender } from '../../src/shared/config.js'
+import { loadClassEnv, loadClubEnv, loadEnv, loadSchoolConfig, playgroundSettings, purposeRoute, splitSender } from '../../src/shared/config.js'
 
 let tmpDir: string
 
@@ -146,6 +146,25 @@ test.each([
     c.wsHandshake = wsHandshake
   })
   expect(() => loadSchoolConfig(tmpPath)).toThrow(new RegExp(`wsHandshake.*${name}`))
+})
+
+test('the playground plays on Tuesdays and Thursdays unless the config says other days', () => {
+  expect(playgroundSettings(loadSchoolConfig('config/school.example.json'))).toEqual({ closesAt: '21:00', matchDays: [2, 4], matchesPerStudent: 3 })
+  const none = writeTmpConfig((c) => {
+    delete c.activities
+  })
+  expect(playgroundSettings(loadSchoolConfig(none)).matchDays).toEqual([2, 4])
+  const others = writeTmpConfig((c) => {
+    c.activities = { playground: { matchDays: [6, 1] } }
+  })
+  expect(playgroundSettings(loadSchoolConfig(others)).matchDays).toEqual([1, 6])
+})
+
+test.each([[[]], [[0]], [[8]], [[2, 2]], [[2.5]], ['tuesday']])('activities.playground.matchDays of %j stops the start and names it', (days) => {
+  const tmpPath = writeTmpConfig((c) => {
+    c.activities = { playground: { matchDays: days } }
+  })
+  expect(() => loadSchoolConfig(tmpPath)).toThrow(/activities.*playground.*matchDays/)
 })
 
 test('the example config writes out the second layer limit per student', () => {

@@ -385,8 +385,11 @@ const ActivitiesSchema = Type.Object({
   ),
   playground: Type.Optional(
     Type.Object({
-      // The time of day (school's timezone) a day's strategies close and its matches are played. Default 21:00.
+      // The time of day (school's timezone) a match day's strategies close and its matches are played. Default 21:00.
       closesAt: Type.Optional(TimeOfDay),
+      // The weekdays with official matches, ISO numbers (1 is Monday, 7 Sunday), each once. Default [2, 4]: Tuesdays
+      // and Thursdays.
+      matchDays: Type.Optional(Type.Array(Type.Integer({ minimum: 1, maximum: 7 }), { minItems: 1, maxItems: 7, uniqueItems: true })),
       // How many matches each student with a strategy plays a day. Default 3.
       matchesPerStudent: Type.Optional(Type.Integer({ minimum: 1, maximum: 10 })),
     }),
@@ -395,14 +398,17 @@ const ActivitiesSchema = Type.Object({
 
 export interface PlaygroundSettings {
   closesAt: string
+  /** ISO weekdays (1 is Monday) with official matches, in order. */
+  matchDays: number[]
   matchesPerStudent: number
 }
 
-export const DEFAULT_PLAYGROUND: PlaygroundSettings = { closesAt: '21:00', matchesPerStudent: 3 }
+export const DEFAULT_PLAYGROUND: PlaygroundSettings = { closesAt: '21:00', matchDays: [2, 4], matchesPerStudent: 3 }
 
 /** The playground's settings, with the defaults for whatever the config left out. */
 export function playgroundSettings(config: { activities?: Static<typeof ActivitiesSchema> }): PlaygroundSettings {
-  return { ...DEFAULT_PLAYGROUND, ...config.activities?.playground }
+  const settings = { ...DEFAULT_PLAYGROUND, ...config.activities?.playground }
+  return { ...settings, matchDays: [...settings.matchDays].sort((x, y) => x - y) }
 }
 
 export interface WallSettings {
