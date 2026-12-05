@@ -831,7 +831,8 @@ export interface PlaygroundDaysTable {
 /**
  * A playground match (migration 0038): `bStudentId` null is the school's sparring partner. `division` is kept for
  * compatibility (NOT NULL): side A's division at the time of the match, not read for pairing or standings, which are
- * the whole school's.
+ * the whole school's. `winner` is null for a draw (migration 0040); `decidedBy` `coin` is a row from before draws,
+ * level after the extra rounds, and is read as a draw.
  */
 export interface PlaygroundMatchesTable {
   id: Generated<number>
@@ -845,8 +846,8 @@ export interface PlaygroundMatchesTable {
   seed: ColumnType<string, number, never>
   goalsA: number
   goalsB: number
-  winner: MatchSide
-  decidedBy: 'kicks' | 'coin'
+  winner: MatchSide | null
+  decidedBy: 'kicks' | 'draw' | 'coin'
   kicks: Json<StoredPenaltyKick[]>
 }
 

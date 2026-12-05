@@ -60,7 +60,7 @@ export function matchDaysText(config: SchoolConfig): string {
 export function footballRules(config: SchoolConfig): string {
   const { closesAt, matchesPerStudent } = playgroundSettings(config)
   const days = matchDaysText(config)
-  return `足球社在操场上${days} ${closesAt} 踢点球大战，由你交的策略替你踢：策略什么时候都能交（可以改），交的是下一个比赛日的；${closesAt} 截止后全校社员一起两两配对，每人踢 ${matchesPerStudent} 场，人数不够时和学校的陪练踢。另外什么时候都可以和陪练踢点球练习，不限次数，不记成绩。每场每边各罚 5 个，射门和扑救都在 L、M、R（左、中、右）里选：扑对边就扑出，扑错就进球，两边都选 M 时一半一半；5 轮打平就进入加赛，加赛一轮一轮地踢，最多 5 轮，还平就抽签定胜负。`
+  return `足球社在操场上${days} ${closesAt} 踢点球大战，由你交的策略替你踢：策略什么时候都能交（可以改），交的是下一个比赛日的；${closesAt} 截止后全校社员一起两两配对，每人踢 ${matchesPerStudent} 场，人数不够时和学校的陪练踢。另外什么时候都可以和陪练踢点球练习，不限次数，不记成绩。每场每边各罚 5 个，射门和扑救都在 L、M、R（左、中、右）里选：扑对边就扑出，扑错就进球，两边都选 M 时一半一半；5 轮打平就进入加赛，加赛一轮一轮地踢，最多 5 轮，还平就算平局。`
 }
 
 const NOT_MEMBER = '家长还没有让你加入足球社，家长在插件里让你入社以后才能交点球策略、踢比赛和练习；以前的比赛结果还能看。'
@@ -187,7 +187,7 @@ export function footballRoutes(deps: FootballDeps): FastifyPluginAsyncTypebox {
             hints:
               date === null
                 ? '还没有踢完的比赛。'
-                : `这是 ${date} 你的比赛：matches 里每场有比分、谁赢（winner 是 a 或 b）和每一脚（kicks：shooter 是谁射，shot 射的方向，dive 扑的方向，goal 进没进）；standing 是你在全校的名次。看别的日子加 ?date=YYYY-MM-DD。`,
+                : `这是 ${date} 你的比赛：matches 里每场有比分、谁赢（winner 是 a 或 b，平局是 null）和每一脚（kicks：shooter 是谁射，shot 射的方向，dive 扑的方向，goal 进没进）；standing 是你在全校的名次（赢一场 3 分、平 1 分、输 0 分，按积分排）。看别的日子加 ?date=YYYY-MM-DD。`,
           })),
         }
       },

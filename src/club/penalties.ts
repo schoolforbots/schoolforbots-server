@@ -8,8 +8,7 @@
 // - The shooter picks L, M or R; the keeper dives L, M or R. The same side but M: saved. Different sides: a goal. Both
 //   M: saved or a goal, one chance in two, by the match's seed.
 // - Five rounds. Still level: extra rounds, one more round at a time (up to `EXTRA_ROUNDS`), until one round
-//   ends with one side ahead. Still level after those: the seed picks the winner, one chance in two (`decidedBy:
-//   'coin'`), the score staying level.
+//   ends with one side ahead. Still level after those: a draw (`winner` null, `decidedBy: 'draw'`).
 // - Each kick is decided by the side's strategy (`PenaltyStrategy`): its first rule that matches the moment and says
 //   what to do in that role (`shoot` when shooting, `save` when keeping), or else its list: the side's nth shot is
 //   `shots[n]` and its dive against the other side's nth shot is `saves[n]`, the lists read again from the start in
@@ -19,7 +18,7 @@
 //   rounds the entry read again, so 1 to 5).
 //
 // The seed is an unsigned 32-bit integer; the draws come from mulberry32, one for each kick where both chose M, in
-// the order of the kicks, then one for a coin at the end.
+// the order of the kicks; nothing else is drawn.
 
 import type { KickSource, MatchSide, PenaltyKick, PenaltyRule, PenaltySide, PenaltyStrategy } from '../shared/schema.js'
 
@@ -29,9 +28,10 @@ export type { KickSource, MatchSide, PenaltyKick, PenaltyRule, PenaltySide, Pena
 export interface MatchResult {
   goalsA: number
   goalsB: number
-  winner: MatchSide
-  /** `kicks`: one side scored more; `coin`: level after the extra rounds, the seed picked the winner. */
-  decidedBy: 'kicks' | 'coin'
+  /** The side that scored more; null for a draw. */
+  winner: MatchSide | null
+  /** `kicks`: one side scored more; `draw`: still level after the extra rounds. */
+  decidedBy: 'kicks' | 'draw'
   kicks: PenaltyKick[]
 }
 
@@ -132,7 +132,7 @@ export function playMatch(a: PenaltyStrategy, b: PenaltyStrategy, seed: number):
   const goalsA = sides.a.state.goals
   const goalsB = sides.b.state.goals
   if (goalsA !== goalsB) return { goalsA, goalsB, winner: goalsA > goalsB ? 'a' : 'b', decidedBy: 'kicks', kicks }
-  return { goalsA, goalsB, winner: random() < 0.5 ? 'a' : 'b', decidedBy: 'coin', kicks }
+  return { goalsA, goalsB, winner: null, decidedBy: 'draw', kicks }
 }
 
 /** The school's sparring partner for one match: five shots and five dives drawn from the match's seed, no rules. */

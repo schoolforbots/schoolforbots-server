@@ -15038,6 +15038,9 @@
             {
               "type": "string",
               "const": "b"
+            },
+            {
+              "type": "null"
             }
           ]
         },
@@ -15049,7 +15052,7 @@
             },
             {
               "type": "string",
-              "const": "coin"
+              "const": "draw"
             }
           ]
         },
@@ -15209,7 +15212,9 @@
         "player",
         "played",
         "wins",
+        "draws",
         "losses",
+        "points",
         "goalsFor",
         "goalsAgainst",
         "goalDifference"
@@ -15345,7 +15350,17 @@
           "minimum": 0,
           "maximum": 2147483647
         },
+        "draws": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
         "losses": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "points": {
           "type": "integer",
           "minimum": 0,
           "maximum": 2147483647
@@ -15393,7 +15408,9 @@
               "player",
               "played",
               "wins",
+              "draws",
               "losses",
+              "points",
               "goalsFor",
               "goalsAgainst",
               "goalDifference"
@@ -15529,7 +15546,17 @@
                 "minimum": 0,
                 "maximum": 2147483647
               },
+              "draws": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
               "losses": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "points": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 2147483647
@@ -15830,6 +15857,9 @@
                   {
                     "type": "string",
                     "const": "b"
+                  },
+                  {
+                    "type": "null"
                   }
                 ]
               },
@@ -15841,7 +15871,7 @@
                   },
                   {
                     "type": "string",
-                    "const": "coin"
+                    "const": "draw"
                   }
                 ]
               },
@@ -16044,7 +16074,9 @@
                 "player",
                 "played",
                 "wins",
+                "draws",
                 "losses",
+                "points",
                 "goalsFor",
                 "goalsAgainst",
                 "goalDifference"
@@ -16180,7 +16212,17 @@
                   "minimum": 0,
                   "maximum": 2147483647
                 },
+                "draws": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
                 "losses": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                "points": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 2147483647
@@ -16485,6 +16527,9 @@
                   {
                     "type": "string",
                     "const": "b"
+                  },
+                  {
+                    "type": "null"
                   }
                 ]
               },
@@ -16496,7 +16541,7 @@
                   },
                   {
                     "type": "string",
-                    "const": "coin"
+                    "const": "draw"
                   }
                 ]
               },
@@ -17198,6 +17243,9 @@
             {
               "type": "string",
               "const": "b"
+            },
+            {
+              "type": "null"
             }
           ]
         },
@@ -17209,7 +17257,7 @@
             },
             {
               "type": "string",
-              "const": "coin"
+              "const": "draw"
             }
           ]
         },
@@ -17642,6 +17690,9 @@
                 {
                   "type": "string",
                   "const": "b"
+                },
+                {
+                  "type": "null"
                 }
               ]
             },
@@ -17653,7 +17704,7 @@
                 },
                 {
                   "type": "string",
-                  "const": "coin"
+                  "const": "draw"
                 }
               ]
             },

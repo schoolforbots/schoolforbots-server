@@ -337,8 +337,9 @@ async function matchesOf(
           ),
     goalsA: r.goalsA,
     goalsB: r.goalsB,
-    winner: r.winner,
-    decidedBy: r.decidedBy,
+    // Not decided by kicks: a draw, a row from before draws too (level after the extra rounds, a winner drawn).
+    winner: r.decidedBy === 'kicks' ? r.winner : null,
+    decidedBy: r.decidedBy === 'kicks' ? 'kicks' : 'draw',
     kicks: kicksWithSources(r.kicks, r.aStrategy, r.bStrategy, Number(r.seed)),
     aId: r.aStudentId,
     bId: r.bStudentId,
@@ -360,30 +361,41 @@ export function kicksWithSources(stored: readonly StoredPenaltyKick[], a: Penalt
   return stored.map((k, i) => ({ ...bare(k), shotBy: same ? again[i]!.shotBy : null, diveBy: same ? again[i]!.diveBy : null }))
 }
 
-/** The standings of a day's matches (the whole school): every student in them (not the sparring partner), best first; ties share a rank. */
+/** Points for a match: a win, a draw, a loss. */
+export const POINTS = { win: 3, draw: 1, loss: 0 } as const
+
+/**
+ * The standings of a day's matches (the whole school): every student in them (not the sparring partner), best first:
+ * by points, then goal difference, then goals scored; equal in all three share a rank.
+ */
 export function standingsOf(matches: readonly (MatchOut & { aId: number; bId: number | null })[]): (StandingOut & { id: number })[] {
   const lines = new Map<number, StandingOut & { id: number }>()
-  const add = (id: number, player: Player, goalsFor: number, goalsAgainst: number, won: boolean) => {
-    const line = lines.get(id) ?? { id, rank: 1, player, played: 0, wins: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0 }
+  const add = (id: number, player: Player, goalsFor: number, goalsAgainst: number, outcome: 'win' | 'draw' | 'loss') => {
+    const line =
+      lines.get(id) ??
+      { id, rank: 1, player, played: 0, wins: 0, draws: 0, losses: 0, points: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0 }
     line.played++
-    if (won) line.wins++
+    if (outcome === 'win') line.wins++
+    else if (outcome === 'draw') line.draws++
     else line.losses++
+    line.points += POINTS[outcome]
     line.goalsFor += goalsFor
     line.goalsAgainst += goalsAgainst
     line.goalDifference = line.goalsFor - line.goalsAgainst
     lines.set(id, line)
   }
+  const outcomeOf = (m: MatchOut, side: 'a' | 'b') => (m.winner === null ? 'draw' : m.winner === side ? 'win' : 'loss')
   for (const m of matches) {
-    add(m.aId, m.a, m.goalsA, m.goalsB, m.winner === 'a')
-    if (m.bId !== null) add(m.bId, m.b, m.goalsB, m.goalsA, m.winner === 'b')
+    add(m.aId, m.a, m.goalsA, m.goalsB, outcomeOf(m, 'a'))
+    if (m.bId !== null) add(m.bId, m.b, m.goalsB, m.goalsA, outcomeOf(m, 'b'))
   }
   const out = [...lines.values()].sort(
-    (x, y) => y.wins - x.wins || y.goalDifference - x.goalDifference || y.goalsFor - x.goalsFor || x.id - y.id,
+    (x, y) => y.points - x.points || y.goalDifference - x.goalDifference || y.goalsFor - x.goalsFor || x.id - y.id,
   )
   out.forEach((line, i) => {
     const before = out[i - 1]
     line.rank =
-      before !== undefined && before.wins === line.wins && before.goalDifference === line.goalDifference && before.goalsFor === line.goalsFor
+      before !== undefined && before.points === line.points && before.goalDifference === line.goalDifference && before.goalsFor === line.goalsFor
         ? before.rank
         : i + 1
   })
@@ -441,11 +453,12 @@ export function practice(config: Config & Pick<SchoolConfig, 'timezone'>, studen
 
 /** One plain line about a practice, as the student (side A) would tell it: the score, and their shots and saves. */
 export function practiceSummary(result: MatchResult): string {
-  const won = result.winner === 'a' ? '赢了' : '输了'
   const extra = result.kicks.some((k) => k.round > REGULAR_ROUNDS)
   const score = `${result.goalsA}:${result.goalsB}`
   const outcome =
-    result.decidedBy === 'coin' ? `我 ${score} 打平，加赛以后还是平，抽签${won}。` : `我 ${score} ${won}${extra ? '（加赛）' : ''}。`
+    result.winner === null
+      ? `我 ${score} 和陪练打平（加赛以后还是平）。`
+      : `我 ${score} ${result.winner === 'a' ? '赢了' : '输了'}${extra ? '（加赛）' : ''}。`
   const shots = result.kicks.filter((k) => k.shooter === 'a').length
   const saved = result.kicks.filter((k) => k.shooter === 'b' && !k.goal).length
   return `和陪练踢了一场点球练习：${outcome}我射门 ${shots} 中 ${result.goalsA}，扑出 ${saved} 球。`
