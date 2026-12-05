@@ -23,10 +23,10 @@ async function migrateOk(run: Promise<{ error?: unknown }>) {
 }
 
 const tableNames = async () => (await t.db.introspection.getTables()).map((x) => x.name)
-const ART = ['art_offers', 'art_pictures', 'art_guesses', 'art_likes']
+const ART = ['art_offers', 'art_pictures', 'art_assignments', 'art_guesses', 'art_likes']
 const PIXELS = 'a1'.repeat(768)
 
-test('0039 adds the art club\'s offers, pictures, guesses and likes, four new tables, and can be undone and applied again', async () => {
+test('0039 adds the art club\'s offers, pictures, assignments, guesses and likes, five new tables, and can be undone and applied again', async () => {
   await migrateOk(migrator.migrateTo('0038_playground'))
   for (const name of ART) expect(await tableNames()).not.toContain(name)
 

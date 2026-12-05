@@ -20,7 +20,8 @@ import { clubDisplayName } from './people.js'
 //   picture is handed in with one of them. While `easelCap` pictures or more wait for guesses (not revealed, not taken
 //   down), nobody is given an offer: the easel is full. An offer already given stays good for the day.
 // - Guessing: the school picks the picture (`pickToGuess`): never the student's own, never one they guessed, never one
-//   revealed or taken down; fewest guesses first, then the oldest. Any such picture may be guessed by its id. The
+//   revealed or taken down; fewest guesses first, then the oldest. The pick is kept (`art_assignments`) and given again
+//   until it can no longer be guessed by them (guessed, revealed or taken down); only that picture may be guessed. The
 //   guesser sees the picture and the hint (how many characters, the category), guesses once, past the word list (a
 //   guess it stops is refused and not counted), and is told right or wrong at once, not the word.
 // - Revealing: at the third guess, right or wrong, the picture is revealed: the word, who guessed right, and the other
@@ -224,17 +225,32 @@ export async function guessableCount(db: Db, studentId: number): Promise<number>
   return Number(row.n)
 }
 
-/** The picture the school gives `student` to guess: fewest guesses, then the oldest; null when none is left. */
-export async function pickToGuess(db: Db, student: StudentRow): Promise<ArtPictureOut | null> {
+/**
+ * The picture the school gives `student` to guess: the one given before while they may still guess it, else a new
+ * one, fewest guesses, then the oldest, kept as theirs; null when none is left.
+ */
+export async function pickToGuess(db: Db, student: StudentRow, now: Date): Promise<ArtPictureOut | null> {
   refuseOutOfSchool(student, '猜画')
-  const row = await guessableBy(db, student.id).select('p.id').orderBy('p.guessCount').orderBy('p.id').limit(1).executeTakeFirst()
-  if (row === undefined) return null
-  return (await pictureViews(db, [row.id], { forPublic: false, studentId: student.id, parent: null }))[0]!
+  const given = await db.selectFrom('artAssignments').select('pictureId').where('studentId', '=', student.id).executeTakeFirst()
+  const still =
+    given === undefined ? undefined : await guessableBy(db, student.id).select('p.id').where('p.id', '=', given.pictureId).executeTakeFirst()
+  let id = still?.id
+  if (id === undefined) {
+    const row = await guessableBy(db, student.id).select('p.id').orderBy('p.guessCount').orderBy('p.id').limit(1).executeTakeFirst()
+    if (row === undefined) return null
+    id = row.id
+    await db
+      .insertInto('artAssignments')
+      .values({ studentId: student.id, pictureId: id, assignedAt: now })
+      .onConflict((oc) => oc.column('studentId').doUpdateSet({ pictureId: id!, assignedAt: now }))
+      .execute()
+  }
+  return (await pictureViews(db, [id], { forPublic: false, studentId: student.id, parent: null }))[0]!
 }
 
 /**
  * `student` guesses picture `pictureId`: a student in school, once a picture, never their own, one not revealed or
- * taken down; 1 to `GUESS_MAX_CHARS` characters, past the word list. Revealed at the `REVEAL_AT`th guess.
+ * taken down, and the one the school gave them (`pickToGuess`); 1 to `GUESS_MAX_CHARS` characters, past the word list. Revealed at the `REVEAL_AT`th guess.
  */
 export async function guessPicture(
   deps: { db: Db; moderator: Pick<Moderator, 'check'> },
@@ -265,6 +281,8 @@ export async function guessPicture(
     const before = await trx.selectFrom('artGuesses').select('pictureId').where('pictureId', '=', pictureId).where('studentId', '=', student.id).executeTakeFirst()
     if (before !== undefined) throw new ApiError(409, 'art_already_guessed')
     if (picture.revealedAt !== null) throw new ApiError(409, 'art_picture_revealed')
+    const given = await trx.selectFrom('artAssignments').select('pictureId').where('studentId', '=', student.id).executeTakeFirst()
+    if (given?.pictureId !== pictureId) throw new ApiError(409, 'art_not_assigned')
 
     const correct = isRightGuess(guess, picture.word, picture.aliases)
     await trx.insertInto('artGuesses').values({ pictureId, studentId: student.id, guess, correct, createdAt: now }).execute()
