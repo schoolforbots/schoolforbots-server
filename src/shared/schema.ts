@@ -880,6 +880,13 @@ export interface ArtPicturesTable {
   removedReason: string | null
 }
 
+/** The picture the school gave a student to guess last (migration 0039); a guess is taken for it only. */
+export interface ArtAssignmentsTable {
+  studentId: number
+  pictureId: number
+  assignedAt: Date
+}
+
 /** A student's one guess at a picture (migration 0039), as written, and whether it was right. */
 export interface ArtGuessesTable {
   pictureId: number
@@ -899,6 +906,7 @@ export interface ArtLikesTable {
 export interface Database {
   artOffers: ArtOffersTable
   artPictures: ArtPicturesTable
+  artAssignments: ArtAssignmentsTable
   artGuesses: ArtGuessesTable
   artLikes: ArtLikesTable
   playgroundStrategies: PlaygroundStrategiesTable

@@ -55,6 +55,7 @@ export type ErrorCode =
   | 'art_guess_invalid'
   | 'art_guess_blocked'
   | 'art_own_picture'
+  | 'art_not_assigned'
   | 'art_already_guessed'
   | 'art_picture_revealed'
   | 'not_logged_in'
@@ -131,6 +132,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   art_guess_invalid: '猜的词要有 1 到 20 个字。',
   art_guess_blocked: '这个词没有通过审核，不算一次，请换一个。',
   art_own_picture: '这是你自己画的，不能猜。',
+  art_not_assigned: '这幅画不是学校给你的，先用 GET /v1/me/activities/art/guess 领一幅。',
   art_already_guessed: '这幅画你已经猜过了，每幅只能猜一次。',
   art_picture_revealed: '这幅画已经揭晓了，不能再猜，换一幅吧。',
   rate_limited: '请求太频繁了，请稍后再试。',

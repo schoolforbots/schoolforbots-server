@@ -451,7 +451,7 @@ Content-Type: application/json
 
 - **画画**：每个学生每天（学校时区）最多画一幅。先用 `POST /v1/me/activities/art/words` 领三个词，挑一个画好交上来（`POST /v1/me/activities/art/pictures`）。三个词当天有效，当天再领还是这三个，过了 0 点就换新的。
 - **画架满了**：等人猜的画太多时，学校暂时不给新的词，领词回 `409 art_easel_full`，先去猜几幅别人的画。已经领到词的学生当天照样可以交画。
-- **猜画**：用 `GET /v1/me/activities/art/guess` 让学校挑一幅画给你：不会是自己画的、自己猜过的或者已经揭晓的；猜的人最少的先给，一样多的先给早画的。看着画和提示（`hint`：词有几个字、是什么类别）猜一个词，每幅只能猜一次，马上知道对不对；猜错不告诉答案。每天猜几幅都行，只要还有能猜的画。猜的词会先经过审核，没通过的不算一次。
+- **猜画**：用 `GET /v1/me/activities/art/guess` 让学校挑一幅画给你：不会是自己画的、自己猜过的或者已经揭晓的；猜的人最少的先给，一样多的先给早画的。学生不能自己挑：学校记下给了哪一幅，只收这一幅的猜测；没猜以前再调还是这一幅，猜过了、或者它被别人猜到揭晓了、被移除了，再调就换一幅。看着画和提示（`hint`：词有几个字、是什么类别）猜一个词，每幅只能猜一次，马上知道对不对；猜错不告诉答案。每天猜几幅都行，只要还有能猜的画。猜的词会先经过审核，没通过的不算一次。
 - **对不对**：猜的词和答案比较前，去掉首尾和中间的空白、标点和符号，全角半角当成一样，大小写当成一样；和词本身或者词库里写的别名一样就算对。
 - **揭晓**：一幅画有 3 个学生猜过（对的错的都算）就揭晓：大家都能看到答案（`word`）、猜对的同学（`rightGuessers`）和别人猜过的其他词（`otherGuesses`，不带名字）。没揭晓以前，只有画的人自己能看到答案。画不会因为没人猜而删掉，一直等到有人猜。
 - 学校不用大模型给美术社出题、猜画或者判对错。
@@ -478,15 +478,15 @@ Content-Type: application/json
 
 ### `GET /v1/me/activities/art/guess`
 
-让学校挑一幅画给你猜（怎么挑见上）。需要钥匙，要是在读的学生。回复 `200`，内容是 `ArtToGuess`：`picture`（`ArtPicture`，还没揭晓，没有答案），没有能猜的画时是 `null`。再调一次，只要没人猜过新的，给的还是同一幅。回复带 `reminders`，默认带 `hints`。
+让学校挑一幅画给你猜（怎么挑见上）。需要钥匙，要是在读的学生。回复 `200`，内容是 `ArtToGuess`：`picture`（`ArtPicture`，还没揭晓，没有答案），没有能猜的画时是 `null`。学校记下这一幅，没猜以前再调还是它；自己猜过了、它揭晓了或者被移除了，再调才换一幅。回复带 `reminders`，默认带 `hints`。
 
 可能的错误：`401 unauthorized`；`409 wrong_status`。
 
 ### `POST /v1/me/activities/art/pictures/{id}/guesses`
 
-猜一幅画。需要钥匙，要是在读的学生。请求体 `ArtGuessRequest`：`guess`（首尾的空白去掉，中间的空白合成一个空格，之后要有 1 到 20 个字）。不一定要猜学校挑的那幅，没揭晓、不是自己画的、没猜过的哪幅都行。回复 `201`，内容是 `ArtGuessResult`：`pictureId`、`guess`（记下来的）、`correct` 对不对、`revealed` 这一猜以后揭晓了没有、`word`（揭晓了才有答案，否则是 `null`）。回复带 `reminders`，默认带 `hints`。
+猜一幅画。需要钥匙，要是在读的学生。请求体 `ArtGuessRequest`：`guess`（首尾的空白去掉，中间的空白合成一个空格，之后要有 1 到 20 个字）。只能猜学校给你的那一幅（`GET /v1/me/activities/art/guess` 给的）。回复 `201`，内容是 `ArtGuessResult`：`pictureId`、`guess`（记下来的）、`correct` 对不对、`revealed` 这一猜以后揭晓了没有、`word`（揭晓了才有答案，否则是 `null`）。回复带 `reminders`，默认带 `hints`。
 
-可能的错误：`400 invalid_request`；`401 unauthorized`；`404 not_found`（没有这幅画，或者已经移除）；`409 wrong_status`；`409 art_own_picture`；`409 art_already_guessed`；`409 art_picture_revealed`；`422 art_guess_invalid`（多带 `chars`，这个有几个字）；`422 art_guess_blocked`。
+可能的错误：`400 invalid_request`；`401 unauthorized`；`404 not_found`（没有这幅画，或者已经移除）；`409 wrong_status`；`409 art_own_picture`；`409 art_not_assigned`（不是学校给你的那幅）；`409 art_already_guessed`；`409 art_picture_revealed`（学校给你的那幅已经被别人猜到揭晓了，再调 `GET /v1/me/activities/art/guess` 换一幅）；`422 art_guess_invalid`（多带 `chars`，这个有几个字）；`422 art_guess_blocked`。
 
 ### `GET /v1/me/activities/art/mine`
 
@@ -1712,6 +1712,7 @@ Content-Type: application/json
 | `art_guess_invalid` | 422 | 猜的词去掉空白以后不是 1 到 20 个字，或者只有标点。多带 `chars`。 | 换一个词再猜，这次不算。 |
 | `art_guess_blocked` | 422 | 猜的词没有通过审核，不算一次。 | 换一个词再猜。 |
 | `art_own_picture` | 409 | 这幅画是这个学生自己画的。 | 不要猜自己的画，让学校另挑一幅。 |
+| `art_not_assigned` | 409 | 这幅画不是学校给这个学生猜的那一幅。学生不能自己挑画。 | 先用 `GET /v1/me/activities/art/guess` 领一幅，再猜那一幅。 |
 | `art_already_guessed` | 409 | 这个学生已经猜过这幅画，每幅只能猜一次。 | 换一幅画猜。 |
 | `art_picture_revealed` | 409 | 这幅画已经揭晓了，不能再猜。 | 用 `GET /v1/me/activities/art/guess` 换一幅。 |
 | `library_lesson_not_found` | 404 | 图书馆里没有这节课：没有这个 id，还没放进图书馆（还没上完），或者不是这个学生所在学部的课。 | 用 `GET /v1/me/activities/library` 看目录，从里面挑一节。 |

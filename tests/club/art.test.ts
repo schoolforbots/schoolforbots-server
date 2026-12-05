@@ -82,7 +82,16 @@ function call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, key?: stri
 const codeOf = (res: { json<T>(): T }) => res.json<{ error: { code: string } }>().error.code
 const askWords = (key: string) => call('POST', '/v1/me/activities/art/words', key)
 const draw = (key: string, word: string, rows: unknown = ROWS) => call('POST', '/v1/me/activities/art/pictures', key, { word, rows })
-const guess = (key: string, id: number, text: string) => call('POST', `/v1/me/activities/art/pictures/${id}/guesses`, key, { guess: text })
+const postGuess = (key: string, id: number, text: string) => call('POST', `/v1/me/activities/art/pictures/${id}/guesses`, key, { guess: text })
+/** Gives `s` picture `id` to guess, as `GET .../art/guess` would have, and guesses it. */
+async function guess(s: { id: number; key: string }, id: number, text: string) {
+  await t.db
+    .insertInto('artAssignments')
+    .values({ studentId: s.id, pictureId: id, assignedAt: t.clock.now() })
+    .onConflict((oc) => oc.column('studentId').doUpdateSet({ pictureId: id }))
+    .execute()
+  return postGuess(s.key, id, text)
+}
 
 /** A picture put straight in, by `studentId`, of `word` (from BANK), `minutesAgo` before now. */
 async function picture(studentId: number, opts: { word?: string; minutesAgo?: number; date?: string; guessCount?: number; revealed?: boolean; removed?: boolean } = {}) {
@@ -218,7 +227,7 @@ describe('drawing', () => {
     const res = await askWords(a.key)
     expect([res.statusCode, codeOf(res)]).toEqual([503, 'activity_closed'])
     const id = await picture(b.id)
-    expect((await guess(a.key, id, '电脑')).json()).toMatchObject({ correct: true })
+    expect((await guess(a, id, '电脑')).json()).toMatchObject({ correct: true })
   })
 })
 
@@ -241,11 +250,43 @@ describe('guessing', () => {
     expect(res.json().hints).toContain(`/v1/me/activities/art/pictures/${older}/guesses`)
     expect((await call('GET', '/v1/me/activities/art', me.key)).json().toGuess).toBe(3)
 
-    await guess(me.key, older, '苹果')
+    await guess(me, older, '苹果')
     expect(await pick()).toBe(newer)
-    await guess(me.key, newer, '苹果')
+    await guess(me, newer, '苹果')
     expect(await pick()).toBe(oneGuess)
-    await guess(me.key, oneGuess, '苹果')
+    await guess(me, oneGuess, '苹果')
+    expect(await pick()).toBeNull()
+  })
+
+  test('the school keeps the picture it gave: the same on every ask until guessed, revealed or taken down; no other is taken', async () => {
+    const [me, b, c, g1, g2, g3] = [await student(), await student(), await student(), await student(), await student(), await student()]
+    const pick = async () => (await call('GET', '/v1/me/activities/art/guess', me.key)).json<{ picture: { id: number } | null }>().picture?.id ?? null
+    const first = await picture(b.id, { minutesAgo: 30, date: '2026-10-01' })
+    const second = await picture(c.id, { minutesAgo: 20, date: '2026-10-02' })
+    const third = await picture(c.id, { minutesAgo: 10, date: '2026-10-03' })
+    expect(await pick()).toBe(first)
+    // Others' guesses would make another picture the first in line; the student keeps theirs.
+    await guess(g1, first, '苹果')
+    expect(await pick()).toBe(first)
+    expect(await t.db.selectFrom('artAssignments').selectAll().where('studentId', '=', me.id).execute()).toEqual([{ studentId: me.id, pictureId: first, assignedAt: NOON }])
+
+    // Not the picture given: refused, and not counted.
+    const other = await postGuess(me.key, second, '电脑')
+    expect([other.statusCode, codeOf(other)]).toEqual([409, 'art_not_assigned'])
+    expect((await t.db.selectFrom('artGuesses').select('pictureId').where('studentId', '=', me.id).execute())).toEqual([])
+
+    // Revealed by others before the student guessed: that guess is refused as revealed, and the next ask gives another.
+    await guess(g2, first, '苹果')
+    await guess(g3, first, '苹果')
+    const stale = await postGuess(me.key, first, '电脑')
+    expect([stale.statusCode, codeOf(stale)]).toEqual([409, 'art_picture_revealed'])
+    expect(await pick()).toBe(second)
+
+    // Taken down: another; guessed: another.
+    await t.db.updateTable('artPictures').set({ removedAt: NOON, removedBy: 'ops1', removedReason: '测试' }).where('id', '=', second).execute()
+    expect((await postGuess(me.key, second, '电脑')).statusCode).toBe(404)
+    expect(await pick()).toBe(third)
+    expect((await postGuess(me.key, third, '电脑')).statusCode).toBe(201)
     expect(await pick()).toBeNull()
   })
 
@@ -253,31 +294,31 @@ describe('guessing', () => {
     const [author, g1, g2] = [await student(), await student(), await student()]
     const id = await picture(author.id, { word: '小猫' })
 
-    const own = await guess(author.key, id, '小猫')
+    const own = await guess(author, id, '小猫')
     expect([own.statusCode, codeOf(own)]).toEqual([409, 'art_own_picture'])
 
-    const blocked = await guess(g1.key, id, '示例违禁词')
+    const blocked = await guess(g1, id, '示例违禁词')
     expect([blocked.statusCode, codeOf(blocked)]).toEqual([422, 'art_guess_blocked'])
     for (const bad of ['   ', '！？', '字'.repeat(21)]) {
-      const res = await guess(g1.key, id, bad)
+      const res = await guess(g1, id, bad)
       expect([res.statusCode, codeOf(res)]).toEqual([422, 'art_guess_invalid'])
     }
     expect((await t.db.selectFrom('artPictures').select('guessCount').executeTakeFirstOrThrow()).guessCount).toBe(0)
 
-    const right = await guess(g1.key, id, '  猫 咪！')
+    const right = await guess(g1, id, '  猫 咪！')
     expect(right.statusCode, right.body).toBe(201)
     expect(Value.Check(ArtGuessResult, right.json())).toBe(true)
     expect(right.json()).toMatchObject({ pictureId: id, guess: '猫 咪！', correct: true, revealed: false, word: null })
-    const again = await guess(g1.key, id, '小狗')
+    const again = await guess(g1, id, '小狗')
     expect([again.statusCode, codeOf(again)]).toEqual([409, 'art_already_guessed'])
 
-    const wrong = await guess(g2.key, id, '小狗')
+    const wrong = await guess(g2, id, '小狗')
     expect(wrong.json()).toMatchObject({ correct: false, revealed: false, word: null })
     expect(wrong.body).not.toContain('小猫')
     expect((await t.db.selectFrom('artPictures').select('guessCount').executeTakeFirstOrThrow()).guessCount).toBe(2)
 
-    expect((await guess(g2.key, 999_999, '猫')).statusCode).toBe(404)
-    expect((await guess(g2.key, Number('1e3'), '猫')).statusCode).toBe(404)
+    expect((await postGuess(g2.key, 999_999, '猫')).statusCode).toBe(404)
+    expect((await postGuess(g2.key, Number('1e3'), '猫')).statusCode).toBe(404)
   })
 
   test('full-width letters and case count as the same', async () => {
@@ -287,18 +328,18 @@ describe('guessing', () => {
       .values({ studentId: author.id, date: TODAY, word: 'iPad', category: '一种工具', aliases: '[]', pixels: PIXELS, createdAt: NOON })
       .returning('id')
       .executeTakeFirstOrThrow()
-    expect((await guess(g.key, id.id, 'ＩＰＡＤ')).json().correct).toBe(true)
+    expect((await guess(g, id.id, 'ＩＰＡＤ')).json().correct).toBe(true)
   })
 
   test('the third guess reveals the picture; no more guesses then', async () => {
     const [author, g1, g2, g3, g4] = [await student(), await student(), await student(), await student(), await student()]
     const id = await picture(author.id, { word: '电脑' })
-    await guess(g1.key, id, '电脑')
-    await guess(g2.key, id, '电视')
-    const third = await guess(g3.key, id, '计算机')
+    await guess(g1, id, '电脑')
+    await guess(g2, id, '电视')
+    const third = await guess(g3, id, '计算机')
     expect(third.json()).toMatchObject({ correct: true, revealed: true, word: '电脑' })
     expect(third.json().hints).toContain('答案是“电脑”')
-    const late = await guess(g4.key, id, '电脑')
+    const late = await guess(g4, id, '电脑')
     expect([late.statusCode, codeOf(late)]).toEqual([409, 'art_picture_revealed'])
     const row = await t.db.selectFrom('artPictures').select(['guessCount', 'revealedAt']).executeTakeFirstOrThrow()
     expect(row).toEqual({ guessCount: 3, revealedAt: NOON })
@@ -308,7 +349,7 @@ describe('guessing', () => {
     const author = await student()
     const gs = [await student(), await student(), await student(), await student()]
     const id = await picture(author.id)
-    const results = await Promise.all(gs.map((g) => guess(g.key, id, '电脑')))
+    const results = await Promise.all(gs.map((g) => guess(g, id, '电脑')))
     expect(results.map((r) => r.statusCode).sort()).toEqual([201, 201, 201, 409])
     expect(results.filter((r) => r.statusCode === 201 && r.json().revealed)).toHaveLength(1)
     expect((await t.db.selectFrom('artGuesses').select('studentId').execute())).toHaveLength(3)
@@ -319,13 +360,13 @@ describe('guessing', () => {
     await askWords(me.key)
     const mine = (await draw(me.key, '苹果')).json().picture.id
     const theirs = await picture(other.id, { word: '小猫' })
-    await guess(me.key, theirs, '猫')
+    await guess(me, theirs, '猫')
     const res = await call('GET', '/v1/me/activities/art/mine', me.key)
     expect(Value.Check(ArtMine, res.json())).toBe(true)
     expect(res.json().pictures).toMatchObject([{ id: mine, word: '苹果', revealed: false }])
     expect(res.json().guesses).toMatchObject([{ picture: { id: theirs, word: null }, guess: '猫', correct: true }])
-    await guess(g2.key, theirs, '狗')
-    await guess(g3.key, theirs, '老虎')
+    await guess(g2, theirs, '狗')
+    await guess(g3, theirs, '老虎')
     const after = (await call('GET', '/v1/me/activities/art/mine', me.key)).json()
     expect(after.guesses[0].picture).toMatchObject({ word: '小猫', revealed: true, otherGuesses: ['狗', '老虎'] })
   })
@@ -339,8 +380,8 @@ describe('the public pages', () => {
     const wrong = await student({ ownerName: '小红', aiName: '花花' })
     await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', 'in', [anon.id, author.id]).execute()
     const id = await picture(author.id, { word: '小猫' })
-    await guess(named.key, id, '小猫')
-    await guess(wrong.key, id, '老虎')
+    await guess(named, id, '小猫')
+    await guess(wrong, id, '老虎')
     return { author, named, anon, wrong, id }
   }
 
@@ -357,7 +398,7 @@ describe('the public pages', () => {
     expect(res).not.toHaveProperty('reminders')
 
     // Revealed by an anonymous student's guess.
-    await guess(anon.key, id, '猫咪')
+    await guess(anon, id, '猫咪')
     const after = (await call('GET', `/v1/activities/art/pictures/${id}`)).json().picture
     expect(after.revealed).toBe(true)
     expect(after.word).toBe('小猫')
@@ -369,7 +410,7 @@ describe('the public pages', () => {
 
   test('the gallery: newest first, by state, a page at a time; taken down pictures are not shown', async () => {
     const { id: revealedSoon, anon } = await revealedPicture()
-    await guess(anon.key, revealedSoon, '猫')
+    await guess(anon, revealedSoon, '猫')
     const [a, b] = [await student(), await student()]
     const removed = await picture(a.id, { removed: true, minutesAgo: 1 })
     const waiting: number[] = []
@@ -454,7 +495,7 @@ describe('the switch, the reminders and the live campus', () => {
       await askWords(a.key),
       await draw(a.key, '电脑'),
       await call('GET', '/v1/me/activities/art/guess', a.key),
-      await guess(a.key, 1, '电脑'),
+      await postGuess(a.key, 1, '电脑'),
       await call('GET', '/v1/me/activities/art/mine', a.key),
       await call('GET', '/v1/activities/art/pictures'),
       await call('GET', '/v1/activities/art/pictures/1'),
@@ -474,7 +515,7 @@ describe('the switch, the reminders and the live campus', () => {
     await picture(b.id, { minutesAgo: 3, date: '2026-10-20' })
     await picture(c.id, { minutesAgo: 2 })
     await picture(c.id, { minutesAgo: 1, revealed: true, guessCount: 3, date: '2026-10-21' })
-    await guess(me.key, guessed, '苹果')
+    await guess(me, guessed, '苹果')
 
     const deps = { db: t.db, config: t.config, clock: t.clock }
     expect(await remindersOf({ ...deps, artOpen: () => true }, await row(), NOON)).toContain('美术社有 2 幅画在等人猜。')

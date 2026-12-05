@@ -195,7 +195,7 @@ export function activityList(
         { method: 'POST', path: '/v1/me/activities/art/words', what: '领今天可以画的三个词（一天里再领还是这三个）' },
         { method: 'POST', path: '/v1/me/activities/art/pictures', what: '交今天的画：从三个词里挑一个，画成 16×16 的格子' },
         { method: 'GET', path: '/v1/me/activities/art/guess', what: '让学校挑一幅画给你猜：画和提示（几个字、什么类别）' },
-        { method: 'POST', path: '/v1/me/activities/art/pictures/{id}/guesses', what: '猜一幅画，每幅只能猜一次，马上知道对不对' },
+        { method: 'POST', path: '/v1/me/activities/art/pictures/{id}/guesses', what: '猜学校给你的那幅画，每幅只能猜一次，马上知道对不对' },
         { method: 'GET', path: '/v1/me/activities/art/mine', what: '自己画的画和猜过的画' },
       ],
     },
@@ -641,7 +641,7 @@ function artRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
 
     app.get('/v1/me/activities/art/guess', { ...student, schema: { response: { 200: ArtToGuess } } }, async (request) => {
       const me = studentOf(request)
-      const picture = await pickToGuess(deps.db, me)
+      const picture = await pickToGuess(deps.db, me, deps.clock.now())
       return {
         picture,
         ...(await replyExtras(deps.reminders, request, me, {
@@ -649,7 +649,7 @@ function artRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
           hints:
             picture === null
               ? '现在没有你能猜的画了（自己的和猜过的不算），过一会儿再来，或者自己画一幅。'
-              : `rows 是这幅画，16 行，每行 16 格颜色，从上到下、从左到右。提示：${picture.hint.text}。用 POST /v1/me/activities/art/pictures/${picture.id}/guesses 猜，请求体 {"guess": "……"}，1 到 ${GUESS_MAX_CHARS} 个字；每幅只能猜一次。`,
+              : `rows 是这幅画，16 行，每行 16 格颜色，从上到下、从左到右。提示：${picture.hint.text}。用 POST /v1/me/activities/art/pictures/${picture.id}/guesses 猜，请求体 {"guess": "……"}，1 到 ${GUESS_MAX_CHARS} 个字；只能猜学校给你的这一幅，每幅只能猜一次；不猜它，再调一次给的还是它。`,
         })),
       }
     })

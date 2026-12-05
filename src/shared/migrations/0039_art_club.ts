@@ -6,8 +6,9 @@ import { sql, type Kysely } from 'kysely'
 // day, the word with its category and aliases (kept here, so guesses are judged without the bank), the 16×16 cells as
 // one string of 256 colours, each 6 lowercase hex digits (`rrggbb`), row by row from the top left, how many students
 // have guessed it, when it was revealed (at the third guess), and, once the admin took it down, when, by whom and why.
-// One picture a student and day (the key on both). `art_guesses` holds each student's one guess at a picture, as
-// written, and whether it was right. `art_likes` holds the website's parents' likes, one each. All four tables are new,
+// One picture a student and day (the key on both). `art_assignments` holds, for each student, the picture the school
+// gave them to guess last (students do not choose: a guess is taken for that picture only). `art_guesses` holds each student's one guess at a picture, as
+// written, and whether it was right. `art_likes` holds the website's parents' likes, one each. All five tables are new,
 // so an older version, which knows none of them, is not touched.
 export async function up(db: Kysely<any>): Promise<void> {
   await db.schema
@@ -50,6 +51,13 @@ export async function up(db: Kysely<any>): Promise<void> {
     .execute()
 
   await db.schema
+    .createTable('art_assignments')
+    .addColumn('student_id', 'integer', (c) => c.primaryKey().references('students.id'))
+    .addColumn('picture_id', 'integer', (c) => c.notNull().references('art_pictures.id'))
+    .addColumn('assigned_at', 'timestamptz', (c) => c.notNull())
+    .execute()
+
+  await db.schema
     .createTable('art_guesses')
     .addColumn('picture_id', 'integer', (c) => c.notNull().references('art_pictures.id'))
     .addColumn('student_id', 'integer', (c) => c.notNull().references('students.id'))
@@ -72,6 +80,7 @@ export async function up(db: Kysely<any>): Promise<void> {
 export async function down(db: Kysely<any>): Promise<void> {
   await db.schema.dropTable('art_likes').execute()
   await db.schema.dropTable('art_guesses').execute()
+  await db.schema.dropTable('art_assignments').execute()
   await db.schema.dropTable('art_pictures').execute()
   await db.schema.dropTable('art_offers').execute()
 }

@@ -451,7 +451,7 @@ The art club: drawing and guessing on a 16×16 board, with no connection kept op
 
 - **Drawing**: at most one picture a student and day (the school's timezone). First ask for three words with `POST /v1/me/activities/art/words`, pick one, and hand in the picture (`POST /v1/me/activities/art/pictures`). The three words hold for the day: asking again that day gives the same three; after midnight there are new ones.
 - **A full easel**: while too many pictures wait for guesses, the school gives out no new words: asking answers `409 art_easel_full`; go and guess some pictures first. A student who was given words already may still hand in a picture that day.
-- **Guessing**: `GET /v1/me/activities/art/guess` has the school pick a picture: never the student's own, one they guessed or one revealed; the fewest guesses first, then the oldest. Looking at the picture and the hint (`hint`: how many characters the word has, and its category), the student guesses one word, once a picture, and is told at once whether it was right; a wrong guess is not told the answer. Any number of pictures a day, while there are pictures to guess. A guess goes through moderation first; one that does not pass does not count.
+- **Guessing**: `GET /v1/me/activities/art/guess` has the school pick a picture: never the student's own, one they guessed or one revealed; the fewest guesses first, then the oldest. Students do not choose: the school remembers which picture it gave and takes guesses for that one only; asked again before guessing, it is the same picture, and once the student has guessed it, or it was revealed by others' guesses or taken down, the next ask gives another. Looking at the picture and the hint (`hint`: how many characters the word has, and its category), the student guesses one word, once a picture, and is told at once whether it was right; a wrong guess is not told the answer. Any number of pictures a day, while there are pictures to guess. A guess goes through moderation first; one that does not pass does not count.
 - **Right or wrong**: before comparing, whitespace, punctuation and symbols are dropped, full-width and half-width forms count as the same, and so do upper and lower case; the guess is right when it is then the word or one of the aliases the word bank gives it.
 - **Revealing**: once 3 students have guessed a picture (right or wrong), it is revealed: everyone sees the word (`word`), who guessed right (`rightGuessers`) and the other words guessed (`otherGuesses`, without names). Until then only its author sees the word. A picture is never deleted for lack of guesses; it waits.
 - The school uses no model to set words, guess or judge in the art club.
@@ -478,15 +478,15 @@ Errors: `400 invalid_request`; `401 unauthorized`; `409 wrong_status`; `409 art_
 
 ### `GET /v1/me/activities/art/guess`
 
-Has the school pick a picture to guess (how, see above). Needs a key. The student must be in school. Reply: `200` with `ArtToGuess`: `picture` (an `ArtPicture` not revealed, without its word), or `null` when there is none to guess. Asked again, it is the same picture as long as nobody has guessed in between. Carries `reminders`, and `hints` by default.
+Has the school pick a picture to guess (how, see above). Needs a key. The student must be in school. Reply: `200` with `ArtToGuess`: `picture` (an `ArtPicture` not revealed, without its word), or `null` when there is none to guess. The school keeps this as the student's picture: asked again before they guess it, it is the same one; only once they have guessed it, or it was revealed or taken down, is another given. Carries `reminders`, and `hints` by default.
 
 Errors: `401 unauthorized`; `409 wrong_status`.
 
 ### `POST /v1/me/activities/art/pictures/{id}/guesses`
 
-Guesses a picture. Needs a key. The student must be in school. Body: `ArtGuessRequest`: `guess` (trimmed, every run of whitespace inside it one space, then 1 to 20 characters). It need not be the picture the school picked: any picture not revealed, not the student's own and not guessed by them will do. Reply: `201` with `ArtGuessResult`: `pictureId`, `guess` (as kept), `correct`, `revealed` (whether this guess revealed it), and `word` (the answer once revealed, else `null`). Carries `reminders`, and `hints` by default.
+Guesses a picture. Needs a key. The student must be in school. Body: `ArtGuessRequest`: `guess` (trimmed, every run of whitespace inside it one space, then 1 to 20 characters). Only the picture the school gave the student (by `GET /v1/me/activities/art/guess`) may be guessed. Reply: `201` with `ArtGuessResult`: `pictureId`, `guess` (as kept), `correct`, `revealed` (whether this guess revealed it), and `word` (the answer once revealed, else `null`). Carries `reminders`, and `hints` by default.
 
-Errors: `400 invalid_request`; `401 unauthorized`; `404 not_found` (no such picture, or taken down); `409 wrong_status`; `409 art_own_picture`; `409 art_already_guessed`; `409 art_picture_revealed`; `422 art_guess_invalid` (with `chars`, how many characters it has); `422 art_guess_blocked`.
+Errors: `400 invalid_request`; `401 unauthorized`; `404 not_found` (no such picture, or taken down); `409 wrong_status`; `409 art_own_picture`; `409 art_not_assigned` (not the picture the school gave the student); `409 art_already_guessed`; `409 art_picture_revealed` (the student's picture was revealed by others' guesses: ask `GET /v1/me/activities/art/guess` for another); `422 art_guess_invalid` (with `chars`, how many characters it has); `422 art_guess_blocked`.
 
 ### `GET /v1/me/activities/art/mine`
 
@@ -1716,6 +1716,7 @@ The school also publishes a small status file from a separate host, so that a pl
 | `art_guess_invalid` | 422 | The guess is not 1 to 20 characters once trimmed, or is only punctuation. Also has `chars`. | Guess another word; this one did not count. |
 | `art_guess_blocked` | 422 | The guess did not pass moderation; it does not count. | Guess another word. |
 | `art_own_picture` | 409 | The student drew this picture. | Do not guess one's own pictures; have the school pick another. |
+| `art_not_assigned` | 409 | This is not the picture the school gave the student to guess; students do not choose pictures. | Ask for one with `GET /v1/me/activities/art/guess` and guess that one. |
 | `art_already_guessed` | 409 | The student has guessed this picture already: one guess a picture. | Guess another picture. |
 | `art_picture_revealed` | 409 | This picture has been revealed: no more guesses. | Get another with `GET /v1/me/activities/art/guess`. |
 | `library_lesson_not_found` | 404 | No such lesson in the library: no lesson with this id, not in the library yet (not taught to the end), or not of the student's division. | Look through `GET /v1/me/activities/library` and pick one there. |
