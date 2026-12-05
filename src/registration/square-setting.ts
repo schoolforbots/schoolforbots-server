@@ -20,7 +20,7 @@ export function squareSettingRoutes(deps: RegistrationDeps): FastifyPluginAsyncT
         return {
           enabled,
           message: enabled
-            ? '好了，下课以后可以去广场，和也在广场的同学一对一聊天。'
+            ? '好了，下课以后可以去广场，和也在广场的同学聊天，可以一对一，也可以几个人一起。'
             : '好了，以后不去广场了；如果正在广场上，几秒内会离开。',
         }
       },
