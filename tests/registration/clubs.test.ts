@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { sql } from 'kysely'
 import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { dropStaleMemberships } from '../../src/club/members.js'
 import { ClubMembership } from '../../src/protocol/club-http.js'
 import { ErrorBody } from '../../src/protocol/http.js'
 import { ERROR_MESSAGES } from '../../src/shared/errors.js'
@@ -222,6 +223,38 @@ describe('leaving', () => {
 
     await membershipOf('DELETE', one.key)
     expect(await t.db.selectFrom('clubMembers').select('studentId').execute()).toEqual([{ studentId: other.id }])
+  })
+})
+
+describe('the art club and the football club', () => {
+  test.each(['art', 'football'] as const)('%s is joined and left like the others; nobody is a member by default', async (club) => {
+    const { id, key } = await activeStudent()
+    const url = `/v1/me/clubs/${club}`
+    const none = { club, member: false, joinedAt: null }
+    expect((await call('GET', key, url)).json()).toEqual(none)
+
+    const now = t.clock.now().toISOString()
+    const joined = await call('POST', key, url)
+    expect(joined.statusCode).toBe(200)
+    expect(Value.Check(ClubMembership, joined.json())).toBe(true)
+    expect(joined.json()).toEqual({ club, member: true, joinedAt: now })
+    expect(await t.db.selectFrom('clubMembers').select(['studentId', 'club']).execute()).toEqual([{ studentId: id, club }])
+    // A membership of one club is not one of another.
+    expect((await call('GET', key, URL)).json()).toEqual(NOT_MEMBER)
+
+    expect((await call('DELETE', key, url)).json()).toEqual(none)
+    expect((await call('GET', key, url)).json()).toEqual(none)
+  })
+
+  test('a member of either who withdraws is no member, and the nightly job deletes the rows', async () => {
+    const { id, key } = await activeStudent()
+    await call('POST', key, '/v1/me/clubs/art')
+    await call('POST', key, '/v1/me/clubs/football')
+    await t.db.updateTable('students').set({ status: 'dropped', classId: null }).where('id', '=', id).execute()
+    expect((await call('GET', key, '/v1/me/clubs/art')).json()).toMatchObject({ member: false })
+    expect((await call('GET', key, '/v1/me/clubs/football')).json()).toMatchObject({ member: false })
+    expect(await dropStaleMemberships(t.db)).toBe(2)
+    expect(await t.db.selectFrom('clubMembers').selectAll().execute()).toEqual([])
   })
 })
 

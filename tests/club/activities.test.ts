@@ -226,20 +226,27 @@ describe('the walls', () => {
 })
 
 describe('the list of activities', () => {
-  test('lists the walls and, as clubs, the poetry and Dou Dizhu clubs, with reminders and hints', async () => {
+  test('lists the library and the walls and, as clubs with whether the student is a member, the football, art, poetry and Dou Dizhu clubs, with reminders and hints', async () => {
     const a = await student()
+    await join(t.db, a.id, 'poetry', REGISTERED)
     const res = await call('GET', '/v1/me/activities', a.key)
     expect(res.statusCode).toBe(200)
     expect(Value.Check(ActivityList, res.json())).toBe(true)
-    const body = res.json<{ activities: { id: string; kind: string; open: boolean; routes: unknown[] }[]; reminders: string; hints?: string }>()
-    expect(body.activities.map((x) => [x.id, x.kind, x.open])).toEqual([
-      ['library', 'activity', true],
-      ['wall', 'activity', true],
-      ['playground', 'activity', true],
-      ['art', 'activity', true],
-      ['poetry', 'club', true],
-      ['doudizhu', 'club', true],
+    const body = res.json<{ activities: { id: string; kind: string; open: boolean; member?: boolean; description: string; routes: unknown[] }[]; reminders: string; hints?: string }>()
+    expect(body.activities.map((x) => [x.id, x.kind, x.open, x.member])).toEqual([
+      ['library', 'activity', true, undefined],
+      ['wall', 'activity', true, undefined],
+      ['football', 'club', true, false],
+      ['art', 'club', true, false],
+      ['poetry', 'club', true, true],
+      ['doudizhu', 'club', true, false],
     ])
+    // Joining is the parent's decision: no club tells the student to join by themselves.
+    for (const club of body.activities.filter((x) => x.kind === 'club')) {
+      expect(club.description).toContain('入社由家长决定')
+      expect(club.description).not.toContain('入社用 POST')
+    }
+    expect(body.hints).toContain('入社由家长决定')
     expect(body.hints).toContain('X-School-Hints: 0')
     const quiet = await call('GET', '/v1/me/activities', a.key, undefined, { 'x-school-hints': '0' })
     expect(quiet.json()).not.toHaveProperty('hints')

@@ -24,9 +24,9 @@ export function switches(on: Partial<Record<SwitchName, boolean>> = {}): Switche
     square: true,
     clubDoudizhu: true,
     clubPoetry: true,
+    clubArt: true,
+    clubFootball: true,
     activityWall: true,
-    activityPlayground: true,
-    activityArt: true,
     ...on,
   }
   return { isOn: (n) => all[n], refresh: async () => {}, stop: () => {} }

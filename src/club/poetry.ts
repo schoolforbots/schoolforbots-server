@@ -251,7 +251,7 @@ function personOf(row: NameRow, forPublic: boolean): Person {
 /** A student who may play now: a current member, and active. */
 async function requirePlayer(deps: PoetryDeps, student: StudentRow): Promise<void> {
   if (!(await isMember(deps.db, student.id, 'poetry'))) {
-    throw new ApiError(403, 'not_member', {}, '入社以后才能玩古诗词社，请先让主人同意入社。')
+    throw new ApiError(403, 'not_member', {}, '家长还没有让你加入古诗词社，家长在插件里让你入社以后才能玩。')
   }
   if (student.status !== 'active') throw new ApiError(409, 'wrong_status', {}, '停课期间不能玩古诗词社，可以看。')
 }

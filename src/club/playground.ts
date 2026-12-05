@@ -14,16 +14,17 @@ import { addDaysToDate, atLocalTime, isoWeekday, localDate } from '../shared/loc
 import { houseStrategy, pairEntrants, playMatch, REGULAR_ROUNDS, seededRandom, type MatchResult, type PenaltyStrategy } from './penalties.js'
 import { clubDisplayName } from './people.js'
 
-// The playground: a penalty shoot-out played by strategies (penalties.ts), on the match days only
+// The football club's penalty shoot-out on the playground, played by strategies (penalties.ts), on the match days only
 // (`activities.playground.matchDays`, Tuesdays and Thursdays by default) at `activities.playground.closesAt` (21:00 by
-// default, the school's timezone). A student in school hands in a strategy for the next match day, and may replace it,
+// default, the school's timezone). A member of the football club in school hands in a strategy for the next match day, and may replace it,
 // at any time: before a match day's closing it is for that day, from its closing on for the match day after. From the
 // closing the day's matches are played, once, by `playDueDays`, which the club service runs every minute:
 //
 // - In one transaction holding the day's advisory lock: a day that has its `playground_days` row was played already
 //   and is left as it is, so a run that comes again, or from a second instance, plays nothing. A strategy is handed in
 //   under the same lock (shared), so none lands after its day has been played.
-// - The students with a strategy for the day who are in school (`active`) then, the whole school together (not by
+// - The students with a strategy for the day who are in school (`active`) and current members of the football club
+//   then (see members.ts; a strategy of one who left is kept, not played), the whole school together (not by
 //   division), are paired (`pairEntrants`) for `matchesPerStudent` rounds from the day's seed, drawn at random and kept
 //   on the day's row: never two students of one owner (the email they registered with), no pair twice if it can be
 //   helped, and the one left over with the school's sparring partner, whose strategy is drawn from the match's seed.
@@ -142,9 +143,12 @@ export async function playDay(deps: { db: Db; config: SchoolConfig }, date: stri
     const rows = await trx
       .selectFrom('playgroundStrategies as p')
       .innerJoin('students as s', 's.id', 'p.studentId')
+      // Only a current member of the football club now: a strategy of one who left is kept, but not played.
+      .innerJoin('clubMembers as m', (j) => j.onRef('m.studentId', '=', 's.id').on('m.club', '=', 'football'))
       .select(['s.id', 's.email', 's.division', 'p.strategy'])
       .where('p.date', '=', date)
       .where('s.status', '=', 'active')
+      .whereRef('m.joinedAt', '>=', 's.queuedAt')
       .orderBy('s.id')
       .execute()
     const strategies = new Map(rows.map((r) => [r.id, r.strategy]))

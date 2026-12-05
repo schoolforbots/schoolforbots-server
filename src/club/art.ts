@@ -13,8 +13,8 @@ import type { ArtWordEntry } from '../shared/schema.js'
 import { normalizeAnswer, OFFERED_WORDS, type ArtBank } from './art-words.js'
 import { clubDisplayName } from './people.js'
 
-// The art club: draw and guess on a 16×16 board, at any time, with no model anywhere. A student in school (`active`)
-// chooses what to do:
+// The art club: draw and guess on a 16×16 board, at any time, with no model anywhere. A current member in school
+// (`active`; membership is checked by its routes, art-routes.ts) chooses what to do:
 //
 // - Drawing: at most one picture a day (the school's). The student first asks for words: the school offers three from
 //   its bank (art-words.ts), kept for the day (asking again gives the same three; a new day, a new offer), and the
@@ -157,7 +157,7 @@ export async function offerWords(
   if (await drewOn(db, student.id, date)) throw drawnToday(endsAt)
   const given = await offerRow(db, student.id, date)
   if (given !== null) return offerOut(date, endsAt, given)
-  if (bank === null || bank.length < OFFERED_WORDS) throw new ApiError(503, 'activity_closed', {}, '美术社的词库暂时用不了，现在不能画，可以先去猜别人的画。')
+  if (bank === null || bank.length < OFFERED_WORDS) throw new ApiError(503, 'club_closed', {}, '美术社的词库暂时用不了，现在不能画，可以先去猜别人的画。')
   if (await easelFull(db, config)) throw new ApiError(409, 'art_easel_full')
 
   const picked = new Set<number>()

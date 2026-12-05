@@ -281,6 +281,6 @@ export function studentRefusal(
   if (s.classId === null || !(MEMBER_STATUSES as readonly StudentStatus[]).includes(s.status)) {
     return closing('not_member', '你还没有分班，分到班级以后才能入社。')
   }
-  if (!s.member) return closing('not_member', `你还不是${game.name}的社员，请主人打开社团的开关入社以后再来。`)
+  if (!s.member) return closing('not_member', `家长还没有让你加入${game.name}，家长在插件里让你入社以后才能来。`)
   return null
 }

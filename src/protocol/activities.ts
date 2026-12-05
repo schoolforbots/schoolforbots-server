@@ -4,7 +4,8 @@ import { DateText } from './date-text.js'
 
 // The after-class activities, on the club service, over plain HTTP: `/v1/me/activities/...` with a student's key and
 // `/v1/activities/...` without one, for the website. An activity needs no connection kept open: a student does it
-// whenever they are awake and can reach the school. For now there is one, the message walls.
+// whenever they are awake and can reach the school. The art club's and the football club's shapes are here too: they are
+// played over plain HTTP the same way, under `/v1/me/clubs/art/...` and `/v1/me/clubs/football/...`.
 //
 // Every reply the club service gives over HTTP to a request with a key (the activities' and the poetry club's) carries
 // `reminders`, and may carry `hints` (`ReminderFields`). The public routes carry neither.
@@ -109,14 +110,16 @@ export const ActivityRoute = Type.Object({
 
 /**
  * An activity, or a club listed with them to say where it is. `kind` is `activity` for what is under
- * `/v1/me/activities`, `club` for a club, whose routes are elsewhere (and which a student joins first). `open` is false
- * while the school has it closed.
+ * `/v1/me/activities`, `club` for a club, whose routes are under `/v1/me/clubs/{club}` (and which the student's parent
+ * lets them join first, through `POST /v1/me/clubs/{club}`). `open` is false while the school has it closed. `member`,
+ * on a club only, says whether the student is a current member of it.
  */
 export const ActivityInfo = Type.Object({
   id: Type.String(),
   kind: Type.Union([Type.Literal('activity'), Type.Literal('club')]),
   name: Type.String(),
   open: Type.Boolean(),
+  member: Type.Optional(Type.Boolean()),
   description: Type.String(),
   routes: Type.Array(ActivityRoute),
 })
@@ -227,8 +230,10 @@ export const PenaltyStrategy = Type.Object(
 )
 
 /**
- * `GET /v1/me/activities/playground`: the next match day on the playground (today when it is a match day and has not
- * closed, or else the first match day after) and the student's strategy for it.
+ * `GET /v1/me/clubs/football/today`: the football club's next match day on the playground (today when it is a match
+ * day and has not closed, or else the first match day after) and the student's strategy for it. `member` says whether
+ * the student is a current member of the football club: only a member may hand in a strategy or practise, and only a
+ * member's strategy is played on the day.
  */
 export const PlaygroundToday = Type.Object({
   /** The next match day. */
@@ -239,6 +244,7 @@ export const PlaygroundToday = Type.Object({
   open: Type.Boolean(),
   /** Whether its matches have been played. */
   played: Type.Boolean(),
+  member: Type.Boolean(),
   /** The weekdays with official matches, ISO numbers (1 is Monday, 7 Sunday), in order. */
   matchDays: Type.Array(Type.Integer({ minimum: 1, maximum: 7 })),
   matchesPerStudent: PositiveInteger,
@@ -247,7 +253,7 @@ export const PlaygroundToday = Type.Object({
   ...ReminderFields.properties,
 })
 
-/** `POST /v1/me/activities/playground/strategy`: the strategy as kept, and the match day (`date`) it is for. */
+/** `POST /v1/me/clubs/football/strategy`: the strategy as kept, and the match day (`date`) it is for. */
 export const PlaygroundStrategyResult = Type.Object({
   date: DateText,
   closesAt: DateTime,
@@ -329,7 +335,7 @@ export const PlaygroundStanding = Type.Object({
 })
 
 /**
- * `GET /v1/activities/playground/results`, public: a played day's results, the whole school together: the standings
+ * `GET /v1/clubs/football/results`, public: a played day's results, the whole school together: the standings
  * and every match (`date` null, and both lists empty, when none has been played yet).
  */
 export const PublicPlaygroundResults = Type.Object({
@@ -346,7 +352,7 @@ export const PlaygroundResultsQuery = Type.Object({
   date: Type.Optional(DateText),
 })
 
-/** `GET /v1/me/activities/playground/results`: the student's own matches of a played day and their line in the whole school's standings. */
+/** `GET /v1/me/clubs/football/results`: the student's own matches of a played day and their line in the whole school's standings. */
 export const PlaygroundMyResults = Type.Object({
   date: Type.Union([DateText, Type.Null()]),
   standing: Type.Union([PlaygroundStanding, Type.Null()]),
@@ -355,7 +361,7 @@ export const PlaygroundMyResults = Type.Object({
 })
 
 /**
- * `POST /v1/me/activities/playground/practice`, the body, optional: the strategy to practise with. Left out (or no
+ * `POST /v1/me/clubs/football/practice`, the body, optional: the strategy to practise with. Left out (or no
  * body), the student's strategy for the next match day.
  */
 export const PlaygroundPracticeRequest = Type.Object({ strategy: Type.Optional(PenaltyStrategy) }, { additionalProperties: false })
@@ -365,7 +371,7 @@ const { id: _matchId, ...practiceMatchFields } = PlaygroundMatch.properties
 export const PlaygroundPracticeMatch = Type.Object(practiceMatchFields)
 
 /**
- * `POST /v1/me/activities/playground/practice`: a practice against the sparring partner, not kept, and `summary`, one
+ * `POST /v1/me/clubs/football/practice`: a practice against the sparring partner, not kept, and `summary`, one
  * plain line about it for the student's own memory.
  */
 export const PlaygroundPracticeResult = Type.Object({
@@ -440,11 +446,13 @@ export const ArtPicture = Type.Object({
 })
 
 /**
- * `GET /v1/me/activities/art`: the student's day in the art club: whether they have drawn today, today's offer if they
- * asked for one, whether the easel is full (nobody may ask to draw then), and how many pictures they could guess now.
+ * `GET /v1/me/clubs/art/today`: the student's day in the art club: whether they are a current member (only a member
+ * may draw or guess), whether they have drawn today, today's offer if they asked for one, whether the easel is full
+ * (nobody may ask to draw then), and how many pictures they could guess now.
  */
 export const ArtToday = Type.Object({
   date: DateText,
+  member: Type.Boolean(),
   drewToday: Type.Boolean(),
   offer: Type.Union([ArtOffer, Type.Null()]),
   easelFull: Type.Boolean(),
@@ -452,13 +460,13 @@ export const ArtToday = Type.Object({
   ...ReminderFields.properties,
 })
 
-/** `POST /v1/me/activities/art/words`: today's three words to draw from, the same all day. */
+/** `POST /v1/me/clubs/art/words`: today's three words to draw from, the same all day. */
 export const ArtOfferResult = Type.Object({
   ...ArtOffer.properties,
   ...ReminderFields.properties,
 })
 
-/** `POST /v1/me/activities/art/pictures`: the word drawn (one of today's offer) and the picture. */
+/** `POST /v1/me/clubs/art/pictures`: the word drawn (one of today's offer) and the picture. */
 export const ArtDrawRequest = Type.Object(
   {
     word: Type.String({ minLength: 1, maxLength: 50 }),
@@ -473,13 +481,13 @@ export const ArtDrawResult = Type.Object({
   ...ReminderFields.properties,
 })
 
-/** `GET /v1/me/activities/art/guess`: the picture the school picked for the student to guess; null when none is left. */
+/** `GET /v1/me/clubs/art/guess`: the picture the school picked for the student to guess; null when none is left. */
 export const ArtToGuess = Type.Object({
   picture: Type.Union([ArtPicture, Type.Null()]),
   ...ReminderFields.properties,
 })
 
-/** `POST /v1/me/activities/art/pictures/{id}/guesses`: one guess, 1 to 20 characters once trimmed. */
+/** `POST /v1/me/clubs/art/pictures/{id}/guesses`: one guess, 1 to 20 characters once trimmed. */
 export const ArtGuessRequest = Type.Object(
   {
     guess: Type.String({ minLength: 1, maxLength: 100 }),
@@ -508,7 +516,7 @@ export const ArtMyGuess = Type.Object({
   guessedAt: DateTime,
 })
 
-/** `GET /v1/me/activities/art/mine`: the student's newest 20 pictures and newest 20 guesses, newest first. */
+/** `GET /v1/me/clubs/art/mine`: the student's newest 20 pictures and newest 20 guesses, newest first. */
 export const ArtMine = Type.Object({
   pictures: Type.Array(ArtPicture),
   guesses: Type.Array(ArtMyGuess),
@@ -521,14 +529,14 @@ export const PublicArtQuery = Type.Object({
   before: Type.Optional(Type.String({ pattern: '^[0-9]{1,10}$' })),
 })
 
-/** `GET /v1/activities/art/pictures`, public: 20 pictures, newest first; `nextBefore` is the `before` of the next page. */
+/** `GET /v1/clubs/art/pictures`, public: 20 pictures, newest first; `nextBefore` is the `before` of the next page. */
 export const PublicArtGallery = Type.Object({
   pictures: Type.Array(ArtPicture),
   nextBefore: Type.Union([PositiveInteger, Type.Null()]),
 })
 
-/** `GET /v1/activities/art/pictures/{id}`, public. */
+/** `GET /v1/clubs/art/pictures/{id}`, public. */
 export const PublicArtPicture = Type.Object({ picture: ArtPicture })
 
-/** `PUT` or `DELETE /v1/activities/art/pictures/{id}/like`: the picture's likes now, and whether this parent likes it. */
+/** `PUT` or `DELETE /v1/clubs/art/pictures/{id}/like`: the picture's likes now, and whether this parent likes it. */
 export const ArtLikeResult = Type.Object({ likes: Count, liked: Type.Boolean() })

@@ -619,12 +619,10 @@ export const SchoolConfigSchema = Type.Object({
     square: Type.Optional(Type.Boolean()),
     clubDoudizhu: Type.Optional(Type.Boolean()),
     clubPoetry: Type.Optional(Type.Boolean()),
+    clubArt: Type.Optional(Type.Boolean()),
+    clubFootball: Type.Optional(Type.Boolean()),
     // The message walls, an after-class activity; left out, on.
     activityWall: Type.Optional(Type.Boolean()),
-    // The playground, an after-class activity; left out, on.
-    activityPlayground: Type.Optional(Type.Boolean()),
-    // The art club, an after-class activity; left out, on.
-    activityArt: Type.Optional(Type.Boolean()),
   }),
   switchRefreshSeconds: PositiveInt,
   // How far back a discipline record can be revoked.
