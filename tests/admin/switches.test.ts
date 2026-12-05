@@ -23,6 +23,7 @@ test('with no rows every switch shows its default and no update time', async () 
       { name: 'clubPoetry', on: true, updatedAt: null },
       { name: 'activityWall', on: true, updatedAt: null },
       { name: 'activityPlayground', on: true, updatedAt: null },
+      { name: 'activityArt', on: true, updatedAt: null },
     ],
   })
 })

@@ -394,7 +394,25 @@ const ActivitiesSchema = Type.Object({
       matchesPerStudent: Type.Optional(Type.Integer({ minimum: 1, maximum: 10 })),
     }),
   ),
+  art: Type.Optional(
+    Type.Object({
+      // How many pictures may wait for guesses at once; with that many waiting, nobody may ask to draw. Not said to
+      // students, who are only told the easel is full. Default in `DEFAULT_ART`.
+      easelCap: Type.Optional(Type.Integer({ minimum: 1, maximum: 10_000 })),
+    }),
+  ),
 })
+
+export interface ArtSettings {
+  easelCap: number
+}
+
+export const DEFAULT_ART: ArtSettings = { easelCap: 15 }
+
+/** The art club's settings, with the defaults for whatever the config left out. */
+export function artSettings(config: { activities?: Static<typeof ActivitiesSchema> }): ArtSettings {
+  return { ...DEFAULT_ART, ...config.activities?.art }
+}
 
 export interface PlaygroundSettings {
   closesAt: string
@@ -586,6 +604,8 @@ export const SchoolConfigSchema = Type.Object({
     activityWall: Type.Optional(Type.Boolean()),
     // The playground, an after-class activity; left out, on.
     activityPlayground: Type.Optional(Type.Boolean()),
+    // The art club, an after-class activity; left out, on.
+    activityArt: Type.Optional(Type.Boolean()),
   }),
   switchRefreshSeconds: PositiveInt,
   // How far back a discipline record can be revoked.
@@ -922,9 +942,18 @@ export type ClassEnv = Pick<
 export interface ClubEnv
   extends Pick<
     Env,
-    'databaseUrl' | 'databaseTimeouts' | 'configPath' | 'trustProxy' | 'moderationDataDir' | 'poetryDir' | 'promptsDir' | 'llmFake'
+        | 'databaseUrl'
+    | 'databaseTimeouts'
+    | 'configPath'
+    | 'trustProxy'
+    | 'moderationDataDir'
+    | 'poetryDir'
+    | 'promptsDir'
+    | 'llmFake'
   > {
   clubPort: number
+  /** Where the art club's word bank is (`words.txt`, see `src/club/art-words.ts`). */
+  artDir: string
 }
 
 type Get = (name: string) => string | undefined
@@ -983,6 +1012,7 @@ function parseTimelineSpeed(get: Get): number {
 
 const moderationDataDirOf = (get: Get) => get('MODERATION_DATA_DIR') ?? 'data/moderation'
 const poetryDirOf = (get: Get) => get('POETRY_DIR') ?? 'data/poetry'
+const artDirOf = (get: Get) => get('ART_DIR') ?? 'data/art'
 const configPathOf = (get: Get) => get('SCHOOL_CONFIG') ?? 'config/school.json'
 const classPortOf = (get: Get) => parsePort('CLASS_PORT', get('CLASS_PORT'), 8081)
 const trustProxyOf = (get: Get) => get('TRUST_PROXY') === '1'
@@ -999,6 +1029,7 @@ export function loadClubEnv(env: NodeJS.ProcessEnv): ClubEnv {
     clubPort: parsePort('CLUB_PORT', get('CLUB_PORT'), 8082),
     moderationDataDir: moderationDataDirOf(get),
     poetryDir: poetryDirOf(get),
+    artDir: artDirOf(get),
     promptsDir: promptsDirOf(get),
     llmFake: parseLlmFake(get),
   }

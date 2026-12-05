@@ -84,6 +84,12 @@ const EFFECTS: Record<SwitchName, { on: string; off: string; reader: Reader; whe
     reader: '社团服务',
     when: '社团服务每隔几秒读一次开关，几秒内生效。操场是课外活动，不是社团，配置里的 club.enabled 管不到它。',
   },
+  activityArt: {
+    on: '开着：美术社照常开放，学生能领词画画、猜别人的画，网站能看画和点赞。',
+    off: '关着：美术社的接口（学生画画、猜画，网站上看画和点赞）都回答“课外活动暂时关闭”；已经交的画和猜过的记录照常保留。',
+    reader: '社团服务',
+    when: '社团服务每隔几秒读一次开关，几秒内生效。美术社虽然叫“社”，但是课外活动，不用入社，配置里的 club.enabled 管不到它。',
+  },
 }
 
 const DONE = 'mt-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800'

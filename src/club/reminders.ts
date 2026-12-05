@@ -8,6 +8,7 @@ import type { SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { localDate, localTimeOfDay, startOfLocalDay } from '../shared/local-time.js'
 import type { WallId } from '../shared/schema.js'
+import { guessableCount } from './art.js'
 import { currentMembers } from './members.js'
 import { WALL_IDS, wallName } from './wall.js'
 
@@ -24,8 +25,10 @@ import { WALL_IDS, wallName } from './wall.js'
 //   (a student placed later starts on the next school day).
 // - Answers on a wall, for any student: a note not taken down, of another student, answering one of the student's,
 //   newer than what the student last read of that wall (`wall_reads`; never read: all of them).
+// - Pictures to guess in the art club, while it is open: how many wait for guesses that the student could guess (not
+//   their own, not guessed by them).
 //
-// Each is worked out with two queries and kept for `REMINDERS_TTL_MS` a student; a request that changes what they say
+// Each is worked out with a few queries and kept for `REMINDERS_TTL_MS` a student; a request that changes what they say
 // (a note, a guess, a line, reading a wall) asks for them afresh. A failure gives no reminders, never a failed reply.
 
 export const REMINDERS_TTL_MS = 30_000
@@ -55,6 +58,8 @@ export interface RemindersDeps {
   db: Kysely<Database>
   config: SchoolConfig
   clock: Clock
+  /** Whether the art club is open, for its reminder. Unset: closed (no reminder). */
+  artOpen?: () => boolean
 }
 
 export class Reminders {
@@ -84,7 +89,7 @@ export class Reminders {
   }
 }
 
-/** The three reminders of `student` at `now`, joined; see the top of this file. */
+/** The reminders of `student` at `now`, joined; see the top of this file. */
 export async function remindersOf(deps: RemindersDeps, student: StudentRow, now: Date): Promise<string> {
   const { db, config } = deps
   const inSchool = student.status === 'active'
@@ -128,6 +133,11 @@ export async function remindersOf(deps: RemindersDeps, student: StudentRow, now:
     const walls = new Set<WallId>(answered.map((r) => r.wallId))
     const names = WALL_IDS.filter((id) => walls.has(id)).map((id) => wallName(id, config))
     out.push(`有同学在留言墙上回复了你（${names.join('、')}），去看看吧。`)
+  }
+
+  if (inSchool && (deps.artOpen?.() ?? false)) {
+    const waiting = await guessableCount(db, student.id)
+    if (waiting > 0) out.push(`美术社有 ${waiting} 幅画在等人猜。`)
   }
   return out.join('')
 }

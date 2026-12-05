@@ -32,6 +32,8 @@ export const ROUTE_ROLES: Record<string, readonly AdminRole[] | typeof ANY> = {
   // 留言墙: operations and customer service look after it and may take notes down.
   'GET /walls': ['ops', 'cs'],
   'POST /walls/notes/:id/remove': ['ops', 'cs'],
+  // 美术社: the same teams may take a picture down.
+  'POST /art/pictures/:id/remove': ['ops', 'cs'],
 
   'GET /lessons/queue': ['teach'],
   'GET /lessons/:id': ['teach'],

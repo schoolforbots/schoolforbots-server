@@ -12,6 +12,7 @@ import { assertMigrationsUpToDate, createDb } from '../shared/db.js'
 import { startMaintenanceWatch } from '../shared/maintenance.js'
 import { startSwitches } from '../shared/switches.js'
 import { loadPoetryBank } from './poetry-bank.js'
+import { loadArtWords, type ArtBank } from './art-words.js'
 import { createShutdown, SHUTDOWN_DEADLINE_MS } from '../shared/shutdown.js'
 import { doudizhuGame } from './doudizhu-game.js'
 import { createRecorder, nextGameId, storedDoudizhuOptions } from './recorder.js'
@@ -31,6 +32,13 @@ async function main(): Promise<void> {
   // The word lists are read before anything starts: a missing or malformed list stops the start.
   const wordLists = loadWordLists(config.club.wordLists)
   const poetry = loadPoetryBank(env.poetryDir)
+  // The art club's words: one that cannot be read stops nothing but new drawings (see art-words.ts).
+  let artBank: ArtBank | null = null
+  try {
+    artBank = loadArtWords(env.artDir, (message) => console.warn(message))
+  } catch (err) {
+    console.error(`[art] 读不了美术社的词库，现在不能画新画，猜画照常：${err instanceof Error ? err.message : '未知错误'}`)
+  }
 
   // The registration service migrates the database; this one only checks that it has, and does not start otherwise.
   const db = createDb(env.databaseUrl, env.databaseTimeouts)
@@ -86,7 +94,7 @@ async function main(): Promise<void> {
     maintenance,
     switches,
     poetry: { poetry, moderator },
-    activities: { moderator },
+    activities: { moderator, artBank },
     square: { moderator, secondLayer },
     trustProxy: env.trustProxy,
     logger: { level: process.env.LOG_LEVEL ?? 'info' },

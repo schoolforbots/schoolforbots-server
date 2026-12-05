@@ -45,6 +45,7 @@ export const SWITCH_NAMES: Record<SwitchName, string> = {
   clubPoetry: '古诗词社',
   activityWall: '留言墙',
   activityPlayground: '操场',
+  activityArt: '美术社',
 }
 
 export const RULE_KIND_NAMES: Record<RuleKind, string> = { word: '词', pattern: '话术规则' }

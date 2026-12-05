@@ -829,6 +829,7 @@ const switches: SwitchState[] = [
   { name: 'clubPoetry', on: true, updatedAt: null },
   { name: 'activityWall', on: true, updatedAt: null },
   { name: 'activityPlayground', on: true, updatedAt: null },
+  { name: 'activityArt', on: true, updatedAt: null },
 ]
 const switchLog: DailyStats['switchChanges'] = [{ name: 'secondLayerChat', on: true, at: hoursAgo(24 * 3 + 2) }]
 let maintenance: MaintenanceState | null = null
@@ -1027,6 +1028,7 @@ const ACTION_TEXTS: Record<string, string> = {
   enable_account: '恢复了账号',
   reset_credentials: '重新生成了账号的密码和验证器',
   remove_wall_note: '移除了留言墙上的一句',
+  remove_art_picture: '移除了美术社的一幅画',
 }
 let actionId = 0
 const actions: ActionRecord[] = []
@@ -1362,7 +1364,8 @@ export function answer(method: string, path: string, body: Record<string, unknow
     case 'PUT /switches/clubDoudizhu':
     case 'PUT /switches/clubPoetry':
     case 'PUT /switches/activityWall':
-    case 'PUT /switches/activityPlayground': {
+    case 'PUT /switches/activityPlayground':
+    case 'PUT /switches/activityArt': {
       const one = switches.find((state) => state.name === (parts[1] as SwitchName))
       if (one === undefined) return fail(404, 'not_found')
       one.on = Boolean(body.on)

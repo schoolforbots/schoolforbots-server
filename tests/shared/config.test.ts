@@ -684,6 +684,7 @@ describe('loadClubEnv', () => {
       clubPort: 8082,
       moderationDataDir: 'data/moderation',
       poetryDir: 'data/poetry',
+      artDir: 'data/art',
       promptsDir: 'data/prompts',
       llmFake: false,
     })
@@ -706,6 +707,7 @@ describe('loadClubEnv', () => {
         TRUST_PROXY: '1',
         MODERATION_DATA_DIR: '/m',
         POETRY_DIR: '/p',
+        ART_DIR: '/a',
         PROMPTS_DIR: '/q',
       }),
     ).toEqual({
@@ -716,6 +718,7 @@ describe('loadClubEnv', () => {
       clubPort: 9092,
       moderationDataDir: '/m',
       poetryDir: '/p',
+      artDir: '/a',
       promptsDir: '/q',
       llmFake: false,
     })
@@ -927,6 +930,7 @@ test('the example config has the model, lesson generation, switch and revocation
     clubPoetry: true,
     activityWall: true,
     activityPlayground: true,
+    activityArt: true,
   })
   expect(c.switchRefreshSeconds).toBe(5)
   expect(c.revocationWindowDays).toBe(30)
