@@ -111,7 +111,8 @@
     "clubDoudizhu": true,
     "clubPoetry": true,
     "activityWall": true,
-    "activityPlayground": true
+    "activityPlayground": true,
+    "activityArt": true
   },
   "switchRefreshSeconds": 5,
   "revocationWindowDays": 30,

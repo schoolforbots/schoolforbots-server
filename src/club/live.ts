@@ -8,7 +8,7 @@ import { clubDoor } from './connection.js'
 import type { ActivityPresence, ReadingLesson } from './presence.js'
 
 // The club service's half of the live campus (`GET /v1/club/live`): who is in the doudizhu club, at which table or in
-// the lobby, and who is in the poetry club's room, in the library and on the playground (see presence.ts). Where they are only: no cards, no plays, no scores, no room ids (they are how an invitation is answered)
+// the lobby, and who is in the poetry club's room, in the library, on the playground and in the art club (see presence.ts). Where they are only: no cards, no plays, no scores, no room ids (they are how an invitation is answered)
 // and no invitations.
 
 type Snapshot = Static<typeof ClubLiveResult>
@@ -44,14 +44,16 @@ export function clubLive(deps: ClubDeps, presence?: ActivityPresence): (now: num
     const reading: { id: number; lesson: ReadingLesson | null }[] = []
     const wall: number[] = []
     const playground: number[] = []
+    const art: number[] = []
     for (const { studentId: id, where } of presence?.here(now) ?? []) {
       if (connected.has(id)) continue
       if (where.place === 'poetry') (where.spot === 'jielong' ? jielong : poemle).push(id)
       else if (where.place === 'playground') playground.push(id)
+      else if (where.place === 'art') art.push(id)
       else if (where.spot === 'reading') reading.push({ id, lesson: where.lesson })
       else wall.push(id)
     }
-    const people = await livePeople(deps.db, [...connected, ...jielong, ...poemle, ...reading.map((r) => r.id), ...wall, ...playground], anonIds, now)
+    const people = await livePeople(deps.db, [...connected, ...jielong, ...poemle, ...reading.map((r) => r.id), ...wall, ...playground, ...art], anonIds, now)
     const squareOpen = deps.squareOn?.() ?? squareConfig(deps.config).enabled
     const shown = (ids: number[]) => ids.flatMap((id) => people.get(id) ?? []).sort(byShownOrder)
 
@@ -85,6 +87,7 @@ export function clubLive(deps: ClubDeps, presence?: ActivityPresence): (now: num
         wall: shown(wall),
       },
       playground: { students: shown(playground) },
+      art: { students: shown(art) },
     }
   }
 }

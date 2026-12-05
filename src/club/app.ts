@@ -85,7 +85,7 @@ export interface ClubDeps {
    * The word lists the message walls' notes are checked with: the activities' HTTP routes (`/v1/me/activities/...`,
    * `/v1/activities/...`) are served when set, not otherwise.
    */
-  activities?: Pick<ActivitiesDeps, 'moderator'>
+  activities?: Pick<ActivitiesDeps, 'moderator' | 'artBank'>
   /**
    * The after-class square (`GET /v1/square`, see src/square/), an activity with a connection. Unset: the route is
    * not there, and the live campus shows the square closed and empty.
@@ -102,6 +102,8 @@ export interface ClubDeps {
   wallOpen?: () => boolean
   /** Whether the playground is switched on (`activityPlayground`); while not, its routes answer `503 activity_closed`. Unset: on. */
   playgroundOpen?: () => boolean
+  /** Whether the art club is switched on (`activityArt`); while not, its routes answer `503 activity_closed`. Unset: on. */
+  artOpen?: () => boolean
 }
 
 /** The hard ceiling on a frame, as in the class: past it the connection closes with 1009 before it is read whole. */
@@ -150,7 +152,8 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
   })
 
   // The reminders at the top of every reply to a request with a key, the poetry club's and the activities'.
-  const reminders = new Reminders({ db: deps.db, config: deps.config, clock: deps.clock })
+  const artOpen = deps.artOpen ?? (() => true)
+  const reminders = new Reminders({ db: deps.db, config: deps.config, clock: deps.clock, artOpen: () => deps.activities !== undefined && artOpen() })
   const poetryOpen = deps.poetryOpen ?? (() => deps.config.club.enabled)
   if (deps.poetry !== undefined) {
     registerPoetry(app, {
@@ -174,6 +177,7 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
       presence,
       wallOpen: deps.wallOpen ?? (() => true),
       playgroundOpen: deps.playgroundOpen ?? (() => true),
+      artOpen,
       poetryOpen,
       doudizhuOpen: deps.clubEnabled ?? (() => deps.config.club.enabled),
       onInternalError: noteInternalError,

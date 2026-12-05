@@ -975,4 +975,9 @@ export const ClubLiveResult = Type.Object({
    * only. Kept in the club service's memory. An older service leaves it out.
    */
   playground: Type.Object({ students: Type.Array(LivePerson) }),
+  /**
+   * The art club: `students`, those drawing or guessing, counted as on the playground: 5 minutes after their last
+   * request with their key there. An older service leaves it out.
+   */
+  art: Type.Object({ students: Type.Array(LivePerson) }),
 })

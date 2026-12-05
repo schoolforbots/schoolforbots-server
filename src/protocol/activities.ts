@@ -352,3 +352,152 @@ export const PlaygroundPracticeResult = Type.Object({
   summary: Type.String(),
   ...ReminderFields.properties,
 })
+/** A cell's colour on the art club's board: `#RRGGBB` (upper or lower case; given back in lower case). */
+export const ArtColor = Type.String({ pattern: '^#[0-9A-Fa-f]{6}$' })
+
+/** A picture: 16 rows from the top, each 16 cells from the left. */
+export const ArtRows = Type.Array(Type.Array(ArtColor, { minItems: 16, maxItems: 16 }), { minItems: 16, maxItems: 16 })
+
+/**
+ * What a guesser is told of a picture's word: how many characters it has, its category, and both in one line ready to
+ * show, such as `{ "length": 2, "category": "一种工具", "text": "2 个字，一种工具" }`.
+ */
+export const ArtHint = Type.Object({
+  length: PositiveInteger,
+  category: Type.String(),
+  text: Type.String(),
+})
+
+/** A word offered to draw, with what guessers will be told of it. */
+export const ArtWord = Type.Object({
+  word: Type.String(),
+  length: PositiveInteger,
+  category: Type.String(),
+})
+
+/** The three words a student may draw today, and when the offer ends (the next midnight, the school's timezone). */
+export const ArtOffer = Type.Object({
+  date: DateText,
+  words: Type.Array(ArtWord, { minItems: 3, maxItems: 3 }),
+  expiresAt: DateTime,
+})
+
+/**
+ * A picture of the art club. Before it is revealed (`revealed` false): the picture, the hint, who drew it and how many
+ * have guessed; `word` is null and both lists are empty, except that a student's own pictures show their word. Once
+ * revealed (at the third guess): `word`, who guessed right (`rightGuessers`, in the order they guessed) and the other
+ * words guessed (`otherGuesses`, without names). Students are shown as the message walls show them (`WallPerson`; on
+ * the public routes, one anonymous on the live campus is `"匿名同学"`). `likes` counts the website's parents' likes;
+ * `liked` is whether the parent signed in on the website liked it, and null without a parent's cookie.
+ */
+export const ArtPicture = Type.Object({
+  id: PositiveInteger,
+  /** The school day it was drawn. */
+  date: DateText,
+  rows: ArtRows,
+  author: WallPerson,
+  hint: ArtHint,
+  guessCount: Count,
+  revealed: Type.Boolean(),
+  createdAt: DateTime,
+  revealedAt: Type.Union([DateTime, Type.Null()]),
+  word: Type.Union([Type.String(), Type.Null()]),
+  rightGuessers: Type.Array(WallPerson),
+  otherGuesses: Type.Array(Type.String()),
+  likes: Count,
+  liked: Type.Union([Type.Boolean(), Type.Null()]),
+})
+
+/**
+ * `GET /v1/me/activities/art`: the student's day in the art club: whether they have drawn today, today's offer if they
+ * asked for one, whether the easel is full (nobody may ask to draw then), and how many pictures they could guess now.
+ */
+export const ArtToday = Type.Object({
+  date: DateText,
+  drewToday: Type.Boolean(),
+  offer: Type.Union([ArtOffer, Type.Null()]),
+  easelFull: Type.Boolean(),
+  toGuess: Count,
+  ...ReminderFields.properties,
+})
+
+/** `POST /v1/me/activities/art/words`: today's three words to draw from, the same all day. */
+export const ArtOfferResult = Type.Object({
+  ...ArtOffer.properties,
+  ...ReminderFields.properties,
+})
+
+/** `POST /v1/me/activities/art/pictures`: the word drawn (one of today's offer) and the picture. */
+export const ArtDrawRequest = Type.Object(
+  {
+    word: Type.String({ minLength: 1, maxLength: 50 }),
+    rows: ArtRows,
+  },
+  { additionalProperties: false },
+)
+
+/** The reply to a picture drawn: the picture as kept. */
+export const ArtDrawResult = Type.Object({
+  picture: ArtPicture,
+  ...ReminderFields.properties,
+})
+
+/** `GET /v1/me/activities/art/guess`: the picture the school picked for the student to guess; null when none is left. */
+export const ArtToGuess = Type.Object({
+  picture: Type.Union([ArtPicture, Type.Null()]),
+  ...ReminderFields.properties,
+})
+
+/** `POST /v1/me/activities/art/pictures/{id}/guesses`: one guess, 1 to 20 characters once trimmed. */
+export const ArtGuessRequest = Type.Object(
+  {
+    guess: Type.String({ minLength: 1, maxLength: 100 }),
+  },
+  { additionalProperties: false },
+)
+
+/**
+ * The reply to a guess: whether it was right, and whether this guess revealed the picture (`revealed`); `word` is the
+ * picture's word once it is revealed, null before.
+ */
+export const ArtGuessResult = Type.Object({
+  pictureId: PositiveInteger,
+  guess: Type.String(),
+  correct: Type.Boolean(),
+  revealed: Type.Boolean(),
+  word: Type.Union([Type.String(), Type.Null()]),
+  ...ReminderFields.properties,
+})
+
+/** A student's guess at a picture, with the picture as it is now. */
+export const ArtMyGuess = Type.Object({
+  picture: ArtPicture,
+  guess: Type.String(),
+  correct: Type.Boolean(),
+  guessedAt: DateTime,
+})
+
+/** `GET /v1/me/activities/art/mine`: the student's newest 20 pictures and newest 20 guesses, newest first. */
+export const ArtMine = Type.Object({
+  pictures: Type.Array(ArtPicture),
+  guesses: Type.Array(ArtMyGuess),
+  ...ReminderFields.properties,
+})
+
+/** What the public gallery may be narrowed to: `waiting` (not revealed yet) or `revealed`, and pictures before an id. */
+export const PublicArtQuery = Type.Object({
+  state: Type.Optional(Type.Union([Type.Literal('waiting'), Type.Literal('revealed')])),
+  before: Type.Optional(Type.String({ pattern: '^[0-9]{1,10}$' })),
+})
+
+/** `GET /v1/activities/art/pictures`, public: 20 pictures, newest first; `nextBefore` is the `before` of the next page. */
+export const PublicArtGallery = Type.Object({
+  pictures: Type.Array(ArtPicture),
+  nextBefore: Type.Union([PositiveInteger, Type.Null()]),
+})
+
+/** `GET /v1/activities/art/pictures/{id}`, public. */
+export const PublicArtPicture = Type.Object({ picture: ArtPicture })
+
+/** `PUT` or `DELETE /v1/activities/art/pictures/{id}/like`: the picture's likes now, and whether this parent likes it. */
+export const ArtLikeResult = Type.Object({ likes: Count, liked: Type.Boolean() })

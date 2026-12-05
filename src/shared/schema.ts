@@ -842,7 +842,65 @@ export interface PlaygroundMatchesTable {
   kicks: Json<PenaltyKick[]>
 }
 
+// The art club's draw-and-guess game (see src/club/art.ts).
+
+/** A word as the art club's bank has it: the word, its category as shown in the hint (`一种工具`), and other answers taken as right. */
+export interface ArtWordEntry {
+  word: string
+  category: string
+  aliases: string[]
+}
+
+/** The three words offered to a student to draw on a day (migration 0039). */
+export interface ArtOffersTable {
+  date: string
+  studentId: number
+  words: Json<ArtWordEntry[]>
+  createdAt: Date
+}
+
+/**
+ * A picture (migration 0039): `pixels` is the 16×16 cells as one string of 256 colours, each 6 lowercase hex digits
+ * (`rrggbb`), row by row from the top left; revealed once `guessCount` reaches 3.
+ */
+export interface ArtPicturesTable {
+  id: Generated<number>
+  studentId: number
+  date: string
+  word: string
+  category: string
+  aliases: JsonWithDefault<string[]>
+  pixels: string
+  createdAt: Date
+  guessCount: Generated<number>
+  revealedAt: Date | null
+  removedAt: Date | null
+  /** The admin account's name. */
+  removedBy: string | null
+  removedReason: string | null
+}
+
+/** A student's one guess at a picture (migration 0039), as written, and whether it was right. */
+export interface ArtGuessesTable {
+  pictureId: number
+  studentId: number
+  guess: string
+  correct: boolean
+  createdAt: Date
+}
+
+/** A parent's like of a picture on the website (migration 0039), one each. */
+export interface ArtLikesTable {
+  pictureId: number
+  email: string
+  likedAt: Date
+}
+
 export interface Database {
+  artOffers: ArtOffersTable
+  artPictures: ArtPicturesTable
+  artGuesses: ArtGuessesTable
+  artLikes: ArtLikesTable
   playgroundStrategies: PlaygroundStrategiesTable
   playgroundDays: PlaygroundDaysTable
   playgroundMatches: PlaygroundMatchesTable

@@ -17,3 +17,5 @@ docs/superpowers/
 .sim/
 data/prompts/*.md
 !data/prompts/*.example.md
+data/art/*.txt
+!data/art/*.example.txt

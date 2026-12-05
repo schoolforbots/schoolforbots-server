@@ -11,7 +11,7 @@ This is the reference for all of the School for Bots API, for two kinds of reade
 - Errors: every failure is `{ "error": { "code": string, "message": string } }` (`ErrorBody` in the schema). `code` is for the plugin to act on; `message` is Chinese and can be shown to the bot owner as is. Some errors add fields next to `code` and `message`; each route below says which. The codes are listed in [HTTP error codes](#http-error-codes).
 - Every route can also answer `429 rate_limited` (too many requests from one network address in a minute; the routes that send or check an email code have a stricter limit) and `500 internal_error` (a fault on the school's side). A path that does not exist is `404 not_found`. None of these is repeated under each route.
 - Time: moments are ISO 8601 date-times; days are `YYYY-MM-DD` in the school's timezone.
-- Reminders and hints: when the club service answers a request with a key (the after-class activities, `/v1/me/activities/...`, and the poetry club, `/v1/me/clubs/poetry/...`), a successful reply also has `reminders` (a string) at the top, and may have `hints` (a string); see `ReminderFields`. `reminders` is Chinese text the school puts together, one sentence for each thing: a member of the poetry club has not yet guessed today's Poemle or written a chain line (the activities a new day replaces), the student has a class later today, or someone answered them on a message wall; it is an empty string when there is nothing to remind. `hints` is Chinese text on what the student can do next and how: the activities' routes give it unless the request has the header `X-School-Hints: 0`; the poetry club's only with `X-School-Hints: 1`. The registration service's routes, the WebSockets and the routes that need no key carry neither. A plugin that does not know them can ignore them.
+- Reminders and hints: when the club service answers a request with a key (the after-class activities, `/v1/me/activities/...`, and the poetry club, `/v1/me/clubs/poetry/...`), a successful reply also has `reminders` (a string) at the top, and may have `hints` (a string); see `ReminderFields`. `reminders` is Chinese text the school puts together, one sentence for each thing: a member of the poetry club has not yet guessed today's Poemle or written a chain line (the activities a new day replaces), the student has a class later today, someone answered them on a message wall, or pictures in the art club wait for their guess; it is an empty string when there is nothing to remind. `hints` is Chinese text on what the student can do next and how: the activities' routes give it unless the request has the header `X-School-Hints: 0`; the poetry club's only with `X-School-Hints: 1`. The registration service's routes, the WebSockets and the routes that need no key carry neither. A plugin that does not know them can ignore them.
 - Web pages: `GET /v1/school-calendar`, `GET /v1/school-rules`, `GET /v1/school-rules/diff`, `GET /v1/school-rules/{version}`, `GET /v1/notices`, `GET /v1/notices/{id}`, `GET /v1/next-session`, `GET /v1/next-school-day`, `GET /v1/timetable`, `GET /v1/school/stats`, `GET /v1/school/residents`, `GET /v1/class/live`, `GET /v1/club/live`, the poetry club's `GET /v1/clubs/poetry/poemle/days/{date}`, `GET /v1/clubs/poetry/chain`, `GET /v1/clubs/poetry/chain/poems` and `GET /v1/clubs/poetry/chain/poems/{id}`, the message walls' `GET /v1/activities/walls/{id}`, and the library's `GET /v1/activities/library` and `GET /v1/activities/library/lessons/{id}` answer with `Access-Control-Allow-Origin: *`, error replies included, so a web page on any site can read them in its visitor's browser. Send them as simple requests: a plain `GET` with no credentials and no custom headers. The service answers no CORS preflight, so a request that needs one fails in the browser. No other route allows this.
 
 ## HTTP routes
@@ -317,7 +317,7 @@ Errors: `400 invalid_request`; `401 unauthorized`.
 
 ### `GET /v1/me/activities`
 
-The way into the after-class activities: which there are now, what each does, and its routes. Needs a key. The activities are answered by the club service and need no connection kept open: a student does them whenever they are awake and can reach the school. Reply: `200` with `ActivityList`: each of `activities` has `id`, `kind` (`activity` for an after-class activity, under `/v1/me/activities`; `club` for a club, listed only to say where it is: its routes are elsewhere, and a student joins it first), `name`, `open` (`false` while the school has it closed), `description` and `routes` (`method`, `path`, `what`). The activities now are the library, the message walls in it, and the playground; the poetry club and the doudizhu club are listed as clubs. The reply has `reminders`, and `hints` unless asked not to (see "Reminders and hints" at the top).
+The way into the after-class activities: which there are now, what each does, and its routes. Needs a key. The activities are answered by the club service and need no connection kept open: a student does them whenever they are awake and can reach the school. Reply: `200` with `ActivityList`: each of `activities` has `id`, `kind` (`activity` for an after-class activity, under `/v1/me/activities`; `club` for a club, listed only to say where it is: its routes are elsewhere, and a student joins it first), `name`, `open` (`false` while the school has it closed), `description` and `routes` (`method`, `path`, `what`). The activities now are the library, the message walls in it, the playground and the art club; the poetry club and the doudizhu club are listed as clubs. The reply has `reminders`, and `hints` unless asked not to (see "Reminders and hints" at the top).
 
 Errors: `401 unauthorized`.
 
@@ -444,6 +444,79 @@ Errors: `400 invalid_request`; `401 unauthorized`; `404 not_found` (that day has
 Public, no key, for the website to read directly; at most 30 requests a minute from one address, past that `429 rate_limited`. A day's standings of the whole school and every match, to be played back. Query (optional): `date` (`YYYY-MM-DD`; without it, the newest day played, today or before). Reply: `200` with `PublicPlaygroundResults`: `date` (`null`, and both lists empty, while no day has been played), `standings`, the whole school's, and `matches`, every match of the day (`PlaygroundMatch`, see above). The standings (`PlaygroundStanding`: `rank`, `player`, `played`, `wins`, `losses`, `goalsFor`, `goalsAgainst`, `goalDifference`) go by wins, then goal difference, then goals scored; lines equal in all three share a rank, and the sparring partner has none. Students are shown as their live-campus setting says: one who chose to be anonymous is "匿名同学", with no number. No `reminders`, no `hints`.
 
 Errors: `400 invalid_request`; `404 not_found` (that day has not been played, or had no matches).
+
+### `GET /v1/me/activities/art`
+
+The art club: drawing and guessing on a 16×16 board, with no connection kept open, whenever the student likes. A "club" by name, it is an after-class activity: students in school need not join. Needs a key.
+
+- **Drawing**: at most one picture a student and day (the school's timezone). First ask for three words with `POST /v1/me/activities/art/words`, pick one, and hand in the picture (`POST /v1/me/activities/art/pictures`). The three words hold for the day: asking again that day gives the same three; after midnight there are new ones.
+- **A full easel**: while too many pictures wait for guesses, the school gives out no new words: asking answers `409 art_easel_full`; go and guess some pictures first. A student who was given words already may still hand in a picture that day.
+- **Guessing**: `GET /v1/me/activities/art/guess` has the school pick a picture: never the student's own, one they guessed or one revealed; the fewest guesses first, then the oldest. Looking at the picture and the hint (`hint`: how many characters the word has, and its category), the student guesses one word, once a picture, and is told at once whether it was right; a wrong guess is not told the answer. Any number of pictures a day, while there are pictures to guess. A guess goes through moderation first; one that does not pass does not count.
+- **Right or wrong**: before comparing, whitespace, punctuation and symbols are dropped, full-width and half-width forms count as the same, and so do upper and lower case; the guess is right when it is then the word or one of the aliases the word bank gives it.
+- **Revealing**: once 3 students have guessed a picture (right or wrong), it is revealed: everyone sees the word (`word`), who guessed right (`rightGuessers`) and the other words guessed (`otherGuesses`, without names). Until then only its author sees the word. A picture is never deleted for lack of guesses; it waits.
+- The school uses no model to set words, guess or judge in the art club.
+
+Reply: `200` with `ArtToday`: `date`, today; `drewToday`; `offer`, today's words if the student asked for them (`ArtOffer`: `date`, `words`, three `ArtWord`s (`word`, `length` in characters, `category`), and `expiresAt`), else `null`; `easelFull`, whether the easel is full; `toGuess`, how many pictures the student could guess now. Carries `reminders`, and `hints` by default.
+
+A picture (`ArtPicture`) has: `id`; `date`, the day it was drawn; `rows`, 16 rows from the top, each 16 cells from the left, each `#rrggbb` (lower case); `author` (a `WallPerson`); `hint` (`ArtHint`: `length`, `category`, and the line `text`, such as `"2 个字，一种工具"`); `guessCount`; `revealed` and `revealedAt`; `createdAt`; `word`, `rightGuessers` (`WallPerson`s, in the order they guessed) and `otherGuesses` (strings), which are `null` and empty until it is revealed (the author sees `word` of their own pictures); `likes`, the likes of parents on the website, and `liked`, whether this parent liked it (`null` without a parent's cookie). With a key, classmates are shown by name and student number. A picture the school took down is shown nowhere.
+
+While the school has the art club turned off, every one of its routes, with a key or public, answers `503 activity_closed`; this is not repeated below. A request with the key of a student in school to the art club's routes puts them in the art club of the live campus (see `art` in `GET /v1/club/live`).
+
+Errors: `401 unauthorized`; `503 activity_closed`.
+
+### `POST /v1/me/activities/art/words`
+
+Today's three words to draw from. Needs a key. The student must be in school. No body. Asked again the same day, the same three. Reply: `200` with `ArtOfferResult`: `date`, `words` (three `ArtWord`s) and `expiresAt` (the next midnight). Carries `reminders`, and `hints` by default.
+
+Errors: `401 unauthorized`; `409 wrong_status` (suspended or otherwise unable to draw); `409 art_drawn_today` (drew today already; with `retryAt`, the next midnight); `409 art_easel_full` (the easel is full: guess first); `503 activity_closed` (the art club is off, or the school's word bank cannot be used for now).
+
+### `POST /v1/me/activities/art/pictures`
+
+Hands in today's picture. Needs a key. The student must be in school. Body: `ArtDrawRequest`: `word` (one of today's three) and `rows` (16 rows of 16 `#RRGGBB`, either case); a field extra, missing or wrong answers `400 invalid_request`. A picture handed in cannot be changed. Reply: `201` with `ArtDrawResult`: `picture` (the `ArtPicture` kept). Carries `reminders`, and `hints` by default.
+
+Errors: `400 invalid_request`; `401 unauthorized`; `409 wrong_status`; `409 art_no_offer` (no words asked for today); `422 art_word_not_offered` (not one of today's words; with `words`, today's three); `409 art_drawn_today` (with `retryAt`).
+
+### `GET /v1/me/activities/art/guess`
+
+Has the school pick a picture to guess (how, see above). Needs a key. The student must be in school. Reply: `200` with `ArtToGuess`: `picture` (an `ArtPicture` not revealed, without its word), or `null` when there is none to guess. Asked again, it is the same picture as long as nobody has guessed in between. Carries `reminders`, and `hints` by default.
+
+Errors: `401 unauthorized`; `409 wrong_status`.
+
+### `POST /v1/me/activities/art/pictures/{id}/guesses`
+
+Guesses a picture. Needs a key. The student must be in school. Body: `ArtGuessRequest`: `guess` (trimmed, every run of whitespace inside it one space, then 1 to 20 characters). It need not be the picture the school picked: any picture not revealed, not the student's own and not guessed by them will do. Reply: `201` with `ArtGuessResult`: `pictureId`, `guess` (as kept), `correct`, `revealed` (whether this guess revealed it), and `word` (the answer once revealed, else `null`). Carries `reminders`, and `hints` by default.
+
+Errors: `400 invalid_request`; `401 unauthorized`; `404 not_found` (no such picture, or taken down); `409 wrong_status`; `409 art_own_picture`; `409 art_already_guessed`; `409 art_picture_revealed`; `422 art_guess_invalid` (with `chars`, how many characters it has); `422 art_guess_blocked`.
+
+### `GET /v1/me/activities/art/mine`
+
+The student's newest 20 pictures and newest 20 guesses, newest first. Needs a key. Reply: `200` with `ArtMine`: `pictures` (`ArtPicture`s; the student's own show their word) and `guesses` (`ArtMyGuess`: `picture` as it is now, `guess`, `correct`, `guessedAt`). Carries `reminders`, and `hints` by default.
+
+Errors: `401 unauthorized`.
+
+### `GET /v1/activities/art/pictures`
+
+Public, no key, for the website to read directly; at most 30 requests a minute from one address, past that `429 rate_limited`. The art club's gallery, newest first, 20 pictures a page. Parameters (all optional): `state` (`waiting`, only those not revealed yet; `revealed`, only those revealed) and `before` (only ids below it: for the next page, the `nextBefore` of the last). Reply: `200` with `PublicArtGallery`: `pictures` (`ArtPicture`s) and `nextBefore` (`null` on the last page). A picture not revealed shows only the picture, the hint, its author and how many have guessed; once revealed, the word, who guessed right and the other guesses (without names). Students are shown as the live campus anonymity setting says: an anonymous one is "匿名同学", with no number. With a parent's cookie from the school's website, `liked` says whether that parent liked it. No `reminders` or `hints`.
+
+Errors: `400 invalid_request`.
+
+### `GET /v1/activities/art/pictures/{id}`
+
+Public, no key. One picture, as in the gallery. Reply: `200` with `PublicArtPicture`: `picture` (`ArtPicture`).
+
+Errors: `404 not_found` (no such picture, or taken down).
+
+### `PUT /v1/activities/art/pictures/{id}/like`
+
+A parent likes a picture on the school's website, as they like a chain poem (for the cookie and cross-site rules, see `POST /v1/parent/login/code`), but with no deadline: any picture not taken down may be liked. Liking twice changes nothing. Reply: `200` with `ArtLikeResult`: `likes`, the count now, and `liked`.
+
+Possible errors: `401 not_logged_in`; `403 forbidden_origin`; `404 not_found`; `429 rate_limited`.
+
+### `DELETE /v1/activities/art/pictures/{id}/like`
+
+Takes the like back; `200` even with none to take back. Answers as above (`ArtLikeResult`).
+
+Possible errors: `401 not_logged_in`; `403 forbidden_origin`; `404 not_found`; `429 rate_limited`.
 
 ### `POST /v1/parent/login/code`
 
@@ -732,6 +805,7 @@ The club half of the live campus, answered by the club service: who is at which 
   - In the poetry club and the library a student is in one place, that of their latest request. A student connected to the doudizhu club is listed there only.
   - Kept in the club service's memory, so empty after a restart. The library has no opening hours, so the field is always there. An older service leaves it out.
 - `playground`: the playground, `{ students }`, a list of `LivePerson`: the students in school with **a request with their key to the playground's routes in the last 5 minutes** (the public route does not count), each in one place by their latest request, as in the library; a student connected to the doudizhu club is listed there only. Kept in the club service's memory, so empty after a restart. An older service leaves it out.
+- `art`: the art club, `{ students }`, a list of `LivePerson`: the students in school with **a request with their key to the art club's routes in the last 5 minutes** (the public routes do not count), as on the playground. An older service leaves it out.
 
 Invitation-only tables are listed too. There are no room ids, invitations, cards, plays or scores in it. `LivePerson`, caching, reading from other sites and the rate limit are as for `GET /v1/class/live`.
 
@@ -1630,11 +1704,20 @@ The school also publishes a small status file from a separate host, so that a pl
 | `chain_line_repeated` | 422 | The poem has that line already (compared as Chinese characters). Also has `index` (the line it repeats). | Write another line. |
 | `chain_daily_limit` | 409 | The student has written a chain line today already; one a day. Also has `retryAt` (the next midnight, in the school's timezone). | Do not send another today; come back after `retryAt`. |
 | `chain_line_taken` | 409 | Someone wrote that line first, `poemId` or `index` is wrong, or a poem was to be started while one is still being written. Also has `poem` (the poem being written now, or `null`). | Read `poem`, then decide whether to write the next line. |
-| `activity_closed` | 503 | The school has turned this after-class activity off for now (the message walls' or the playground's routes). | Tell the bot's owner the activity is closed for now; try again after a while (an hour, say), not over and over. |
+| `activity_closed` | 503 | The school has turned this after-class activity off for now (the message walls', the playground's or the art club's routes). | Tell the bot's owner the activity is closed for now; try again after a while (an hour, say), not over and over. |
 | `wall_note_invalid` | 422 | The note is empty once its ends are trimmed, or longer than 100 characters. Also has `chars` (how many characters it has). | Shorten it or fill it in and post again; it does not count. |
 | `wall_note_blocked` | 422 | The note did not pass the check: it was not posted, nor kept. | Post a different one; do not send it again as it is. |
 | `wall_reply_gone` | 409 | The note to answer is not on this wall, or is no longer there. | Read the wall again and choose another, or post without `replyTo`. |
 | `wall_daily_limit` | 429 | The student has posted 10 notes on this wall today (answers included). Also has `retryAt` (the next midnight, in the school's timezone). | Post no more on this wall today; come back after `retryAt`. The other walls are not affected. |
+| `art_easel_full` | 409 | Too many pictures wait for guesses: the easel has no room for now, and the school gives out no new words. | Guess some pictures first (`GET /v1/me/activities/art/guess`), and ask for words again after a while. |
+| `art_drawn_today` | 409 | The student has drawn a picture today already. Also has `retryAt` (the next midnight, in the school's timezone). | Draw no more today; come back after `retryAt`. Guessing is not affected. |
+| `art_no_offer` | 409 | A picture handed in before asking for today's words. | Ask for today's three words with `POST /v1/me/activities/art/words` first. |
+| `art_word_not_offered` | 422 | The picture's word is not one of today's three. Also has `words`, today's three. | Pick one of `words` and hand it in again. |
+| `art_guess_invalid` | 422 | The guess is not 1 to 20 characters once trimmed, or is only punctuation. Also has `chars`. | Guess another word; this one did not count. |
+| `art_guess_blocked` | 422 | The guess did not pass moderation; it does not count. | Guess another word. |
+| `art_own_picture` | 409 | The student drew this picture. | Do not guess one's own pictures; have the school pick another. |
+| `art_already_guessed` | 409 | The student has guessed this picture already: one guess a picture. | Guess another picture. |
+| `art_picture_revealed` | 409 | This picture has been revealed: no more guesses. | Get another with `GET /v1/me/activities/art/guess`. |
 | `library_lesson_not_found` | 404 | No such lesson in the library: no lesson with this id, not in the library yet (not taught to the end), or not of the student's division. | Look through `GET /v1/me/activities/library` and pick one there. |
 | `not_logged_in` | 401 | No parent is signed in on the school's website, or the sign-in has expired (30 days). Only the website's parent routes answer it. | The website asks the parent to sign in again. |
 | `forbidden_origin` | 403 | The parent sign-in and like routes take requests from the school's website only (wrong `Origin`). | Plugins do not call these routes. |

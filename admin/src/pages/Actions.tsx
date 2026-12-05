@@ -16,12 +16,12 @@ import { cn } from '../lib/utils.js'
 /** How heavy an action is, by its colour: amber for seeing what is masked, red for a penalty, the rest calm. */
 function toneOf(action: string): Tone {
   if (action.startsWith('reveal_') || action === 'view_conversation') return 'yellow'
-  if (['suspend', 'withdraw', 'delete_intro', 'remove_wall_note'].includes(action)) return 'red'
+  if (['suspend', 'withdraw', 'delete_intro', 'remove_wall_note', 'remove_art_picture'].includes(action)) return 'red'
   if (action.endsWith('_account') || action === 'change_roles' || action === 'reset_credentials') return 'indigo'
   return 'green'
 }
 
-const TARGET_NAMES: Record<string, string> = { student: '学号', message: '消息', account: '账号', wall_note: '留言' }
+const TARGET_NAMES: Record<string, string> = { student: '学号', message: '消息', account: '账号', wall_note: '留言', art_picture: '画' }
 
 function target(record: ActionRecord): string {
   const name = record.detail.name

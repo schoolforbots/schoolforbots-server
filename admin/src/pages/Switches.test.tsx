@@ -67,6 +67,7 @@ describe('the switches page', () => {
       '古诗词社',
       '留言墙',
       '操场',
+      '美术社',
     ])
 
     const teacher = row('老师用大模型')

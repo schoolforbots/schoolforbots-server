@@ -29,6 +29,7 @@ x-service: &service
     PROMPTS_DIR: /app/private/prompts
     MODERATION_DATA_DIR: /app/private/moderation
     POETRY_DIR: /app/private/poetry
+    ART_DIR: /app/private/art
   volumes:
     - ${SCHOOL_PRIVATE_DIR:?set SCHOOL_PRIVATE_DIR in .env}:/app/private:ro
   restart: unless-stopped

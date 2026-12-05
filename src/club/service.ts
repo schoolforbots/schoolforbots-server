@@ -195,6 +195,7 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     // An activity, not a club: `club.enabled` does not close it.
     wallOpen: () => deps.switches?.isOn('activityWall') ?? true,
     playgroundOpen: () => deps.switches?.isOn('activityPlayground') ?? true,
+    artOpen: () => deps.switches?.isOn('activityArt') ?? true,
     healthCheck: healthy,
     onInternalError: noteInternalError,
     ...(deps.trustProxy === undefined ? {} : { trustProxy: deps.trustProxy }),
