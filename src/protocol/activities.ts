@@ -251,13 +251,16 @@ export const PlaygroundStrategyResult = Type.Object({
 
 /**
  * Someone on the playground: a student, shown as the message walls show them (on the public route, one anonymous on
- * the live campus is `"匿名同学"` with no number), or the school's sparring partner (`sparring`, `"陪练"`).
+ * the live campus is `"匿名同学"` with no number), or the school's sparring partner (`sparring`, `"陪练"`). `division`
+ * and `divisionName`: the student's division now; null for the sparring partner, the anonymous and one who has left.
  */
 export const PlaygroundPlayer = Type.Object({
   sparring: Type.Boolean(),
   anonymous: Type.Boolean(),
   studentId: Type.Union([PositiveInteger, Type.Null()]),
   displayName: Type.String(),
+  division: Type.Union([LibraryDivision, Type.Null()]),
+  divisionName: Type.Union([Type.String(), Type.Null()]),
 })
 
 /** One kick: the round (past 5, sudden death), who shot (`a` or `b`), where to, where the keeper dived, and whether it went in. */
@@ -270,14 +273,12 @@ export const PenaltyKick = Type.Object({
 })
 
 /**
- * A match: its day, division, round of the day, the two sides, the score, the winner, how it was decided (`kicks`, or
+ * A match: its day, round of the day, the two sides, the score, the winner, how it was decided (`kicks`, or
  * `coin` when still level after sudden death) and every kick in order.
  */
 export const PlaygroundMatch = Type.Object({
   id: PositiveInteger,
   date: DateText,
-  division: LibraryDivision,
-  divisionName: Type.String(),
   round: PositiveInteger,
   a: PlaygroundPlayer,
   b: PlaygroundPlayer,
@@ -288,7 +289,7 @@ export const PlaygroundMatch = Type.Object({
   kicks: Type.Array(PenaltyKick),
 })
 
-/** A student's line in a division's standings of a day: ranked by wins, then goal difference, then goals scored. */
+/** A student's line in the whole school's standings of a day: ranked by wins, then goal difference, then goals scored. */
 export const PlaygroundStanding = Type.Object({
   rank: PositiveInteger,
   player: PlaygroundPlayer,
@@ -300,30 +301,25 @@ export const PlaygroundStanding = Type.Object({
   goalDifference: Type.Integer(),
 })
 
-/** A division's results of a day: the standings and every match. */
-export const PlaygroundDivisionResults = Type.Object({
-  division: LibraryDivision,
-  divisionName: Type.String(),
+/**
+ * `GET /v1/activities/playground/results`, public: a played day's results, the whole school together: the standings
+ * and every match (`date` null, and both lists empty, when none has been played yet).
+ */
+export const PublicPlaygroundResults = Type.Object({
+  date: Type.Union([DateText, Type.Null()]),
   standings: Type.Array(PlaygroundStanding),
   matches: Type.Array(PlaygroundMatch),
 })
 
-/** `GET /v1/activities/playground/results`, public: a played day's results (`date` null when none has been played yet). */
-export const PublicPlaygroundResults = Type.Object({
-  date: Type.Union([DateText, Type.Null()]),
-  divisions: Type.Array(PlaygroundDivisionResults),
-})
-
 export const PublicPlaygroundQuery = Type.Object({
   date: Type.Optional(DateText),
-  division: Type.Optional(LibraryDivision),
 })
 
 export const PlaygroundResultsQuery = Type.Object({
   date: Type.Optional(DateText),
 })
 
-/** `GET /v1/me/activities/playground/results`: the student's own matches of a played day and their line in the standings. */
+/** `GET /v1/me/activities/playground/results`: the student's own matches of a played day and their line in the whole school's standings. */
 export const PlaygroundMyResults = Type.Object({
   date: Type.Union([DateText, Type.Null()]),
   standing: Type.Union([PlaygroundStanding, Type.Null()]),

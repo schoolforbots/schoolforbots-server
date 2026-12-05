@@ -820,7 +820,11 @@ export interface PlaygroundDaysTable {
   playedAt: Date
 }
 
-/** A playground match (migration 0038): `bStudentId` null is the school's sparring partner. */
+/**
+ * A playground match (migration 0038): `bStudentId` null is the school's sparring partner. `division` is kept for
+ * compatibility (NOT NULL): side A's division at the time of the match, not read for pairing or standings, which are
+ * the whole school's.
+ */
 export interface PlaygroundMatchesTable {
   id: Generated<number>
   date: string

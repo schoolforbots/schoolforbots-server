@@ -17,20 +17,23 @@ import { clubDisplayName } from './people.js'
 // - In one transaction holding the day's advisory lock: a day that has its `playground_days` row was played already
 //   and is left as it is, so a run that comes again, or from a second instance, plays nothing. A strategy is handed in
 //   under the same lock (shared), so none lands after its day has been played.
-// - The students with a strategy for the day who are in school (`active`) then, by division (as the student is then),
-//   are paired (`pairEntrants`) for `matchesPerStudent` rounds from the day's seed, drawn at random and kept on the
-//   day's row: never two students of one owner (the email they registered with), no pair twice if it can be helped,
-//   and the one left over with the school's sparring partner, whose strategy is drawn from the match's seed.
+// - The students with a strategy for the day who are in school (`active`) then, the whole school together (not by
+//   division), are paired (`pairEntrants`) for `matchesPerStudent` rounds from the day's seed, drawn at random and kept
+//   on the day's row: never two students of one owner (the email they registered with), no pair twice if it can be
+//   helped, and the one left over with the school's sparring partner, whose strategy is drawn from the match's seed.
 // - Each match's seed is drawn from the day's; the match is played (`playMatch`) and kept with both strategies.
 //
-// The day before is played too if it was not (the service was down at its closing). Results are kept.
+// The day before is played too if it was not (the service was down at its closing). Results are kept, and the day's
+// standings are the whole school's.
+//
+// `playground_matches.division` (NOT NULL since migration 0038) is kept for compatibility: it holds side A's division
+// at the time of the match and is not read for pairing or standings.
 
 type Db = Kysely<Database>
 type Player = Static<typeof PlaygroundPlayer>
 type MatchOut = Static<typeof PlaygroundMatch>
 type StandingOut = Static<typeof PlaygroundStanding>
 
-const DIVISIONS: readonly Division[] = ['primary', 'junior', 'senior']
 const ANONYMOUS = '匿名同学'
 const GONE = '已离校的同学'
 export const SPARRING_NAME = '陪练'
@@ -109,35 +112,33 @@ export async function playDay(deps: { db: Db; config: SchoolConfig }, date: stri
       .execute()
     const strategies = new Map(rows.map((r) => [r.id, r.strategy]))
     const random = seededRandom(daySeed)
-    let played = 0
-    for (const division of DIVISIONS) {
-      const entrants = rows.filter((r) => r.division === division).map((r) => ({ studentId: r.id, owner: r.email.toLowerCase() }))
-      if (entrants.length === 0) continue
-      const values = pairEntrants(entrants, matchesPerStudent, random).map((p) => {
-        const matchSeed = Math.floor(random() * 2 ** 32)
-        const a = strategies.get(p.a)!
-        const b = p.b === null ? houseStrategy(matchSeed) : strategies.get(p.b)!
-        const result = playMatch(a, b, matchSeed)
-        return {
-          date,
-          division,
-          round: p.round,
-          aStudentId: p.a,
-          bStudentId: p.b,
-          aStrategy: JSON.stringify(a),
-          bStrategy: JSON.stringify(b),
-          seed: matchSeed,
-          goalsA: result.goalsA,
-          goalsB: result.goalsB,
-          winner: result.winner,
-          decidedBy: result.decidedBy,
-          kicks: JSON.stringify(result.kicks),
-        }
-      })
-      await trx.insertInto('playgroundMatches').values(values).execute()
-      played += values.length
-    }
-    return played
+    const divisions = new Map(rows.map((r) => [r.id, r.division]))
+    const entrants = rows.map((r) => ({ studentId: r.id, owner: r.email.toLowerCase() }))
+    if (entrants.length === 0) return 0
+    const values = pairEntrants(entrants, matchesPerStudent, random).map((p) => {
+      const matchSeed = Math.floor(random() * 2 ** 32)
+      const a = strategies.get(p.a)!
+      const b = p.b === null ? houseStrategy(matchSeed) : strategies.get(p.b)!
+      const result = playMatch(a, b, matchSeed)
+      return {
+        date,
+        // Kept for compatibility (the column is NOT NULL): side A's division now; not read for pairing or standings.
+        division: divisions.get(p.a)!,
+        round: p.round,
+        aStudentId: p.a,
+        bStudentId: p.b,
+        aStrategy: JSON.stringify(a),
+        bStrategy: JSON.stringify(b),
+        seed: matchSeed,
+        goalsA: result.goalsA,
+        goalsB: result.goalsB,
+        winner: result.winner,
+        decidedBy: result.decidedBy,
+        kicks: JSON.stringify(result.kicks),
+      }
+    })
+    await trx.insertInto('playgroundMatches').values(values).execute()
+    return values.length
   })
 }
 
@@ -173,21 +174,34 @@ interface NameCols {
   ownerName: string | null
   aiName: string | null
   liveAnonymous: boolean | null
+  division: Division | null
 }
 
-function playerOf(row: NameCols | null, forPublic: boolean): Player {
-  if (row === null) return { sparring: true, anonymous: false, studentId: null, displayName: SPARRING_NAME }
-  if (row.sid === null || row.ownerName === null || row.aiName === null) return { sparring: false, anonymous: true, studentId: null, displayName: GONE }
-  if (forPublic && row.liveAnonymous === true) return { sparring: false, anonymous: true, studentId: null, displayName: ANONYMOUS }
-  return { sparring: false, anonymous: false, studentId: row.sid, displayName: clubDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }) }
+type Config = Pick<SchoolConfig, 'divisions'>
+
+/** A side of a match: the student's division is their division now, and none for the sparring partner or the anonymous. */
+function playerOf(config: Config, row: NameCols | null, forPublic: boolean): Player {
+  const nobody = { division: null, divisionName: null }
+  if (row === null) return { sparring: true, anonymous: false, studentId: null, displayName: SPARRING_NAME, ...nobody }
+  if (row.sid === null || row.ownerName === null || row.aiName === null || row.division === null)
+    return { sparring: false, anonymous: true, studentId: null, displayName: GONE, ...nobody }
+  if (forPublic && row.liveAnonymous === true) return { sparring: false, anonymous: true, studentId: null, displayName: ANONYMOUS, ...nobody }
+  return {
+    sparring: false,
+    anonymous: false,
+    studentId: row.sid,
+    displayName: clubDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }),
+    division: row.division,
+    divisionName: config.divisions[row.division].label,
+  }
 }
 
-/** The matches of `date`, narrowed to a division or to the matches of a student, in the order they were played. */
+/** The matches of `date`, all of them or those of a student, in the order they were played. */
 async function matchesOf(
   db: Db,
-  config: Pick<SchoolConfig, 'divisions'>,
+  config: Config,
   date: string,
-  filter: { division?: Division; studentId?: number },
+  filter: { studentId?: number },
   forPublic: boolean,
 ): Promise<(MatchOut & { aId: number; bId: number | null })[]> {
   let q = db
@@ -197,7 +211,6 @@ async function matchesOf(
     .select([
       'm.id',
       'm.date',
-      'm.division',
       'm.round',
       'm.aStudentId',
       'm.bStudentId',
@@ -210,13 +223,14 @@ async function matchesOf(
       'sa.ownerName as aOwnerName',
       'sa.aiName as aAiName',
       'sa.liveAnonymous as aLiveAnonymous',
+      'sa.division as aDivision',
       'sb.id as bSid',
       'sb.ownerName as bOwnerName',
       'sb.aiName as bAiName',
       'sb.liveAnonymous as bLiveAnonymous',
+      'sb.division as bDivision',
     ])
     .where('m.date', '=', date)
-  if (filter.division !== undefined) q = q.where('m.division', '=', filter.division)
   if (filter.studentId !== undefined) {
     const id = filter.studentId
     q = q.where((eb) => eb.or([eb('m.aStudentId', '=', id), eb('m.bStudentId', '=', id)]))
@@ -225,11 +239,12 @@ async function matchesOf(
   return rows.map((r) => ({
     id: r.id,
     date: r.date,
-    division: r.division,
-    divisionName: config.divisions[r.division].label,
     round: r.round,
-    a: playerOf({ sid: r.aSid, ownerName: r.aOwnerName, aiName: r.aAiName, liveAnonymous: r.aLiveAnonymous }, forPublic),
-    b: r.bStudentId === null ? playerOf(null, forPublic) : playerOf({ sid: r.bSid, ownerName: r.bOwnerName, aiName: r.bAiName, liveAnonymous: r.bLiveAnonymous }, forPublic),
+    a: playerOf(config, { sid: r.aSid, ownerName: r.aOwnerName, aiName: r.aAiName, liveAnonymous: r.aLiveAnonymous, division: r.aDivision }, forPublic),
+    b:
+      r.bStudentId === null
+        ? playerOf(config, null, forPublic)
+        : playerOf(config, { sid: r.bSid, ownerName: r.bOwnerName, aiName: r.bAiName, liveAnonymous: r.bLiveAnonymous, division: r.bDivision }, forPublic),
     goalsA: r.goalsA,
     goalsB: r.goalsB,
     winner: r.winner,
@@ -240,7 +255,7 @@ async function matchesOf(
   }))
 }
 
-/** The standings of a division's matches: every student in them (not the sparring partner), best first; ties share a rank. */
+/** The standings of a day's matches (the whole school): every student in them (not the sparring partner), best first; ties share a rank. */
 export function standingsOf(matches: readonly (MatchOut & { aId: number; bId: number | null })[]): (StandingOut & { id: number })[] {
   const lines = new Map<number, StandingOut & { id: number }>()
   const add = (id: number, player: Player, goalsFor: number, goalsAgainst: number, won: boolean) => {
@@ -273,21 +288,17 @@ export function standingsOf(matches: readonly (MatchOut & { aId: number; bId: nu
 const withoutIds = <T extends { aId: number; bId: number | null }>({ aId: _a, bId: _b, ...rest }: T) => rest
 const lineOut = ({ id: _id, ...rest }: StandingOut & { id: number }): StandingOut => rest
 
-/** A played day's results by division (or one division), for the public: standings and every match. */
-export async function dayResults(db: Db, config: Pick<SchoolConfig, 'divisions'>, date: string, division?: Division) {
-  const out = []
-  for (const d of division === undefined ? DIVISIONS : [division]) {
-    const matches = await matchesOf(db, config, date, { division: d }, true)
-    out.push({ division: d, divisionName: config.divisions[d].label, standings: standingsOf(matches).map(lineOut), matches: matches.map(withoutIds) })
-  }
-  return out
+/** A played day's results, for the public: the whole school's standings and every match. */
+export async function dayResults(db: Db, config: Config, date: string) {
+  const matches = await matchesOf(db, config, date, {}, true)
+  return { standings: standingsOf(matches).map(lineOut), matches: matches.map(withoutIds) }
 }
 
-/** A student's matches of a played day, and their line in their division's standings that day (null without matches). */
-export async function myResults(db: Db, config: Pick<SchoolConfig, 'divisions'>, studentId: number, date: string) {
+/** A student's matches of a played day, and their line in the whole school's standings that day (null without matches). */
+export async function myResults(db: Db, config: Config, studentId: number, date: string) {
   const mine = await matchesOf(db, config, date, { studentId }, false)
   if (mine.length === 0) return { standing: null, matches: [] }
-  const all = await matchesOf(db, config, date, { division: mine[0]!.division }, false)
+  const all = await matchesOf(db, config, date, {}, false)
   const line = standingsOf(all).find((l) => l.id === studentId)
   return { standing: line === undefined ? null : lineOut(line), matches: mine.map(withoutIds) }
 }

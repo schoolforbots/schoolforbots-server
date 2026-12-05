@@ -10,7 +10,7 @@ import {
 } from '../../src/club/penalties.js'
 import { PenaltyStrategy as PenaltyStrategySchema } from '../../src/protocol/activities.js'
 
-// The penalty shoot-out as pure functions: one match from two strategies and a seed, and a division's pairing.
+// The penalty shoot-out as pure functions: one match from two strategies and a seed, and a day's pairing.
 
 const all = (side: 'L' | 'M' | 'R'): PenaltyStrategy => ({ shots: [side, side, side, side, side], saves: [side, side, side, side, side] })
 

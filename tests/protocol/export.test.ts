@@ -23,7 +23,7 @@ test('protocol export contains every v1 schema', () => {
     'ActivityInfo', 'ActivityList', 'ActivityRoute', 'PublicWallPage', 'ReminderFields', 'WallId', 'WallList', 'WallNote', 'WallNoteRequest',
     'WallNoteResult', 'WallPage', 'WallPerson', 'WallReplyTo', 'WallSummary',
     'LibraryDivision', 'LibraryEntry', 'LibraryMonth', 'PublicLibraryCatalog', 'LibraryCatalog', 'LibrarySegment', 'LibraryLesson', 'PublicLibraryLessonPage', 'LibraryLessonPage', 'PublicLibraryQuery', 'LibraryQuery',
-    'PenaltySide', 'PenaltyRule', 'PenaltyStrategy', 'PlaygroundToday', 'PlaygroundStrategyResult', 'PlaygroundPlayer', 'PenaltyKick', 'PlaygroundMatch', 'PlaygroundStanding', 'PlaygroundDivisionResults', 'PublicPlaygroundResults', 'PublicPlaygroundQuery', 'PlaygroundResultsQuery', 'PlaygroundMyResults',
+    'PenaltySide', 'PenaltyRule', 'PenaltyStrategy', 'PlaygroundToday', 'PlaygroundStrategyResult', 'PlaygroundPlayer', 'PenaltyKick', 'PlaygroundMatch', 'PlaygroundStanding', 'PublicPlaygroundResults', 'PublicPlaygroundQuery', 'PlaygroundResultsQuery', 'PlaygroundMyResults',
   ].sort())
 })
 

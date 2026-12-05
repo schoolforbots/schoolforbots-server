@@ -1,5 +1,5 @@
 // The playground's penalty shoot-out, as pure functions: one match between two strategies, the house strategy of the
-// school's sparring partner, and the pairing of a division's students for a day. Nothing here reads the clock, the
+// school's sparring partner, and the pairing of the school's students for a day. Nothing here reads the clock, the
 // database or `Math.random`: the same input gives the same result, which is what lets a match be played again from
 // what is stored (its two strategies and its seed).
 //
@@ -143,7 +143,7 @@ export interface Pairing {
 }
 
 /**
- * Pairs a division's entrants for a day: `rounds` rounds, each entrant playing once in each. In each round the entrants
+ * Pairs the day's entrants (the whole school together): `rounds` rounds, each entrant playing once in each. In each round the entrants
  * are put in an order drawn from `random`, and each one still unpaired, in that order, meets the first after them who
  * is unpaired, of another owner and not met yet; failing that, of another owner (a repeat); failing that, the sparring
  * partner. So an odd count, or entrants of one owner only, leaves the last with the sparring partner. The order is the
