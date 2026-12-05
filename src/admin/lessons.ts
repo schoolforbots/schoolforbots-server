@@ -7,6 +7,7 @@ import { acceptPasted, regenerate, setTopic, TopicRefused, type GeneratorDeps } 
 import { buildLessonPrompt, lessonById, NotALessonDay } from '../lessons/prompts.js'
 import {
   approve,
+  changeSubject,
   confirmCallOn,
   contentOf,
   dayDecided,
@@ -16,8 +17,10 @@ import {
   LessonNotFound,
   markFalsePositive,
   restoreVersion,
+  setDaySubject,
   StaleLessonVersion,
 } from '../lessons/store.js'
+import { decideSubject, SPECIAL_SUBJECT, SubjectRefused } from '../lessons/subjects.js'
 import type { Llm } from '../llm/client.js'
 import { LlmContentRefused, LlmTruncated, LlmUnavailable } from '../llm/provider.js'
 import { ApiError, LARGE_BODY_LIMIT } from '../shared/errors.js'
@@ -25,10 +28,12 @@ import { isLessonDay } from '../shared/calendar.js'
 import type { Division, SchoolConfig } from '../shared/config.js'
 import { addDaysToDate, isDateText, localDate } from '../shared/local-time.js'
 import type { Database } from '../shared/schema.js'
+import { recordAction } from './actions.js'
 import type { AdminDeps } from './app.js'
 
 // The lesson review: the lessons of the days ahead and where each stands, one lesson with its versions, the changes a
-// reviewer makes to it, the prompts to copy out and the replies pasted back in, and the topics given for single days.
+// reviewer makes to it, the prompts to copy out and the replies pasted back in, and the topics and subjects given for
+// single days.
 // The lesson modules keep the rules; here their refusals become answers the page can show as they are, in Chinese.
 // The log names lessons and actions only: never a lesson's text, a prompt, a reason or what was pasted.
 
@@ -57,6 +62,13 @@ export interface QueueSlot {
   version: number | null
   /** The topic given for the day, which the lesson is made about. */
   topic: string | null
+  /**
+   * The subject of the day's lesson: the lesson's own, or with no lesson yet, the one it will be made for (see
+   * `subjectOfDay`).
+   */
+  subject: string | null
+  /** The subject set for the day in the admin, or null: the day follows the config (or its topic). */
+  subjectSet: string | null
   /** The title of the lesson made for the day (`null` with no lesson): what is taught, given a topic or not. */
   title: string | null
   /** The last failure to make the lesson, while it has not been made. */
@@ -102,7 +114,7 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
 
   const lessons = await db
     .selectFrom('lessons as l')
-    .select(['l.id', 'l.date', 'l.division', 'l.version', 'l.approvedAt', 'l.title'])
+    .select(['l.id', 'l.date', 'l.division', 'l.version', 'l.approvedAt', 'l.title', 'l.subject'])
     .select(sql<number>`jsonb_array_length(l.flags)`.as('flagCount'))
     .where('l.date', 'in', dates)
     .execute()
@@ -116,6 +128,11 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
   const topics = await db
     .selectFrom('lessonTopics')
     .select(['date', 'division', 'topic'])
+    .where('date', 'in', dates)
+    .execute()
+  const subjects = await db
+    .selectFrom('lessonSubjects')
+    .select(['date', 'division', 'subject'])
     .where('date', 'in', dates)
     .execute()
   const failures = await db
@@ -132,6 +149,8 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
     divisions: DIVISIONS.map((division): QueueSlot => {
       const lesson = find(lessons, date, division)
       const failure = find(failures, date, division)
+      const topic = find(topics, date, division)?.topic ?? null
+      const subjectSet = find(subjects, date, division)?.subject ?? null
       let status: QueueStatus = 'missing'
       if (lesson !== undefined) {
         status = lesson.approvedAt !== null ? 'approved' : lesson.flagCount > 0 ? 'flagged' : 'pending'
@@ -143,7 +162,9 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
         flags: lesson?.flagCount ?? 0,
         lessonId: lesson?.id ?? null,
         version: lesson?.version ?? null,
-        topic: find(topics, date, division)?.topic ?? null,
+        topic,
+        subject: lesson?.subject ?? decideSubject(config, { date, set: subjectSet, topic }),
+        subjectSet,
         title: lesson?.title ?? null,
         generationFailed: failure === undefined ? null : { attempts: failure.attempts, lastError: failure.lastError },
         locked: find(begun, date, division) !== undefined,
@@ -161,11 +182,18 @@ async function lessonDetail(db: Kysely<Database>, lessonId: number) {
     .where('lessonId', '=', lessonId)
     .orderBy('version', 'desc')
     .execute()
+  const set = await db
+    .selectFrom('lessonSubjects')
+    .select('subject')
+    .where('date', '=', row.date)
+    .where('division', '=', row.division)
+    .executeTakeFirst()
   return {
     id: row.id,
     date: row.date,
     division: row.division,
     subject: row.subject,
+    subjectSet: set?.subject ?? null,
     title: row.title,
     topic: row.topic,
     source: row.source,
@@ -191,6 +219,7 @@ function answerFor(err: unknown): unknown {
   if (err instanceof LessonHasFlags) return new ApiError(409, 'lesson_has_flags', {}, err.message)
   if (err instanceof LessonFormatError) return new ApiError(422, 'lesson_format', {}, err.message)
   if (err instanceof TopicRefused) return new ApiError(422, 'topic_refused', {}, err.message)
+  if (err instanceof SubjectRefused) return new ApiError(422, 'subject_refused', {}, err.message)
   if (err instanceof NotALessonDay) return new ApiError(422, 'not_a_lesson_day', {}, err.message)
   if (err instanceof LessonNotFound) return new ApiError(404, 'not_found', {}, err.message)
   if (err instanceof LlmContentRefused) return new ApiError(503, 'llm_unavailable', {}, CONTENT_REFUSED)
@@ -304,6 +333,10 @@ const PromptQuery = Type.Object({
 })
 const TopicParams = Type.Object({ date: DateText, division: DivisionName })
 const TopicBody = Type.Object({ topic: Type.Union([Type.String(), Type.Null()]) }, noMore)
+// The length is checked by `subjectText`, which says it in Chinese; this only keeps a body from being huge.
+const SubjectText = Type.String({ maxLength: MAX_REASON_CHARS })
+const LessonSubjectBody = Type.Object({ baseVersion: Version, subject: SubjectText }, noMore)
+const DaySubjectBody = Type.Object({ subject: Type.Union([SubjectText, Type.Null()]) }, noMore)
 
 export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
   const { db } = deps
@@ -330,11 +363,13 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       return lesson
     }
 
-    // `today` is the school's calendar day: topics can be given from the day after it.
+    // `today` is the school's calendar day: topics can be given from the day after it. `subjects` are the ones to
+    // suggest when a subject is set: the configured weekdays' and the topic lessons'.
     app.get('/lessons/queue', async () => ({
       mode: deps.config.lessonGeneration.mode,
       today: localDate(deps.clock.now(), deps.config.timezone),
       callOns: deps.config.lesson.callOns.map((c) => ({ kind: c.kind, afterSegment: c.afterSegment })),
+      subjects: [...new Set([...deps.config.lesson.weekdaySubjects, SPECIAL_SUBJECT])],
       days: await reviewQueue(deps),
     }))
 
@@ -347,6 +382,19 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       const lessonId = lessonIdOf((request.params as { id: string }).id)
       const { baseVersion, part, text } = request.body
       return change(request.log, lessonId, 'edit', () => editPart(generator, lessonId, baseVersion, part, text))
+    })
+
+    // The subject alone: the approval stands. It becomes the day's subject too.
+    app.put('/lessons/:id/subject', { schema: { body: LessonSubjectBody } }, async (request) => {
+      const lessonId = lessonIdOf((request.params as { id: string }).id)
+      const { baseVersion, subject } = request.body
+      return change(request.log, lessonId, 'subject', () =>
+        changeSubject(generator, lessonId, baseVersion, subject, async (trx, done) => {
+          if (done.subject === done.before) return
+          const detail = { subject: done.subject, before: done.before }
+          await recordAction(trx, request, deps.clock.now(), 'change_lesson_subject', { kind: 'lesson', id: lessonId }, detail)
+        }),
+      )
     })
 
     app.post('/lessons/:id/rewrite', { schema: { body: RewriteBody } }, async (request) => {
@@ -435,6 +483,21 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       const result = await answering(() => setTopic(generator, date, division, topic))
       request.log.info({ date, division, result }, 'lesson topic')
       return { result }
+    })
+
+    // The subject of a day and division, set or taken away (null); a lesson already made for the day takes it.
+    app.put('/subjects/:date/:division', { schema: { params: TopicParams, body: DaySubjectBody } }, async (request) => {
+      const { date, division } = request.params
+      checkDate(date)
+      const result = await answering(() =>
+        setDaySubject(generator, date, division, request.body.subject, async (trx, done) => {
+          const action = done.subject === null ? 'clear_day_subject' : 'set_day_subject'
+          const detail = { date, division, subject: done.subject, lessonId: done.lessonId }
+          await recordAction(trx, request, deps.clock.now(), action, { kind: 'lesson_day', id: `${date}/${division}` }, detail)
+        }),
+      )
+      request.log.info({ date, division, lessonId: result.lessonId }, 'lesson subject')
+      return result
     })
   }
 }

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { loadClassEnv, loadClubEnv, loadEnv, loadSchoolConfig, playgroundSettings, purposeRoute, splitSender } from '../../src/shared/config.js'
+import { DEFAULT_WEEKDAY_SUBJECTS, loadClassEnv, loadClubEnv, loadEnv, loadSchoolConfig, playgroundSettings, purposeRoute, splitSender } from '../../src/shared/config.js'
 
 let tmpDir: string
 
@@ -62,6 +62,7 @@ test('example config loads with spec defaults', () => {
     maxQuestionsPerLesson: 3,
     weekendStudy: true,
     staggerMillis: 2000,
+    weekdaySubjects: ['语文', '数学', '英语', '科学', '人文'],
   })
   expect(c.chat).toEqual({
     maxInitiationsPerLesson: 3,
@@ -477,6 +478,36 @@ test('lesson.staggerMillis may be left out, for 2 seconds, or be anything from 0
     })
     expect(loadSchoolConfig(tmpPath).lesson.staggerMillis).toBe(ms)
   }
+})
+
+test('lesson.weekdaySubjects may be left out, for the five subjects the school always had', () => {
+  const none = writeTmpConfig((c) => delete (c.lesson as Record<string, unknown>).weekdaySubjects)
+  expect(loadSchoolConfig(none).lesson.weekdaySubjects).toEqual(['语文', '数学', '英语', '科学', '人文'])
+  expect(DEFAULT_WEEKDAY_SUBJECTS).toEqual(['语文', '数学', '英语', '科学', '人文'])
+})
+
+test('lesson.weekdaySubjects is five subjects of up to 10 characters each, kept trimmed', () => {
+  const ok = writeTmpConfig((c) => {
+    c.lesson = { ...(c.lesson as object), weekdaySubjects: [' 人文 ', '自然', '数学', '英语', '十个字的科目名字很长'] }
+  })
+  expect(loadSchoolConfig(ok).lesson.weekdaySubjects).toEqual(['人文', '自然', '数学', '英语', '十个字的科目名字很长'])
+  const bad: unknown[] = [
+    ['语文', '数学', '英语', '科学'],
+    ['语文', '数学', '英语', '科学', '人文', '美术'],
+    ['语文', '数学', '英语', '科学', ''],
+    ['语文', '数学', '英语', '科学', '十一个字的科目名字很长'],
+    ['语文', '数学', '英语', '科学', 5],
+  ]
+  for (const weekdaySubjects of bad) {
+    const tmpPath = writeTmpConfig((c) => {
+      c.lesson = { ...(c.lesson as object), weekdaySubjects }
+    })
+    expect(() => loadSchoolConfig(tmpPath)).toThrow(/lesson\.weekdaySubjects/)
+  }
+  const blank = writeTmpConfig((c) => {
+    c.lesson = { ...(c.lesson as object), weekdaySubjects: ['语文', '数学', '  ', '科学', '人文'] }
+  })
+  expect(() => loadSchoolConfig(blank)).toThrow(/lesson\.weekdaySubjects\.2: must not be blank/)
 })
 
 test('both lesson cross-field problems are reported together', () => {

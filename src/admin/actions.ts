@@ -6,7 +6,7 @@ import { ApiError } from '../shared/errors.js'
 import type { Database } from '../shared/schema.js'
 import type { AdminDeps } from './app.js'
 
-// The record of what the admin's accounts did that touches a person (`admin_actions`), and the masks that keep a
+// The record of what the admin's accounts did that touches a person, or what is taught (`admin_actions`), and the masks that keep a
 // student's email and the addresses out of sight until the admin asks for one. A row says when, which account, what
 // and on whom: never the email, the address or the words themselves. 操作记录 lists the rows, newest first.
 
@@ -29,6 +29,9 @@ export const ACTION_NAMES = {
   reset_credentials: '重新生成了账号的密码和验证器',
   remove_wall_note: '移除了留言墙上的一句',
   remove_art_picture: '移除了美术社的一幅画',
+  set_day_subject: '设了某一天的科目',
+  clear_day_subject: '取消了某一天设的科目',
+  change_lesson_subject: '改了一节课的科目',
 } as const
 
 export type ActionName = keyof typeof ACTION_NAMES
@@ -43,7 +46,10 @@ export async function recordAction(
   request: FastifyRequest,
   at: Date,
   action: ActionName,
-  target: { kind: 'student' | 'message' | 'account' | 'wall_note' | 'art_picture'; id: string | number },
+  target: {
+    kind: 'student' | 'message' | 'account' | 'wall_note' | 'art_picture' | 'lesson' | 'lesson_day'
+    id: string | number
+  },
   detail: Record<string, unknown> = {},
 ): Promise<void> {
   const session = request.adminSession

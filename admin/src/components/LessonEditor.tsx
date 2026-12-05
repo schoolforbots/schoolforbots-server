@@ -33,6 +33,7 @@ export function LessonEditor({
   mode,
   today,
   callOns,
+  subjects,
   onChanged,
   onRefresh,
   onNext,
@@ -45,6 +46,7 @@ export function LessonEditor({
   /** The school's today, as the queue says it. */
   today: LessonQueue['today']
   callOns: LessonQueue['callOns']
+  subjects: LessonQueue['subjects']
   /** The lesson as a change left it. */
   onChanged: (lesson: LessonDetail) => void
   /** Read the lesson again. */
@@ -89,6 +91,7 @@ export function LessonEditor({
   const editing: Editing = {
     lesson,
     mode,
+    subjects,
     editable,
     writing,
     setWriting,

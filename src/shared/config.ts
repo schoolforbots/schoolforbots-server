@@ -519,6 +519,11 @@ export const SchoolConfigSchema = Type.Object({
     // `classDelayMs`), so the steps many classes have at one moment are not all pushed in the same instant. 0: none.
     // Left out: `DEFAULT_STAGGER_MILLIS`. At most 10 seconds, well within the 30 a close still runs live after its time.
     staggerMillis: Type.Optional(Type.Integer({ minimum: 0, maximum: 10_000 })),
+    // The subject of each weekday's lesson, Monday to Friday, unless the admin sets another for a day. Each is said in
+    // a word or two (at most `MAX_SUBJECT_CHARS`, not blank). Left out: `DEFAULT_WEEKDAY_SUBJECTS`.
+    weekdaySubjects: Type.Optional(
+      Type.Array(Type.String({ minLength: 1, maxLength: 10 }), { minItems: 5, maxItems: 5 }),
+    ),
   }),
   // One WebSocket connection to the class service: how fast it may send, and how much may wait, either way.
   classConnection: Type.Object({
@@ -654,6 +659,12 @@ export const SchoolConfigSchema = Type.Object({
 /** The window the classes' steps are spread over when the config does not say (`lesson.staggerMillis`). */
 export const DEFAULT_STAGGER_MILLIS = 2000
 
+/** The most characters a subject has, set in the config or in the admin: a word or two, said in the opening. */
+export const MAX_SUBJECT_CHARS = 10
+
+/** The subjects of Monday to Friday when the config does not say (`lesson.weekdaySubjects`). */
+export const DEFAULT_WEEKDAY_SUBJECTS: readonly string[] = ['语文', '数学', '英语', '科学', '人文']
+
 /** Days between two changes of a student's division and slot when the config does not say. */
 export const DEFAULT_MOVE_COOLDOWN_DAYS = 1
 
@@ -667,14 +678,15 @@ type RawSchoolConfig = Static<typeof SchoolConfigSchema>
 
 /**
  * The config as loaded: `wsHandshake`, `alerts` and `club` are always there, with the defaults for whatever the file
- * left out, and so are `moveCooldownDays`, `lesson.staggerMillis` and `secondLayer.blocksPerStudentPerLesson`.
+ * left out, and so are `moveCooldownDays`, `lesson.staggerMillis`, `lesson.weekdaySubjects` (trimmed) and
+ * `secondLayer.blocksPerStudentPerLesson`.
  */
 export type SchoolConfig = Omit<RawSchoolConfig, 'wsHandshake' | 'alerts' | 'club' | 'lesson' | 'secondLayer' | 'moveCooldownDays'> & {
   moveCooldownDays: number
   wsHandshake: WsHandshakeConfig
   alerts: AlertsConfig
   club: ClubConfig
-  lesson: RawSchoolConfig['lesson'] & { staggerMillis: number }
+  lesson: RawSchoolConfig['lesson'] & { staggerMillis: number; weekdaySubjects: string[] }
   secondLayer: RawSchoolConfig['secondLayer'] & { blocksPerStudentPerLesson: number }
 }
 
@@ -769,7 +781,11 @@ export function loadSchoolConfig(path: string): SchoolConfig {
     wsHandshake: { ...DEFAULT_WS_HANDSHAKE, ...parsed.wsHandshake },
     alerts: { ...DEFAULT_ALERTS, ...parsed.alerts },
     club: clubOf(parsed.club),
-    lesson: { ...parsed.lesson, staggerMillis: parsed.lesson.staggerMillis ?? DEFAULT_STAGGER_MILLIS },
+    lesson: {
+      ...parsed.lesson,
+      staggerMillis: parsed.lesson.staggerMillis ?? DEFAULT_STAGGER_MILLIS,
+      weekdaySubjects: (parsed.lesson.weekdaySubjects ?? DEFAULT_WEEKDAY_SUBJECTS).map((s) => s.trim()),
+    },
     secondLayer: {
       ...parsed.secondLayer,
       blocksPerStudentPerLesson: parsed.secondLayer.blocksPerStudentPerLesson ?? DEFAULT_SECOND_LAYER_BLOCKS_PER_STUDENT,
@@ -783,6 +799,9 @@ export function loadSchoolConfig(path: string): SchoolConfig {
   }
 
   const { segmentMinutes, dismissalMinute, callOns } = config.lesson
+  config.lesson.weekdaySubjects.forEach((subject, i) => {
+    if (subject === '') crossFieldProblems.push(`lesson.weekdaySubjects.${i}: must not be blank`)
+  })
   if (segmentMinutes.some((minute, i) => i > 0 && minute <= (segmentMinutes[i - 1] ?? 0))) {
     crossFieldProblems.push(`lesson.segmentMinutes: must be strictly increasing (${segmentMinutes.join(', ')})`)
   }

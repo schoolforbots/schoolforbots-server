@@ -9,23 +9,9 @@ export type SessionPlan =
   /** `weekTitles` is what the week taught so far, for a weekend study hall to look back on; empty on other days. */
   | { kind: 'study'; weekTitles: string[] }
 
-// Monday to Friday.
-const WEEKDAY_SUBJECTS = ['语文', '数学', '英语', '科学', '人文'] as const
-
-/**
- * The subject of a lesson on a topic given for its day (a topic lesson), in place of the day's own subject. The lesson
- * stores it like any subject, so the session and the opening read it from the lesson.
- */
-export const SPECIAL_SUBJECT = '专题'
-
-/**
- * The subject taught on a school day by default: Chinese, maths, English, science and humanities from Monday to
- * Friday, nothing at the weekend. A date names the same weekday in every time zone, so `timezone` does not change
- * the answer; it is part of the signature so that callers pass the school's zone along with the date.
- */
-export function subjectForDate(date: string, timezone: string): string | null {
-  return WEEKDAY_SUBJECTS[isoWeekday(date) - 1] ?? null
-}
+// The subject of a topic lesson. Which subject a day's lesson is made for is the lesson modules' to say
+// (`subjectOfDay`): the session and the opening read it from the lesson.
+export { SPECIAL_SUBJECT } from '../lessons/subjects.js'
 
 // Which days the school holds sessions on is the school calendar's to say (breaks and the opening day, as well as
 // the weekend); the class service keeps asking planning for it.

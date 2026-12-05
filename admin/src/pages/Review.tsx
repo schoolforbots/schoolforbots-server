@@ -15,6 +15,7 @@ import {
 } from '../api.js'
 import { LessonEditor } from '../components/LessonEditor.js'
 import { LessonQueue } from '../components/LessonQueue.js'
+import { DaySubject } from '../components/lesson/Subject.js'
 import { Empty, Failed, Loading } from '../components/States.js'
 import { FAILURE, slotTone } from '../components/lesson/look.js'
 import { dayName, sentence, slotStatus } from '../labels.js'
@@ -42,7 +43,15 @@ function withLesson(queue: Queue, lesson: LessonDetail): Queue {
             divisions: day.divisions.map((slot) =>
               slot.division !== lesson.division
                 ? slot
-                : { ...slot, status, flags: lesson.flags.length, lessonId: lesson.id, version: lesson.version },
+                : {
+                    ...slot,
+                    status,
+                    flags: lesson.flags.length,
+                    lessonId: lesson.id,
+                    version: lesson.version,
+                    subject: lesson.subject,
+                    subjectSet: lesson.subjectSet,
+                  },
             ),
           },
     ),
@@ -56,6 +65,7 @@ function LessonPane({
   mode,
   today,
   callOns,
+  subjects,
   onChanged,
   onNext,
   focused,
@@ -65,6 +75,7 @@ function LessonPane({
   mode: Queue['mode']
   today: Queue['today']
   callOns: Queue['callOns']
+  subjects: Queue['subjects']
   /** The lesson changed (as `lesson` says, when a change answered with it). */
   onChanged: (lesson?: LessonDetail) => void
   onNext: () => void
@@ -96,6 +107,7 @@ function LessonPane({
         mode={mode}
         today={today}
         callOns={callOns}
+        subjects={subjects}
         onChanged={(answer) => {
           lesson.set(answer)
           onChanged(answer)
@@ -112,7 +124,18 @@ function LessonPane({
 }
 
 /** A slot whose lesson is not made yet: why, and what comes next. */
-function MissingLesson({ date, slot, queue }: { date: string; slot: QueueSlot; queue: Queue }) {
+function MissingLesson({
+  date,
+  slot,
+  queue,
+  onSubjectSet,
+}: {
+  date: string
+  slot: QueueSlot
+  queue: Queue
+  /** The day's subject was set or taken away. */
+  onSubjectSet: () => void
+}) {
   const titleId = useId()
   const failed = slot.generationFailed
   // Why, and what comes next: a fixed sentence for each case, in a tip beside "这节课还没有生成".
@@ -148,6 +171,7 @@ function MissingLesson({ date, slot, queue }: { date: string; slot: QueueSlot; q
           {aside !== undefined && <Tip about="这节课">{aside}</Tip>}
         </div>
         {slot.topic !== null && <p>这一天的题目：《{slot.topic}》，生成时会用上。</p>}
+        <DaySubject date={date} slot={slot} suggestions={queue.subjects} onDone={onSubjectSet} />
         {failed !== null && (
           <p className={FAILURE}>
             生成失败，试了 {failed.attempts} 次。最后一次的原因：{sentence(failed.lastError)}
@@ -240,7 +264,9 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
 
   let main
   if (chosen === undefined) main = <AllReviewed queue={data} focused={arrived === null} />
-  else if (lessonId === null) main = <MissingLesson date={chosen.date} slot={chosen.slot} queue={data} />
+  else if (lessonId === null) {
+    main = <MissingLesson date={chosen.date} slot={chosen.slot} queue={data} onSubjectSet={queue.reload} />
+  }
   else {
     main = (
       <LessonPane
@@ -250,6 +276,7 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
         mode={data.mode}
         today={data.today}
         callOns={data.callOns}
+        subjects={data.subjects}
         onChanged={changed}
         onNext={() => {
           const next = nextToReview(data, chosen.key)

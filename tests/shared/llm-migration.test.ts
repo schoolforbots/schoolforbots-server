@@ -95,7 +95,7 @@ test('the new tables take rows and refuse what their checks and unique keys forb
       .insertInto('lessonVersions')
       .values({ lessonId: 999, version: 2, content: '{}', change: 'bogus' as never, segmentIndex: null, reason: null, createdAt: AT })
       .execute(),
-  ).rejects.toThrow(/lesson_versions_change_check/)
+  ).rejects.toThrow(/lesson_versions_change_(check|values)/)
 
   await t.db.insertInto('lessonTopics').values({ date: '2026-11-05', division: 'junior', topic: '光', createdAt: AT }).execute()
   await expect(

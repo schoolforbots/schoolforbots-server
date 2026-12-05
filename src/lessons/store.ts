@@ -1,7 +1,9 @@
 import type { Kysely, Selectable, Transaction } from 'kysely'
 import type { ModerationCategory, Moderator } from '../moderation/moderator.js'
 import type { Clock } from '../shared/clock.js'
-import type { Division } from '../shared/config.js'
+import { isLessonDay } from '../shared/calendar.js'
+import type { Division, SchoolConfig } from '../shared/config.js'
+import { localDate } from '../shared/local-time.js'
 import { lessonLockKey, lock } from '../shared/db.js'
 import { CALL_ON_KINDS } from '../shared/schema.js'
 import type {
@@ -22,12 +24,14 @@ import {
   MAX_TITLE_CHARS,
   PART_NAMES,
 } from './format.js'
+import { decideSubject, setSubjectOf, subjectText, SubjectRefused } from './subjects.js'
 
 export type { LessonFlag } from '../shared/schema.js'
 
 // The lessons waiting for review and the rules for changing them. Every save keeps the whole content as a numbered
 // version, runs it through the word list (the red marks) and sends the lesson back to review. Each write names the
 // version it was made from and is refused when the lesson has moved on since, so two tabs cannot overwrite each other.
+// A change of the subject alone is the exception: it is kept as a version, but the approval stands (`changeSubject`).
 // Every write runs under the lesson's lock (`lessonLockKey`), the one the class runtime takes to decide what the day
 // is: a lesson is approved either before its doors open, and taught as approved, or not at all. Once a class of the
 // division has begun the day, with the lesson or with a study hall, nothing about the lesson changes.
@@ -346,6 +350,12 @@ export async function saveDraft(
     if ((meta.lockedWhen ?? 'day_decided') === 'day_decided' && (await dayDecided(trx, key.date, key.division))) {
       throw new LessonLocked(existing?.id ?? null)
     }
+    // A subject set for the day since the content was made for it wins, so the lesson and the day never disagree. A
+    // file imported by hand keeps the subject it names.
+    if (meta.source !== 'import') {
+      const set = await setSubjectOf(trx, key.date, key.division)
+      if (set !== null) content = { ...content, subject: set }
+    }
 
     if (existing === undefined) {
       const now = clock.now()
@@ -448,7 +458,9 @@ export async function restoreVersion(
       .where('version', '=', toVersion)
       .executeTakeFirst()
     if (old === undefined) throw new LessonNotFound(`这节课没有第 ${toVersion} 版`)
-    return saveVersion(trx, deps, lesson, old.content, { change: 'restore' }, {}, old.callOnChecks)
+    // The content comes back; the subject stays the lesson's (and the day's) as it is now.
+    const content = { ...old.content, subject: lesson.subject }
+    return saveVersion(trx, deps, lesson, content, { change: 'restore' }, {}, old.callOnChecks)
   })
 }
 
@@ -562,4 +574,99 @@ export async function approve(
   // Thrown once the marks are stored: inside the transaction it would take them back.
   const marks = await changeLesson(deps, lessonId, baseVersion, write, opts.lockedWhen)
   if (marks > 0) throw new LessonHasFlags(lessonId, marks)
+}
+
+/**
+ * Gives the lesson another subject, as its next version (`subject`), with nothing else changed: the red marks, the
+ * reminders and the approval stand, since a reviewer approved the text. The same subject again changes nothing.
+ */
+async function saveSubject(
+  trx: Transaction<Database>,
+  deps: LessonStoreDeps,
+  lesson: LessonRow,
+  subject: string,
+): Promise<{ version: number }> {
+  if (lesson.subject === subject) return { version: lesson.version }
+  const now = deps.clock.now()
+  const version = lesson.version + 1
+  await trx.updateTable('lessons').set({ subject, version, updatedAt: now }).where('id', '=', lesson.id).execute()
+  await insertVersion(trx, lesson.id, version, { ...contentOf(lesson), subject }, { change: 'subject' }, lesson.callOnChecks, now)
+  return { version }
+}
+
+/** Stores the subject set for a day and division, or takes it away (null). */
+async function storeDaySubject(
+  trx: Transaction<Database>,
+  key: { date: string; division: Division },
+  subject: string | null,
+  now: Date,
+): Promise<void> {
+  if (subject === null) {
+    await trx.deleteFrom('lessonSubjects').where('date', '=', key.date).where('division', '=', key.division).execute()
+    return
+  }
+  await trx
+    .insertInto('lessonSubjects')
+    .values({ date: key.date, division: key.division, subject, createdAt: now })
+    .onConflict((oc) => oc.columns(['date', 'division']).doUpdateSet({ subject, createdAt: now }))
+    .execute()
+}
+
+/**
+ * Changes the subject of lesson `lessonId` by hand, whether it is a draft, flagged or approved: a version of its own
+ * that keeps the approval (see `saveSubject`). The subject becomes the day's too (`lesson_subjects`), so a lesson made
+ * again for the day keeps it. Refused with `SubjectRefused` when blank or too long, and once the day is decided.
+ */
+export async function changeSubject(
+  deps: LessonStoreDeps,
+  lessonId: number,
+  baseVersion: number,
+  subject: string,
+  /** Run in the same transaction once the change is made: the admin's record of it. */
+  record?: (trx: Transaction<Database>, done: { subject: string; before: string }) => Promise<void>,
+): Promise<{ version: number; subject: string }> {
+  const text = subjectText(subject)
+  return changeLesson(deps, lessonId, baseVersion, async (trx, lesson) => {
+    await storeDaySubject(trx, { date: lesson.date, division: lesson.division }, text, deps.clock.now())
+    const saved = await saveSubject(trx, deps, lesson, text)
+    await record?.(trx, { subject: text, before: lesson.subject })
+    return { ...saved, subject: text }
+  })
+}
+
+/**
+ * Sets the subject of a day and division (from today on, a lesson day), or takes it away (null). A lesson already made
+ * for the day takes the subject at once, approval kept (see `saveSubject`); taken away, the lesson goes back to the one
+ * it would have had: `SPECIAL_SUBJECT` when made with a topic, else the weekday's. Refused with `SubjectRefused` for a
+ * blank or too long subject, a day gone by or a day without lessons, and with `LessonLocked` once the day is decided.
+ */
+export async function setDaySubject(
+  deps: LessonStoreDeps & { config: SchoolConfig },
+  date: string,
+  division: Division,
+  subject: string | null,
+  /** Run in the same transaction once the change is made: the admin's record of it. */
+  record?: (trx: Transaction<Database>, done: { lessonId: number | null; subject: string | null }) => Promise<void>,
+): Promise<{ lessonId: number | null; subject: string | null }> {
+  const { db, config, clock } = deps
+  const text = subject === null ? null : subjectText(subject)
+  if (date < localDate(clock.now(), config.timezone)) throw new SubjectRefused(`${date} 已经过去了，不能再改科目`)
+  if (!isLessonDay(date, config)) throw new SubjectRefused(`${date} 不上课（周末、放假或还没开学），不能设科目`)
+  return db.transaction().execute(async (trx) => {
+    await lock(trx, lessonLockKey(date, division))
+    const lesson = await trx
+      .selectFrom('lessons')
+      .selectAll()
+      .where('date', '=', date)
+      .where('division', '=', division)
+      .forUpdate()
+      .executeTakeFirst()
+    if (await dayDecided(trx, date, division)) throw new LessonLocked(lesson?.id ?? null)
+    await storeDaySubject(trx, { date, division }, text, clock.now())
+    await record?.(trx, { lessonId: lesson?.id ?? null, subject: text })
+    if (lesson === undefined) return { lessonId: null, subject: text }
+    const next = decideSubject(config, { date, set: text, topic: lesson.topic }) ?? lesson.subject
+    await saveSubject(trx, deps, lesson, next)
+    return { lessonId: lesson.id, subject: next }
+  })
 }

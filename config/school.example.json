@@ -38,7 +38,8 @@
     ],
     "maxQuestionsPerLesson": 3,
     "weekendStudy": true,
-    "staggerMillis": 2000
+    "staggerMillis": 2000,
+    "weekdaySubjects": ["语文", "数学", "英语", "科学", "人文"]
   },
   "classConnection": {
     "framesPerMinute": 60,
