@@ -15,7 +15,9 @@ import type { KeptReaction, SeatCounts } from './doudizhu-game.js'
 //
 // A game may be dealt again (`redeal`) before anyone bids: the record keeps only the last deal, the one `result` is
 // of. `dealt` and `bottom` are that deal's cards, and `actions` its steps, by turn. The engine keeps every deck it
-// dealt (`GameState.decks`), so the last deal's hands are dealt again here from the last deck.
+// dealt (`GameState.decks`), so the last deal's hands are dealt again here from the last deck. Each step carries `at`,
+// when it was made, as the session noted it (`actionTimes`); a game recorded before steps had their times has none,
+// and its steps are read back with `at: null` (`doudizhuGameRecord`).
 //
 // A record holds every hand: it is only ever made once the game is over, and never sent to anyone but the three
 // students who played it.
@@ -41,6 +43,8 @@ export interface FinishedDoudizhuGame {
   readonly addresses: readonly (string | null)[]
   /** By seat (see `SeatCounts`). */
   readonly seatCounts: readonly Readonly<SeatCounts>[]
+  /** When each step of the last deal was made, by its place in `state.history`; a step without one gets `at: null`. */
+  readonly actionTimes?: readonly Date[]
 }
 
 /**
@@ -130,9 +134,10 @@ export function gameRecord(game: FinishedDoudizhuGame): GameRecord {
     seats: game.players.map((p) => ({ ...p })),
     dealt: dealt.hands.map(ranksOf),
     bottom: ranksOf(dealt.bottom),
-    actions: game.state.history.map((step) =>
-      step.action === 'play' ? { ...step, move: { ...step.move, cards: [...step.move.cards] } } : { ...step },
-    ),
+    actions: game.state.history.map((step, i) => {
+      const at = game.actionTimes?.[i]?.toISOString() ?? null
+      return step.action === 'play' ? { ...step, move: { ...step.move, cards: [...step.move.cards] }, at } : { ...step, at }
+    }),
     reacts: game.reactions.map((r) => ({
       at: r.at.toISOString(),
       from: r.from,

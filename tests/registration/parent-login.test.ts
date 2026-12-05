@@ -42,7 +42,8 @@ async function signIn(email: string) {
 
 describe('parents signing in on the website', () => {
   test('a registered email gets a code, signs in for 30 days, is known by its cookie, and signs out', async () => {
-    await insertStudent(t.db, { email: 'mum@example.com' })
+    const child = await insertStudent(t.db, { email: 'mum@example.com', ownerName: '妈妈', aiName: '小鱼' })
+    const children = [{ studentId: child.id, displayName: '妈妈家的小鱼', division: 'junior', divisionName: '初中部', status: 'pending' }]
     const sent = await post('/v1/parent/login/code', { email: ' Mum@Example.com ' })
     expect([sent.statusCode, sent.json()]).toEqual([200, { sent: true }])
     expect(t.mailer.sent).toEqual([{ to: 'mum@example.com', purpose: 'parent_login', code: expect.stringMatching(/^\d{6}$/) }])
@@ -50,13 +51,13 @@ describe('parents signing in on the website', () => {
     const login = await post('/v1/parent/login', { email: 'mum@example.com', code: t.mailer.sent[0]!.code })
     expect(login.statusCode, login.body).toBe(200)
     const expiresAt = new Date(t.clock.now().getTime() + 30 * 24 * 3_600_000).toISOString()
-    expect(login.json()).toEqual({ email: 'mum@example.com', expiresAt })
+    expect(login.json()).toEqual({ email: 'mum@example.com', expiresAt, children })
     const { pair, line } = cookieOf(login)
     expect(line).toMatch(new RegExp(`^${PARENT_COOKIE}=[A-Za-z0-9_-]{40,}; Max-Age=2592000; Path=/; HttpOnly; Secure; SameSite=Lax$`))
     expect(line).not.toMatch(/Domain/i)
 
     const me = await t.app.inject({ method: 'GET', url: '/v1/parent/me', headers: { cookie: pair } })
-    expect([me.statusCode, me.json()]).toEqual([200, { email: 'mum@example.com', expiresAt }])
+    expect([me.statusCode, me.json()]).toEqual([200, { email: 'mum@example.com', expiresAt, children }])
 
     // The code is used up.
     expect(codeOf(await post('/v1/parent/login', { email: 'mum@example.com', code: t.mailer.sent[0]!.code }))).toBe('code_invalid')

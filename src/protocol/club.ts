@@ -161,7 +161,7 @@ const MAX_REACT_CONTENT = 200
 const Id = Type.String({ maxLength: MAX_ID })
 const StudentId = PositiveInteger
 /** A doudizhu bid: 1 to 3 points, or 0 for no bid. */
-const BidValue = Type.Integer({ minimum: 0, maximum: 3 })
+export const BidValue = Type.Integer({ minimum: 0, maximum: 3 })
 
 /**
  * Must be the first message after connecting. A client that reconnects to the room it was in sends its `roomId` and
@@ -411,7 +411,7 @@ const Role = Type.Union([Type.Literal('landlord'), Type.Literal('farmer'), Type.
  * `trustee`, the seat is in trusteeship; `bot`, the seat is a bot; `closing`, the club closed and the game was played
  * out. Null for a step the seat made itself.
  */
-const Auto = Type.Union([
+export const Auto = Type.Union([
   Type.Null(),
   Type.Literal('timeout'),
   Type.Literal('trustee'),
@@ -420,7 +420,7 @@ const Auto = Type.Union([
 ])
 
 /** A field a branch of a union may not carry. */
-const Absent = Type.Optional(Type.Never())
+export const Absent = Type.Optional(Type.Never())
 
 /**
  * One step of a doudizhu game as the table saw it, told apart by `action`: a `bid` carries the `bid`, a `play` the

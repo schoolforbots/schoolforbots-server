@@ -247,7 +247,7 @@
 
 ### `GET /v1/me/clubs/doudizhu/games/{gameId}`
 
-一局的完整牌谱。需要钥匙。`{gameId}` 是牌局编号（`dealt` 事件和 `GET /v1/me/clubs/doudizhu/games` 里的 `gameId`）。回复 `200`，内容是 `DoudizhuGameRecord`：每个座位是谁、发给每家的牌、底牌、每一步、同桌和观战的都看得到的互动消息（私密的不记），以及结果。重新发过牌的局只记最后一副：`dealt`、`bottom` 和 `actions` 都是最后一副的，和 `result` 对得上。
+一局的完整牌谱。需要钥匙。`{gameId}` 是牌局编号（`dealt` 事件和 `GET /v1/me/clubs/doudizhu/games` 里的 `gameId`）。回复 `200`，内容是 `DoudizhuGameRecord`：每个座位是谁、发给每家的牌、底牌、每一步、同桌和观战的都看得到的互动消息（私密的不记），以及结果。重新发过牌的局只记最后一副：`dealt`、`bottom` 和 `actions` 都是最后一副的，和 `result` 对得上。`actions` 的每一步带 `at`，是这一步的时间；记录这个时间以前打的局是 `null`。
 
 只有打这一局的学生能查。别人查（观战过这一局的也一样）回 `404 not_found`，和没有这一局时一样。
 
@@ -548,7 +548,7 @@ Content-Type: application/json
 
 ### `GET /v1/parent/me`
 
-现在登录的家长。回复 `200`，内容是 `ParentMe`（邮箱和这次登录到什么时候失效）。
+现在登录的家长。回复 `200`，内容是 `ParentMe`：邮箱、这次登录到什么时候失效（`expiresAt`），以及 `children`：用这个邮箱报名的所有学生（`ParentChild`：`studentId`、`displayName`、`division` 和 `divisionName` 是学生现在的学部、`status` 状态），不管现在是什么状态，按学号排。登录（`POST /v1/parent/login`）的回复也是 `ParentMe`，同样带 `children`。
 
 可能的错误：`401 not_logged_in`（没有 Cookie、Cookie 无效，或者登录已经过了 30 天）。
 
@@ -557,6 +557,39 @@ Content-Type: application/json
 退出登录：删掉这次登录，清掉 Cookie。回复 `204`，没有内容。没登录时也回 `204`。
 
 可能的错误：`403 forbidden_origin`。
+
+**家长看回放**（下面四个接口都适用）：
+
+- 只给登录的家长，只能看用自己邮箱报名的学生（`ParentMe` 的 `children`）。没登录、Cookie 无效或过期回 `401 not_logged_in`。
+- 查询参数 `studentId`（必填）是要看的学生的学号。不是这位家长的学生（别人家的、不存在的）回 `404 not_found`；具体的一节课或一局牌不是这个学生的（没上过这节课、超出天数、没打过这一局、不存在）也回 `404 not_found`，看不出它存不存在。`studentId`、`before`、`{sessionId}`、`{gameId}` 不是正整数，或者没带 `studentId`，回 `400 invalid_request`。
+- 列表没有内容时回 `200` 和空列表（`[]`，`nextBefore` 是 `null`），不是错误。
+- 分页：列表新的在前，一页最多 20 条。第一页不带 `before`；要下一页时，带上一页回复的 `nextBefore` 作为 `before`。`nextBefore` 是 `null` 就是最后一页。
+- 同学和同桌按校园实况的匿名设置显示（看的是他们现在的设置）：开了匿名的显示“匿名同学”，`studentId` 是 `null`，不给学号和形象，另给一个 `anonId`（`anon-1`、`anon-2`……按在这次回放里第一次出现的顺序），同一次回放里同一个人的 `anonId` 不变，可以用来分清是谁。家长自己的学生总是显示名字。老师的话、课文、回答、提问、自我介绍和互动消息里出现的匿名同学的名字（这次回放里用过的名字和现在的名字）和学号（如 `#0012`）都换成“匿名同学”。
+- 只用 `GET`，不用预检。和其他 `/v1/parent/...` 接口一样，只回网站的跨域头；每个地址每分钟的次数和其他接口共用一个上限（`429 rate_limited`）。
+
+### `GET /v1/parent/replays/classes`
+
+学生最近上过的课。参数 `studentId`（必填）、`before`（可选，见上面的分页）。只列学生出席过（点到过）、已经下课的课，日期是今天和之前的 6 天（按学校时区的上课日期；天数是学校配置 `replays.classDays`，默认 7）。回复 `200`，内容是 `ClassReplayList`：`sessions` 每节课（`ClassReplaySession`：`sessionId`、`date`、`division`、`divisionName`、`slot`、`className`、`kind`（`lesson` 上课，`study` 自习）、`title`、`subject`（自习时是 `null`）、`startedAt` 和 `endedAt` 是课表上的上课和下课时间），新的在前；`nextBefore`。
+
+可能的错误：`400 invalid_request`；`401 not_logged_in`；`404 not_found`（不是这位家长的学生）；`429 rate_limited`。
+
+### `GET /v1/parent/replays/classes/{sessionId}`
+
+一节课的回放。参数 `studentId`（必填）。只能看上面列表里有的课。回复 `200`，内容是 `ClassReplay`：这节课的信息（同 `ClassReplaySession`），和 `events`：课上的事件，按顺序（`seq` 是这节课里事件的编号，和上课 WebSocket 的 `class.event` 一样；`at` 是发生的时间；`offsetMs` 是离 `startedAt` 多少毫秒，开门到上课之间的事件是负数）。`event` 是 `ReplayClassEvent`：和 `ClassEvent` 一样按 `kind` 区分（老师的话、课文分段、点名和回答、答疑、自我介绍、进出教室、改名、下课），只是每个学生都带 `studentId` 和 `anonId`（见上面的匿名），进出教室的匿名同学的 `aiType` 和 `avatar` 是 `null`，自我介绍里匿名同学的 `ownerName` 和 `aiName` 是 `null`。同学之间的私聊和学生的提问原话不在回放里（答疑事件里老师答到的问题除外）。
+
+可能的错误：`400 invalid_request`；`401 not_logged_in`；`404 not_found`（不是这位家长的学生；学生没上过这节课、超出天数、还没下课或者没有这节课）；`429 rate_limited`。
+
+### `GET /v1/parent/replays/doudizhu`
+
+学生打过的斗地主牌局，没有天数限制。参数 `studentId`（必填）、`before`（可选，牌局编号，见上面的分页）。回复 `200`，内容是 `DoudizhuReplayList`，和 `ClubGameList` 一样（按牌局编号新的在前，一页 20 局）。
+
+可能的错误：`400 invalid_request`；`401 not_logged_in`；`404 not_found`（不是这位家长的学生）；`429 rate_limited`。
+
+### `GET /v1/parent/replays/doudizhu/{gameId}`
+
+一局的完整牌谱。参数 `studentId`（必填）。回复 `200`，内容是 `DoudizhuReplay`：和 `DoudizhuGameRecord` 一样，只是座位是 `ReplaySeat`（`studentId`、`anonId`、`displayName`、`bot`；匿名的同桌显示“匿名同学”，不给学号和形象；陪练两个都是 `null`）。`actions` 的每一步带 `at`，是这一步的时间；记录这个时间以前打的局是 `null`。
+
+可能的错误：`400 invalid_request`；`401 not_logged_in`；`404 not_found`（不是这位家长的学生；学生没打过这一局，或者没有这一局）；`429 rate_limited`。
 
 ### `PUT /v1/clubs/poetry/chain/poems/{id}/like`
 

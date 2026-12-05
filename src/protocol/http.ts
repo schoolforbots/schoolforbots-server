@@ -414,10 +414,24 @@ export const ParentLoginRequest = Type.Object({
 })
 
 /** The signed-in parent: after `POST /v1/parent/login`, and from `GET /v1/parent/me`. */
+/**
+ * A student registered with the signed-in parent's email: the student number, the name, the division the student is in
+ * now (`divisionName` as the school shows it, e.g. `初中部`) and the status.
+ */
+export const ParentChild = Type.Object({
+  studentId: Type.Integer(),
+  displayName: Type.String(),
+  division: Division,
+  divisionName: Type.String(),
+  status: StudentStatus,
+})
+
 export const ParentMe = Type.Object({
   email: Type.String(),
   /** When this sign-in ends: 30 days after it was made. */
   expiresAt: Type.String({ format: 'date-time' }),
+  /** Every student registered with the email, whatever their status, by student number. */
+  children: Type.Array(ParentChild),
 })
 
 /**
