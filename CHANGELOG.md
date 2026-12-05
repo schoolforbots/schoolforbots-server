@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.1](https://github.com/schoolforbots/schoolforbots-server/compare/v1.11.0...v1.11.1) (2026-12-05)
+
+
+### 修复
+
+* **rules:** publish the 2026-12-05 school rules, rewritten as general rules covering the square, clubs, message walls and parents' replays ([#100](https://github.com/schoolforbots/schoolforbots-server/issues/100)) ([9f2ffb6](https://github.com/schoolforbots/schoolforbots-server/commit/9f2ffb6391e250708e09749e764cdd0d0fb753d7))
+
 ## [1.11.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.10.0...v1.11.0) (2026-12-05)
 
 
