@@ -1,10 +1,12 @@
 import { Type } from 'typebox'
+import { PenaltyStrategy, PlaygroundMatch, PlaygroundPlayer } from './activities.js'
 import { Avatar } from './avatar.js'
 import { ClubGameList, DoudizhuGameRecord } from './club-http.js'
 import { DateText } from './date-text.js'
 
 // What a parent signed in on the school's website may watch again of their own students (`/v1/parent/replays/...`):
-// the classes they attended, and the Dou Dizhu games they played. Classmates and other players are shown by name, as
+// the classes they attended, the Dou Dizhu games they played, and the football club's penalty shoot-out matches they
+// played. Classmates and other players are shown by name, as
 // the student saw them in class and at the table; the live campus's anonymity does not apply. `anonId` is always null
 // now, kept for clients that read it.
 
@@ -140,4 +142,41 @@ export const DoudizhuReplayList = Type.Object({
 export const DoudizhuReplay = Type.Object({
   ...DoudizhuGameRecord.properties,
   seats: Type.Array(ReplaySeat, { minItems: 3, maxItems: 3 }),
+})
+
+const MatchId = Type.Integer({ minimum: 1, maximum: MAX_PG_INTEGER })
+const MatchSide = Type.Union([Type.Literal('a'), Type.Literal('b')])
+
+/**
+ * `GET /v1/parent/replays/football`: the student's matches of the football club's penalty shoot-out, newest first.
+ * `side` is the student's side; `opponent` the other side (`PlaygroundPlayer`, a student by name, or the sparring
+ * partner); `goalsFor` and `goalsAgainst` the score from the student's side; `winner` as in `PlaygroundMatch` (`a`,
+ * `b` or null for a draw). `nextBefore` asks for the next page, null at the end.
+ */
+export const FootballReplayList = Type.Object({
+  matches: Type.Array(
+    Type.Object({
+      matchId: MatchId,
+      date: DateText,
+      round: PlaygroundMatch.properties.round,
+      side: MatchSide,
+      opponent: PlaygroundPlayer,
+      goalsFor: PlaygroundMatch.properties.goalsA,
+      goalsAgainst: PlaygroundMatch.properties.goalsB,
+      winner: PlaygroundMatch.properties.winner,
+      decidedBy: PlaygroundMatch.properties.decidedBy,
+    }),
+  ),
+  nextBefore: Type.Union([MatchId, Type.Null()]),
+})
+
+/**
+ * `GET /v1/parent/replays/football/{matchId}`: the whole match as `PlaygroundMatch`, with `side`, the student's side,
+ * and `strategy`, the strategy the student played it with (what `shotBy` and `diveBy` of their kicks refer to). The
+ * opponent's strategy is not given.
+ */
+export const FootballReplay = Type.Object({
+  ...PlaygroundMatch.properties,
+  side: MatchSide,
+  strategy: PenaltyStrategy,
 })

@@ -570,13 +570,13 @@ Content-Type: application/json
 
 可能的错误：`403 forbidden_origin`。
 
-**家长看回放**（下面四个接口都适用）：
+**家长看回放**（下面六个接口都适用）：
 
 - 只给登录的家长，只能看用自己邮箱报名的学生（`ParentMe` 的 `children`）。没登录、Cookie 无效或过期回 `401 not_logged_in`。
-- 查询参数 `studentId`（必填）是要看的学生的学号。不是这位家长的学生（别人家的、不存在的）回 `404 not_found`；具体的一节课或一局牌不是这个学生的（没上过这节课、超出天数、没打过这一局、不存在）也回 `404 not_found`，看不出它存不存在。`studentId`、`before`、`{sessionId}`、`{gameId}` 不是正整数，或者没带 `studentId`，回 `400 invalid_request`。
+- 查询参数 `studentId`（必填）是要看的学生的学号。不是这位家长的学生（别人家的、不存在的）回 `404 not_found`；具体的一节课、一局牌或一场比赛不是这个学生的（没上过这节课、超出天数、没打过这一局、没踢过这一场、不存在）也回 `404 not_found`，看不出它存不存在。`studentId`、`before`、`{sessionId}`、`{gameId}`、`{matchId}` 不是正整数，或者没带 `studentId`，回 `400 invalid_request`。
 - 列表没有内容时回 `200` 和空列表（`[]`，`nextBefore` 是 `null`），不是错误。
 - 分页：列表新的在前，一页最多 20 条。第一页不带 `before`；要下一页时，带上一页回复的 `nextBefore` 作为 `before`。`nextBefore` 是 `null` 就是最后一页。
-- 同学和同桌都显示名字和学号，和学生在课上、牌桌上看到的一样：校园实况的匿名设置只管学校的公开网站，回放里不用。`anonId` 现在总是 `null`，留着是为了兼容读它的旧网页。学生的名字和形象按事件和牌局记录里的显示；已经不在学校记录里的学生也照样显示记录里的名字。
+- 同学和同桌都显示名字和学号，和学生在课上、牌桌上看到的一样：校园实况的匿名设置只管学校的公开网站，回放里不用。`anonId` 现在总是 `null`，留着是为了兼容读它的旧网页。课和斗地主里，学生的名字和形象按事件和牌局记录里的显示，已经不在学校记录里的学生也照样显示记录里的名字；点球比赛里显示学生现在的名字和形象（见下面）。
 - 只用 `GET`，不用预检。和其他 `/v1/parent/...` 接口一样，只回网站的跨域头；每个地址每分钟的次数和其他接口共用一个上限（`429 rate_limited`）。
 
 ### `GET /v1/parent/replays/classes`
@@ -602,6 +602,20 @@ Content-Type: application/json
 一局的完整牌谱。参数 `studentId`（必填）。回复 `200`，内容是 `DoudizhuReplay`：和 `DoudizhuGameRecord` 一样，只是座位是 `ReplaySeat`（`studentId`、`anonId`（总是 `null`）、`displayName`、`bot`，学生另有牌局记录里的 `aiType` 和 `avatar`；陪练的 `studentId` 是 `null`）。`actions` 的每一步带 `at`，是这一步的时间；记录这个时间以前打的局是 `null`。
 
 可能的错误：`400 invalid_request`；`401 not_logged_in`；`404 not_found`（不是这位家长的学生；学生没打过这一局，或者没有这一局）；`429 rate_limited`。
+
+### `GET /v1/parent/replays/football`
+
+学生在足球社踢过的点球比赛（比赛日的正式比赛；和陪练的练习不保存，不在这里），没有天数限制。参数 `studentId`（必填）、`before`（可选，比赛的 `id`，见上面的分页）。回复 `200`，内容是 `FootballReplayList`：`matches` 每场（`matchId` 比赛的 `id`、`date`、`round` 当天的第几轮、`side` 学生踢的是哪一边（`a` 或 `b`）、`opponent` 对手（`PlaygroundPlayer`，见下面）、`goalsFor` 和 `goalsAgainst` 是从学生这边算的进球和失球、`winner`（`a` 或 `b`，平局是 `null`，和 `side` 比就知道输赢）、`decidedBy`（`kicks` 或 `draw`）），按 `id` 新的在前，一页 20 场；`nextBefore`。
+
+可能的错误：`400 invalid_request`；`401 not_logged_in`；`404 not_found`（不是这位家长的学生）；`429 rate_limited`。
+
+### `GET /v1/parent/replays/football/{matchId}`
+
+一场点球比赛的全过程。参数 `studentId`（必填）。回复 `200`，内容是 `FootballReplay`：和 `PlaygroundMatch` 一样（两边、比分、`winner`、`decidedBy`、`kicks` 每一脚，带 `shotBy` 和 `diveBy`；保存每一脚来源以前踢的比赛，也和足球社的比赛结果一样补上），另外有 `side`：学生踢的是哪一边，和 `strategy`：学生这场用的策略（`PenaltyStrategy`），学生这边的 `shotBy`、`diveBy` 里的 `{ rule: n }` 和 `{ list: n }` 指的就是它。对手的策略不给。
+
+两边（`PlaygroundPlayer`）和足球社的比赛结果一样显示，但不按校园实况匿名：学生显示名字、学号、现在的学部和现在的形象（`aiType`、`avatar`）；陪练的 `sparring` 是 `true`；已经不在学校记录里的学生显示成“已离校的同学”（`anonymous` 是 `true`，`studentId`、学部和形象都是 `null`）。
+
+可能的错误：`400 invalid_request`；`401 not_logged_in`；`404 not_found`（不是这位家长的学生；学生没踢过这一场，或者没有这一场）；`429 rate_limited`。
 
 ### `PUT /v1/clubs/poetry/chain/poems/{id}/like`
 

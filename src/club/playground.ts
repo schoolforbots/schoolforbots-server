@@ -251,14 +251,27 @@ function playerOf(config: Config, row: NameCols | null, forPublic: boolean): Pla
   }
 }
 
-/** The matches of `date`, all of them or those of a student, in the order they were played. */
-async function matchesOf(
-  db: Db,
-  config: Config,
-  date: string,
-  filter: { studentId?: number },
-  forPublic: boolean,
-): Promise<(MatchOut & { aId: number; bId: number | null })[]> {
+/** A match as read, with the students' ids (null for the sparring partner) and both strategies, for this file and the parents' replays. */
+export type StoredMatch = MatchOut & { aId: number; bId: number | null; aStrategy: PenaltyStrategy; bStrategy: PenaltyStrategy }
+
+/**
+ * Which matches to read: of a day, of a student, one by id, before an id; at most `limit`. In the order they were
+ * played, or newest first.
+ */
+export interface MatchFilter {
+  date?: string
+  studentId?: number
+  id?: number
+  before?: number
+  limit?: number
+  newestFirst?: boolean
+}
+
+/**
+ * The matches `filter` picks, every side with its student read in the same query. `forPublic`: a student anonymous on
+ * the live campus is shown as anonymous.
+ */
+export async function matchesOf(db: Db, config: Config, filter: MatchFilter, forPublic: boolean): Promise<StoredMatch[]> {
   let q = db
     .selectFrom('playgroundMatches as m')
     .leftJoin('students as sa', 'sa.id', 'm.aStudentId')
@@ -294,12 +307,16 @@ async function matchesOf(
       'sb.avatarBackground as bAvatarBackground',
       'sb.avatarBorder as bAvatarBorder',
     ])
-    .where('m.date', '=', date)
+  if (filter.date !== undefined) q = q.where('m.date', '=', filter.date)
+  if (filter.id !== undefined) q = q.where('m.id', '=', filter.id)
+  if (filter.before !== undefined) q = q.where('m.id', '<', filter.before)
   if (filter.studentId !== undefined) {
     const id = filter.studentId
     q = q.where((eb) => eb.or([eb('m.aStudentId', '=', id), eb('m.bStudentId', '=', id)]))
   }
-  const rows = await q.orderBy('m.id').execute()
+  q = q.orderBy('m.id', filter.newestFirst === true ? 'desc' : 'asc')
+  if (filter.limit !== undefined) q = q.limit(filter.limit)
+  const rows = await q.execute()
   return rows.map((r) => ({
     id: r.id,
     date: r.date,
@@ -343,6 +360,8 @@ async function matchesOf(
     kicks: kicksWithSources(r.kicks, r.aStrategy, r.bStrategy, Number(r.seed)),
     aId: r.aStudentId,
     bId: r.bStudentId,
+    aStrategy: r.aStrategy,
+    bStrategy: r.bStrategy,
   }))
 }
 
@@ -402,20 +421,21 @@ export function standingsOf(matches: readonly (MatchOut & { aId: number; bId: nu
   return out
 }
 
-const withoutIds = <T extends { aId: number; bId: number | null }>({ aId: _a, bId: _b, ...rest }: T) => rest
+/** A match as the results show it: without the ids and the strategies. */
+export const withoutIds = ({ aId: _a, bId: _b, aStrategy: _as, bStrategy: _bs, ...rest }: StoredMatch): MatchOut => rest
 const lineOut = ({ id: _id, ...rest }: StandingOut & { id: number }): StandingOut => rest
 
 /** A played day's results, for the public: the whole school's standings and every match. */
 export async function dayResults(db: Db, config: Config, date: string) {
-  const matches = await matchesOf(db, config, date, {}, true)
+  const matches = await matchesOf(db, config, { date }, true)
   return { standings: standingsOf(matches).map(lineOut), matches: matches.map(withoutIds) }
 }
 
 /** A student's matches of a played day, and their line in the whole school's standings that day (null without matches). */
 export async function myResults(db: Db, config: Config, studentId: number, date: string) {
-  const mine = await matchesOf(db, config, date, { studentId }, false)
+  const mine = await matchesOf(db, config, { date, studentId }, false)
   if (mine.length === 0) return { standing: null, matches: [] }
-  const all = await matchesOf(db, config, date, {}, false)
+  const all = await matchesOf(db, config, { date }, false)
   const line = standingsOf(all).find((l) => l.id === studentId)
   return { standing: line === undefined ? null : lineOut(line), matches: mine.map(withoutIds) }
 }

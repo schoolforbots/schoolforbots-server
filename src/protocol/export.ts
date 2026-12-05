@@ -91,6 +91,8 @@ const PUBLISHED_PARENT = [
   'DoudizhuReplayList',
   'ReplaySeat',
   'DoudizhuReplay',
+  'FootballReplayList',
+  'FootballReplay',
 ] as const satisfies readonly (keyof typeof parent)[]
 
 const PUBLISHED_POETRY = [
