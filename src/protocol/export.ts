@@ -144,6 +144,7 @@ const PUBLISHED_ACTIVITIES = [
   'PlaygroundToday',
   'PlaygroundStrategyResult',
   'PlaygroundPlayer',
+  'PenaltyKickSource',
   'PenaltyKick',
   'PlaygroundMatch',
   'PlaygroundStanding',

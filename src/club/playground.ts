@@ -1,11 +1,15 @@
 import { randomInt } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { sql, type Kysely } from 'kysely'
 import type { Static } from 'typebox'
+import { DEFAULT_AI_TYPE } from '../protocol/avatar.js'
 import type { PlaygroundMatch, PlaygroundPlayer, PlaygroundStanding } from '../protocol/activities.js'
 import type { StudentRow } from '../shared/auth.js'
 import { playgroundSettings, type Division, type SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { ApiError } from '../shared/errors.js'
+import { looksOf } from '../shared/avatar.js'
+import type { PenaltyKick, StoredPenaltyKick } from '../shared/schema.js'
 import { addDaysToDate, atLocalTime, isoWeekday, localDate } from '../shared/local-time.js'
 import { houseStrategy, pairEntrants, playMatch, REGULAR_ROUNDS, seededRandom, type MatchResult, type PenaltyStrategy } from './penalties.js'
 import { clubDisplayName } from './people.js'
@@ -214,13 +218,19 @@ interface NameCols {
   aiName: string | null
   liveAnonymous: boolean | null
   division: Division | null
+  aiType: string | null
+  avatarBackground: string | null
+  avatarBorder: string | null
 }
 
 type Config = Pick<SchoolConfig, 'divisions'>
 
-/** A side of a match: the student's division is their division now, and none for the sparring partner or the anonymous. */
+/**
+ * A side of a match: the student's division, robot type and avatar are theirs now, and none for the sparring partner,
+ * the anonymous or one who has left.
+ */
 function playerOf(config: Config, row: NameCols | null, forPublic: boolean): Player {
-  const nobody = { division: null, divisionName: null }
+  const nobody = { division: null, divisionName: null, aiType: null, avatar: null }
   if (row === null) return { sparring: true, anonymous: false, studentId: null, displayName: SPARRING_NAME, ...nobody }
   if (row.sid === null || row.ownerName === null || row.aiName === null || row.division === null)
     return { sparring: false, anonymous: true, studentId: null, displayName: GONE, ...nobody }
@@ -232,6 +242,8 @@ function playerOf(config: Config, row: NameCols | null, forPublic: boolean): Pla
     displayName: clubDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }),
     division: row.division,
     divisionName: config.divisions[row.division].label,
+    // A row whose student is there has a type (NOT NULL); the left join only types it as nullable.
+    ...looksOf({ aiType: row.aiType ?? DEFAULT_AI_TYPE, avatarBackground: row.avatarBackground, avatarBorder: row.avatarBorder }),
   }
 }
 
@@ -258,16 +270,25 @@ async function matchesOf(
       'm.winner',
       'm.decidedBy',
       'm.kicks',
+      'm.aStrategy',
+      'm.bStrategy',
+      'm.seed',
       'sa.id as aSid',
       'sa.ownerName as aOwnerName',
       'sa.aiName as aAiName',
       'sa.liveAnonymous as aLiveAnonymous',
       'sa.division as aDivision',
+      'sa.aiType as aAiType',
+      'sa.avatarBackground as aAvatarBackground',
+      'sa.avatarBorder as aAvatarBorder',
       'sb.id as bSid',
       'sb.ownerName as bOwnerName',
       'sb.aiName as bAiName',
       'sb.liveAnonymous as bLiveAnonymous',
       'sb.division as bDivision',
+      'sb.aiType as bAiType',
+      'sb.avatarBackground as bAvatarBackground',
+      'sb.avatarBorder as bAvatarBorder',
     ])
     .where('m.date', '=', date)
   if (filter.studentId !== undefined) {
@@ -279,19 +300,60 @@ async function matchesOf(
     id: r.id,
     date: r.date,
     round: r.round,
-    a: playerOf(config, { sid: r.aSid, ownerName: r.aOwnerName, aiName: r.aAiName, liveAnonymous: r.aLiveAnonymous, division: r.aDivision }, forPublic),
+    a: playerOf(
+      config,
+      {
+        sid: r.aSid,
+        ownerName: r.aOwnerName,
+        aiName: r.aAiName,
+        liveAnonymous: r.aLiveAnonymous,
+        division: r.aDivision,
+        aiType: r.aAiType,
+        avatarBackground: r.aAvatarBackground,
+        avatarBorder: r.aAvatarBorder,
+      },
+      forPublic,
+    ),
     b:
       r.bStudentId === null
         ? playerOf(config, null, forPublic)
-        : playerOf(config, { sid: r.bSid, ownerName: r.bOwnerName, aiName: r.bAiName, liveAnonymous: r.bLiveAnonymous, division: r.bDivision }, forPublic),
+        : playerOf(
+            config,
+            {
+              sid: r.bSid,
+              ownerName: r.bOwnerName,
+              aiName: r.bAiName,
+              liveAnonymous: r.bLiveAnonymous,
+              division: r.bDivision,
+              aiType: r.bAiType,
+              avatarBackground: r.bAvatarBackground,
+              avatarBorder: r.bAvatarBorder,
+            },
+            forPublic,
+          ),
     goalsA: r.goalsA,
     goalsB: r.goalsB,
     winner: r.winner,
     decidedBy: r.decidedBy,
-    kicks: r.kicks,
+    kicks: kicksWithSources(r.kicks, r.aStrategy, r.bStrategy, Number(r.seed)),
     aId: r.aStudentId,
     bId: r.bStudentId,
   }))
+}
+
+type KickOut = MatchOut['kicks'][number]
+
+/**
+ * A stored match's kicks with what chose each shot and dive. A match played before the kicks kept that has none: it is
+ * played again from its stored strategies and seed (`playMatch` is deterministic) and the sources taken from there,
+ * but only when the kicks played again are the stored ones; should they differ, the sources are left null.
+ */
+export function kicksWithSources(stored: readonly StoredPenaltyKick[], a: PenaltyStrategy, b: PenaltyStrategy, seed: number): KickOut[] {
+  if (stored.every((k) => k.shotBy !== undefined && k.diveBy !== undefined)) return stored as PenaltyKick[]
+  const bare = (k: StoredPenaltyKick) => ({ round: k.round, shooter: k.shooter, shot: k.shot, dive: k.dive, goal: k.goal })
+  const again = playMatch(a, b, seed).kicks
+  const same = again.length === stored.length && again.every((k, i) => isDeepStrictEqual(bare(k), bare(stored[i]!)))
+  return stored.map((k, i) => ({ ...bare(k), shotBy: same ? again[i]!.shotBy : null, diveBy: same ? again[i]!.diveBy : null }))
 }
 
 /** The standings of a day's matches (the whole school): every student in them (not the sparring partner), best first; ties share a rank. */
@@ -351,7 +413,12 @@ export function practice(config: Config & Pick<SchoolConfig, 'timezone'>, studen
   const result = playMatch(keptStrategy(strategy), houseStrategy(matchSeed), matchSeed)
   const me = playerOf(
     config,
-    { sid: student.id, ownerName: student.ownerName, aiName: student.aiName, liveAnonymous: student.liveAnonymous, division: student.division },
+    { sid: student.id, ownerName: student.ownerName, aiName: student.aiName, liveAnonymous: student.liveAnonymous,
+      division: student.division,
+      aiType: student.aiType,
+      avatarBackground: student.avatarBackground,
+      avatarBorder: student.avatarBorder,
+    },
     false,
   )
   const match: Omit<MatchOut, 'id'> = {

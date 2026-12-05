@@ -260,6 +260,8 @@ export const PlaygroundStrategyResult = Type.Object({
  * Someone on the playground: a student, shown as the message walls show them (on the public route, one anonymous on
  * the live campus is `"匿名同学"` with no number), or the school's sparring partner (`sparring`, `"陪练"`). `division`
  * and `divisionName`: the student's division now; null for the sparring partner, the anonymous and one who has left.
+ * `aiType` and `avatar`: the student's robot type and avatar colors now (see `PATCH /v1/me/avatar`), not as they were
+ * at the match; null for the sparring partner, the anonymous (as on the live campus) and one who has left.
  */
 export const PlaygroundPlayer = Type.Object({
   sparring: Type.Boolean(),
@@ -268,15 +270,33 @@ export const PlaygroundPlayer = Type.Object({
   displayName: Type.String(),
   division: Type.Union([LibraryDivision, Type.Null()]),
   divisionName: Type.Union([Type.String(), Type.Null()]),
+  aiType: Type.Union([Type.String(), Type.Null()]),
+  avatar: Type.Union([Avatar, Type.Null()]),
 })
 
-/** One kick: the round (past 5, an extra round), who shot (`a` or `b`), where to, where the keeper dived, and whether it went in. */
+/**
+ * What chose a shot or a dive: `{ rule: n }`, the side's strategy's nth rule (from 1, counting all its rules in
+ * order), or `{ list: n }`, the nth entry of its `shots` or `saves` (from 1; in the extra rounds the lists are read
+ * again from the start, so the entry used, 1 to 5). The sparring partner has no rules: always a list entry.
+ */
+export const PenaltyKickSource = Type.Union([
+  Type.Object({ rule: PositiveInteger }, { additionalProperties: false }),
+  Type.Object({ list: PositiveInteger }, { additionalProperties: false }),
+])
+
+/**
+ * One kick: the round (past 5, an extra round), who shot (`a` or `b`), where to, where the keeper dived, whether it
+ * went in, and what chose the shot (`shotBy`, from the shooter's strategy) and the dive (`diveBy`, from the keeper's).
+ * Those two are null only for an old match whose sources could not be worked out again.
+ */
 export const PenaltyKick = Type.Object({
   round: PositiveInteger,
   shooter: Type.Union([Type.Literal('a'), Type.Literal('b')]),
   shot: PenaltySide,
   dive: PenaltySide,
   goal: Type.Boolean(),
+  shotBy: Type.Union([PenaltyKickSource, Type.Null()]),
+  diveBy: Type.Union([PenaltyKickSource, Type.Null()]),
 })
 
 /**
