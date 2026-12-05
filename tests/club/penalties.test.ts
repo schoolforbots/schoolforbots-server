@@ -78,8 +78,45 @@ describe('a match', () => {
     const sd = playMatch(e, f, 9)
     // Round 6 is even: B (f) shoots first, saved; A (e) shoots R against f's extra-round dive L: in.
     expect([sd.goalsA, sd.goalsB, sd.winner, sd.decidedBy]).toEqual([1, 0, 'a', 'kicks'])
-    expect(sd.kicks.at(-1)).toEqual({ round: 6, shooter: 'a', shot: 'R', dive: 'L', goal: true })
+    expect(sd.kicks.at(-1)).toEqual({ round: 6, shooter: 'a', shot: 'R', dive: 'L', goal: true, shotBy: { list: 1 }, diveBy: { rule: 1 } })
     expect(sd.kicks).toHaveLength(12)
+  })
+
+  test('each kick says what chose the shot and the dive: the first rule that holds, numbered among all the rules, or else the list entry', () => {
+    // A shoots R and B dives R: saved, so the score stays level for both sides' rules.
+    const a: PenaltyStrategy = {
+      shots: ['L', 'L', 'L', 'L', 'L'],
+      saves: ['M', 'M', 'M', 'M', 'M'],
+      rules: [
+        { when: 'level', save: 'L' }, // rule 1: A's dive while level
+        { when: 'level', shoot: 'R' }, // rule 2: A's shot while level
+        { when: 'level', shoot: 'M' }, // rule 3: holds too, but rule 2 comes first
+      ],
+    }
+    const b: PenaltyStrategy = { shots: ['R', 'R', 'R', 'R', 'R'], saves: ['R', 'R', 'R', 'R', 'R'] }
+    const [first, second] = playMatch(a, b, 5).kicks
+    expect(first).toEqual({ round: 1, shooter: 'a', shot: 'R', dive: 'R', goal: false, shotBy: { rule: 2 }, diveBy: { list: 1 } })
+    // B shoots R past A's rule-1 dive to L: B leads, so A's level rules stop holding.
+    expect(second).toEqual({ round: 1, shooter: 'b', shot: 'R', dive: 'L', goal: true, shotBy: { list: 1 }, diveBy: { rule: 1 } })
+    const third = playMatch(a, b, 5).kicks[2]!
+    expect(third).toMatchObject({ round: 2, shooter: 'b', shotBy: { list: 2 }, diveBy: { list: 2 } })
+  })
+
+  test('from the lists, the entry used: the nth shot of a side and the dive against it, read again from 1 in the extra rounds', () => {
+    // Every kick saved: ten rounds, then the coin.
+    const r = playMatch(all('L'), all('L'), 9)
+    expect(r.kicks).toHaveLength(20)
+    for (const side of ['a', 'b'] as const) {
+      const entries = r.kicks.filter((k) => k.shooter === side).map((k) => [k.shotBy, k.diveBy])
+      expect(entries).toEqual([1, 2, 3, 4, 5, 1, 2, 3, 4, 5].map((n) => [{ list: n }, { list: n }]))
+    }
+  })
+
+  test('the sparring partner has no rules: its shots and dives always come from its lists', () => {
+    const a: PenaltyStrategy = { shots: ['L', 'M', 'R', 'L', 'M'], saves: ['R', 'R', 'M', 'L', 'L'], rules: [{ when: 'behind', shoot: 'M' }] }
+    for (const seed of [0, 1, 42, 2 ** 32 - 1]) {
+      for (const k of playMatch(a, houseStrategy(seed), seed).kicks) expect(k.shooter === 'b' ? k.shotBy : k.diveBy).toHaveProperty('list')
+    }
   })
 
   test('the first rule that holds for the role decides, before the lists', () => {
@@ -112,14 +149,14 @@ describe('a match', () => {
     const r = playMatch(a, b, 13)
     // 1a: level, A shoots R, B dives L (level): in, 1-0. 1b: A dived L before? No dive yet: B shoots L, A dives L: saved.
     // 2b: A's last dive was L: B shoots R, A dives L: in, 1-1. 2a: level, A shoots R, B dives L: in, 2-1.
-    expect(r.kicks.slice(0, 4)).toEqual([
+    expect(r.kicks.slice(0, 4)).toMatchObject([
       { round: 1, shooter: 'a', shot: 'R', dive: 'L', goal: true },
       { round: 1, shooter: 'b', shot: 'L', dive: 'L', goal: false },
       { round: 2, shooter: 'b', shot: 'R', dive: 'L', goal: true },
       { round: 2, shooter: 'a', shot: 'R', dive: 'L', goal: true },
     ])
     // 3a: A ahead 2-1 shoots L; B behind dives R: in.
-    expect(r.kicks[4]).toEqual({ round: 3, shooter: 'a', shot: 'L', dive: 'R', goal: true })
+    expect(r.kicks[4]).toMatchObject({ round: 3, shooter: 'a', shot: 'L', dive: 'R', goal: true })
   })
 
   test('the strategy schema takes five and five and up to five rules from the closed vocabulary, nothing else', () => {

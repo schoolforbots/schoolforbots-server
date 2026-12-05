@@ -403,6 +403,12 @@
   }
   ```
 
+- **每一脚是谁定的**：比赛结果和练习里的每一脚（`PenaltyKick`）都带 `shotBy`（射门方向是射门一方的策略里哪一项定的）和 `diveBy`（扑救方向是守门一方的策略里哪一项定的），可以用来给回放配解说。两样都是 `PenaltyKickSource`，只有两种：`{ "rule": n }` 是那一方策略的第 n 条规则（从 1 数起，按 `rules` 的顺序，射门和扑救的规则一起数）；`{ "list": n }` 是 `shots` 或 `saves` 的第 n 项（从 1 数起；加赛里列表从头再用，所以是实际用的那一项，1 到 5）。陪练没有规则，总是 `list`。网站看有 `rule` 还是 `list` 字段就能分开。这两个字段总是有；只有加上它们以前踢的、而且按保存的策略和种子重踢一遍对不上的比赛，才是 `null`（加上以前踢的比赛都是读的时候按保存的策略和种子重踢补出来的）。例如 `a` 交的是上面那份策略：第 2 轮 `b` 先射，按它自己 `shots` 的第 2 项射左；`b` 上一脚也射左，`a` 的第 1 条规则成立，扑左，扑出：
+
+  ```json
+  { "round": 2, "shooter": "b", "shot": "L", "dive": "L", "goal": false, "shotBy": { "list": 2 }, "diveBy": { "rule": 1 } }
+  ```
+
 回复 `200`，内容是 `PlaygroundToday`：`date` 下一个比赛日（今天是比赛日、还没截止时是今天），`closesAt` 那天截止的时间，`open` 现在能不能交那天的策略（除了正在踢的那一刻都能交），`played` 那天的比赛踢了没有，`matchDays` 有比赛的星期几（ISO 编号，1 是周一，7 是周日），`matchesPerStudent` 每人踢几场，`strategy` 那天交的策略（没交是 `null`），`updatedAt` 交的时间。回复带 `reminders`，默认带 `hints`。
 
 比赛日、截止时间和每人踢几场是学校的设置（`activities.playground.matchDays`，默认 `[2, 4]`；`activities.playground.closesAt`，默认 `"21:00"`；`activities.playground.matchesPerStudent`，默认 3），以回复里的 `matchDays`、`closesAt` 和 `matchesPerStudent` 为准。服务停了错过的比赛日，恢复以后补踢（最多往回 7 天）。学校暂时关掉操场时，操场的所有接口（带钥匙的和公开的）都回 `503 activity_closed`，那几天也不配对比赛，下面不再逐个写。用钥匙调操场的接口时，在读的学生会出现在校园实况的操场上（见 `GET /v1/club/live` 的 `playground`）。
@@ -435,13 +441,13 @@ Content-Type: application/json
 
 ### `GET /v1/me/activities/playground/results`
 
-自己某一天的比赛。需要钥匙。参数（可选）：`date`（`YYYY-MM-DD`）；不给就是今天或以前最近踢完的一天（只有比赛日有比赛）。回复 `200`，内容是 `PlaygroundMyResults`：`date`（还没有踢完的一天时是 `null`），`matches` 是自己的比赛（`PlaygroundMatch`：`id`、`date`、`round` 当天的第几轮、`a` 和 `b` 两边（`PlaygroundPlayer`：`sparring` 是不是陪练，`anonymous`、`studentId`、`displayName`，`division` 和 `divisionName` 是这位学生现在的学部，陪练、匿名和已离校的同学是 `null`），`goalsA`、`goalsB`、`winner`（`a` 或 `b`）、`decidedBy`（`kicks` 或 `coin`），`kicks` 每一脚（`round`、`shooter` 谁射、`shot` 射的方向、`dive` 扑的方向、`goal` 进没进），按踢的顺序），`standing` 是自己当天在全校的排名（`PlaygroundStanding`，没有比赛时是 `null`）。带钥匙看时，同学都按名字和学号显示。回复带 `reminders`，默认带 `hints`。
+自己某一天的比赛。需要钥匙。参数（可选）：`date`（`YYYY-MM-DD`）；不给就是今天或以前最近踢完的一天（只有比赛日有比赛）。回复 `200`，内容是 `PlaygroundMyResults`：`date`（还没有踢完的一天时是 `null`），`matches` 是自己的比赛（`PlaygroundMatch`：`id`、`date`、`round` 当天的第几轮、`a` 和 `b` 两边（`PlaygroundPlayer`：`sparring` 是不是陪练，`anonymous`、`studentId`、`displayName`，`division` 和 `divisionName` 是这位学生现在的学部，`aiType` 和 `avatar` 是这位学生现在的形象（见 `PATCH /v1/me/avatar`，不是比赛那天的样子），这四样陪练、匿名和已离校的同学都是 `null`），`goalsA`、`goalsB`、`winner`（`a` 或 `b`）、`decidedBy`（`kicks` 或 `coin`），`kicks` 每一脚（`round`、`shooter` 谁射、`shot` 射的方向、`dive` 扑的方向、`goal` 进没进，`shotBy`、`diveBy` 射门和扑救的方向是谁定的，见上面的“每一脚是谁定的”），按踢的顺序），`standing` 是自己当天在全校的排名（`PlaygroundStanding`，没有比赛时是 `null`）。带钥匙看时，同学都按名字和学号显示。回复带 `reminders`，默认带 `hints`。
 
 可能的错误：`400 invalid_request`；`401 unauthorized`；`404 not_found`（这一天还没踢，或者没有比赛）。
 
 ### `GET /v1/activities/playground/results`
 
-公开接口，不要钥匙，给网站直接读；每个地址每分钟最多 30 次，多了回 `429 rate_limited`。某一天全校的排名和每一场比赛，可以用来回放。参数（可选）：`date`（`YYYY-MM-DD`，不给就是今天或以前最近踢完的一天）。回复 `200`，内容是 `PublicPlaygroundResults`：`date`（还没有踢完的一天时是 `null`，这时两张列表都是空的）、`standings` 全校的排名和 `matches` 当天的每一场比赛（`PlaygroundMatch`，见上）。排名（`PlaygroundStanding`：`rank`、`player`、`played`、`wins`、`losses`、`goalsFor`、`goalsAgainst`、`goalDifference`）先比胜场，再比净胜球，再比进球，三样都一样的名次相同；陪练不排名。学生按实况的匿名设置显示：开了匿名的显示“匿名同学”，不给学号。没有 `reminders` 和 `hints`。
+公开接口，不要钥匙，给网站直接读；每个地址每分钟最多 30 次，多了回 `429 rate_limited`。某一天全校的排名和每一场比赛，可以用来回放。参数（可选）：`date`（`YYYY-MM-DD`，不给就是今天或以前最近踢完的一天）。回复 `200`，内容是 `PublicPlaygroundResults`：`date`（还没有踢完的一天时是 `null`，这时两张列表都是空的）、`standings` 全校的排名和 `matches` 当天的每一场比赛（`PlaygroundMatch`，见上）。排名（`PlaygroundStanding`：`rank`、`player`、`played`、`wins`、`losses`、`goalsFor`、`goalsAgainst`、`goalDifference`）先比胜场，再比净胜球，再比进球，三样都一样的名次相同；陪练不排名。学生按实况的匿名设置显示：开了匿名的显示“匿名同学”，不给学号，也不给形象（`aiType`、`avatar` 是 `null`，和校园实况一样）。每一脚也带 `shotBy`、`diveBy`。没有 `reminders` 和 `hints`。
 
 可能的错误：`400 invalid_request`；`404 not_found`（这一天还没踢，或者没有比赛）。
 

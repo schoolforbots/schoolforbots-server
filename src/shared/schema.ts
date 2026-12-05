@@ -796,6 +796,9 @@ export interface PenaltyStrategy {
   rules?: PenaltyRule[]
 }
 
+/** What chose a shot or a dive: the strategy's nth rule (from 1, among all its rules), or the nth entry of its list (from 1). */
+export type KickSource = { rule: number } | { list: number }
+
 export interface PenaltyKick {
   /** From 1; past 5, an extra round. */
   round: number
@@ -803,7 +806,12 @@ export interface PenaltyKick {
   shot: PenaltySide
   dive: PenaltySide
   goal: boolean
+  shotBy: KickSource
+  diveBy: KickSource
 }
+
+/** A kick as stored: matches played before the kicks kept their sources have none (they are worked out on read). */
+export type StoredPenaltyKick = Omit<PenaltyKick, 'shotBy' | 'diveBy'> & Partial<Pick<PenaltyKick, 'shotBy' | 'diveBy'>>
 
 /** A student's penalty strategy for a day on the playground (migration 0038), replaced until the day closes. */
 export interface PlaygroundStrategiesTable {
@@ -839,7 +847,7 @@ export interface PlaygroundMatchesTable {
   goalsB: number
   winner: MatchSide
   decidedBy: 'kicks' | 'coin'
-  kicks: Json<PenaltyKick[]>
+  kicks: Json<StoredPenaltyKick[]>
 }
 
 // The art club's draw-and-guess game (see src/club/art.ts).

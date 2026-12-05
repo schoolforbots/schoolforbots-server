@@ -14,14 +14,17 @@
 //   what to do in that role (`shoot` when shooting, `save` when keeping), or else its list: the side's nth shot is
 //   `shots[n]` and its dive against the other side's nth shot is `saves[n]`, the lists read again from the start in
 //   the extra rounds.
+// - Each kick keeps what chose the shot (`shotBy`) and the dive (`diveBy`): `{ rule: n }`, the strategy's nth rule
+//   (from 1, counting all its rules), or `{ list: n }`, the nth entry of `shots` or `saves` (from 1; in the extra
+//   rounds the entry read again, so 1 to 5).
 //
 // The seed is an unsigned 32-bit integer; the draws come from mulberry32, one for each kick where both chose M, in
 // the order of the kicks, then one for a coin at the end.
 
-import type { MatchSide, PenaltyKick, PenaltyRule, PenaltySide, PenaltyStrategy } from '../shared/schema.js'
+import type { KickSource, MatchSide, PenaltyKick, PenaltyRule, PenaltySide, PenaltyStrategy } from '../shared/schema.js'
 
 // The shapes, kept with the tables that store them (migration 0038).
-export type { MatchSide, PenaltyKick, PenaltyRule, PenaltySide, PenaltyStrategy } from '../shared/schema.js'
+export type { KickSource, MatchSide, PenaltyKick, PenaltyRule, PenaltySide, PenaltyStrategy } from '../shared/schema.js'
 
 export interface MatchResult {
   goalsA: number
@@ -75,13 +78,24 @@ function ruleMatches(rule: PenaltyRule, me: SideState, them: SideState, round: n
   }
 }
 
-function decide(strategy: PenaltyStrategy, role: 'shoot' | 'save', index: number, me: SideState, them: SideState, round: number): PenaltySide {
-  for (const rule of strategy.rules ?? []) {
+/** The side chosen, and what chose it: the rule (numbered from 1 among all the strategy's rules) or the list entry (from 1). */
+function decide(
+  strategy: PenaltyStrategy,
+  role: 'shoot' | 'save',
+  index: number,
+  me: SideState,
+  them: SideState,
+  round: number,
+): { side: PenaltySide; by: KickSource } {
+  const rules = strategy.rules ?? []
+  for (let i = 0; i < rules.length; i++) {
+    const rule = rules[i]!
     if (!(role in rule)) continue
-    if (ruleMatches(rule, me, them, round)) return (rule as unknown as Record<typeof role, PenaltySide>)[role]
+    if (ruleMatches(rule, me, them, round)) return { side: (rule as unknown as Record<typeof role, PenaltySide>)[role], by: { rule: i + 1 } }
   }
   const list = role === 'shoot' ? strategy.shots : strategy.saves
-  return list[index % list.length]!
+  const entry = index % list.length
+  return { side: list[entry]!, by: { list: entry + 1 } }
 }
 
 /** Plays one match; see the top of this file. */
@@ -98,14 +112,14 @@ export function playMatch(a: PenaltyStrategy, b: PenaltyStrategy, seed: number):
     const s = sides[shooter].state
     const k = sides[keeper].state
     const index = s.shotsTaken
-    const shot = decide(sides[shooter].strategy, 'shoot', index, s, k, round)
-    const dive = decide(sides[keeper].strategy, 'save', index, k, s, round)
+    const { side: shot, by: shotBy } = decide(sides[shooter].strategy, 'shoot', index, s, k, round)
+    const { side: dive, by: diveBy } = decide(sides[keeper].strategy, 'save', index, k, s, round)
     const goal = shot !== dive ? true : shot === 'M' ? random() >= 0.5 : false
     s.shotsTaken++
     s.lastShot = shot
     k.lastSave = dive
     if (goal) s.goals++
-    kicks.push({ round, shooter, shot, dive, goal })
+    kicks.push({ round, shooter, shot, dive, goal, shotBy, diveBy })
   }
 
   for (let round = 1; round <= REGULAR_ROUNDS + EXTRA_ROUNDS; round++) {

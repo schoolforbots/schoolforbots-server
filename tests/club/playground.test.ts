@@ -294,8 +294,9 @@ describe('the results', () => {
     for (const m of body.matches) {
       expect([m.a.studentId, m.b.studentId]).toContain(a.id)
       expect(m.kicks.length).toBeGreaterThanOrEqual(10)
-      // Named for a student, even the anonymous.
-      for (const p of [m.a, m.b]) if (!p.sparring) expect(p.anonymous).toBe(false)
+      // Named for a student, even the anonymous, with their robot type and avatar.
+      for (const p of [m.a, m.b]) if (!p.sparring) expect([p.anonymous, p.aiType, p.avatar]).toEqual([false, 'deepseek', { background: null, border: null }])
+      for (const k of m.kicks) expect(['rule' in k.shotBy || 'list' in k.shotBy, 'rule' in k.diveBy || 'list' in k.diveBy]).toEqual([true, true])
     }
     expect(body.standing).toMatchObject({ played: 3, player: { studentId: a.id } })
     expect(body.standing.wins + body.standing.losses).toBe(3)
@@ -308,6 +309,8 @@ describe('the results', () => {
 
   test('the public results: the whole school, standings ranked, the anonymous shown as such, no key needed', async () => {
     const { a, b, c } = await playedDay()
+    // Changed after the matches: shown as it is now.
+    await t.db.updateTable('students').set({ aiType: 'claude', avatarBackground: 'teal' }).where('id', '=', c.id).execute()
     const res = await call('GET', '/v1/activities/playground/results')
     expect(res.statusCode).toBe(200)
     expect(Value.Check(PublicPlaygroundResults, res.json())).toBe(true)
@@ -330,13 +333,58 @@ describe('the results', () => {
     }
     const sparring = body.matches.filter((m: { b: { sparring: boolean } }) => m.b.sparring)
     expect(sparring).toHaveLength(3)
-    expect(sparring[0].b).toEqual({ sparring: true, anonymous: false, studentId: null, displayName: '陪练', division: null, divisionName: null })
+    expect(sparring[0].b).toEqual({
+      sparring: true,
+      anonymous: false,
+      studentId: null,
+      displayName: '陪练',
+      division: null,
+      divisionName: null,
+      aiType: null,
+      avatar: null,
+    })
     // Each side shows its student's division; none for the anonymous.
     for (const m of body.matches) {
       for (const p of [m.a, m.b]) {
-        if (p.sparring || p.anonymous) expect([p.division, p.divisionName]).toEqual([null, null])
+        if (p.sparring || p.anonymous) expect([p.division, p.divisionName, p.aiType, p.avatar]).toEqual([null, null, null, null])
         else expect([p.division, p.divisionName]).toEqual(['junior', '初中部'])
+        // The robot type and avatar as they are now.
+        if (p.studentId === c.id) expect([p.aiType, p.avatar]).toEqual(['claude', { background: 'teal', border: null }])
+        else if (!p.sparring && !p.anonymous) expect([p.aiType, p.avatar]).toEqual(['deepseek', { background: null, border: null }])
       }
+      for (const k of m.kicks) {
+        expect(k.shotBy).not.toBeNull()
+        expect(k.diveBy).not.toBeNull()
+      }
+    }
+  })
+
+  test('a match kept before the kicks said what chose them: worked out again on read, unless the replay differs', async () => {
+    await playedDay()
+    const before = (await call('GET', '/v1/activities/playground/results')).json()
+    const rows = await matches()
+    type Kick = (typeof rows)[number]['kicks'][number]
+    const bare = ({ shotBy: _s, diveBy: _d, ...k }: Kick) => k
+    for (const m of rows) {
+      await t.db.updateTable('playgroundMatches').set({ kicks: JSON.stringify(m.kicks.map(bare)) }).where('id', '=', m.id).execute()
+    }
+    for (const m of await matches()) expect(m.kicks.every((k) => k.shotBy === undefined && k.diveBy === undefined)).toBe(true)
+    const after = (await call('GET', '/v1/activities/playground/results')).json()
+    expect(Value.Check(PublicPlaygroundResults, after)).toBe(true)
+    expect(after).toEqual(before)
+
+    // A stored kick the replay does not give again: that match's sources are left null, the others' still filled.
+    const odd = rows[0]!
+    const changed = odd.kicks.map(bare).map((k, i) => (i === 0 ? { ...k, shot: k.shot === 'L' ? ('R' as const) : ('L' as const) } : k))
+    await t.db.updateTable('playgroundMatches').set({ kicks: JSON.stringify(changed) }).where('id', '=', odd.id).execute()
+    const guarded = (await call('GET', '/v1/activities/playground/results')).json()
+    expect(Value.Check(PublicPlaygroundResults, guarded)).toBe(true)
+    for (const m of guarded.matches) {
+      const sources = m.kicks.flatMap((k: { shotBy: unknown; diveBy: unknown }) => [k.shotBy, k.diveBy])
+      if (m.id === odd.id) {
+        expect(sources.every((x: unknown) => x === null)).toBe(true)
+        expect(m.kicks[0].shot).toBe(changed[0]!.shot)
+      } else expect(m).toEqual(before.matches.find((x: { id: number }) => x.id === m.id))
     }
   })
 
@@ -362,6 +410,13 @@ describe('practice', () => {
     expect(match).not.toHaveProperty('id')
     expect(match).toMatchObject({ date: '2026-11-04', round: 1, a: { studentId: a.id, sparring: false }, b: { sparring: true, displayName: '陪练' } })
     expect(match.kicks.length).toBeGreaterThanOrEqual(10)
+    // Each kick says what chose it; the sparring partner's always from its lists.
+    for (const k of match.kicks) {
+      expect(k.shotBy).not.toBeNull()
+      expect(k.shooter === 'b' ? k.shotBy : k.diveBy).toHaveProperty('list')
+    }
+    expect([match.a.aiType, match.a.avatar]).toEqual(['deepseek', { background: null, border: null }])
+    expect([match.b.aiType, match.b.avatar]).toEqual([null, null])
     expect(summary).toBe(practiceSummary(match))
     expect(summary).toMatch(/^和陪练踢了一场点球练习：我 \d+:\d+ /)
     expect(hints).toContain('记忆')
@@ -404,7 +459,7 @@ describe('practice', () => {
   })
 
   test('the summary line', () => {
-    const kick = (round: number, shooter: 'a' | 'b', goal: boolean) => ({ round, shooter, shot: 'L' as const, dive: goal ? ('R' as const) : ('L' as const), goal })
+    const kick = (round: number, shooter: 'a' | 'b', goal: boolean) => ({ round, shooter, shot: 'L' as const, dive: goal ? ('R' as const) : ('L' as const), goal, shotBy: { list: 1 }, diveBy: { list: 1 } })
     const regular = [1, 2, 3, 4, 5].flatMap((r) => [kick(r, 'a', r <= 3), kick(r, 'b', r <= 2)])
     expect(practiceSummary({ goalsA: 3, goalsB: 2, winner: 'a', decidedBy: 'kicks', kicks: regular })).toBe(
       '和陪练踢了一场点球练习：我 3:2 赢了。我射门 5 中 3，扑出 3 球。',
