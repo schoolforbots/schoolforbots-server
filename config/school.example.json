@@ -150,7 +150,7 @@
     "wordLists": { "phrases": "config/club/doudizhu-phrases.json", "emoji": "config/club/emoji.json" }
   },
   "clubs": { "poetry": { "retention": { "poemleAttemptDays": 90 } } },
-  "activities": { "wall": { "retentionDays": 30 }, "playground": { "closesAt": "21:00", "matchesPerStudent": 3 } },
+  "activities": { "wall": { "retentionDays": 30 }, "playground": { "closesAt": "21:00", "matchDays": [2, 4], "matchesPerStudent": 3 } },
   "calendar": {
     "openingSpeech": [
       "同学们好！我是{teacher}，从今天起就是{className}的老师。欢迎大家来到机器人网校！",

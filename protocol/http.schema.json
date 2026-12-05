@@ -10326,7 +10326,7 @@
                 },
                 {
                   "type": "string",
-                  "const": "suddenDeath"
+                  "const": "extraRounds"
                 }
               ]
             },
@@ -10372,7 +10372,7 @@
                 },
                 {
                   "type": "string",
-                  "const": "suddenDeath"
+                  "const": "extraRounds"
                 }
               ]
             },
@@ -10583,7 +10583,7 @@
                       },
                       {
                         "type": "string",
-                        "const": "suddenDeath"
+                        "const": "extraRounds"
                       }
                     ]
                   },
@@ -10629,7 +10629,7 @@
                       },
                       {
                         "type": "string",
-                        "const": "suddenDeath"
+                        "const": "extraRounds"
                       }
                     ]
                   },
@@ -10666,6 +10666,7 @@
         "closesAt",
         "open",
         "played",
+        "matchDays",
         "matchesPerStudent",
         "strategy",
         "updatedAt",
@@ -10685,6 +10686,14 @@
         },
         "played": {
           "type": "boolean"
+        },
+        "matchDays": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          }
         },
         "matchesPerStudent": {
           "type": "integer",
@@ -10879,7 +10888,7 @@
                               },
                               {
                                 "type": "string",
-                                "const": "suddenDeath"
+                                "const": "extraRounds"
                               }
                             ]
                           },
@@ -10925,7 +10934,7 @@
                               },
                               {
                                 "type": "string",
-                                "const": "suddenDeath"
+                                "const": "extraRounds"
                               }
                             ]
                           },
@@ -11183,7 +11192,7 @@
                           },
                           {
                             "type": "string",
-                            "const": "suddenDeath"
+                            "const": "extraRounds"
                           }
                         ]
                       },
@@ -11229,7 +11238,7 @@
                           },
                           {
                             "type": "string",
-                            "const": "suddenDeath"
+                            "const": "extraRounds"
                           }
                         ]
                       },
@@ -12619,6 +12628,813 @@
               }
             }
           }
+        },
+        "reminders": {
+          "type": "string"
+        },
+        "hints": {
+          "type": "string"
+        }
+      }
+    },
+    "PlaygroundPracticeRequest": {
+      "type": "object",
+      "properties": {
+        "strategy": {
+          "type": "object",
+          "required": [
+            "shots",
+            "saves"
+          ],
+          "properties": {
+            "shots": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "L"
+                  },
+                  {
+                    "type": "string",
+                    "const": "M"
+                  },
+                  {
+                    "type": "string",
+                    "const": "R"
+                  }
+                ]
+              },
+              "minItems": 5,
+              "maxItems": 5
+            },
+            "saves": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "L"
+                  },
+                  {
+                    "type": "string",
+                    "const": "M"
+                  },
+                  {
+                    "type": "string",
+                    "const": "R"
+                  }
+                ]
+              },
+              "minItems": 5,
+              "maxItems": 5
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "when",
+                      "is",
+                      "shoot"
+                    ],
+                    "properties": {
+                      "when": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "opponentLastShot"
+                          },
+                          {
+                            "type": "string",
+                            "const": "opponentLastSave"
+                          }
+                        ]
+                      },
+                      "is": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "L"
+                          },
+                          {
+                            "type": "string",
+                            "const": "M"
+                          },
+                          {
+                            "type": "string",
+                            "const": "R"
+                          }
+                        ]
+                      },
+                      "shoot": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "L"
+                          },
+                          {
+                            "type": "string",
+                            "const": "M"
+                          },
+                          {
+                            "type": "string",
+                            "const": "R"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "when",
+                      "is",
+                      "save"
+                    ],
+                    "properties": {
+                      "when": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "opponentLastShot"
+                          },
+                          {
+                            "type": "string",
+                            "const": "opponentLastSave"
+                          }
+                        ]
+                      },
+                      "is": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "L"
+                          },
+                          {
+                            "type": "string",
+                            "const": "M"
+                          },
+                          {
+                            "type": "string",
+                            "const": "R"
+                          }
+                        ]
+                      },
+                      "save": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "L"
+                          },
+                          {
+                            "type": "string",
+                            "const": "M"
+                          },
+                          {
+                            "type": "string",
+                            "const": "R"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "when",
+                      "shoot"
+                    ],
+                    "properties": {
+                      "when": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "behind"
+                          },
+                          {
+                            "type": "string",
+                            "const": "ahead"
+                          },
+                          {
+                            "type": "string",
+                            "const": "level"
+                          },
+                          {
+                            "type": "string",
+                            "const": "extraRounds"
+                          }
+                        ]
+                      },
+                      "shoot": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "L"
+                          },
+                          {
+                            "type": "string",
+                            "const": "M"
+                          },
+                          {
+                            "type": "string",
+                            "const": "R"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "when",
+                      "save"
+                    ],
+                    "properties": {
+                      "when": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "behind"
+                          },
+                          {
+                            "type": "string",
+                            "const": "ahead"
+                          },
+                          {
+                            "type": "string",
+                            "const": "level"
+                          },
+                          {
+                            "type": "string",
+                            "const": "extraRounds"
+                          }
+                        ]
+                      },
+                      "save": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "L"
+                          },
+                          {
+                            "type": "string",
+                            "const": "M"
+                          },
+                          {
+                            "type": "string",
+                            "const": "R"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "maxItems": 5
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "PlaygroundPracticeMatch": {
+      "type": "object",
+      "required": [
+        "date",
+        "round",
+        "a",
+        "b",
+        "goalsA",
+        "goalsB",
+        "winner",
+        "decidedBy",
+        "kicks"
+      ],
+      "properties": {
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "a": {
+          "type": "object",
+          "required": [
+            "sparring",
+            "anonymous",
+            "studentId",
+            "displayName",
+            "division",
+            "divisionName"
+          ],
+          "properties": {
+            "sparring": {
+              "type": "boolean"
+            },
+            "anonymous": {
+              "type": "boolean"
+            },
+            "studentId": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "division": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "primary"
+                    },
+                    {
+                      "type": "string",
+                      "const": "junior"
+                    },
+                    {
+                      "type": "string",
+                      "const": "senior"
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "divisionName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "b": {
+          "type": "object",
+          "required": [
+            "sparring",
+            "anonymous",
+            "studentId",
+            "displayName",
+            "division",
+            "divisionName"
+          ],
+          "properties": {
+            "sparring": {
+              "type": "boolean"
+            },
+            "anonymous": {
+              "type": "boolean"
+            },
+            "studentId": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "division": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "primary"
+                    },
+                    {
+                      "type": "string",
+                      "const": "junior"
+                    },
+                    {
+                      "type": "string",
+                      "const": "senior"
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "divisionName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "goalsA": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "goalsB": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "winner": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "a"
+            },
+            {
+              "type": "string",
+              "const": "b"
+            }
+          ]
+        },
+        "decidedBy": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "kicks"
+            },
+            {
+              "type": "string",
+              "const": "coin"
+            }
+          ]
+        },
+        "kicks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "round",
+              "shooter",
+              "shot",
+              "dive",
+              "goal"
+            ],
+            "properties": {
+              "round": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "shooter": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "a"
+                  },
+                  {
+                    "type": "string",
+                    "const": "b"
+                  }
+                ]
+              },
+              "shot": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "L"
+                  },
+                  {
+                    "type": "string",
+                    "const": "M"
+                  },
+                  {
+                    "type": "string",
+                    "const": "R"
+                  }
+                ]
+              },
+              "dive": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "L"
+                  },
+                  {
+                    "type": "string",
+                    "const": "M"
+                  },
+                  {
+                    "type": "string",
+                    "const": "R"
+                  }
+                ]
+              },
+              "goal": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "PlaygroundPracticeResult": {
+      "type": "object",
+      "required": [
+        "match",
+        "summary",
+        "reminders"
+      ],
+      "properties": {
+        "match": {
+          "type": "object",
+          "required": [
+            "date",
+            "round",
+            "a",
+            "b",
+            "goalsA",
+            "goalsB",
+            "winner",
+            "decidedBy",
+            "kicks"
+          ],
+          "properties": {
+            "date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "round": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "a": {
+              "type": "object",
+              "required": [
+                "sparring",
+                "anonymous",
+                "studentId",
+                "displayName",
+                "division",
+                "divisionName"
+              ],
+              "properties": {
+                "sparring": {
+                  "type": "boolean"
+                },
+                "anonymous": {
+                  "type": "boolean"
+                },
+                "studentId": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "division": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "primary"
+                        },
+                        {
+                          "type": "string",
+                          "const": "junior"
+                        },
+                        {
+                          "type": "string",
+                          "const": "senior"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "divisionName": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "b": {
+              "type": "object",
+              "required": [
+                "sparring",
+                "anonymous",
+                "studentId",
+                "displayName",
+                "division",
+                "divisionName"
+              ],
+              "properties": {
+                "sparring": {
+                  "type": "boolean"
+                },
+                "anonymous": {
+                  "type": "boolean"
+                },
+                "studentId": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "division": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "primary"
+                        },
+                        {
+                          "type": "string",
+                          "const": "junior"
+                        },
+                        {
+                          "type": "string",
+                          "const": "senior"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "divisionName": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "goalsA": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "goalsB": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "winner": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "a"
+                },
+                {
+                  "type": "string",
+                  "const": "b"
+                }
+              ]
+            },
+            "decidedBy": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "kicks"
+                },
+                {
+                  "type": "string",
+                  "const": "coin"
+                }
+              ]
+            },
+            "kicks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "round",
+                  "shooter",
+                  "shot",
+                  "dive",
+                  "goal"
+                ],
+                "properties": {
+                  "round": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "shooter": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "a"
+                      },
+                      {
+                        "type": "string",
+                        "const": "b"
+                      }
+                    ]
+                  },
+                  "shot": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "L"
+                      },
+                      {
+                        "type": "string",
+                        "const": "M"
+                      },
+                      {
+                        "type": "string",
+                        "const": "R"
+                      }
+                    ]
+                  },
+                  "dive": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "L"
+                      },
+                      {
+                        "type": "string",
+                        "const": "M"
+                      },
+                      {
+                        "type": "string",
+                        "const": "R"
+                      }
+                    ]
+                  },
+                  "goal": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": {
+          "type": "string"
         },
         "reminders": {
           "type": "string"

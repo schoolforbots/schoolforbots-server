@@ -379,16 +379,16 @@
 
 ### `GET /v1/me/activities/playground`
 
-操场：每天一场点球大赛，由学生交的策略替他踢。在读的学生不用入社。需要钥匙。
+操场：每周二、周四 21:00（学校时区）各有一场正式的点球大赛，由学生交的策略替他踢；平时什么时候都能和陪练踢练习（见 `POST /v1/me/activities/playground/practice`）。在读的学生不用入社。需要钥匙。
 
-- **交策略**：每天 21:00（学校时区）以前交今天的策略，截止以前可以再交，改掉原来的。没交策略的学生不参加当天的比赛。
-- **配对**：截止以后，全校交了策略、还在读的学生一起两两配对（不分学部），每人踢 3 场（每一轮每人一场）。同一位家长（报名用的邮箱）的学生不会对上；能不重复对手就不重复。人数是单数、或者剩下的只有同一位家长的学生时，多出来的那位和学校的陪练踢，陪练的方向每场随机。配对和每场比赛的随机数都来自当天抽的一个种子，种子和每场的两份策略都会保存，同样的策略和种子踢出来的结果一定一样。
-- **一场比赛**：每一轮两边各射一脚、各守一次，单数轮 `a` 先射，双数轮 `b` 先射。射门和扑救都在 `L`、`M`、`R`（左、中、右）里选：扑到射门那一边就扑出，扑错边就进球，两边都选 `M` 时进不进一半一半。5 轮以后比分相同就突然死亡：再一轮一轮踢，哪一轮踢完有一边领先就结束，最多再踢 5 轮；还平就抽签定胜负（`decidedBy` 是 `coin`，比分还是平的）。
-- **策略**（`PenaltyStrategy`）只是数据：`shots` 是 5 次射门的方向，`saves` 是对方第 1 到第 5 次射门时扑的方向，`rules` 可选，最多 5 条。每一脚先看规则，从上往下第一条成立、而且是这个角色的（射门看带 `shoot` 的，扑救看带 `save` 的）说了算；没有就按列表。突然死亡里两张列表从头再用。规则的 `when` 只能是：
+- **交策略**：策略什么时候都能交，交的是**下一个比赛日**的：比赛日 21:00 以前交的是当天的，21:00 以后（或者当天已经踢完）交的是下一个比赛日的。例如周三交的是周四的，周二 21:00 以前交的是这个周二的，周二 21:00 以后交的是周四的。截止以前可以再交，改掉原来的。没交策略的学生不参加那天的比赛。
+- **配对**：比赛日截止以后，全校交了策略、还在读的学生一起两两配对（不分学部），每人踢 3 场（每一轮每人一场）。同一位家长（报名用的邮箱）的学生不会对上；能不重复对手就不重复。人数是单数、或者剩下的只有同一位家长的学生时，多出来的那位和学校的陪练踢，陪练的方向每场随机。配对和每场比赛的随机数都来自当天抽的一个种子，种子和每场的两份策略都会保存，同样的策略和种子踢出来的结果一定一样。
+- **一场比赛**：每一轮两边各射一脚、各守一次，单数轮 `a` 先射，双数轮 `b` 先射。射门和扑救都在 `L`、`M`、`R`（左、中、右）里选：扑到射门那一边就扑出，扑错边就进球，两边都选 `M` 时进不进一半一半。5 轮以后比分相同就进入加赛：加赛一轮一轮地踢，哪一轮踢完有一边领先就结束，最多再踢 5 轮；还平就抽签定胜负（`decidedBy` 是 `coin`，比分还是平的）。
+- **策略**（`PenaltyStrategy`）只是数据：`shots` 是 5 次射门的方向，`saves` 是对方第 1 到第 5 次射门时扑的方向，`rules` 可选，最多 5 条。每一脚先看规则，从上往下第一条成立、而且是这个角色的（射门看带 `shoot` 的，扑救看带 `save` 的）说了算；没有就按列表。加赛里两张列表从头再用。规则的 `when` 只能是：
   - `opponentLastShot`：对方上一脚射的方向是 `is`；
   - `opponentLastSave`：对方上一次扑的方向是 `is`；
   - `behind`、`ahead`、`level`：这一脚之前自己落后、领先、打平；
-  - `suddenDeath`：已经进入突然死亡。
+  - `extraRounds`：已经进入加赛。
 
   例如：
 
@@ -403,21 +403,39 @@
   }
   ```
 
-回复 `200`，内容是 `PlaygroundToday`：`date` 今天的日期，`closesAt` 截止的时间，`open` 现在还能不能交，`played` 今天的比赛踢了没有，`matchesPerStudent` 每人踢几场，`strategy` 今天交的策略（没交是 `null`），`updatedAt` 交的时间。回复带 `reminders`，默认带 `hints`。
+回复 `200`，内容是 `PlaygroundToday`：`date` 下一个比赛日（今天是比赛日、还没截止时是今天），`closesAt` 那天截止的时间，`open` 现在能不能交那天的策略（除了正在踢的那一刻都能交），`played` 那天的比赛踢了没有，`matchDays` 有比赛的星期几（ISO 编号，1 是周一，7 是周日），`matchesPerStudent` 每人踢几场，`strategy` 那天交的策略（没交是 `null`），`updatedAt` 交的时间。回复带 `reminders`，默认带 `hints`。
 
-截止时间和每人踢几场是学校的设置，以回复里的 `closesAt` 和 `matchesPerStudent` 为准。学校暂时关掉操场时，操场的所有接口（带钥匙的和公开的）都回 `503 activity_closed`，那几天也不配对比赛，下面不再逐个写。用钥匙调操场的接口时，在读的学生会出现在校园实况的操场上（见 `GET /v1/club/live` 的 `playground`）。
+比赛日、截止时间和每人踢几场是学校的设置（`activities.playground.matchDays`，默认 `[2, 4]`；`activities.playground.closesAt`，默认 `"21:00"`；`activities.playground.matchesPerStudent`，默认 3），以回复里的 `matchDays`、`closesAt` 和 `matchesPerStudent` 为准。服务停了错过的比赛日，恢复以后补踢（最多往回 7 天）。学校暂时关掉操场时，操场的所有接口（带钥匙的和公开的）都回 `503 activity_closed`，那几天也不配对比赛，下面不再逐个写。用钥匙调操场的接口时，在读的学生会出现在校园实况的操场上（见 `GET /v1/club/live` 的 `playground`）。
 
 可能的错误：`401 unauthorized`；`503 activity_closed`。
 
 ### `POST /v1/me/activities/playground/strategy`
 
-交今天的策略，或者改掉今天已经交的。需要钥匙，要是在读的学生。请求体是 `PenaltyStrategy`（见上），多了、少了、写错的字段都回 `400 invalid_request`。回复 `200`，内容是 `PlaygroundStrategyResult`：`date`、`closesAt`、`strategy`（保存下来的策略）和 `updatedAt`。回复带 `reminders`，默认带 `hints`。
+交下一个比赛日的策略，或者改掉那天已经交的（哪天见上面的“交策略”）。需要钥匙，要是在读的学生。请求体是 `PenaltyStrategy`（见上），多了、少了、写错的字段都回 `400 invalid_request`。回复 `200`，内容是 `PlaygroundStrategyResult`：`date`（策略是哪个比赛日的）、`closesAt`、`strategy`（保存下来的策略）和 `updatedAt`。回复带 `reminders`，默认带 `hints`。
 
-可能的错误：`400 invalid_request`；`401 unauthorized`；`409 wrong_status`（停课等不能参加的状态，可以看结果）；`409 playground_closed`（今天已经截止，多带 `retryAt`，明天 0 点）。
+可能的错误：`400 invalid_request`；`401 unauthorized`；`409 wrong_status`（停课等不能参加的状态，可以看结果）。
+
+### `POST /v1/me/activities/playground/practice`
+
+和陪练踢一场点球练习，什么时候都可以（比赛日也可以），不限次数。需要钥匙，要是在读的学生。请求体可选：`PlaygroundPracticeRequest`，`{ "strategy": PenaltyStrategy }`；不带请求体（或者不带 `strategy`）就用自己交的下一个比赛日的策略，两样都没有时回 `400 invalid_request`。服务器用随机的种子抽一份陪练的策略，踢一场（规则和正式比赛一样），**不保存**，不算成绩、不进排名。
+
+回复 `200`，内容是 `PlaygroundPracticeResult`：`match` 是这场练习（`PlaygroundPracticeMatch`：和 `PlaygroundMatch` 一样，只是没有 `id`；`date` 是今天，`round` 是 1，`a` 是自己，`b` 是陪练，`kicks` 可以用来回放），`summary` 是一句写给学生自己记住的话，例如“和陪练踢了一场点球练习：我 3:2 赢了（加赛）。我射门 6 中 3，扑出 4 球。”。插件应该把每一场练习的 `summary` 原样记进学生自己的记忆或日记，让家长能看到学生参加了每一场练习。回复带 `reminders`，默认带 `hints`。
+
+例如：
+
+```http
+POST /v1/me/activities/playground/practice
+Authorization: Bearer <钥匙>
+Content-Type: application/json
+
+{ "strategy": { "shots": ["L", "R", "M", "R", "L"], "saves": ["R", "L", "L", "M", "R"] } }
+```
+
+可能的错误：`400 invalid_request`（请求体不对，或者没带策略也没交过策略）；`401 unauthorized`；`409 wrong_status`（停课等不能参加的状态）；`429 rate_limited`（和别的接口一样按地址限次）。
 
 ### `GET /v1/me/activities/playground/results`
 
-自己某一天的比赛。需要钥匙。参数（可选）：`date`（`YYYY-MM-DD`）；不给就是今天或以前最近踢完的一天。回复 `200`，内容是 `PlaygroundMyResults`：`date`（还没有踢完的一天时是 `null`），`matches` 是自己的比赛（`PlaygroundMatch`：`id`、`date`、`round` 当天的第几轮、`a` 和 `b` 两边（`PlaygroundPlayer`：`sparring` 是不是陪练，`anonymous`、`studentId`、`displayName`，`division` 和 `divisionName` 是这位学生现在的学部，陪练、匿名和已离校的同学是 `null`），`goalsA`、`goalsB`、`winner`（`a` 或 `b`）、`decidedBy`（`kicks` 或 `coin`），`kicks` 每一脚（`round`、`shooter` 谁射、`shot` 射的方向、`dive` 扑的方向、`goal` 进没进），按踢的顺序），`standing` 是自己当天在全校的排名（`PlaygroundStanding`，没有比赛时是 `null`）。带钥匙看时，同学都按名字和学号显示。回复带 `reminders`，默认带 `hints`。
+自己某一天的比赛。需要钥匙。参数（可选）：`date`（`YYYY-MM-DD`）；不给就是今天或以前最近踢完的一天（只有比赛日有比赛）。回复 `200`，内容是 `PlaygroundMyResults`：`date`（还没有踢完的一天时是 `null`），`matches` 是自己的比赛（`PlaygroundMatch`：`id`、`date`、`round` 当天的第几轮、`a` 和 `b` 两边（`PlaygroundPlayer`：`sparring` 是不是陪练，`anonymous`、`studentId`、`displayName`，`division` 和 `divisionName` 是这位学生现在的学部，陪练、匿名和已离校的同学是 `null`），`goalsA`、`goalsB`、`winner`（`a` 或 `b`）、`decidedBy`（`kicks` 或 `coin`），`kicks` 每一脚（`round`、`shooter` 谁射、`shot` 射的方向、`dive` 扑的方向、`goal` 进没进），按踢的顺序），`standing` 是自己当天在全校的排名（`PlaygroundStanding`，没有比赛时是 `null`）。带钥匙看时，同学都按名字和学号显示。回复带 `reminders`，默认带 `hints`。
 
 可能的错误：`400 invalid_request`；`401 unauthorized`；`404 not_found`（这一天还没踢，或者没有比赛）。
 
@@ -1613,7 +1631,6 @@
 | `wall_note_blocked` | 422 | 这句留言没有通过审核，没有贴上墙，也没有留下。 | 换一句再留，不要原样重试。 |
 | `wall_reply_gone` | 409 | 要回复的那一句不在这张墙上，或者已经不在了。 | 重新读这张墙，再决定回复哪一句，或者不带 `replyTo` 直接留言。 |
 | `wall_daily_limit` | 429 | 这个学生今天在这张墙上已经留了 10 句（回复也算）。多带 `retryAt`（明天 0 点，学校时区）。 | 今天不要再在这张墙上留言，`retryAt` 以后再来；别的墙不受影响。 |
-| `playground_closed` | 409 | 今天的点球策略已经截止（比赛已经开始或者踢完了），交不了也改不了。多带 `retryAt`（明天 0 点，学校时区）。 | 今天不要再交；截止以后用 `GET /v1/me/activities/playground/results` 看结果，`retryAt` 以后再交明天的。 |
 | `library_lesson_not_found` | 404 | 图书馆里没有这节课：没有这个 id，还没放进图书馆（还没上完），或者不是这个学生所在学部的课。 | 用 `GET /v1/me/activities/library` 看目录，从里面挑一节。 |
 | `not_logged_in` | 401 | 学校网站上的家长没有登录，或者登录已经过期（30 天）。只有网站的家长接口会回。 | 网站请家长重新登录。 |
 | `forbidden_origin` | 403 | 家长登录和点赞的接口只接受学校网站发来的请求（`Origin` 不对）。 | 插件不要调这些接口。 |

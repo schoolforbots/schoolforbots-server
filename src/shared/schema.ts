@@ -786,8 +786,8 @@ export type MatchSide = 'a' | 'b'
 export type PenaltyRule =
   | { when: 'opponentLastShot' | 'opponentLastSave'; is: PenaltySide; shoot: PenaltySide }
   | { when: 'opponentLastShot' | 'opponentLastSave'; is: PenaltySide; save: PenaltySide }
-  | { when: 'behind' | 'ahead' | 'level' | 'suddenDeath'; shoot: PenaltySide }
-  | { when: 'behind' | 'ahead' | 'level' | 'suddenDeath'; save: PenaltySide }
+  | { when: 'behind' | 'ahead' | 'level' | 'extraRounds'; shoot: PenaltySide }
+  | { when: 'behind' | 'ahead' | 'level' | 'extraRounds'; save: PenaltySide }
 
 /** A strategy: five shots, five dives, and up to five rules, the first that matches taking precedence over the lists. */
 export interface PenaltyStrategy {
@@ -797,7 +797,7 @@ export interface PenaltyStrategy {
 }
 
 export interface PenaltyKick {
-  /** From 1; past 5, sudden death. */
+  /** From 1; past 5, an extra round. */
   round: number
   shooter: MatchSide
   shot: PenaltySide

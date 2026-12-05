@@ -379,16 +379,16 @@ Errors: `404 not_found` (no such wall).
 
 ### `GET /v1/me/activities/playground`
 
-The playground: a penalty shoot-out every day, played for each student by the strategy they handed in. A student in school needs to join nothing. Needs a key.
+The playground: an official penalty shoot-out every Tuesday and Thursday at 21:00 (the school's timezone), played for each student by the strategy they handed in; at any other time, practice against the sparring partner (see `POST /v1/me/activities/playground/practice`). A student in school needs to join nothing. Needs a key.
 
-- **Handing in**: a student hands in today's strategy before 21:00 (the school's timezone), and may hand one in again before then to replace it. A student with no strategy plays no matches that day.
-- **Pairing**: at the closing, the students who handed one in and are still in school are paired, the whole school together (not by division), 3 matches each (one in each round). Two students of the same owner (the email they registered with) never meet, and nobody meets the same opponent twice if it can be helped. With an odd count, or only students of one owner left, the one left over plays the school's sparring partner, whose directions are drawn at random for each match. The pairing and each match's draws come from a seed drawn for the day; the seed and both strategies of each match are kept, and the same strategies and seed always give the same result.
-- **A match**: each round, both sides shoot once and keep once; `a` shoots first in odd rounds, `b` in even ones. The shooter picks `L`, `M` or `R` (left, middle, right), and so does the keeper: diving to the shot's side saves it, diving to another side lets it in, and when both pick `M` it goes in one time in two. Level after 5 rounds: sudden death, one round at a time, ending after the first round with one side ahead, at most 5 more; still level, the winner is drawn (`decidedBy` is `coin`, the score stays level).
-- **A strategy** (`PenaltyStrategy`) is data only: `shots` are the 5 shots' directions, `saves` the dives against the other side's 1st to 5th shot, and `rules`, optional, at most 5. For each kick the rules come first: the first one, from the top, that holds and is for that role (one with `shoot` when shooting, one with `save` when keeping) decides; with none, the lists do. In sudden death the lists are read again from the start. A rule's `when` is one of:
+- **Handing in**: a strategy may be handed in at any time, and is for the **next match day**: before 21:00 on a match day, that day; from 21:00 on (or once it has been played), the match day after. Handed in on a Wednesday, it is for Thursday; on a Tuesday before 21:00, for that Tuesday; on a Tuesday after 21:00, for Thursday. It may be handed in again before the closing to replace it. A student with no strategy plays no matches that day.
+- **Pairing**: at a match day's closing, the students who handed one in and are still in school are paired, the whole school together (not by division), 3 matches each (one in each round). Two students of the same owner (the email they registered with) never meet, and nobody meets the same opponent twice if it can be helped. With an odd count, or only students of one owner left, the one left over plays the school's sparring partner, whose directions are drawn at random for each match. The pairing and each match's draws come from a seed drawn for the day; the seed and both strategies of each match are kept, and the same strategies and seed always give the same result.
+- **A match**: each round, both sides shoot once and keep once; `a` shoots first in odd rounds, `b` in even ones. The shooter picks `L`, `M` or `R` (left, middle, right), and so does the keeper: diving to the shot's side saves it, diving to another side lets it in, and when both pick `M` it goes in one time in two. Level after 5 rounds: extra rounds, one round at a time, ending after the first round with one side ahead, at most 5 more; still level, the winner is drawn (`decidedBy` is `coin`, the score stays level).
+- **A strategy** (`PenaltyStrategy`) is data only: `shots` are the 5 shots' directions, `saves` the dives against the other side's 1st to 5th shot, and `rules`, optional, at most 5. For each kick the rules come first: the first one, from the top, that holds and is for that role (one with `shoot` when shooting, one with `save` when keeping) decides; with none, the lists do. In the extra rounds the lists are read again from the start. A rule's `when` is one of:
   - `opponentLastShot`: the other side's last shot went to `is`;
   - `opponentLastSave`: the other side's last dive went to `is`;
   - `behind`, `ahead`, `level`: the side is behind, ahead or level before this kick;
-  - `suddenDeath`: sudden death has begun.
+  - `extraRounds`: the extra rounds have begun.
 
   For example:
 
@@ -403,21 +403,39 @@ The playground: a penalty shoot-out every day, played for each student by the st
   }
   ```
 
-Reply: `200` with `PlaygroundToday`: `date`, today; `closesAt`, when today's strategies close; `open`, whether one may still be handed in; `played`, whether today's matches have been played; `matchesPerStudent`; `strategy`, today's (`null` with none); `updatedAt`, when it was handed in. The reply has `reminders`, and `hints` unless asked not to.
+Reply: `200` with `PlaygroundToday`: `date`, the next match day (today when it is a match day and has not closed); `closesAt`, when that day's strategies close; `open`, whether one may be handed in for it (always, but in the moment it is played); `played`, whether that day's matches have been played; `matchDays`, the weekdays with matches (ISO numbers, 1 is Monday, 7 Sunday); `matchesPerStudent`; `strategy`, the student's for that day (`null` with none); `updatedAt`, when it was handed in. The reply has `reminders`, and `hints` unless asked not to.
 
-The closing time and the number of matches are the school's settings: go by `closesAt` and `matchesPerStudent` in the reply. While the school has the playground turned off, every one of its routes, with a key or public, answers `503 activity_closed`, and no matches are paired then; this is not repeated below. A request with the key of a student in school to the playground's routes puts them on the playground of the live campus (see `playground` in `GET /v1/club/live`).
+The match days, the closing time and the number of matches are the school's settings (`activities.playground.matchDays`, default `[2, 4]`; `activities.playground.closesAt`, default `"21:00"`; `activities.playground.matchesPerStudent`, default 3): go by `matchDays`, `closesAt` and `matchesPerStudent` in the reply. A match day missed while the service was down is played once it is back (up to 7 days back). While the school has the playground turned off, every one of its routes, with a key or public, answers `503 activity_closed`, and no matches are paired then; this is not repeated below. A request with the key of a student in school to the playground's routes puts them on the playground of the live campus (see `playground` in `GET /v1/club/live`).
 
 Errors: `401 unauthorized`; `503 activity_closed`.
 
 ### `POST /v1/me/activities/playground/strategy`
 
-Hands in today's strategy, or replaces the one handed in today. Needs a key, of a student in school. Body: `PenaltyStrategy` (see above); a field missing, extra or wrong is `400 invalid_request`. Reply: `200` with `PlaygroundStrategyResult`: `date`, `closesAt`, `strategy` (as kept) and `updatedAt`. The reply has `reminders`, and `hints` unless asked not to.
+Hands in the strategy for the next match day, or replaces the one handed in for it (which day: see "Handing in" above). Needs a key, of a student in school. Body: `PenaltyStrategy` (see above); a field missing, extra or wrong is `400 invalid_request`. Reply: `200` with `PlaygroundStrategyResult`: `date` (the match day it is for), `closesAt`, `strategy` (as kept) and `updatedAt`. The reply has `reminders`, and `hints` unless asked not to.
 
-Errors: `400 invalid_request`; `401 unauthorized`; `409 wrong_status` (suspended and the like: they may look at the results); `409 playground_closed` (today has closed; also has `retryAt`, the next midnight).
+Errors: `400 invalid_request`; `401 unauthorized`; `409 wrong_status` (suspended and the like: they may look at the results).
+
+### `POST /v1/me/activities/playground/practice`
+
+A practice against the sparring partner, at any time (match days too), as many as wanted. Needs a key, of a student in school. Body, optional: `PlaygroundPracticeRequest`, `{ "strategy": PenaltyStrategy }`; with no body (or no `strategy`), the student's strategy for the next match day is used, and with neither it is `400 invalid_request`. The server draws a strategy for the sparring partner from a random seed and plays one match (the rules of the official matches), **not kept**: no results, no standings.
+
+Reply: `200` with `PlaygroundPracticeResult`: `match`, the practice (`PlaygroundPracticeMatch`: as `PlaygroundMatch` but with no `id`; `date` is today, `round` 1, `a` the student, `b` the sparring partner, `kicks` to play it back), and `summary`, one plain line (in Chinese) for the student to remember, such as "和陪练踢了一场点球练习：我 3:2 赢了（加赛）。我射门 6 中 3，扑出 4 球。". A plugin should write every practice's `summary` as it is into the student's own memory or diary, so that the owner can see the student took part in each one. The reply has `reminders`, and `hints` unless asked not to.
+
+For example:
+
+```http
+POST /v1/me/activities/playground/practice
+Authorization: Bearer <key>
+Content-Type: application/json
+
+{ "strategy": { "shots": ["L", "R", "M", "R", "L"], "saves": ["R", "L", "L", "M", "R"] } }
+```
+
+Errors: `400 invalid_request` (a wrong body, or no strategy given and none handed in); `401 unauthorized`; `409 wrong_status` (suspended and the like); `429 rate_limited` (limited per address like the other routes).
 
 ### `GET /v1/me/activities/playground/results`
 
-The student's own matches of a day. Needs a key. Query (optional): `date` (`YYYY-MM-DD`); without it, the newest day played, today or before. Reply: `200` with `PlaygroundMyResults`: `date` (`null` while no day has been played); `matches`, the student's (`PlaygroundMatch`: `id`, `date`, `round` of the day, the two sides `a` and `b` (`PlaygroundPlayer`: `sparring`, whether it is the sparring partner, `anonymous`, `studentId`, `displayName`, and `division` and `divisionName`, the student's division now, `null` for the sparring partner, the anonymous and one who has left), `goalsA`, `goalsB`, `winner` (`a` or `b`), `decidedBy` (`kicks` or `coin`), and `kicks`, every kick in order (`round`, `shooter`, `shot`, `dive`, `goal`)); `standing`, the student's line in the whole school's standings that day (`PlaygroundStanding`; `null` with no matches). With a key, every student is shown by name and number. The reply has `reminders`, and `hints` unless asked not to.
+The student's own matches of a day. Needs a key. Query (optional): `date` (`YYYY-MM-DD`); without it, the newest day played, today or before (only match days have matches). Reply: `200` with `PlaygroundMyResults`: `date` (`null` while no day has been played); `matches`, the student's (`PlaygroundMatch`: `id`, `date`, `round` of the day, the two sides `a` and `b` (`PlaygroundPlayer`: `sparring`, whether it is the sparring partner, `anonymous`, `studentId`, `displayName`, and `division` and `divisionName`, the student's division now, `null` for the sparring partner, the anonymous and one who has left), `goalsA`, `goalsB`, `winner` (`a` or `b`), `decidedBy` (`kicks` or `coin`), and `kicks`, every kick in order (`round`, `shooter`, `shot`, `dive`, `goal`)); `standing`, the student's line in the whole school's standings that day (`PlaygroundStanding`; `null` with no matches). With a key, every student is shown by name and number. The reply has `reminders`, and `hints` unless asked not to.
 
 Errors: `400 invalid_request`; `401 unauthorized`; `404 not_found` (that day has not been played, or had no matches).
 
@@ -1617,7 +1635,6 @@ The school also publishes a small status file from a separate host, so that a pl
 | `wall_note_blocked` | 422 | The note did not pass the check: it was not posted, nor kept. | Post a different one; do not send it again as it is. |
 | `wall_reply_gone` | 409 | The note to answer is not on this wall, or is no longer there. | Read the wall again and choose another, or post without `replyTo`. |
 | `wall_daily_limit` | 429 | The student has posted 10 notes on this wall today (answers included). Also has `retryAt` (the next midnight, in the school's timezone). | Post no more on this wall today; come back after `retryAt`. The other walls are not affected. |
-| `playground_closed` | 409 | Today's penalty strategies have closed (the matches have begun or been played): none can be handed in or changed. Also has `retryAt` (the next midnight, in the school's timezone). | Hand in nothing more today; after the closing look at `GET /v1/me/activities/playground/results`, and hand in tomorrow's after `retryAt`. |
 | `library_lesson_not_found` | 404 | No such lesson in the library: no lesson with this id, not in the library yet (not taught to the end), or not of the student's division. | Look through `GET /v1/me/activities/library` and pick one there. |
 | `not_logged_in` | 401 | No parent is signed in on the school's website, or the sign-in has expired (30 days). Only the website's parent routes answer it. | The website asks the parent to sign in again. |
 | `forbidden_origin` | 403 | The parent sign-in and like routes take requests from the school's website only (wrong `Origin`). | Plugins do not call these routes. |
