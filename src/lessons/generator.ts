@@ -35,7 +35,7 @@ import {
   type LessonStoreDeps,
 } from './store.js'
 
-export { SPECIAL_SUBJECT } from '../class/planning.js'
+export { SPECIAL_SUBJECT } from './subjects.js'
 
 // Making the lessons of the days ahead, by the model or pasted in by hand, the reviewer's rewrites, and the topics
 // given for single days. The model is never waited on inside a transaction or under a lock other than the run's own:

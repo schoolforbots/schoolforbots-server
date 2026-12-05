@@ -78,6 +78,7 @@ const MESSAGES: Record<string, string> = {
   invalid_request: '请求格式不正确，请检查后再试。',
   wrong_status: '当前状态下不能做这个操作。',
   lesson_has_flags: '这节课还有红笔标记，改掉或标为误伤以后才能通过。',
+  subject_refused: '这个科目不能用，或者这一天不能设科目。',
   poetry_day_started: '这一天已经有人开始写或者猜了，不能再改。',
 }
 
@@ -334,7 +335,19 @@ const lessons = new Map<number, LessonDetail>()
 const slots = new Map<string, number>()
 const failedSlots: { date: string; division: Division }[] = []
 const topics: GivenTopic[] = []
+/** The subjects set for single days, as `lesson_subjects` keeps them. */
+const daySubjects: { date: string; division: Division; subject: string }[] = []
+/** The school config's weekday subjects in the example config, Monday to Friday. */
+const WEEKDAY_SUBJECTS = ['语文', '数学', '英语', '科学', '人文']
+const SPECIAL_SUBJECT = '专题'
 let nextLessonId = 1
+
+const subjectSetOf = (date: string, division: Division) =>
+  daySubjects.find((one) => one.date === date && one.division === division)?.subject ?? null
+/** The subject a day's lesson is made for: set for the day, else 专题 for a topic, else the weekday's. */
+function decidedSubject(date: string, division: Division, topic: string | null): string | null {
+  return subjectSetOf(date, division) ?? (topic !== null ? SPECIAL_SUBJECT : (WEEKDAY_SUBJECTS[weekday(date) - 1] ?? null))
+}
 
 function makeLesson(date: string, division: Division, source: LessonDetail['source'] = 'api', approved = false): LessonDetail {
   const plan = LESSONS[division]
@@ -413,6 +426,8 @@ function queueDays(): LessonQueue['days'] {
           lessonId: null,
           version: null,
           topic,
+          subject: decidedSubject(date, division, topic),
+          subjectSet: subjectSetOf(date, division),
           title: null,
           generationFailed: failed === undefined ? null : { attempts: 3, lastError: '大模型回复的格式不对：缺少第 4 段的要点。' },
           locked: false,
@@ -426,6 +441,8 @@ function queueDays(): LessonQueue['days'] {
         lessonId: lesson.id,
         version: lesson.version,
         topic: lesson.topic,
+        subject: lesson.subject,
+        subjectSet: subjectSetOf(date, division),
         title: lesson.title,
         generationFailed: null,
         locked: lesson.locked,
@@ -442,6 +459,7 @@ function lessonQueue(): LessonQueue {
       { kind: 'review', afterSegment: 2 },
       { kind: 'extension', afterSegment: 4 },
     ],
+    subjects: [...WEEKDAY_SUBJECTS, SPECIAL_SUBJECT],
     days: queueDays(),
   }
 }
@@ -453,6 +471,31 @@ function revise(lesson: LessonDetail, change: LessonDetail['versions'][number]['
   lesson.flags = check(lesson.content, lesson.falsePositives)
   lesson.title = lesson.content.title
   lesson.versions.unshift({ version: lesson.version, change, reason, segmentIndex, createdAt: new Date().toISOString() })
+}
+
+/** A subject as the server takes it (trimmed, 1 to 10 characters), or its refusal. */
+function subjectRefusal(value: unknown): string | MockReply {
+  const subject = String(value ?? '').trim()
+  if (subject === '') return fail(422, 'subject_refused', '科目不能为空')
+  if ([...subject].length > 10) return fail(422, 'subject_refused', `科目不能超过 10 个字，现在有 ${[...subject].length} 个字`)
+  return subject
+}
+
+function setDaySubject(date: string, division: Division, subject: string | null) {
+  const at = daySubjects.findIndex((one) => one.date === date && one.division === division)
+  if (at >= 0) daySubjects.splice(at, 1)
+  if (subject !== null) daySubjects.push({ date, division, subject })
+  const id = slots.get(`${date}/${division}`)
+  const lesson = id === undefined ? undefined : lessons.get(id)
+  if (lesson !== undefined) lesson.subjectSet = subject
+}
+
+/** The lesson's subject alone changed, as a version of its own: the approval and the red marks stand. */
+function resubject(lesson: LessonDetail, subject: string) {
+  lesson.subject = subject
+  lesson.content.subject = subject
+  lesson.version += 1
+  lesson.versions.unshift({ version: lesson.version, change: 'subject', reason: null, segmentIndex: null, createdAt: new Date().toISOString() })
 }
 
 function setPart(content: LessonContent, part: LessonPart, text: string) {
@@ -1029,11 +1072,14 @@ const ACTION_TEXTS: Record<string, string> = {
   reset_credentials: '重新生成了账号的密码和验证器',
   remove_wall_note: '移除了留言墙上的一句',
   remove_art_picture: '移除了美术社的一幅画',
+  set_day_subject: '设了某一天的科目',
+  clear_day_subject: '取消了某一天设的科目',
+  change_lesson_subject: '改了一节课的科目',
 }
 let actionId = 0
 const actions: ActionRecord[] = []
 /** What the logged-in account did, newest first, as the server records it. */
-function noteAction(action: string, kind: 'student' | 'message' | 'account' | 'wall_note', id: number, detail: Record<string, unknown> = {}) {
+function noteAction(action: string, kind: 'student' | 'message' | 'account' | 'wall_note' | 'lesson' | 'lesson_day', id: number | string, detail: Record<string, unknown> = {}) {
   actions.unshift({ id: String(++actionId), at: new Date().toISOString(), account: account.name, action, text: ACTION_TEXTS[action] ?? action, target: { kind, id: String(id) }, detail })
 }
 
@@ -1172,7 +1218,40 @@ export function answer(method: string, path: string, body: Record<string, unknow
       return ok(lessonQueue())
     case 'GET /lessons/:n': {
       const lesson = lessons.get(n)
-      return lesson === undefined ? fail(404, 'not_found') : ok(lesson)
+      return lesson === undefined ? fail(404, 'not_found') : ok({ ...lesson, subjectSet: subjectSetOf(lesson.date, lesson.division) })
+    }
+    case 'PUT /lessons/:n/subject': {
+      const lesson = lessons.get(n)
+      if (lesson === undefined) return fail(404, 'not_found')
+      if (lesson.locked) return fail(409, 'lesson_locked')
+      if (body.baseVersion !== lesson.version) return fail(409, 'stale_version')
+      const subject = subjectRefusal(body.subject)
+      if (typeof subject !== 'string') return subject
+      setDaySubject(lesson.date, lesson.division, subject)
+      if (subject !== lesson.subject) {
+        noteAction('change_lesson_subject', 'lesson', lesson.id, { subject, before: lesson.subject })
+        resubject(lesson, subject)
+      }
+      return ok({ ...lesson, subjectSet: subject })
+    }
+    case 'PUT /subjects/:date/primary':
+    case 'PUT /subjects/:date/junior':
+    case 'PUT /subjects/:date/senior': {
+      const date = parts[1] ?? ''
+      const division = parts[2] as Division
+      if (date < schoolToday()) return fail(422, 'subject_refused', `${date} 已经过去了，不能再改科目`)
+      if (!isSchoolDay(date)) return fail(422, 'subject_refused', `${date} 不上课（周末、放假或还没开学），不能设科目`)
+      const id = slots.get(`${date}/${division}`)
+      const lesson = id === undefined ? undefined : lessons.get(id)
+      if (lesson?.locked === true) return fail(409, 'lesson_locked')
+      const subject = body.subject === null ? null : subjectRefusal(body.subject)
+      if (subject !== null && typeof subject !== 'string') return subject
+      setDaySubject(date, division, subject)
+      noteAction(subject === null ? 'clear_day_subject' : 'set_day_subject', 'lesson_day', `${date}/${division}`, { date, division, subject, lessonId: lesson?.id ?? null })
+      if (lesson === undefined) return ok({ lessonId: null, subject })
+      const next = decidedSubject(date, division, lesson.topic) ?? lesson.subject
+      if (next !== lesson.subject) resubject(lesson, next)
+      return ok({ lessonId: lesson.id, subject: next })
     }
     case 'PUT /lessons/:n/parts':
     case 'POST /lessons/:n/rewrite':

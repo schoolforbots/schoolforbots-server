@@ -1277,3 +1277,129 @@ describe('giving a day a topic', () => {
     expect(screen.getByText('这节课正在按新题目重新生成，等新稿出来再审。')).toBeInTheDocument()
   })
 })
+
+describe('the subject', () => {
+  it('of an approved lesson is changed in place: the lesson stays approved, and the version moves on', async () => {
+    const approved = lessonDetail({ approvedAt: '2026-11-04T08:00:00.000Z' })
+    const server = fakeServer({
+      [QUEUE]: ok(oneLesson({ status: 'approved', subject: '自然' })),
+      'GET api/lessons/1': ok(approved),
+      'PUT api/lessons/1/subject': ok({
+        ...approved,
+        subject: '人文',
+        subjectSet: '人文',
+        version: 2,
+        content: { ...approved.content, subject: '人文' },
+      }),
+    })
+    const user = userEvent.setup()
+    show(<ReviewPage />)
+
+    // Nothing waits for review: the lesson is opened from the list.
+    await user.click(await screen.findByRole('button', { name: /小学部/ }))
+    expect(await screen.findByText('（按学校配置）', { exact: false })).toHaveTextContent('科目：自然')
+    const open = await screen.findByRole('button', { name: '改科目' })
+    await user.click(open)
+    const field = screen.getByLabelText('科目')
+    expect(field).toHaveFocus()
+    expect(field).toHaveValue('自然')
+    // The school's subjects are suggested.
+    const list = document.getElementById(field.getAttribute('list') ?? '')
+    expect([...(list?.querySelectorAll('option') ?? [])].map((o) => o.getAttribute('value'))).toEqual([
+      '语文',
+      '数学',
+      '英语',
+      '科学',
+      '人文',
+      '专题',
+    ])
+    // Nothing is set for the day: nothing to take away.
+    expect(screen.queryByRole('button', { name: '取消设的科目' })).not.toBeInTheDocument()
+    await user.clear(field)
+    await user.type(field, '人文')
+    await user.click(screen.getByRole('button', { name: '保存科目' }))
+
+    await waitFor(() => expect(screen.queryByLabelText('科目')).not.toBeInTheDocument())
+    expect(lessonCalls(server, 'api/lessons/1/subject').map((c) => c.body)).toEqual([{ baseVersion: 1, subject: '人文' }])
+    expect(screen.getByText('（在这里设的）', { exact: false })).toHaveTextContent('科目：人文')
+    expect(screen.getByRole('button', { name: '改科目' })).toHaveFocus()
+  })
+
+  it('says why a subject is refused, and takes away the one set for the day', async () => {
+    const set = lessonDetail({ subject: '人文', subjectSet: '人文' })
+    const server = fakeServer({
+      [QUEUE]: ok(oneLesson({ status: 'pending', subject: '人文', subjectSet: '人文' })),
+      'GET api/lessons/1': () => (server.calls.filter((c) => c.method === 'PUT').length === 0 ? ok(set) : ok({ ...set, subject: '科学', subjectSet: null, version: 2 })),
+      'PUT api/lessons/1/subject': fail(422, 'subject_refused', '科目不能为空'),
+      [`PUT api/subjects/${THU}/primary`]: ok({ lessonId: 1, subject: '科学' }),
+    })
+    const user = userEvent.setup()
+    show(<ReviewPage />)
+
+    await user.click(await screen.findByRole('button', { name: '改科目' }))
+    await user.clear(screen.getByLabelText('科目'))
+    await user.click(screen.getByRole('button', { name: '保存科目' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('科目不能为空')
+
+    await user.click(screen.getByRole('button', { name: '取消设的科目' }))
+    await waitFor(() => expect(screen.queryByLabelText('科目')).not.toBeInTheDocument())
+    expect(lessonCalls(server, `api/subjects/${THU}/primary`).map((c) => c.body)).toEqual([{ subject: null }])
+    expect(screen.getByText('（按学校配置）', { exact: false })).toHaveTextContent('科目：科学')
+  })
+
+  it('of a locked lesson is shown, with nothing to change it', async () => {
+    fakeServer({
+      [QUEUE]: ok(oneLesson({ status: 'approved', locked: true })),
+      'GET api/lessons/1': ok(lessonDetail({ locked: true, approvedAt: '2026-11-04T08:00:00.000Z' })),
+    })
+    show(<ReviewPage />)
+    await userEvent.setup().click(await screen.findByRole('button', { name: /小学部/ }))
+    expect(await screen.findByText('（按学校配置）', { exact: false })).toHaveTextContent('科目：自然')
+    expect(screen.queryByRole('button', { name: '改科目' })).not.toBeInTheDocument()
+  })
+
+  it('of a day without a lesson is set there, and the list is read again', async () => {
+    let set: string | null = null
+    const server = fakeServer({
+      [QUEUE]: () => ok(oneLesson({ ...missing, subject: set ?? '科学', subjectSet: set })),
+      [`PUT api/subjects/${THU}/primary`]: (call) => {
+        set = (call.body as { subject: string | null }).subject
+        return ok({ lessonId: null, subject: set })
+      },
+    })
+    const user = userEvent.setup()
+    show(<ReviewPage />)
+
+    await user.click(await screen.findByRole('button', { name: /小学部/ }))
+    expect(await screen.findByText(/这一天的科目：/)).toHaveTextContent('这一天的科目：科学（按学校配置），生成时会用上。')
+    const open = screen.getByRole('button', { name: '设科目' })
+    await user.click(open)
+    const field = screen.getByLabelText('科目')
+    await user.clear(field)
+    await user.type(field, '自然{Enter}')
+    await waitFor(() => expect(screen.getByText(/这一天的科目：/)).toHaveTextContent('这一天的科目：自然（在这里设的）'))
+    expect(screen.getByRole('button', { name: '设科目' })).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: '设科目' }))
+    await user.click(screen.getByRole('button', { name: '取消设的科目' }))
+    await waitFor(() => expect(screen.getByText(/这一天的科目：/)).toHaveTextContent('这一天的科目：科学（按学校配置）'))
+    expect(lessonCalls(server, `api/subjects/${THU}/primary`).map((c) => c.body)).toEqual([{ subject: '自然' }, { subject: null }])
+  })
+
+  it('of a day without a lesson: a refusal is said in the box; a topic day says 专题', async () => {
+    fakeServer({
+      [QUEUE]: ok(oneLesson({ ...missing, subject: '专题', topic: '儿童节' })),
+      [`PUT api/subjects/${THU}/primary`]: fail(422, 'subject_refused', '科目不能超过 10 个字，现在有 11 个字'),
+    })
+    const user = userEvent.setup()
+    show(<ReviewPage />)
+    await user.click(await screen.findByRole('button', { name: /小学部/ }))
+    expect(await screen.findByText(/这一天的科目：/)).toHaveTextContent('这一天的科目：专题（这一天指定了题目）')
+    await user.click(screen.getByRole('button', { name: '设科目' }))
+    await user.click(screen.getByRole('button', { name: '保存科目' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('科目不能超过 10 个字，现在有 11 个字')
+    // Esc closes the box.
+    fireEvent.keyDown(screen.getByLabelText('科目'), { key: 'Escape' })
+    expect(screen.queryByLabelText('科目')).not.toBeInTheDocument()
+  })
+})

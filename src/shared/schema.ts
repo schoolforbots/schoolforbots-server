@@ -207,6 +207,8 @@ export type LessonChange =
   | 'rewrite_call_on'
   | 'restore'
   | 'topic'
+  /** The subject changed by hand (migration 0041): the content is the same but for it, and the approval stands. */
+  | 'subject'
 
 /** What a lesson version holds. */
 export interface LessonContent {
@@ -235,6 +237,14 @@ export interface LessonTopicsTable {
   date: DateText
   division: Division
   topic: string
+  createdAt: Date
+}
+
+/** The subject set in the admin for a day and division, in place of the weekday's configured one (migration 0041). */
+export interface LessonSubjectsTable {
+  date: DateText
+  division: Division
+  subject: string
   createdAt: Date
 }
 
@@ -530,7 +540,7 @@ export interface AdminActionsTable {
   accountId: number | null
   accountName: string
   action: string
-  /** What it was done to: 'student', 'message', 'account'. */
+  /** What it was done to: 'student', 'message', 'account', 'lesson', 'lesson_day' (`<date>/<division>`), ... */
   targetKind: string
   targetId: string
   detail: Generated<Record<string, unknown>>
@@ -943,6 +953,7 @@ export interface Database {
   summaries: SummariesTable
   lessonVersions: LessonVersionsTable
   lessonTopics: LessonTopicsTable
+  lessonSubjects: LessonSubjectsTable
   lessonGeneration: LessonGenerationTable
   llmCalls: LlmCallsTable
   budgetNotices: BudgetNoticesTable

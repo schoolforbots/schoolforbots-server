@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Kysely } from 'kysely'
-import { subjectForDate } from '../class/planning.js'
 import { LessonFormatError, parseLessonContent } from '../lessons/format.js'
+import { topicOf } from '../lessons/prompts.js'
 import {
   approve as approveLesson,
   LessonHasFlags,
@@ -9,6 +9,7 @@ import {
   saveDraft,
   StaleLessonVersion,
 } from '../lessons/store.js'
+import { subjectOfDay } from '../lessons/subjects.js'
 import { systemClock, type Clock } from '../shared/clock.js'
 import { loadEnv, loadSchoolConfig, type Division, type SchoolConfig } from '../shared/config.js'
 import { createDb } from '../shared/db.js'
@@ -22,7 +23,8 @@ import { isEntryPoint } from './entry-point.js'
 // `npm run lesson:import -- <file.json> [--approve]`: reads one lesson from a JSON file and stores it for its day and
 // division. The file is `{ "date": "2026-11-04", "division": "junior", "title": "...", "subject": "...",
 // "segments": [{ "text": "...", "gist": "..." }, ...], "callOnQuestions": { "review": "...", "extension": "..." } }`.
-// The date is a weekday (the weekend has study halls at most); `subject` may be left out, and so may
+// The date is a weekday (the weekend has study halls at most); `subject` may be left out (the day's, as for a lesson
+// the model makes: `subjectOfDay`), and so may
 // `callOnQuestions`: a lesson without them calls on nobody. The lesson is checked like any other (see
 // `parseLessonContent`) and stored through the lesson store, as a new version when the day already has one.
 
@@ -66,8 +68,11 @@ function nonBlank(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
 }
 
-/** Checks the file and turns it into a lesson, or throws a `LessonImportError` naming what is wrong. */
-function parseLesson(config: SchoolConfig, input: unknown): ParsedLesson {
+/**
+ * Checks the file and turns it into a lesson, or throws a `LessonImportError` naming what is wrong. Without a subject,
+ * the lesson gets the day's (`subjectOfDay`, with the topic given for the day).
+ */
+async function parseLesson(db: Kysely<Database>, config: SchoolConfig, input: unknown): Promise<ParsedLesson> {
   if (!isRecord(input)) throw new LessonImportError('课程文件的内容必须是一个对象：{ date, division, title, segments }')
 
   const { date, division } = input
@@ -84,8 +89,10 @@ function parseLesson(config: SchoolConfig, input: unknown): ParsedLesson {
   }
 
   const subjectGiven = input.subject !== undefined
-  // Every weekday has a default subject.
-  const subject = subjectGiven ? nonBlank(input.subject) : subjectForDate(date, config.timezone)
+  // Every weekday has a subject configured.
+  const subject = subjectGiven
+    ? nonBlank(input.subject)
+    : await subjectOfDay({ db, config }, date, division as Division, await topicOf(db, date, division as Division))
   if (subject === null) throw new LessonImportError('subject 必须是不为空的文字')
 
   let content: LessonContent
@@ -144,7 +151,7 @@ export async function importLesson(
   input: unknown,
   opts: ImportOptions,
 ): Promise<ImportResult> {
-  const lesson = parseLesson(config, input)
+  const lesson = await parseLesson(db, config, input)
 
   const blocked = blockedPlaces(moderator, lesson)
   if (blocked.length > 0) {

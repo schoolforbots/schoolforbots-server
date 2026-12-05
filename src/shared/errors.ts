@@ -73,6 +73,7 @@ export type ErrorCode =
   | 'lesson_has_flags'
   | 'lesson_format'
   | 'topic_refused'
+  | 'subject_refused'
   | 'not_a_lesson_day'
   | 'poetry_day_started'
   | 'poetry_files_unreadable'
@@ -147,6 +148,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   lesson_has_flags: '这节课还有红笔标记，改掉或标为误伤以后才能通过。',
   lesson_format: '课程内容不符合格式要求。',
   topic_refused: '这一天不能指定题目。',
+  subject_refused: '这个科目不能用，或者这一天不能设科目。',
   not_a_lesson_day: '这一天不上课。',
   poetry_day_started: '这一天已经有人开始写或者猜了，不能再改。',
   poetry_files_unreadable: '古诗词社的题库文件读不出来，现在排不了题目。改好服务器上的题库文件，再重启报名服务。',
@@ -184,6 +186,7 @@ export const ADMIN_ERROR_CODES = [
   'lesson_has_flags',
   'lesson_format',
   'topic_refused',
+  'subject_refused',
   'not_a_lesson_day',
   'llm_unavailable',
   'not_a_conversation',

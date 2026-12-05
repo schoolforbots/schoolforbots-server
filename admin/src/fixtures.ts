@@ -116,6 +116,8 @@ export function queueSlot(division: QueueSlot['division'], slot: Partial<QueueSl
     lessonId: 1,
     version: 1,
     topic: null,
+    subject: '科学',
+    subjectSet: null,
     title: '光的折射',
     generationFailed: null,
     locked: false,
@@ -134,6 +136,7 @@ export function lessonQueue(
       { kind: 'review', afterSegment: 2 },
       { kind: 'extension', afterSegment: 4 },
     ],
+    subjects: ['语文', '数学', '英语', '科学', '人文', '专题'],
     days: days.map((d) => ({ ...d, aheadOfGeneration: d.aheadOfGeneration ?? false })),
   }
 }
@@ -145,6 +148,7 @@ export function lessonDetail(lesson: Partial<LessonDetail> = {}): LessonDetail {
     date: '2026-11-05',
     division: 'primary',
     subject: '自然',
+    subjectSet: null,
     title: '秋天的叶子为什么会变色',
     topic: null,
     source: 'api',

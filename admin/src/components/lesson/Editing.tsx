@@ -8,11 +8,17 @@ import { useFocusOnMount } from '../../focus.js'
 // under way, and where the focus goes back to. Then one change asked of the server from one place on the page, and
 // why it was refused, said in that place.
 
-export type Box = { what: 'edit'; part: LessonPart } | { what: 'rewrite'; target: RewriteTarget } | null
+export type Box =
+  | { what: 'edit'; part: LessonPart }
+  | { what: 'rewrite'; target: RewriteTarget }
+  | { what: 'subject' }
+  | null
 
 export interface Editing {
   lesson: LessonDetail
   mode: LessonQueue['mode']
+  /** The subjects to suggest when the lesson's subject is changed. */
+  subjects: LessonQueue['subjects']
   /** False once a class of the division has begun the day. */
   editable: boolean
   box: Box
@@ -53,6 +59,7 @@ const sameTarget = (a: RewriteTarget, b: RewriteTarget) =>
 export const isEditOf = (box: Box, part: LessonPart) => box?.what === 'edit' && samePart(box.part, part)
 export const isRewriteOf = (box: Box, target: RewriteTarget) =>
   box?.what === 'rewrite' && sameTarget(box.target, target)
+export const isSubjectBox = (box: Box) => box?.what === 'subject'
 
 /** The button that opened a box: it takes the focus back when the box closes, so the keyboard goes on from there. */
 export function useOpener(closedHere: (box: Box) => boolean) {

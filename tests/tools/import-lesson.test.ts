@@ -103,6 +103,17 @@ describe('importLesson', () => {
     expect((await lessonRows())[0]?.subject).toBe('美术')
   })
 
+  test('without a subject in the file, takes the subject of the day: set in the admin, else 专题 for a topic, else the configured weekday', async () => {
+    const own = { ...config, lesson: { ...config.lesson, weekdaySubjects: ['人文', '自然', '艺术', '数学', '英语'] } }
+    const runWith = (c: SchoolConfig) => importLesson(db, c, moderator, lessonFile(), { approve: false, clock })
+    expect((await runWith(own)).subject).toBe('艺术')
+    await db.insertInto('lessonTopics').values({ date: WED, division: 'junior', topic: '儿童节', createdAt: new Date() }).execute()
+    expect((await runWith(own)).subject).toBe('专题')
+    await db.insertInto('lessonSubjects').values({ date: WED, division: 'junior', subject: '自然', createdAt: new Date() }).execute()
+    expect((await runWith(own)).subject).toBe('自然')
+    expect((await lessonRows())[0]?.subject).toBe('自然')
+  })
+
   test('refuses a Saturday or a Sunday, with or without a subject: the weekend has no lessons', async () => {
     for (const date of [SAT, SUN]) {
       for (const over of [{}, { subject: '科学' }]) {

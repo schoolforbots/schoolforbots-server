@@ -104,6 +104,7 @@ interface Queue {
   mode: string
   today: string
   callOns: unknown[]
+  subjects: string[]
   days: { date: string; aheadOfGeneration: boolean; divisions: QueueSlot[] }[]
 }
 
@@ -118,7 +119,17 @@ const slotOf = (q: Queue, date: string, division: Division) =>
 
 describe('the review queue', () => {
   const FAILED = '大模型暂时不可用（超时、网络出错或服务繁忙）'
-  const empty = { flags: 0, lessonId: null, version: null, topic: null, title: null, generationFailed: null, locked: false }
+  const empty = {
+    flags: 0,
+    lessonId: null,
+    version: null,
+    topic: null,
+    subject: expect.any(String),
+    subjectSet: null,
+    title: null,
+    generationFailed: null,
+    locked: false,
+  }
   const slot = (division: Division, more: object) => ({ ...empty, division, label: LABELS[division], ...more })
 
   test('names today as the school’s calendar has it, not the server’s clock', async () => {
@@ -157,20 +168,21 @@ describe('the review queue', () => {
       { kind: 'review', afterSegment: 2 },
       { kind: 'extension', afterSegment: 4 },
     ])
+    expect(q.subjects).toEqual(['语文', '数学', '英语', '科学', '人文', '专题'])
     expect(q.days.map((d) => d.date)).toEqual([MON, TUE, WED, THU, FRI, NEXT_MON])
     for (const day of q.days) {
       expect(day.divisions.map((s) => [s.division, s.label])).toEqual(DIVISIONS.map((d) => [d, LABELS[d]]))
     }
 
     expect(slotOf(q, MON, 'primary')).toEqual(
-      slot('primary', { status: 'pending', lessonId: waiting, version: 1, locked: true, title: expect.any(String) }),
+      slot('primary', { status: 'pending', lessonId: waiting, version: 1, locked: true, title: expect.any(String), subject: '数学' }),
     )
     expect((await api('GET', `lessons/${waiting}`)).json().locked).toBe(true)
     expect(slotOf(q, MON, 'junior')).toEqual(
       slot('junior', { status: 'approved', lessonId: taught, version: 1, locked: true, title: expect.any(String) }),
     )
     // No senior class has begun today: the day is still open for the division.
-    expect(slotOf(q, MON, 'senior')).toEqual(slot('senior', { status: 'missing' }))
+    expect(slotOf(q, MON, 'senior')).toEqual(slot('senior', { status: 'missing', subject: '语文' }))
     expect(slotOf(q, TUE, 'primary')).toEqual(
       slot('primary', { status: 'flagged', flags: 2, lessonId: flagged, version: 2, title: expect.any(String) }),
     )
@@ -178,7 +190,8 @@ describe('the review queue', () => {
     expect(slotOf(q, TUE, 'senior')).toEqual(
       slot('senior', { status: 'missing', generationFailed: { attempts: 2, lastError: FAILED } }),
     )
-    expect(slotOf(q, WED, 'junior')).toEqual(slot('junior', { status: 'missing', topic: '儿童节' }))
+    expect(slotOf(q, WED, 'junior')).toEqual(slot('junior', { status: 'missing', topic: '儿童节', subject: '专题' }))
+    expect(slotOf(q, WED, 'senior')).toEqual(slot('senior', { status: 'missing', subject: '英语' }))
     const others = q.days.filter((d) => d.date !== MON && d.date !== TUE).flatMap((d) => d.divisions)
     expect(others.filter((s) => s.status !== 'missing')).toEqual([])
   })
@@ -248,6 +261,7 @@ describe('a lesson', () => {
       date: TUE,
       division: 'primary',
       subject: '数学',
+      subjectSet: null,
       title: `${WORD}的故事`,
       topic: null,
       source: 'api',
@@ -800,6 +814,99 @@ describe('the topic of a day', () => {
       { timeout: 5000 },
     )
     expect(model.calls[0]?.user).toContain('中秋节')
+  })
+})
+
+describe('the subject of a day and of a lesson', () => {
+  const actions = () =>
+    t.db.selectFrom('adminActions').select(['accountName', 'action', 'targetKind', 'targetId', 'detail']).orderBy('id').execute()
+  const send = (who: string, method: 'PUT', path: string, payload: object) =>
+    t.app.inject({ method, url: t.url(`api/${path}`), headers: { cookie: who, ...CSRF }, payload })
+
+  test('a day without a lesson: set, shown in the queue, taken away; each recorded; refusals are 422 subject_refused', async () => {
+    await start()
+    const teach = await t.sessionAs(['teach'], 'teach1')
+    const res = await send(teach, 'PUT', `subjects/${THU}/primary`, { subject: ' 自然 ' })
+    expect(res.statusCode, res.body).toBe(200)
+    expect(res.json()).toEqual({ lessonId: null, subject: '自然' })
+    expect(slotOf(await queue(), THU, 'primary')).toMatchObject({ subject: '自然', subjectSet: '自然', status: 'missing' })
+    expect(slotOf(await queue(), THU, 'junior')).toMatchObject({ subject: '科学', subjectSet: null })
+    expect((await send(teach, 'PUT', `subjects/${THU}/primary`, { subject: null })).json()).toEqual({ lessonId: null, subject: null })
+    expect(slotOf(await queue(), THU, 'primary')).toMatchObject({ subject: '科学', subjectSet: null })
+    expect(await actions()).toEqual([
+      { accountName: 'teach1', action: 'set_day_subject', targetKind: 'lesson_day', targetId: `${THU}/primary`, detail: { date: THU, division: 'primary', subject: '自然', lessonId: null } },
+      { accountName: 'teach1', action: 'clear_day_subject', targetKind: 'lesson_day', targetId: `${THU}/primary`, detail: { date: THU, division: 'primary', subject: null, lessonId: null } },
+    ])
+
+    const refusals: [string, object, string][] = [
+      [THU, { subject: '  ' }, '科目不能为空'],
+      [THU, { subject: '科'.repeat(11) }, '科目不能超过 10 个字，现在有 11 个字'],
+      [SAT, { subject: '自然' }, `${SAT} 不上课（周末、放假或还没开学），不能设科目`],
+      ['2026-10-30', { subject: '自然' }, '2026-10-30 已经过去了，不能再改科目'],
+    ]
+    for (const [date, payload, message] of refusals) {
+      const refused = await api('PUT', `subjects/${date}/primary`, payload)
+      expect(refused.statusCode, message).toBe(422)
+      expect(refused.json()).toEqual({ error: { code: 'subject_refused', message } })
+    }
+    for (const payload of [{}, { subject: 5 }, { subject: '自然', more: 1 }]) {
+      expect((await api('PUT', `subjects/${THU}/primary`, payload)).statusCode).toBe(400)
+    }
+    expect((await api('PUT', `subjects/${THU}/middle`, { subject: '自然' })).statusCode).toBe(400)
+    expect(await actions()).toHaveLength(2)
+  })
+
+  test('only teaching may set a subject', async () => {
+    await start()
+    const id = await draft(THU, 'junior')
+    for (const role of ['ops', 'cs', 'board', 'maintain'] as const) {
+      const who = await t.sessionAs([role])
+      expect((await send(who, 'PUT', `subjects/${THU}/junior`, { subject: '自然' })).statusCode, role).toBe(403)
+      expect((await send(who, 'PUT', `lessons/${id}/subject`, { baseVersion: 1, subject: '自然' })).statusCode, role).toBe(403)
+    }
+    expect(await actions()).toEqual([])
+  })
+
+  test('an approved lesson changes subject and stays approved, as a version of its own; the day takes it too', async () => {
+    await start()
+    const teach = await t.sessionAs(['teach'], 'teach1')
+    const id = await draft(THU, 'junior')
+    await approve(store(), id, 1)
+    const approvedAt = (await api('GET', `lessons/${id}`)).json().approvedAt
+    expect(approvedAt).not.toBeNull()
+
+    const res = await send(teach, 'PUT', `lessons/${id}/subject`, { baseVersion: 1, subject: '人文' })
+    expect(res.statusCode, res.body).toBe(200)
+    expect(res.json()).toMatchObject({ subject: '人文', subjectSet: '人文', version: 2, approvedAt, content: { subject: '人文' } })
+    expect(res.json().versions[0]).toMatchObject({ version: 2, change: 'subject' })
+    expect(slotOf(await queue(), THU, 'junior')).toMatchObject({ status: 'approved', subject: '人文', subjectSet: '人文' })
+    expect(await actions()).toEqual([
+      { accountName: 'teach1', action: 'change_lesson_subject', targetKind: 'lesson', targetId: String(id), detail: { subject: '人文', before: '数学' } },
+    ])
+
+    // Stale, refused, and locked.
+    expect((await api('PUT', `lessons/${id}/subject`, { baseVersion: 1, subject: '自然' })).json()).toEqual(STALE)
+    const blank = await api('PUT', `lessons/${id}/subject`, { baseVersion: 2, subject: ' ' })
+    expect([blank.statusCode, blank.json()]).toEqual([422, { error: { code: 'subject_refused', message: '科目不能为空' } }])
+    await begin(id, THU, 'junior')
+    expect((await api('PUT', `lessons/${id}/subject`, { baseVersion: 2, subject: '自然' })).json()).toEqual(LOCKED)
+    const locked = await api('PUT', `subjects/${THU}/junior`, { subject: '自然' })
+    expect([locked.statusCode, locked.json()]).toEqual([409, LOCKED])
+    expect((await api('GET', `lessons/${id}`)).json()).toMatchObject({ subject: '人文', version: 2, approvedAt })
+    expect(await actions()).toHaveLength(1)
+  })
+
+  test('setting the day\'s subject changes the lesson made for it, approval kept', async () => {
+    await start()
+    const id = await draft(FRI, 'senior')
+    await approve(store(), id, 1)
+    const res = await api('PUT', `subjects/${FRI}/senior`, { subject: '自然' })
+    expect(res.json()).toEqual({ lessonId: id, subject: '自然' })
+    const lesson = (await api('GET', `lessons/${id}`)).json()
+    expect(lesson).toMatchObject({ subject: '自然', subjectSet: '自然', version: 2, approvedAt: expect.any(String) })
+    // Taken away: back to the weekday's.
+    expect((await api('PUT', `subjects/${FRI}/senior`, { subject: null })).json()).toEqual({ lessonId: id, subject: '人文' })
+    expect((await api('GET', `lessons/${id}`)).json()).toMatchObject({ subject: '人文', subjectSet: null, version: 3 })
   })
 })
 

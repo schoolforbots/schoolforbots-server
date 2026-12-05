@@ -21,7 +21,7 @@ function toneOf(action: string): Tone {
   return 'green'
 }
 
-const TARGET_NAMES: Record<string, string> = { student: '学号', message: '消息', account: '账号', wall_note: '留言', art_picture: '画' }
+const TARGET_NAMES: Record<string, string> = { student: '学号', message: '消息', account: '账号', wall_note: '留言', art_picture: '画', lesson: '课程', lesson_day: '课位' }
 
 function target(record: ActionRecord): string {
   const name = record.detail.name

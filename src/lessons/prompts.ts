@@ -1,5 +1,4 @@
 import type { Kysely, Selectable } from 'kysely'
-import { SPECIAL_SUBJECT, subjectForDate } from '../class/planning.js'
 import { fillPrompt, type PromptName, type PromptTemplate } from '../llm/prompts.js'
 import { isLessonDay } from '../shared/calendar.js'
 import type { Division, SchoolConfig } from '../shared/config.js'
@@ -17,6 +16,7 @@ import {
   type PartPath,
 } from './format.js'
 import { contentOf, LessonNotFound } from './store.js'
+import { subjectOfDay } from './subjects.js'
 
 // The prompts that make and rewrite lessons, and the replies they ask for. The prompt is the same whether it goes to
 // the model or is copied out to be pasted into another tool, and it ends with the exact reply format, which code owns:
@@ -208,18 +208,20 @@ export async function topicOf(db: Kysely<Database>, date: string, division: Divi
 }
 
 /**
- * What the lesson of a day and division is made for: the topic given for it (read now), and the subject,
- * `SPECIAL_SUBJECT` with a topic, else the day's own. Throws `NotALessonDay` for a day without lessons.
+ * What the lesson of a day and division is made for: the topic given for it and the subject (`subjectOfDay`: the one
+ * set for the day, else `SPECIAL_SUBJECT` with a topic, else the weekday's), both read now. Throws `NotALessonDay` for
+ * a day without lessons.
  */
 export async function lessonSlot(
   deps: Pick<LessonPromptDeps, 'db' | 'config'>,
   date: string,
   division: Division,
 ): Promise<{ subject: string; topic: string | null }> {
-  const subject = isLessonDay(date, deps.config) ? subjectForDate(date, deps.config.timezone) : null
-  if (subject === null) throw new NotALessonDay(date)
+  if (!isLessonDay(date, deps.config)) throw new NotALessonDay(date)
   const topic = await topicOf(deps.db, date, division)
-  return { subject: topic === null ? subject : SPECIAL_SUBJECT, topic }
+  const subject = await subjectOfDay(deps, date, division, topic)
+  if (subject === null) throw new NotALessonDay(date)
+  return { subject, topic }
 }
 
 /** The prompt for the lesson of a day and division, with what it is made for (see `lessonSlot`). */

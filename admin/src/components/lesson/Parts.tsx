@@ -14,6 +14,7 @@ import { NOTICE, slotTone } from './look.js'
 import { Margin, Marked } from '../RedPen.js'
 import { Notices } from './Approval.js'
 import { EditBox, ReasonBox, Restore } from './Boxes.js'
+import { LessonSubject } from './Subject.js'
 import { isEditOf, isRewriteOf, Refusal, useAction, useEditing, useOpener } from './Editing.js'
 
 // The parts of the lesson, in reading order: the head with the title, then each segment with its text and gist, and the
@@ -207,7 +208,7 @@ const LESSON_TARGET: RewriteTarget = { kind: 'rewrite_lesson' }
 
 /** The top of the lesson: where and what it is, what the page knows about it, its title, the whole-lesson rewrite. */
 export function Head({ slot, focused }: { slot: QueueSlot; focused: boolean }) {
-  const { lesson, editable, writing, box, open } = useEditing()
+  const { lesson, editable, writing, box, open, subjects } = useEditing()
   const opener = useOpener((closedBox) => isRewriteOf(closedBox, LESSON_TARGET))
   const { content } = lesson
   return (
@@ -219,6 +220,7 @@ export function Head({ slot, focused }: { slot: QueueSlot; focused: boolean }) {
         <Badge tone={slotTone(slot)}>{slotStatus(slot)}</Badge>
       </p>
       <Notices slot={slot} />
+      <LessonSubject suggestions={subjects} />
       <PartView part={{ part: 'title' }} label="标题" text={content.title} title focused={focused} />
       {editable && (
         <div className="flex flex-wrap items-start gap-4 pb-1">

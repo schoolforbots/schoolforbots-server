@@ -1,6 +1,6 @@
 import type { Kysely } from 'kysely'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { planSession, subjectForDate } from '../../src/class/planning.js'
+import { planSession } from '../../src/class/planning.js'
 import { loadSchoolConfig, type SchoolConfig } from '../../src/shared/config.js'
 import type { Database } from '../../src/shared/schema.js'
 import { createTestDb } from '../helpers/db.js'
@@ -53,24 +53,6 @@ async function startSession(p: {
     endsAt: new Date(startsAt.getTime() + 30 * 60_000),
   })
 }
-
-describe('subjectForDate', () => {
-  test('goes Chinese, maths, English, science, humanities from Monday to Friday', () => {
-    const subjects = [MON, TUE, WED, THU, FRI].map((d) => subjectForDate(d, 'Asia/Shanghai'))
-    expect(subjects).toEqual(['语文', '数学', '英语', '科学', '人文'])
-  })
-
-  test('has no subject at the weekend', () => {
-    expect(subjectForDate(SAT, 'Asia/Shanghai')).toBeNull()
-    expect(subjectForDate(SUN, 'Asia/Shanghai')).toBeNull()
-  })
-
-  test('names the same subject to a school in any time zone', () => {
-    expect(subjectForDate(WED, 'America/New_York')).toBe('英语')
-    expect(subjectForDate(WED, 'Pacific/Auckland')).toBe('英语')
-    expect(subjectForDate(SAT, 'Pacific/Kiritimati')).toBeNull()
-  })
-})
 
 describe('planSession on a weekday', () => {
   test('teaches the approved lesson of the day and division', async () => {

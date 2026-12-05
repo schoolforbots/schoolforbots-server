@@ -132,6 +132,10 @@ export interface QueueSlot {
   lessonId: number | null
   version: number | null
   topic: string | null
+  /** The subject of the day's lesson: the lesson's own, or with no lesson yet, the one it will be made for. */
+  subject: string | null
+  /** The subject set for the day in the admin; null when the day follows the school config (or its topic). */
+  subjectSet: string | null
   /** The title of the lesson made for the day; `null` with no lesson yet. */
   title: string | null
   generationFailed: { attempts: number; lastError: string } | null
@@ -144,6 +148,8 @@ export interface LessonQueue {
   /** The school's calendar day today (`YYYY-MM-DD`): a topic can be given from the day after it. */
   today: string
   callOns: { kind: 'review' | 'extension'; afterSegment: number }[]
+  /** The subjects to suggest when one is set: the school config's weekday subjects, and 专题. */
+  subjects: string[]
   days: QueueDay[]
 }
 
@@ -231,7 +237,7 @@ export interface LessonFlag {
 }
 
 export type RewriteKind = 'rewrite_segment' | 'rewrite_lesson' | 'rewrite_call_on'
-export type LessonChange = 'generate' | 'edit' | RewriteKind | 'restore' | 'topic'
+export type LessonChange = 'generate' | 'edit' | RewriteKind | 'restore' | 'topic' | 'subject'
 
 /** What a rewrite is of: one segment (0-based), one call-on question, or the whole lesson. */
 export type RewriteTarget =
@@ -262,6 +268,8 @@ export interface LessonDetail {
   date: string
   division: Division
   subject: string
+  /** The subject set for the lesson's day in the admin; null when the day follows the school config (or its topic). */
+  subjectSet: string | null
   title: string
   /** The topic the lesson was made about. */
   topic: string | null
@@ -303,6 +311,10 @@ export const markFalsePositive = (lesson: LessonDetail, rule: string) =>
   request<LessonDetail>('POST', `${lessonPath(lesson.id)}/false-positive`, { baseVersion: lesson.version, rule })
 export const confirmCallOn = (lesson: LessonDetail, kind: CallOnKind) =>
   request<LessonDetail>('POST', `${lessonPath(lesson.id)}/call-on-ok`, { baseVersion: lesson.version, callOn: kind })
+export const getLesson = (id: number) => request<LessonDetail>('GET', lessonPath(id))
+/** The lesson's subject alone: the approval stands, and the day takes the subject too. */
+export const changeSubject = (lesson: LessonDetail, subject: string) =>
+  request<LessonDetail>('PUT', `${lessonPath(lesson.id)}/subject`, { baseVersion: lesson.version, subject })
 export const approve = (lesson: LessonDetail) =>
   request<LessonDetail>('POST', `${lessonPath(lesson.id)}/approve`, { baseVersion: lesson.version })
 
@@ -343,6 +355,13 @@ export const TOPICS_PATH = 'api/topics'
 /** Gives a day's division a topic, or takes it away (`null`). `regenerating`: its lesson is being made again. */
 export const putTopic = (date: string, division: Division, topic: string | null) =>
   request<{ result: 'stored' | 'regenerating' }>('PUT', `api/topics/${date}/${division}`, { topic })
+
+/**
+ * Sets a day's subject for one division, or takes it away (`null`). A lesson already made for the day takes it:
+ * `lessonId` names it, and `subject` is the subject the day's lesson has now (null with no lesson and none set).
+ */
+export const putDaySubject = (date: string, division: Division, subject: string | null) =>
+  request<{ lessonId: number | null; subject: string | null }>('PUT', `api/subjects/${date}/${division}`, { subject })
 
 export class ApiError extends Error {
   /** 0 when the server could not be reached. */
