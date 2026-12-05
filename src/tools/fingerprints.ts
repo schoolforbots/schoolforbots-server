@@ -64,6 +64,7 @@ export const LAYOUT: Layout = {
   },
   readers: {
     'admin/app.js': ['admin/dist'],
+    'club/art-words.js': ['data/art'],
     'club/poetry-bank.js': ['data/poetry'],
     'club/word-lists.js': ['config/club'],
     'llm/prompts.js': ['data/prompts'],
