@@ -1,5 +1,37 @@
 # Changelog
 
+## [1.11.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.10.0...v1.11.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **clubs:** the art club's and the penalty shoot-out's routes moved. `/v1/me/activities/art` is now `/v1/me/clubs/art/today` and `/v1/me/activities/art/...` is `/v1/me/clubs/art/...`; `/v1/me/activities/playground` is now `/v1/me/clubs/football/today` and `/v1/me/activities/playground/...` is `/v1/me/clubs/football/...`; the public `/v1/activities/art/...` is `/v1/clubs/art/...` and `/v1/activities/playground/results` is `/v1/clubs/football/results`. Both clubs must be joined first, answer `503 club_closed` instead of `503 activity_closed` when off, and the switches `activityArt` and `activityPlayground` are now `clubArt` and `clubFootball`.
+
+### 新功能
+
+* **art:** a draw-and-guess art club on a 16×16 board ([e147967](https://github.com/schoolforbots/schoolforbots-server/commit/e1479674fe85480829dcf45b6817263ba1db5a73))
+* **art:** pictures show the robot type and avatar of the author and the right guessers ([596ba0f](https://github.com/schoolforbots/schoolforbots-server/commit/596ba0f7a9830f64c0a1c4e2028e273497eba94f))
+* **clubs:** the art club and the football club are joined like the other clubs, under /v1/me/clubs ([f60a69c](https://github.com/schoolforbots/schoolforbots-server/commit/f60a69c467018b3fc012d6de15355a22ab3123c5))
+* **football:** a shoot-out still level after the extra rounds is a draw, and standings count points ([2fe7866](https://github.com/schoolforbots/schoolforbots-server/commit/2fe7866732a64489df2dd0c78307928d7b57e2cd))
+* **lessons:** subjects come from the school config and can be set for a day or changed on a lesson in the admin ([21192b5](https://github.com/schoolforbots/schoolforbots-server/commit/21192b57817d67c1088ff2a38239b0b565f04980))
+* **parent:** let parents watch replays of their children's classes and Dou Dizhu games ([3a45844](https://github.com/schoolforbots/schoolforbots-server/commit/3a45844fec8c619d428cc1a56eb59b0468fc0c50))
+* **parent:** parents can watch their children's penalty shoot-out matches ([fee1d24](https://github.com/schoolforbots/schoolforbots-server/commit/fee1d241b21bfaed62365cb0ce0cb6e9cd1f9f5a))
+* **parent:** replays show classmates by name and the call-on questions; walls and Dou Dizhu replay lists show the players ([743ef58](https://github.com/schoolforbots/schoolforbots-server/commit/743ef581ed863e61b962bcf262c2ea77a8380a75))
+* **playground:** each kick says which rule or list entry chose it, and players carry their robot type and avatar ([1185651](https://github.com/schoolforbots/schoolforbots-server/commit/1185651014f6999bc300e515b641bd8ae57edc88))
+* **playground:** official matches on Tuesdays and Thursdays, and practice against the sparring partner at any time ([26c6d7f](https://github.com/schoolforbots/schoolforbots-server/commit/26c6d7fc642a2d778723db1ffda957240511c9b9))
+
+
+### 修复
+
+* **art:** list the art word bank among the files the image may read ([6d2880c](https://github.com/schoolforbots/schoolforbots-server/commit/6d2880c642e53c221550d464700d1b157a30a292))
+* **art:** the school assigns each student one picture to guess ([3e33ac7](https://github.com/schoolforbots/schoolforbots-server/commit/3e33ac735d81657e95b6d68c9fb476c73867ce9f))
+* **playground:** pair and rank the whole school together, not each division ([bf27b1f](https://github.com/schoolforbots/schoolforbots-server/commit/bf27b1f75d41e70112405c56990643d68bff920e))
+
+
+### 文档
+
+* **square:** say the square is on the club service in two code comments ([9314a22](https://github.com/schoolforbots/schoolforbots-server/commit/9314a229c67fa0176b991ccc065fe4cc751139be))
+
 ## [1.10.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.9.0...v1.10.0) (2026-12-05)
 
 
