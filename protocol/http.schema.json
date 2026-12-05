@@ -5689,6 +5689,14 @@
             {
               "type": "string",
               "const": "poetry"
+            },
+            {
+              "type": "string",
+              "const": "art"
+            },
+            {
+              "type": "string",
+              "const": "football"
             }
           ]
         },
@@ -12664,6 +12672,9 @@
         "open": {
           "type": "boolean"
         },
+        "member": {
+          "type": "boolean"
+        },
         "description": {
           "type": "string"
         },
@@ -12743,6 +12754,9 @@
                 "type": "string"
               },
               "open": {
+                "type": "boolean"
+              },
+              "member": {
                 "type": "boolean"
               },
               "description": {
@@ -13837,6 +13851,7 @@
         "closesAt",
         "open",
         "played",
+        "member",
         "matchDays",
         "matchesPerStudent",
         "strategy",
@@ -13856,6 +13871,9 @@
           "type": "boolean"
         },
         "played": {
+          "type": "boolean"
+        },
+        "member": {
           "type": "boolean"
         },
         "matchDays": {
@@ -18293,6 +18311,7 @@
       "type": "object",
       "required": [
         "date",
+        "member",
         "drewToday",
         "offer",
         "easelFull",
@@ -18303,6 +18322,9 @@
         "date": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "member": {
+          "type": "boolean"
         },
         "drewToday": {
           "type": "boolean"

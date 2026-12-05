@@ -36,7 +36,7 @@ import type { WordLists } from './reactions.js'
 //   (suspended, expelled, no longer a member) is sent `closing` saying so and disconnected, their seat then handled as
 //   for any disconnect. The standing is the one read by the query: a student whose standing changes again in the
 //   moment between the query and the disconnect is judged by the one read.
-// - The playground's matches, when the activities are served and the playground is switched on: every
+// - The football club's matches, when the activities are served and the football club is open: every
 //   `PLAYGROUND_CHECK_MS` (and at the first tick) the days due and not played yet are played (see playground.ts), in
 //   the background; a run still going is not started again.
 // - Stopping (`stop`): from that moment nobody comes in; every game being played is played out at once by the trustee
@@ -192,10 +192,10 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     maintenance: () => deps.maintenance?.current() ?? null,
     clubEnabled: () => config.club.enabled && (deps.switches?.isOn('clubDoudizhu') ?? true),
     poetryOpen: () => config.club.enabled && (deps.switches?.isOn('clubPoetry') ?? true),
+    artOpen: () => config.club.enabled && (deps.switches?.isOn('clubArt') ?? true),
+    footballOpen: () => config.club.enabled && (deps.switches?.isOn('clubFootball') ?? true),
     // An activity, not a club: `club.enabled` does not close it.
     wallOpen: () => deps.switches?.isOn('activityWall') ?? true,
-    playgroundOpen: () => deps.switches?.isOn('activityPlayground') ?? true,
-    artOpen: () => deps.switches?.isOn('activityArt') ?? true,
     healthCheck: healthy,
     onInternalError: noteInternalError,
     ...(deps.trustProxy === undefined ? {} : { trustProxy: deps.trustProxy }),
@@ -340,7 +340,7 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
         lastRoundAt = now.getTime()
         void rounds()
       }
-      if (deps.activities !== undefined && appDeps.playgroundOpen!() && !stopping && now.getTime() - lastPlaygroundAt >= PLAYGROUND_CHECK_MS) {
+      if (deps.activities !== undefined && appDeps.footballOpen!() && !stopping && now.getTime() - lastPlaygroundAt >= PLAYGROUND_CHECK_MS) {
         lastPlaygroundAt = now.getTime()
         void playground()
       }

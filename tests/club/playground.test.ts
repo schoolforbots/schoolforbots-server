@@ -1,6 +1,7 @@
 import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { playMatch, type PenaltyStrategy } from '../../src/club/penalties.js'
+import { join, leave } from '../../src/club/members.js'
 import { nextMatchDay, playDay, playDueDays, practiceSummary } from '../../src/club/playground.js'
 import { createClubService, type ClubService } from '../../src/club/service.js'
 import {
@@ -59,10 +60,13 @@ afterEach(async () => {
 
 let classNo = 0
 
-async function student(p: Parameters<typeof insertStudent>[1] = {}) {
+/** A student in a class, a member of the football club unless `member` is false. */
+async function student(p: Parameters<typeof insertStudent>[1] = {}, { member = true } = {}) {
   const division = p.division ?? 'junior'
   const classId = await insertClass(t.db, { division, classNo: ++classNo })
-  return insertStudent(t.db, { status: 'active', division, classId, createdAt: REGISTERED, assignedAt: REGISTERED, ...p })
+  const s = await insertStudent(t.db, { status: 'active', division, classId, createdAt: REGISTERED, assignedAt: REGISTERED, ...p })
+  if (member) await join(t.db, s.id, 'football', p.queuedAt ?? p.createdAt ?? REGISTERED)
+  return s
 }
 
 function call(method: 'GET' | 'POST', url: string, key?: string, payload?: unknown) {
@@ -74,18 +78,18 @@ function call(method: 'GET' | 'POST', url: string, key?: string, payload?: unkno
   })
 }
 
-const submit = (key: string, strategy: unknown = STRATEGY) => call('POST', '/v1/me/activities/playground/strategy', key, strategy)
+const submit = (key: string, strategy: unknown = STRATEGY) => call('POST', '/v1/me/clubs/football/strategy', key, strategy)
 const codeOf = (res: { json<T>(): T }) => res.json<{ error: { code: string } }>().error.code
 const matches = () => t.db.selectFrom('playgroundMatches').selectAll().orderBy('id').execute()
 
 describe('handing in a strategy', () => {
   test('on a match day a student hands in that day\'s strategy and replaces it until 21:00; from then on it is for the next match day', async () => {
     const a = await student()
-    const before = await call('GET', '/v1/me/activities/playground', a.key)
+    const before = await call('GET', '/v1/me/clubs/football/today', a.key)
     expect(before.statusCode).toBe(200)
     expect(Value.Check(PlaygroundToday, before.json())).toBe(true)
     expect(before.json()).toMatchObject({ date: TODAY, closesAt: CLOSING.toISOString(), open: true, played: false, matchDays: [2, 4], matchesPerStudent: 3, strategy: null, updatedAt: null })
-    expect(before.json().hints).toContain('POST /v1/me/activities/playground/strategy')
+    expect(before.json().hints).toContain('POST /v1/me/clubs/football/strategy')
 
     const first = await submit(a.key)
     expect(first.statusCode).toBe(200)
@@ -93,12 +97,12 @@ describe('handing in a strategy', () => {
     expect(first.json()).toMatchObject({ date: TODAY, strategy: STRATEGY })
     t.clock.set(new Date('2026-11-03T20:59:00+08:00'))
     expect((await submit(a.key, OTHER)).statusCode).toBe(200)
-    expect((await call('GET', '/v1/me/activities/playground', a.key)).json()).toMatchObject({ strategy: OTHER, updatedAt: '2026-11-03T12:59:00.000Z' })
+    expect((await call('GET', '/v1/me/clubs/football/today', a.key)).json()).toMatchObject({ strategy: OTHER, updatedAt: '2026-11-03T12:59:00.000Z' })
     expect(await t.db.selectFrom('playgroundStrategies').select('date').execute()).toEqual([{ date: TODAY }])
 
     // From the closing, even before the day is played, a strategy is for Thursday; Tuesday's stays as it was.
     t.clock.set(CLOSING)
-    expect((await call('GET', '/v1/me/activities/playground', a.key)).json()).toMatchObject({
+    expect((await call('GET', '/v1/me/clubs/football/today', a.key)).json()).toMatchObject({
       date: THURSDAY,
       closesAt: '2026-11-05T13:00:00.000Z',
       open: true,
@@ -134,7 +138,7 @@ describe('handing in a strategy', () => {
     const res = await submit(a.key)
     expect(res.json()).toMatchObject({ date: THURSDAY })
     expect(res.json().hints).toContain(THURSDAY)
-    const today = (await call('GET', '/v1/me/activities/playground', a.key)).json()
+    const today = (await call('GET', '/v1/me/clubs/football/today', a.key)).json()
     expect(today).toMatchObject({ date: THURSDAY, open: true, strategy: STRATEGY })
   })
 
@@ -147,7 +151,7 @@ describe('handing in a strategy', () => {
       const r = await submit(a.key, bad)
       expect([r.statusCode, codeOf(r)]).toEqual([400, 'invalid_request'])
     }
-    expect((await call('GET', '/v1/me/activities/playground')).statusCode).toBe(401)
+    expect((await call('GET', '/v1/me/clubs/football/today')).statusCode).toBe(401)
   })
 
   test('once the day was played, a strategy goes to the next match day', async () => {
@@ -253,7 +257,7 @@ describe('playing a day', () => {
     await club.app.ready()
     const [a, b] = [await student(), await student()]
     for (const s of [a, b]) expect((await submit(s.key)).json()).toMatchObject({ date: '2026-11-07' })
-    expect((await call('GET', '/v1/me/activities/playground', a.key)).json()).toMatchObject({ date: '2026-11-07', matchDays: [6] })
+    expect((await call('GET', '/v1/me/clubs/football/today', a.key)).json()).toMatchObject({ date: '2026-11-07', matchDays: [6] })
     expect(await playDueDays({ db: t.db, config: t.config }, CLOSING)).toEqual([])
     expect(await playDueDays({ db: t.db, config: t.config }, new Date('2026-11-07T21:00:00+08:00'))).toEqual(['2026-11-07'])
   })
@@ -285,7 +289,7 @@ describe('the results', () => {
 
   test('a student sees their matches of the newest day played and their line in the standings', async () => {
     const { a } = await playedDay()
-    const res = await call('GET', '/v1/me/activities/playground/results', a.key)
+    const res = await call('GET', '/v1/me/clubs/football/results', a.key)
     expect(res.statusCode).toBe(200)
     expect(Value.Check(PlaygroundMyResults, res.json())).toBe(true)
     const body = res.json()
@@ -301,17 +305,17 @@ describe('the results', () => {
     expect(body.standing).toMatchObject({ played: 3, player: { studentId: a.id } })
     expect(body.standing.wins + body.standing.losses).toBe(3)
 
-    const asked = await call('GET', `/v1/me/activities/playground/results?date=${TODAY}`, a.key)
+    const asked = await call('GET', `/v1/me/clubs/football/results?date=${TODAY}`, a.key)
     expect(asked.json().matches).toEqual(body.matches)
-    expect((await call('GET', '/v1/me/activities/playground/results?date=2026-11-01', a.key)).statusCode).toBe(404)
-    expect((await call('GET', '/v1/me/activities/playground/results?date=2026-02-30', a.key)).statusCode).toBe(400)
+    expect((await call('GET', '/v1/me/clubs/football/results?date=2026-11-01', a.key)).statusCode).toBe(404)
+    expect((await call('GET', '/v1/me/clubs/football/results?date=2026-02-30', a.key)).statusCode).toBe(400)
   })
 
   test('the public results: the whole school, standings ranked, the anonymous shown as such, no key needed', async () => {
     const { a, b, c } = await playedDay()
     // Changed after the matches: shown as it is now.
     await t.db.updateTable('students').set({ aiType: 'claude', avatarBackground: 'teal' }).where('id', '=', c.id).execute()
-    const res = await call('GET', '/v1/activities/playground/results')
+    const res = await call('GET', '/v1/clubs/football/results')
     expect(res.statusCode).toBe(200)
     expect(Value.Check(PublicPlaygroundResults, res.json())).toBe(true)
     const body = res.json()
@@ -361,7 +365,7 @@ describe('the results', () => {
 
   test('a match kept before the kicks said what chose them: worked out again on read, unless the replay differs', async () => {
     await playedDay()
-    const before = (await call('GET', '/v1/activities/playground/results')).json()
+    const before = (await call('GET', '/v1/clubs/football/results')).json()
     const rows = await matches()
     type Kick = (typeof rows)[number]['kicks'][number]
     const bare = ({ shotBy: _s, diveBy: _d, ...k }: Kick) => k
@@ -369,7 +373,7 @@ describe('the results', () => {
       await t.db.updateTable('playgroundMatches').set({ kicks: JSON.stringify(m.kicks.map(bare)) }).where('id', '=', m.id).execute()
     }
     for (const m of await matches()) expect(m.kicks.every((k) => k.shotBy === undefined && k.diveBy === undefined)).toBe(true)
-    const after = (await call('GET', '/v1/activities/playground/results')).json()
+    const after = (await call('GET', '/v1/clubs/football/results')).json()
     expect(Value.Check(PublicPlaygroundResults, after)).toBe(true)
     expect(after).toEqual(before)
 
@@ -377,7 +381,7 @@ describe('the results', () => {
     const odd = rows[0]!
     const changed = odd.kicks.map(bare).map((k, i) => (i === 0 ? { ...k, shot: k.shot === 'L' ? ('R' as const) : ('L' as const) } : k))
     await t.db.updateTable('playgroundMatches').set({ kicks: JSON.stringify(changed) }).where('id', '=', odd.id).execute()
-    const guarded = (await call('GET', '/v1/activities/playground/results')).json()
+    const guarded = (await call('GET', '/v1/clubs/football/results')).json()
     expect(Value.Check(PublicPlaygroundResults, guarded)).toBe(true)
     for (const m of guarded.matches) {
       const sources = m.kicks.flatMap((k: { shotBy: unknown; diveBy: unknown }) => [k.shotBy, k.diveBy])
@@ -390,13 +394,13 @@ describe('the results', () => {
 
   test('before any day was played, no date', async () => {
     const a = await student()
-    expect((await call('GET', '/v1/activities/playground/results')).json()).toEqual({ date: null, standings: [], matches: [] })
-    expect((await call('GET', '/v1/me/activities/playground/results', a.key)).json()).toMatchObject({ date: null, standing: null, matches: [] })
+    expect((await call('GET', '/v1/clubs/football/results')).json()).toEqual({ date: null, standings: [], matches: [] })
+    expect((await call('GET', '/v1/me/clubs/football/results', a.key)).json()).toMatchObject({ date: null, standing: null, matches: [] })
   })
 })
 
 describe('practice', () => {
-  const practise = (key: string, payload?: unknown) => call('POST', '/v1/me/activities/playground/practice', key, payload)
+  const practise = (key: string, payload?: unknown) => call('POST', '/v1/me/clubs/football/practice', key, payload)
 
   test('with the saved strategy, on any day: a match against the sparring partner, not kept, not in the standings', async () => {
     const a = await student()
@@ -443,11 +447,11 @@ describe('practice', () => {
     for (const s of [a, b]) await submit(s.key)
     await playDay({ db: t.db, config: t.config }, TODAY, CLOSING, 7)
     t.clock.set(new Date(CLOSING.getTime() + 60_000))
-    const before = (await call('GET', '/v1/activities/playground/results')).json()
+    const before = (await call('GET', '/v1/clubs/football/results')).json()
     const res = await practise(a.key, { strategy: OTHER })
     expect(res.statusCode).toBe(200)
     expect(res.json().match.a.studentId).toBe(a.id)
-    expect((await call('GET', '/v1/activities/playground/results')).json()).toEqual(before)
+    expect((await call('GET', '/v1/clubs/football/results')).json()).toEqual(before)
     expect(await matches()).toHaveLength(3)
   })
 
@@ -455,7 +459,7 @@ describe('practice', () => {
     const suspended = await student({ status: 'suspended' })
     const res = await practise(suspended.key, { strategy: STRATEGY })
     expect([res.statusCode, codeOf(res)]).toEqual([409, 'wrong_status'])
-    expect((await call('POST', '/v1/me/activities/playground/practice', undefined, { strategy: STRATEGY })).statusCode).toBe(401)
+    expect((await call('POST', '/v1/me/clubs/football/practice', undefined, { strategy: STRATEGY })).statusCode).toBe(401)
   })
 
   test('the summary line', () => {
@@ -477,31 +481,83 @@ describe('practice', () => {
 })
 
 describe('the switch and the live campus', () => {
-  test('switched off, every playground route answers 503 activity_closed', async () => {
+  test('switched off, every playground route answers 503 club_closed', async () => {
     const a = await student()
-    switchedOff.add('activityPlayground')
+    switchedOff.add('clubFootball')
     for (const res of [
-      await call('GET', '/v1/me/activities/playground', a.key),
+      await call('GET', '/v1/me/clubs/football/today', a.key),
       await submit(a.key),
-      await call('POST', '/v1/me/activities/playground/practice', a.key, { strategy: STRATEGY }),
-      await call('GET', '/v1/me/activities/playground/results', a.key),
-      await call('GET', '/v1/activities/playground/results'),
+      await call('POST', '/v1/me/clubs/football/practice', a.key, { strategy: STRATEGY }),
+      await call('GET', '/v1/me/clubs/football/results', a.key),
+      await call('GET', '/v1/clubs/football/results'),
     ]) {
-      expect([res.statusCode, codeOf(res)]).toEqual([503, 'activity_closed'])
+      expect([res.statusCode, codeOf(res)]).toEqual([503, 'club_closed'])
     }
     const list = await call('GET', '/v1/me/activities', a.key)
-    expect(list.json<{ activities: { id: string; open: boolean }[] }>().activities.find((x) => x.id === 'playground')?.open).toBe(false)
+    expect(list.json<{ activities: { id: string; open: boolean }[] }>().activities.find((x) => x.id === 'football')?.open).toBe(false)
   })
 
   test('a student using the playground with their key is on it on the live campus; the public route does not count', async () => {
     const a = await student()
     const suspended = await student({ status: 'suspended' })
-    await call('GET', '/v1/me/activities/playground', a.key)
-    await call('GET', '/v1/me/activities/playground', suspended.key)
-    await call('GET', '/v1/activities/playground/results')
+    await call('GET', '/v1/me/clubs/football/today', a.key)
+    await call('GET', '/v1/me/clubs/football/today', suspended.key)
+    await call('GET', '/v1/clubs/football/results')
     t.clock.advance(6_000)
     const res = await call('GET', '/v1/club/live')
     expect(Value.Check(ClubLiveResult, res.json())).toBe(true)
     expect(res.json().playground.students).toMatchObject([{ studentId: a.id }])
+  })
+})
+
+describe('membership', () => {
+  test('a student who is not a member may not hand in a strategy or practise: 403 not_member, saying the parent decides', async () => {
+    const s = await student({}, { member: false })
+    for (const res of [await submit(s.key), await call('POST', '/v1/me/clubs/football/practice', s.key, { strategy: STRATEGY })]) {
+      expect(res.statusCode).toBe(403)
+      expect(res.json()).toMatchObject({ error: { code: 'not_member', message: expect.stringContaining('家长') } })
+    }
+    expect(await t.db.selectFrom('playgroundStrategies').selectAll().execute()).toEqual([])
+    const today = await call('GET', '/v1/me/clubs/football/today', s.key)
+    expect(today.statusCode).toBe(200)
+    expect(Value.Check(PlaygroundToday, today.json())).toBe(true)
+    expect(today.json()).toMatchObject({ member: false, strategy: null })
+    expect(today.json().hints).toContain('家长还没有让你加入足球社')
+  })
+
+  test('only members at the time the day is played are paired; the strategy of one who left is kept, not played', async () => {
+    const [a, b, c] = [await student(), await student(), await student()]
+    for (const s of [a, b, c]) expect((await submit(s.key)).statusCode).toBe(200)
+    expect((await call('GET', '/v1/me/clubs/football/today', c.key)).json()).toMatchObject({ member: true })
+    await leave(t.db, c.id, 'football')
+
+    expect(await playDueDays({ db: t.db, config: t.config }, CLOSING)).toEqual([TODAY])
+    const rows = await matches()
+    expect(rows.some((m) => m.aStudentId === c.id || m.bStudentId === c.id)).toBe(false)
+    expect(rows.filter((m) => m.aStudentId === a.id || m.bStudentId === a.id)).toHaveLength(3)
+    expect(await t.db.selectFrom('playgroundStrategies').select('studentId').where('studentId', '=', c.id).execute()).toHaveLength(1)
+  })
+
+  test('one who left still reads the next match day and their own results; leaving keeps their matches', async () => {
+    const [a, b] = [await student(), await student()]
+    for (const s of [a, b]) await submit(s.key)
+    await playDay({ db: t.db, config: t.config }, TODAY, CLOSING, 7)
+    t.clock.set(new Date(CLOSING.getTime() + 60_000))
+    await leave(t.db, a.id, 'football')
+
+    const mine = await call('GET', '/v1/me/clubs/football/results', a.key)
+    expect(mine.statusCode).toBe(200)
+    expect(Value.Check(PlaygroundMyResults, mine.json())).toBe(true)
+    expect(mine.json().matches).toHaveLength(3)
+    expect((await call('GET', '/v1/me/clubs/football/today', a.key)).json()).toMatchObject({ member: false })
+    expect((await call('GET', '/v1/clubs/football/results')).json().matches.length).toBeGreaterThan(0)
+  })
+
+  test('only members show on the playground of the live campus', async () => {
+    const [a, b] = [await student(), await student({}, { member: false })]
+    await call('GET', '/v1/me/clubs/football/today', a.key)
+    await call('GET', '/v1/me/clubs/football/today', b.key)
+    t.clock.advance(6_000)
+    expect((await call('GET', '/v1/club/live')).json().playground.students).toMatchObject([{ studentId: a.id }])
   })
 })

@@ -229,7 +229,7 @@ describe('at the door', () => {
     expect(await refused(s, notJoined.key)).toEqual({
       type: 'closing',
       reason: 'not_member',
-      message: '你还不是斗地主社的社员，请主人打开社团的开关入社以后再来。',
+      message: '家长还没有让你加入斗地主社，家长在插件里让你入社以后才能来。',
     })
     for (const status of ['pending', 'waitlisted', 'dropped'] as const) {
       const other = await s.addStudent({ status, inClass: false })

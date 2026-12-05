@@ -110,9 +110,9 @@
     "square": true,
     "clubDoudizhu": true,
     "clubPoetry": true,
-    "activityWall": true,
-    "activityPlayground": true,
-    "activityArt": true
+    "clubArt": true,
+    "clubFootball": true,
+    "activityWall": true
   },
   "switchRefreshSeconds": 5,
   "revocationWindowDays": 30,

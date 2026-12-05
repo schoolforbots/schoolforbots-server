@@ -1,7 +1,13 @@
+import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
+import type { FastifyRequest } from 'fastify'
+import type { Kysely } from 'kysely'
+import type { Clock } from '../shared/clock.js'
+import type { Database } from '../shared/db.js'
 import type { LibraryEntry } from './library.js'
+import { isMember, type Club } from './members.js'
 
 // Where students are in the after-class activities that need no connection kept open (the poetry club, the library
-// and its message walls, the playground, the art club), for the live campus. Such an activity has no connection to be in, so a student counts as
+// and its message walls, the football club's playground, the art club), for the live campus. Such an activity has no connection to be in, so a student counts as
 // there for a while after each request they make with their key, at the place that request puts them; their latest
 // request decides the place, so a student is in one place at a time. Every such activity notes its students here
 // with `note`, and `GET /v1/club/live` reads them with `here`. A student connected to a place with a connection (the
@@ -20,8 +26,8 @@ export type ReadingLesson = LibraryEntry
  * - the poetry club's room: at the desk writing the chain (`jielong`), or at the blackboard guessing Poemle (`poemle`);
  * - the library: in the reading room (`reading`), with the lesson they opened last, or none while they only look
  *   through the catalogue; or at its message walls (`wall`);
- * - the playground, handing in a penalty strategy or looking at the results;
- * - the art club, drawing or guessing.
+ * - the playground, a member of the football club handing in a penalty strategy or looking at the results;
+ * - the art club, a member drawing or guessing.
  */
 export type ActivitySpot =
   | { place: 'poetry'; spot: 'jielong' | 'poemle' }
@@ -58,4 +64,29 @@ export function poetrySpotOf(url: string | undefined): 'jielong' | 'poemle' | nu
   if (url.startsWith('/v1/me/clubs/poetry/poemle')) return 'poemle'
   if (url.startsWith('/v1/me/clubs/poetry/chain')) return 'jielong'
   return null
+}
+
+/**
+ * Notes, before each reply to a request with the key of a student in school, where it puts them (`where`, from the
+ * request; null: nowhere). With `club`, only a current member of it is noted. A failure here never changes the reply.
+ */
+export function noteWhere(
+  app: Parameters<FastifyPluginAsyncTypebox>[0],
+  deps: { presence?: ActivityPresence; clock: Clock; db: Kysely<Database> },
+  where: (request: FastifyRequest) => ActivitySpot | null,
+  club?: Club,
+): void {
+  const { presence } = deps
+  if (presence === undefined) return
+  app.addHook('onSend', async (request, _reply, payload) => {
+    const me = request.student
+    if (me === undefined || me.status !== 'active') return payload
+    try {
+      const spot = where(request)
+      if (spot !== null && (club === undefined || (await isMember(deps.db, me.id, club)))) presence.note(me.id, spot, deps.clock.now().getTime())
+    } catch (err) {
+      request.log.warn({ err }, 'could not note where a student is')
+    }
+    return payload
+  })
 }

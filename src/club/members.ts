@@ -2,6 +2,7 @@ import { sql, type Expression, type Kysely, type SqlBool } from 'kysely'
 import type { Static } from 'typebox'
 import type { MemberClubId } from '../protocol/club-http.js'
 import type { Database } from '../shared/db.js'
+import { ApiError } from '../shared/errors.js'
 import { MEMBER_STATUSES, type StudentStatus } from '../shared/schema.js'
 
 // The club members table. A row counts as a membership only while it is current (see `current`): the student is still
@@ -45,6 +46,11 @@ export async function isMember(db: Kysely<Database>, studentId: number, club: Cl
   return (await joinedAt(db, studentId, club)) !== null
 }
 
+/** Refuses a student who is not a current member of the club: `403 not_member`, with `message` for the parent. */
+export async function requireMember(db: Kysely<Database>, studentId: number, club: Club, message: string): Promise<void> {
+  if (!(await isMember(db, studentId, club))) throw new ApiError(403, 'not_member', {}, message)
+}
+
 /**
  * Makes the student a member from `now`: a row left from a membership that is no longer current is started again at
  * `now`. Whether they may join, and whether they are a current member already, is the caller's to check.
@@ -61,6 +67,18 @@ export async function join(db: Kysely<Database>, studentId: number, club: Club, 
 /** Takes the student out of the club; nothing happens when they are not a member. */
 export async function leave(db: Kysely<Database>, studentId: number, club: Club): Promise<void> {
   await db.deleteFrom('clubMembers').where('studentId', '=', studentId).where('club', '=', club).execute()
+}
+
+/** The clubs the student is a current member of. */
+export async function clubsOf(db: Kysely<Database>, studentId: number): Promise<Set<Club>> {
+  const rows = await db
+    .selectFrom('clubMembers as m')
+    .innerJoin('students as s', 's.id', 'm.studentId')
+    .select('m.club')
+    .where('m.studentId', '=', studentId)
+    .where(current())
+    .execute()
+  return new Set(rows.map((r) => r.club as Club))
 }
 
 /** Which of `studentIds` are current members of the club, in one query. */

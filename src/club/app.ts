@@ -82,8 +82,10 @@ export interface ClubDeps {
    */
   poetry?: Pick<PoetryDeps, 'poetry' | 'moderator'>
   /**
-   * The word lists the message walls' notes are checked with: the activities' HTTP routes (`/v1/me/activities/...`,
-   * `/v1/activities/...`) are served when set, not otherwise.
+   * The word lists the message walls' notes and the art club's guesses are checked with, and the art club's words: the
+   * activities' HTTP routes (`/v1/me/activities/...`, `/v1/activities/...`) and the art and football clubs'
+   * (`/v1/me/clubs/art/...`, `/v1/clubs/art/...`, `/v1/me/clubs/football/...`, `/v1/clubs/football/...`) are served
+   * when set, not otherwise.
    */
   activities?: Pick<ActivitiesDeps, 'moderator' | 'artBank'>
   /**
@@ -100,9 +102,15 @@ export interface ClubDeps {
   squareElsewhere?: (studentId: number) => SquareClosing | null
   /** Whether the message walls are switched on (`activityWall`); while not, their routes answer `503 activity_closed`. Unset: on. */
   wallOpen?: () => boolean
-  /** Whether the playground is switched on (`activityPlayground`); while not, its routes answer `503 activity_closed`. Unset: on. */
-  playgroundOpen?: () => boolean
-  /** Whether the art club is switched on (`activityArt`); while not, its routes answer `503 activity_closed`. Unset: on. */
+  /**
+   * Whether the football club is switched on (`club.enabled` and `clubFootball`); while not, its routes answer
+   * `503 club_closed`. Unset: `club.enabled` of the config.
+   */
+  footballOpen?: () => boolean
+  /**
+   * Whether the art club is switched on (`club.enabled` and `clubArt`); while not, its routes answer `503 club_closed`.
+   * Unset: `club.enabled` of the config.
+   */
   artOpen?: () => boolean
 }
 
@@ -152,7 +160,7 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
   })
 
   // The reminders at the top of every reply to a request with a key, the poetry club's and the activities'.
-  const artOpen = deps.artOpen ?? (() => true)
+  const artOpen = deps.artOpen ?? (() => deps.config.club.enabled)
   const reminders = new Reminders({ db: deps.db, config: deps.config, clock: deps.clock, artOpen: () => deps.activities !== undefined && artOpen() })
   const poetryOpen = deps.poetryOpen ?? (() => deps.config.club.enabled)
   if (deps.poetry !== undefined) {
@@ -176,7 +184,7 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
       reminders,
       presence,
       wallOpen: deps.wallOpen ?? (() => true),
-      playgroundOpen: deps.playgroundOpen ?? (() => true),
+      footballOpen: deps.footballOpen ?? (() => deps.config.club.enabled),
       artOpen,
       poetryOpen,
       doudizhuOpen: deps.clubEnabled ?? (() => deps.config.club.enabled),

@@ -928,9 +928,9 @@ test('the example config has the model, lesson generation, switch and revocation
     square: true,
     clubDoudizhu: true,
     clubPoetry: true,
+    clubArt: true,
+    clubFootball: true,
     activityWall: true,
-    activityPlayground: true,
-    activityArt: true,
   })
   expect(c.switchRefreshSeconds).toBe(5)
   expect(c.revocationWindowDays).toBe(30)

@@ -9,7 +9,7 @@ import type { Database } from '../shared/db.js'
 import { localDate, localTimeOfDay, startOfLocalDay } from '../shared/local-time.js'
 import type { WallId } from '../shared/schema.js'
 import { guessableCount } from './art.js'
-import { currentMembers } from './members.js'
+import { currentMembers, isMember } from './members.js'
 import { WALL_IDS, wallName } from './wall.js'
 
 // `reminders` and `hints`, which the club service puts at the top of every reply to a request with a key (see
@@ -25,8 +25,8 @@ import { WALL_IDS, wallName } from './wall.js'
 //   (a student placed later starts on the next school day).
 // - Answers on a wall, for any student: a note not taken down, of another student, answering one of the student's,
 //   newer than what the student last read of that wall (`wall_reads`; never read: all of them).
-// - Pictures to guess in the art club, while it is open: how many wait for guesses that the student could guess (not
-//   their own, not guessed by them).
+// - Pictures to guess in the art club, while it is open, for a current member of it: how many wait for guesses that
+//   the student could guess (not their own, not guessed by them).
 //
 // Each is worked out with a few queries and kept for `REMINDERS_TTL_MS` a student; a request that changes what they say
 // (a note, a guess, a line, reading a wall) asks for them afresh. A failure gives no reminders, never a failed reply.
@@ -135,7 +135,7 @@ export async function remindersOf(deps: RemindersDeps, student: StudentRow, now:
     out.push(`有同学在留言墙上回复了你（${names.join('、')}），去看看吧。`)
   }
 
-  if (inSchool && (deps.artOpen?.() ?? false)) {
+  if (inSchool && (deps.artOpen?.() ?? false) && (await isMember(db, student.id, 'art'))) {
     const waiting = await guessableCount(db, student.id)
     if (waiting > 0) out.push(`美术社有 ${waiting} 幅画在等人猜。`)
   }

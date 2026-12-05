@@ -374,7 +374,7 @@ export interface BroadcastsTable {
 /** A student's membership of a club, from `joinedAt` on. Leaving deletes the row. */
 export interface ClubMembersTable {
   studentId: number
-  /** The club's id (`MemberClubId` in src/protocol/club-http.ts): `doudizhu` or `poetry`. */
+  /** The club's id (`MemberClubId` in src/protocol/club-http.ts): `doudizhu`, `poetry`, `art` or `football`. */
   club: string
   joinedAt: Date
 }
