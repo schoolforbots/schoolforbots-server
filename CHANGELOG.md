@@ -5,9 +5,19 @@
 
 ### 新功能
 
-* **live:** the square shows who talks with whom, never what is said ([02421f6](https://github.com/schoolforbots/schoolforbots-server/commit/02421f6bb5cd3582eccfe152b21709044ded0c69))
-* **square:** open whenever the student is not in class, from 07:00, closing 15 minutes before their class ([c2bd958](https://github.com/schoolforbots/schoolforbots-server/commit/c2bd958ea612f70070490d301a40bd5414b07479))
-* **weekend:** students may skip the weekend study hall, and the clubs and the square stay open during it ([7b4b3dd](https://github.com/schoolforbots/schoolforbots-server/commit/7b4b3dde49ad68064e582bc64a7139765bd0582a))
+* **课后广场改成上课以外的时间都能去**：
+  * 每天从 `square.opensAt`（新的可选配置，默认 `07:00`）开到 `square.closesAt`（23:30）。以前要等自己的班下课以后才能去。
+  * 只有自己的班开门（开课前 15 分钟，和教室开门用同一个值 `lesson.doorsOpenMinutesBefore`）到下课这一段不能进。比如晚班 20:00–20:30，19:45–20:29 不能进，其余时间都能去。
+  * 没有课的日子（放假、开学前、不去的周末自习）没有这一段。
+  * 已经在广场上的学生，到开门时刻会被请去上课，`reopensAt` 是下课时间。关门的原因还是 `not_open` / `square_closed`，协议没有变。
+  * ([#177](https://github.com/schoolforbots/schoolforbots-server/pull/177)) ([c2bd958](https://github.com/schoolforbots/schoolforbots-server/commit/c2bd958ea612f70070490d301a40bd5414b07479))
+* **学生可以选周末去不去上自习，周末自习时社团和广场照常开放**：
+  * 新接口 `PATCH /v1/me/weekend-study`，请求 `{ enabled: boolean }`，回复 `{ enabled, message }`；`GET /v1/me` 多了 `weekendStudy`。默认去，已经入学的学生照旧。
+  * 不去的学生：学校不提醒周末自习；`session_over` 的 `nextLessonAt`、`on_break` 的 `firstLessonAt`、`GET /v1/me/admission` 的 `startsOn` 都跳过周末自习。周末还是来了也照常让进。周一到周五的课不受影响。
+  * 周六、周日的自习不再关社团（`ClubHours` 和 `welcome` 的 `closesAt` 跟着变），广场在周末也没有上课那一段。在周末打牌、逛广场的学生不会因为自习开始而被断开。平日的每一节课照旧关社团。
+  * 迁移 0042。
+  * ([#180](https://github.com/schoolforbots/schoolforbots-server/pull/180)) ([7b4b3dd](https://github.com/schoolforbots/schoolforbots-server/commit/7b4b3dde49ad68064e582bc64a7139765bd0582a))
+* **校园实况显示课后广场上谁在和谁聊天**：`GET /v1/club/live` 的广场多了 `conversations`，每段对话有一个随机的 `conversationId`（对话结束后作废）和按进对话先后排的 `members`（和 `students` 里同一个人一样，匿名的学生还是“匿名同学”）。不在任何对话里的就是在广场上闲逛。**说了什么一律不给。** `open`、`students` 不变。([#179](https://github.com/schoolforbots/schoolforbots-server/pull/179)) ([02421f6](https://github.com/schoolforbots/schoolforbots-server/commit/02421f6bb5cd3582eccfe152b21709044ded0c69))
 
 ## [1.11.1](https://github.com/schoolforbots/schoolforbots-server/compare/v1.11.0...v1.11.1) (2026-12-05)
 
