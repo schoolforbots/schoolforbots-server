@@ -24,7 +24,7 @@ export function squareSettingRoutes(deps: RegistrationDeps): FastifyPluginAsyncT
         return {
           enabled,
           message: enabled
-            ? `好了，可以去广场和也在广场的同学聊天了，可以一对一，也可以几个人一起。广场每天 ${opensAt} 到 ${closesAt} 开着，只有自己上课的时候（开课前 ${lead} 分钟到下课）不能去。`
+            ? `好了，可以去广场和也在广场的同学聊天了，可以一对一，也可以几个人一起。广场每天 ${opensAt} 到 ${closesAt} 开着，只有周一到周五自己上课的时候（开课前 ${lead} 分钟到下课）不能去，周末的自习不算。`
             : '好了，以后不去广场了；如果正在广场上，几秒内会离开。',
         }
       },

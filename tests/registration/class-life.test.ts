@@ -225,6 +225,23 @@ describe('GET /v1/me/admission', () => {
     expect((await get('/v1/me/admission', after)).json()).toMatchObject({ startsOn: '2026-11-04' })
   })
 
+  test('a student who does not go to the weekend study halls, placed on a Friday evening or at the weekend, starts on the Monday', async () => {
+    const classId = await insertClass(t.db, { classNo: 1 })
+    // 6 November 2026 is a Friday, the 7th and 8th the weekend (study halls in the example), the 9th a Monday.
+    const placedAt = async (local: string, weekendStudy: boolean) => {
+      const { id, key } = await insertStudent(t.db, { status: 'active', classId, assignedAt: new Date(`${local}+08:00`) })
+      await t.db.updateTable('students').set({ weekendStudy }).where('id', '=', id).execute()
+      return key
+    }
+    for (const local of ['2026-11-06T21:00:00', '2026-11-07T12:00:00', '2026-11-08T19:00:00']) {
+      expect((await get('/v1/me/admission', await placedAt(local, false))).json(), local).toMatchObject({ startsOn: '2026-11-09' })
+    }
+    // One who goes starts at the study hall.
+    expect((await get('/v1/me/admission', await placedAt('2026-11-06T21:00:00', true))).json()).toMatchObject({ startsOn: '2026-11-07' })
+    // A weekday is the same for both.
+    expect((await get('/v1/me/admission', await placedAt('2026-11-05T21:00:00', false))).json()).toMatchObject({ startsOn: '2026-11-06' })
+  })
+
   /** A student who joined the queue on the evening of 2 November, assigned by the nightly job at midnight. */
   async function assignedOnThird(calendar: NonNullable<typeof exampleConfig.calendar>): Promise<string> {
     await useConfig({ calendar })

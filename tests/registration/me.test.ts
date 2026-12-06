@@ -98,6 +98,7 @@ describe('GET /v1/me', () => {
       avatar: { background: null, border: null },
       avatarChangesLeft: 3,
       squareEnabled: false,
+      weekendStudy: true,
     })
     expect(Value.Check(Me, res.json())).toBe(true)
   })

@@ -1,14 +1,16 @@
 import type { Static } from 'typebox'
 import type { ClubHours } from '../protocol/club-http.js'
-import { isSchoolDay } from '../shared/calendar.js'
+import { isLessonDay } from '../shared/calendar.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
 
-// When the clubs are closed by the timetable. On every school day (weekend study halls too) each session closes the
-// clubs from the moment its doors open to the end of its closing grace and of the window the classes' closes are
-// spread over (`lesson.staggerMillis`): the window `classBusy` (src/tools/class-busy.ts) counts, but from the doors
-// themselves, without the restart tool's minimum lead. Windows that run into each other, or touch, are one closure.
-// With `club.openBeforeTerm` false the clubs are also closed until the opening day (`calendar.openingDay`).
+// When the clubs are closed by the timetable. On every lesson day (Monday to Friday, weekday study halls too) each
+// session closes the clubs from the moment its doors open to the end of its closing grace and of the window the
+// classes' closes are spread over (`lesson.staggerMillis`): the window `classBusy` (src/tools/class-busy.ts) counts,
+// but from the doors themselves, without the restart tool's minimum lead. Windows that run into each other, or touch,
+// are one closure. The weekend study halls close nothing: each student may skip them (`students.weekend_study`), and a
+// student who does must be able to play on through them. With `club.openBeforeTerm` false the clubs are also closed
+// until the opening day (`calendar.openingDay`).
 //
 // Neither `club.enabled` nor maintenance is counted here: the club service checks those itself.
 
@@ -39,9 +41,12 @@ function reach(config: SchoolConfig): { lead: number; tail: number } {
   }
 }
 
-/** The windows of the sessions on `day`, none when it is not a school day. */
+/**
+ * The windows of the sessions on `day`, none when it is not a lesson day: not on a break, and not at the weekend,
+ * whose study halls leave the clubs open (each student may skip them).
+ */
 function windowsOn(config: SchoolConfig, day: string): Span[] {
-  if (!isSchoolDay(day, config)) return []
+  if (!isLessonDay(day, config)) return []
   const { lead, tail } = reach(config)
   return Object.values(config.slots).map((slot) => {
     const start = atLocalTime(day, slot.start, config.timezone).getTime()

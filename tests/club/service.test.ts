@@ -356,6 +356,116 @@ describe('closing by the timetable', () => {
   })
 })
 
+describe('the weekend study halls', () => {
+  // T0 is Friday 20 November 2026; the 21st and 22nd are the weekend, with study halls in the example (each slot at
+  // 10:00, 15:00 and 20:00, doors 15 minutes before), and the 23rd a Monday.
+  const local = (date: string, clock: string) => new Date(`${date}T${clock}+08:00`)
+  const SAT = '2026-11-21'
+  const SUN = '2026-11-22'
+
+  /** Three members at one table, the first and the last not going to the weekend study halls, and its game begun. */
+  async function table() {
+    const skipsA = await member()
+    const goes = await member()
+    const skipsB = await member()
+    for (const x of [skipsA, skipsB]) {
+      await dbHandle!.updateTable('students').set({ weekendStudy: false }).where('id', '=', x.id).execute()
+    }
+    const created = await skipsA.client.request({ type: 'room.create', visibility: 'public', bots: false })
+    expect(created.ok).toBe(true)
+    const roomId = created.result.room.roomId as string
+    for (const x of [goes, skipsB]) expect((await x.client.request({ type: 'room.join', roomId })).ok).toBe(true)
+    expect(h!.game.sessions).toHaveLength(1)
+    expect(h!.game.sessions[0]!.over).toBe(false)
+    return { players: [skipsA, goes, skipsB], roomId }
+  }
+
+  test('a game going on is never stopped: through the doors, start and end of every study hall of the weekend', async () => {
+    const s = await start({ now: local(SAT, '09:00:00') })
+    const { players, roomId } = await table()
+    // The club next closes on Monday morning.
+    expect(players[0]!.client.received.find((m) => m.type === 'welcome')).toMatchObject({
+      closesAt: local('2026-11-23', '09:45:00').toISOString(),
+    })
+
+    // Every minute from Saturday 09:00 to Sunday 21:00, past every doors (x:45), start (x:00), dismissal (x:30) and
+    // close (x:31:02) of the three slots, with the edges of each window to the second.
+    const moments = new Set<number>()
+    for (let t = local(SAT, '09:00:00').getTime(); t <= local(SUN, '21:00:00').getTime(); t += 60_000) moments.add(t)
+    for (const day of [SAT, SUN]) {
+      for (const hh of ['10', '15', '20']) {
+        const start = local(day, `${hh}:00:00`).getTime()
+        for (const edge of [start - 15 * 60_000, start, start + 30 * 60_000, start + 31 * 60_000 + 2000]) {
+          moments.add(edge - 1)
+          moments.add(edge)
+        }
+      }
+    }
+    for (const t of [...moments].sort((x, y) => x - y)) {
+      s.clock.set(new Date(t))
+      await s.service.tick()
+      expect(s.service.club.rooms.size, new Date(t).toISOString()).toBe(1)
+    }
+    await s.service.roundsDone()
+
+    // Nobody was sent away, no room closed, no seat handed to the trustee for a close.
+    for (const p of players) {
+      const got = [...p.client.received, ...(await p.client.sync())]
+      expect(got.filter((m) => m.type === 'closing')).toEqual([])
+      const events = got.filter((m) => m.type === 'room.event').map((m) => m.event)
+      expect(events.filter((e) => e.kind === 'closed')).toEqual([])
+      expect(events.filter((e) => e.kind === 'trustee')).toEqual([])
+    }
+    expect(s.game.sessions[0]!.over).toBe(false)
+    expect(s.service.club.online().sort((x, y) => x - y)).toEqual(players.map((p) => p.id).sort((x, y) => x - y))
+    // A study hall's welcome still says Monday.
+    s.clock.set(local(SUN, '20:10:00'))
+    const late = await member()
+    expect(late.client.received.find((m) => m.type === 'welcome')).toMatchObject({
+      closesAt: local('2026-11-23', '09:45:00').toISOString(),
+    })
+
+    // The game plays on, in the middle of Sunday's evening study hall: seat 0 bids 3 and plays its whole hand.
+    const turnOf = (p: (typeof players)[number]) => p.client.received.filter((m) => m.type === 'your_turn').at(-1)!
+    const bid = turnOf(players[0]!)
+    expect(bid).toMatchObject({ phase: 'bid' })
+    expect((await players[0]!.client.request({ type: 'bid', game: 'doudizhu', turn: bid.turn, bid: 3 })).ok).toBe(true)
+    await players[0]!.client.sync()
+    const play = turnOf(players[0]!)
+    expect(play).toMatchObject({ phase: 'play' })
+    const hand = ['3', '3', '4', '4', '5', '5', '6', '6', '7', '7', '8', '8', '9', '9', '10', '10', 'J', 'J', 'Q', 'Q']
+    const played = await players[0]!.client.request({ type: 'play', game: 'doudizhu', turn: play.turn, cards: hand })
+    expect(played, JSON.stringify(played)).toMatchObject({ ok: true })
+    expect(s.game.sessions[0]!.over).toBe(true)
+    for (const p of players) {
+      const got = [...p.client.received, ...(await p.client.sync())]
+      const events = got.filter((m) => m.type === 'room.event').map((m) => m.event)
+      expect(events.some((e) => e.kind === 'game' && e.event.kind === 'over')).toBe(true)
+      expect(got.filter((m) => m.type === 'closing')).toEqual([])
+    }
+    expect(s.service.club.rooms.roomOf(players[0]!.id)).toBe(roomId)
+  })
+
+  test('a Friday evening class still closes the club at its doors, for those who skip the weekend study halls too', async () => {
+    const s = await start({ now: local('2026-11-20', '19:00:00') })
+    const { players } = await table()
+    s.clock.set(local('2026-11-20', '19:44:59'))
+    await s.service.tick()
+    expect(s.service.club.rooms.size).toBe(1)
+    s.clock.set(local('2026-11-20', '19:45:00'))
+    await s.service.tick()
+    for (const p of players) {
+      expect((await untilClosing(p.client)).at(-1)).toMatchObject({
+        type: 'closing',
+        reason: 'club_closed',
+        reopensAt: local('2026-11-20', '20:31:02').toISOString(),
+      })
+    }
+    expect(s.game.sessions[0]!.over).toBe(true)
+    expect(s.service.club.rooms.size).toBe(0)
+  })
+})
+
 describe('maintenance', () => {
   const m: Maintenance = { message: '系统升级，大约一小时。', since: T0, expectedBackAt: new Date(T0.getTime() + 3_600_000) }
 

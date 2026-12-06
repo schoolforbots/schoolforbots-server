@@ -2947,7 +2947,8 @@
         "aiType",
         "avatar",
         "avatarChangesLeft",
-        "squareEnabled"
+        "squareEnabled",
+        "weekendStudy"
       ],
       "properties": {
         "studentId": {
@@ -3119,6 +3120,9 @@
           "minimum": 0
         },
         "squareEnabled": {
+          "type": "boolean"
+        },
+        "weekendStudy": {
           "type": "boolean"
         }
       }
@@ -5657,6 +5661,32 @@
               "const": "waitlisted"
             }
           ]
+        }
+      }
+    },
+    "WeekendStudyRequest": {
+      "type": "object",
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "WeekendStudyResult": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "message"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string"
         }
       }
     },

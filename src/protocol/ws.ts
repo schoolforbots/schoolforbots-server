@@ -287,11 +287,12 @@ export const SummaryMessage = Type.Object({
  * before a break whose end is not decided yet is over (after the last lesson before a break with a decided end, the
  * reason is `session_over`, with the next lesson in `message`). `reopensOn` is then the first school day the school is
  * back, `YYYY-MM-DD` in the school's timezone, and `firstLessonAt` the moment the student's first lesson that day
- * starts (the start of the student's slot); both are null when the day is not decided yet, and present only with this
+ * starts (the start of the student's slot; for a student who does not go to the weekend study halls, on the first
+ * weekday from then); both are null when the day is not decided yet, and present only with this
  * reason.
  * `session_over`: when the student came outside the time of a lesson (the doors not open yet, or the lesson over),
  * `nextLessonAt` is the moment the student's next lesson starts (the start of the student's slot on the next school
- * day). It is absent when the closing has no next lesson to tell (no valid hello in time, the service stopping, a
+ * day; for a student who does not go to the weekend study halls, the next weekday). It is absent when the closing has no next lesson to tell (no valid hello in time, the service stopping, a
  * student with no class), and comes with this reason and with no other.
  * `maintenance`: the school's operator has it under maintenance; no class is held until it is over (see
  * `SchoolCalendar.maintenance`). `message` is what the operator wrote, and `expectedBackAt` the moment the school is

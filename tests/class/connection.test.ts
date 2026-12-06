@@ -411,6 +411,84 @@ describe('a student who may not come in', () => {
     }
   })
 
+  describe('a student who does not go to the weekend study halls', () => {
+    const FRI = '2026-11-06'
+    const SAT = '2026-11-07'
+    const SUN = '2026-11-08'
+    const skipWeekends = (s: Service, id: number) =>
+      s.db.updateTable('students').set({ weekendStudy: false }).where('id', '=', id).execute()
+    const sessionOver = (day: string, date: string) => ({
+      type: 'closing',
+      reason: 'session_over',
+      message: `现在不在上课时间，下一节课在 ${day} 20:00 开始。`,
+      nextLessonAt: at('20:00', date).toISOString(),
+    })
+    async function toldNow(key: string): Promise<Received> {
+      const client = await connect(key)
+      const told = await client.next()
+      expect(await client.closed()).toBe(1000)
+      return told
+    }
+
+    test('is told from Friday evening and over the weekend that the next lesson is Monday; one who goes, the study hall', async () => {
+      const s = await start({ now: at('19:00', FRI) })
+      const { students } = await seedClass(s, 2)
+      const [skips, goes] = [students[0]!, students[1]!]
+      await skipWeekends(s, skips.id)
+      await tickAt(s, at('19:45', FRI))
+      await tickAt(s, at('20:31', FRI))
+
+      expect(await toldNow(skips.key)).toEqual(sessionOver('11月9日', '2026-11-09'))
+      expect(await toldNow(goes.key)).toEqual(sessionOver('11月7日', SAT))
+
+      await tickAt(s, at('12:00', SAT))
+      expect(await toldNow(skips.key)).toEqual(sessionOver('11月9日', '2026-11-09'))
+      expect(await toldNow(goes.key)).toEqual(sessionOver('11月7日', SAT))
+
+      await tickAt(s, at('12:00', SUN))
+      expect(await toldNow(skips.key)).toEqual(sessionOver('11月9日', '2026-11-09'))
+      expect(await toldNow(goes.key)).toEqual(sessionOver('11月8日', SUN))
+    })
+
+    test('on a weekday the next lesson is the same as for everyone', async () => {
+      const s = await start()
+      const { students } = await seedClass(s, 1)
+      await skipWeekends(s, students[0]!.id)
+      await tickAt(s, at('19:44'))
+      expect(await toldNow(students[0]!.key)).toEqual(sessionOver('11月2日', MON))
+    })
+
+    test('who comes to a weekend study hall all the same is let in', async () => {
+      const s = await start({ now: at('19:00', SAT) })
+      const { students } = await seedClass(s, 1)
+      await skipWeekends(s, students[0]!.id)
+      await tickAt(s, at('19:50', SAT))
+      const client = await connect(students[0]!.key)
+      expect((await hello(client)).type).toBe('welcome')
+    })
+
+    test('before an opening day on a Saturday, is told the first lesson is on the Monday; one who goes, the Saturday', async () => {
+      const s = await start({ config: { calendar: { openingDay: '2026-12-12', breaks: [] } }, now: at('12:00', '2026-12-07') })
+      const { students } = await seedClass(s, 2)
+      await skipWeekends(s, students[0]!.id)
+      await tickAt(s, at('12:00', '2026-12-07'))
+      expect(await toldNow(students[0]!.key)).toEqual({
+        type: 'closing',
+        reason: 'on_break',
+        reopensOn: '2026-12-12',
+        firstLessonAt: at('20:00', '2026-12-14').toISOString(),
+        message: '学校还没开学，第一节课在 12月14日 20:00 开始。',
+      })
+      expect(await toldNow(students[1]!.key)).toEqual({
+        type: 'closing',
+        reason: 'on_break',
+        reopensOn: '2026-12-12',
+        firstLessonAt: at('20:00', '2026-12-12').toISOString(),
+        message: '学校还没开学，第一节课在 12月12日 20:00 开始。',
+      })
+    })
+  })
+
   describe('on a break', () => {
     type Calendar = NonNullable<ReturnType<typeof exampleConfig>['calendar']>
     const lesson = (weekendStudy: boolean) => ({ ...exampleConfig().lesson, weekendStudy })

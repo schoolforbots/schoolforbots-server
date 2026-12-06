@@ -2,7 +2,7 @@ import type { FastifyBaseLogger, FastifyRequest } from 'fastify'
 import { sql, type Kysely } from 'kysely'
 import { slotsOf } from '../registration/next-session.js'
 import type { StudentRow } from '../shared/auth.js'
-import { isLessonDay, isSchoolDay } from '../shared/calendar.js'
+import { isLessonDay, isSchoolDay, isWeekendStudyDay } from '../shared/calendar.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
@@ -22,7 +22,8 @@ import { WALL_IDS, wallName } from './wall.js'
 //   reminded of.
 // - A class later today: today is a school day, the student has a class, the student's slot has not been dismissed,
 //   the student has not come to it (`last_attended_at` before its doors opened) and was placed before its doors opened
-//   (a student placed later starts on the next school day).
+//   (a student placed later starts on the next school day). A weekend study hall is not reminded of to a student who
+//   does not go to them (`weekend_study` off).
 // - Answers on a wall, for any student: a note not taken down, of another student, answering one of the student's,
 //   newer than what the student last read of that wall (`wall_reads`; never read: all of them).
 // - Pictures to guess in the art club, while it is open, for a current member of it: how many wait for guesses that
@@ -145,6 +146,7 @@ export async function remindersOf(deps: RemindersDeps, student: StudentRow, now:
 /** The reminder of a class later today, or null; see the top of this file. */
 function classReminder(config: SchoolConfig, student: StudentRow, now: Date, today: string): string | null {
   if (student.classId === null || !isSchoolDay(today, config)) return null
+  if (!student.weekendStudy && isWeekendStudyDay(today, config)) return null
   const slot = slotsOf(today, config).find((s) => s.slot === student.slot)
   if (slot === undefined) return null
   const doorsAt = Date.parse(slot.doorsOpenAt)

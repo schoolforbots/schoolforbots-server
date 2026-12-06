@@ -48,6 +48,15 @@ export function isLessonDay(date: string, config: SchoolConfig): boolean {
 }
 
 /**
+ * Whether `date` holds a weekend study hall: a school day that is not a lesson day (Saturday or Sunday, with
+ * `lesson.weekendStudy`). A weekday study hall (a weekday whose lesson was not approved) is not one: it is a lesson day.
+ * Each student may skip these (`students.weekend_study`); the clubs and the square stay open during them.
+ */
+export function isWeekendStudyDay(date: string, config: SchoolConfig): boolean {
+  return isSchoolDay(date, config) && !isLessonDay(date, config)
+}
+
+/**
  * How many school days come after `from`, up to and including `to`: the lesson days (see `isLessonDay`), so neither
  * the weekend, nor a break, nor the days before the opening day count. 0 when `to` is not after `from`. The deadline
  * of a pasted lesson is counted this way.
@@ -71,8 +80,15 @@ export function lessonDaysAhead(today: string, config: SchoolConfig): string[] {
   return days
 }
 
-/** Walks from `from` to the first school day on or after it, or to the break with no end that comes first. */
-function walkToSchoolDay(from: string, config: SchoolConfig): { schoolDay: string } | { endless: Break } {
+/**
+ * Walks from `from` to the first school day on or after it, or to the break with no end that comes first. With
+ * `weekendStudy` false, for a student who does not go to the weekend study halls, those days are walked past.
+ */
+function walkToSchoolDay(
+  from: string,
+  config: SchoolConfig,
+  weekendStudy = true,
+): { schoolDay: string } | { endless: Break } {
   const openingDay = config.calendar?.openingDay
   let day = from
   // Each pass moves to a later day: the opening day, the end of a break, or the next day. A break with no end
@@ -88,26 +104,32 @@ function walkToSchoolDay(from: string, config: SchoolConfig): { schoolDay: strin
       day = onBreak.reopensOn
       continue
     }
-    if (isoWeekday(day) <= 5 || config.lesson.weekendStudy) return { schoolDay: day }
+    if (isoWeekday(day) <= 5 || (config.lesson.weekendStudy && weekendStudy)) return { schoolDay: day }
     day = addDaysToDate(day, 1)
   }
 }
 
 /**
  * The first school day on or after `from`: `from` itself when it is one. Null when the school is on a break from
- * then on that has no reopening day yet.
+ * then on that has no reopening day yet. With `weekendStudy` false, the first one a student who does not go to the
+ * weekend study halls comes to: those are passed over.
  */
-export function nextSchoolDay(from: string, config: SchoolConfig): string | null {
-  const reached = walkToSchoolDay(from, config)
+export function nextSchoolDay(from: string, config: SchoolConfig, weekendStudy = true): string | null {
+  const reached = walkToSchoolDay(from, config, weekendStudy)
   return 'schoolDay' in reached ? reached.schoolDay : null
 }
 
 /**
  * The break with no reopening day yet that comes before any school day on or after `from`: the one that makes
  * `nextSchoolDay` null, whether `from` is in it or in term before it. Null when there is a school day first.
+ * `weekendStudy` as for `nextSchoolDay`.
  */
-export function undecidedBreakAhead(from: string, config: SchoolConfig): { name: string | null; from: string } | null {
-  const reached = walkToSchoolDay(from, config)
+export function undecidedBreakAhead(
+  from: string,
+  config: SchoolConfig,
+  weekendStudy = true,
+): { name: string | null; from: string } | null {
+  const reached = walkToSchoolDay(from, config, weekendStudy)
   return 'endless' in reached ? { name: reached.endless.name ?? null, from: reached.endless.from } : null
 }
 

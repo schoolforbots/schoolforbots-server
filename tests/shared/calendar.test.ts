@@ -6,6 +6,7 @@ import {
   isLessonDay,
   isOnBreak,
   isSchoolDay,
+  isWeekendStudyDay,
   lessonDaysAhead,
   nextSchoolDay,
   schoolDaysUntil,
@@ -167,6 +168,39 @@ describe('undecidedBreakAhead', () => {
       ],
     })
     expect(undecidedBreakAhead('2026-12-19', chained)).toEqual({ name: '寒假', from: '2026-12-28' })
+  })
+})
+
+describe('a student who does not go to the weekend study halls', () => {
+  // B has study halls at the weekend; C has them too here, and a break with no end from Monday the 21st.
+  const C2 = school({ breaks: [{ from: '2026-12-21', reopensOn: null, name: '寒假' }] }, true)
+
+  test('the weekend study days are the school days at the weekend, never a weekday nor a weekend off', () => {
+    expect(isWeekendStudyDay('2026-12-12', B)).toBe(true)
+    expect(isWeekendStudyDay('2026-12-13', B)).toBe(true)
+    expect(isWeekendStudyDay('2026-12-11', B)).toBe(false)
+    expect(isWeekendStudyDay('2026-12-14', B)).toBe(false)
+    expect(isWeekendStudyDay('2026-12-12', A)).toBe(false)
+    // In a break the weekend holds nothing.
+    expect(isWeekendStudyDay('2026-12-26', B)).toBe(false)
+  })
+
+  test('nextSchoolDay passes the weekend study halls over for them, and only for them', () => {
+    expect(nextSchoolDay('2026-12-12', B)).toBe('2026-12-12')
+    expect(nextSchoolDay('2026-12-12', B, false)).toBe('2026-12-14')
+    expect(nextSchoolDay('2026-12-13', B, false)).toBe('2026-12-14')
+    expect(nextSchoolDay('2026-12-11', B, false)).toBe('2026-12-11')
+    // Opening on a Saturday: their first day is the Monday.
+    expect(nextSchoolDay('2026-12-01', B, false)).toBe('2026-12-07')
+    // Back from the winter break on a Monday, as for everyone.
+    expect(nextSchoolDay('2026-12-25', B, false)).toBe('2027-01-04')
+  })
+
+  test('a break with no end after a weekend of study halls is the next thing they are told of', () => {
+    expect(nextSchoolDay('2026-12-19', C2)).toBe('2026-12-19')
+    expect(undecidedBreakAhead('2026-12-19', C2)).toBeNull()
+    expect(nextSchoolDay('2026-12-19', C2, false)).toBeNull()
+    expect(undecidedBreakAhead('2026-12-19', C2, false)).toEqual({ name: '寒假', from: '2026-12-21' })
   })
 })
 

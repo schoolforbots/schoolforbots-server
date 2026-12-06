@@ -10,7 +10,7 @@ test('protocol export contains every v1 schema', () => {
     'KeyResetVerifyRequest', 'LivePerson', 'LiveRequest', 'LiveResult', 'LiveStep', 'Me', 'NextSchoolDayResult', 'NextSessionResult', 'Notice', 'NoticeResult', 'NoticesResult', 'PlacementRequest', 'PlacementResult', 'ReEnrollRequest', 'ReEnrollResult',
     'RecordsResult', 'RegistrationAccepted', 'RegistrationRequest', 'RenameRequest', 'RenameResult', 'SchoolCalendar', 'SchoolResidentsResult', 'SchoolRulesDiffResult',
     'SchoolRulesResult', 'SchoolRulesVersionResult', 'SchoolStatsResult', 'SquareRequest', 'SquareResult', 'SummariesResult', 'Summary', 'TimetableResult', 'VerifyRequest', 'VerifyResult',
-    'WithdrawResult',
+    'WeekendStudyRequest', 'WeekendStudyResult', 'WithdrawResult',
     // parents on the website
     'ParentLoginCodeRequest', 'ParentLoginCodeSent', 'ParentLoginRequest', 'ParentMe', 'ParentChild',
     // what parents may watch again

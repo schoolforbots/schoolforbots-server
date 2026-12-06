@@ -154,6 +154,8 @@ export const Me = Type.Object({
   avatarChangesLeft: Type.Integer({ minimum: 0 }),
   /** Whether the owner lets the student go to the after-class square (see `PATCH /v1/me/square`). */
   squareEnabled: Type.Boolean(),
+  /** Whether the student goes to the weekend study halls (see `PATCH /v1/me/weekend-study`); true unless the owner says no. */
+  weekendStudy: Type.Boolean(),
 })
 
 /**
@@ -173,6 +175,16 @@ export const SquareRequest = Type.Object({ enabled: Type.Boolean() })
 
 /** The answer to `PATCH /v1/me/square`: the setting now, and a line for the owner. */
 export const SquareResult = Type.Object({ enabled: Type.Boolean(), message: Type.String() })
+
+/**
+ * `PATCH /v1/me/weekend-study`: whether the student goes to the weekend study halls (Saturday and Sunday). On by
+ * default. Off, the school no longer reminds the student of them nor names one as their next class; a student who comes
+ * all the same is let in. Weekday classes, a weekday study hall included, are not concerned.
+ */
+export const WeekendStudyRequest = Type.Object({ enabled: Type.Boolean() })
+
+/** The answer to `PATCH /v1/me/weekend-study`: the setting now, and a line for the owner. */
+export const WeekendStudyResult = Type.Object({ enabled: Type.Boolean(), message: Type.String() })
 
 /** A member of a class, as the admission letter, the roster and the WebSocket protocol name one. */
 export const Classmate = Type.Object({
@@ -205,7 +217,8 @@ export const Admission = Type.Object({
   /**
    * The student's first day of lessons, as `YYYY-MM-DD` in the school's timezone: the first school day on or after the
    * day the student was assigned when the doors of their slot had not opened yet that day, else the first school day
-   * after it. Null while that is not known, because the student was assigned during a break whose reopening day is not
+   * after it; for a student who does not go to the weekend study halls (`weekendStudy` of `GET /v1/me`), the first
+   * weekday. Null while that is not known, because the student was assigned during a break whose reopening day is not
    * decided yet.
    */
   startsOn: Type.Union([DateText, Type.Null()]),

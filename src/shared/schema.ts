@@ -121,6 +121,8 @@ export interface StudentsTable {
   liveAnonymous: Generated<boolean>
   /** Whether the owner lets the student go to the after-class square (`PATCH /v1/me/square`). */
   squareEnabled: Generated<boolean>
+  /** Whether the student goes to the weekend study halls (`PATCH /v1/me/weekend-study`); true unless the owner says no. */
+  weekendStudy: Generated<boolean>
   /** The robot type the owner chose (`AI_TYPES`); `deepseek` when none was chosen. */
   aiType: Generated<string>
   /** The avatar's background color (`AVATAR_COLORS`); null for the type's default. */

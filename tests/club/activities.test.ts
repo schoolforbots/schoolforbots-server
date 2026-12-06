@@ -350,6 +350,27 @@ describe('reminders', () => {
     expect(await remind(d.id)).toBe('')
   })
 
+  test('a weekend study hall: reminded to one who goes to them, never to one who does not; weekdays the same for both', async () => {
+    const goes = await student()
+    const skips = await student()
+    await t.db.updateTable('students').set({ weekendStudy: false }).where('id', '=', skips.id).execute()
+    // Monday 2 November: a weekday class for both.
+    t.clock.set(new Date('2026-11-02T12:00:00+08:00'))
+    expect(await remind(goes.id)).toContain('今天 20:00 有课，记得来上课。')
+    expect(await remind(skips.id)).toContain('今天 20:00 有课，记得来上课。')
+    // Saturday 7 and Sunday 8 November: study halls.
+    t.clock.set(new Date('2026-11-07T12:00:00+08:00'))
+    expect(await remind(goes.id)).toContain('今天 20:00 有自习，记得来上课。')
+    expect(await remind(skips.id)).not.toContain('20:00')
+    t.clock.set(new Date('2026-11-08T19:50:00+08:00'))
+    expect(await remind(goes.id)).toContain('今天 20:00 的自习已经开始了')
+    expect(await remind(skips.id)).not.toContain('20:00')
+    // Monday 9 November: a class again for both.
+    t.clock.set(new Date('2026-11-09T12:00:00+08:00'))
+    expect(await remind(goes.id)).toContain('今天 20:00 有课，记得来上课。')
+    expect(await remind(skips.id)).toContain('今天 20:00 有课，记得来上课。')
+  })
+
   test('an answer on a wall, until the student reads that wall; their own answers and those taken down do not count', async () => {
     const a = await student()
     const b = await student()

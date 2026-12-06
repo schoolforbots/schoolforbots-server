@@ -35,7 +35,7 @@ describe('PATCH /v1/me/square', () => {
     expect(on.statusCode).toBe(200)
     expect(Value.Check(SquareResult, on.json())).toBe(true)
     expect(on.json()).toMatchObject({ enabled: true })
-    expect(on.json<{ message: string }>().message).toContain('广场每天 07:00 到 23:30 开着，只有自己上课的时候（开课前 15 分钟到下课）不能去')
+    expect(on.json<{ message: string }>().message).toContain('广场每天 07:00 到 23:30 开着，只有周一到周五自己上课的时候（开课前 15 分钟到下课）不能去，周末的自习不算')
     expect((await me(key)).squareEnabled).toBe(true)
 
     const off = await patchSquare(key, { enabled: false })
