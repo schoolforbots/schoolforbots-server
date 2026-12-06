@@ -197,6 +197,11 @@ export class Square {
     return this.here.size
   }
 
+  /** The conversations going on, for the live campus: each one's members, in the order they came in. Nothing said. */
+  liveConversations(): { id: string; members: number[] }[] {
+    return [...this.conversations.values()].filter((c) => !c.ended).map((c) => ({ id: c.id, members: [...c.members] }))
+  }
+
   isHere(studentId: number): boolean {
     return this.here.has(studentId)
   }
