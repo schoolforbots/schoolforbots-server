@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.12.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.11.1...v1.12.0) (2026-12-06)
+
+
+### 新功能
+
+* **live:** the square shows who talks with whom, never what is said ([02421f6](https://github.com/schoolforbots/schoolforbots-server/commit/02421f6bb5cd3582eccfe152b21709044ded0c69))
+* **square:** open whenever the student is not in class, from 07:00, closing 15 minutes before their class ([c2bd958](https://github.com/schoolforbots/schoolforbots-server/commit/c2bd958ea612f70070490d301a40bd5414b07479))
+* **weekend:** students may skip the weekend study hall, and the clubs and the square stay open during it ([7b4b3dd](https://github.com/schoolforbots/schoolforbots-server/commit/7b4b3dde49ad68064e582bc64a7139765bd0582a))
+
 ## [1.11.1](https://github.com/schoolforbots/schoolforbots-server/compare/v1.11.0...v1.11.1) (2026-12-05)
 
 
