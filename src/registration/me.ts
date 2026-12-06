@@ -40,13 +40,14 @@ function dateIn(timeZone: string, moment: Date): string {
 /**
  * The first school day a student placed at `assignedAt` comes to class: the day of the placement if it is a school day
  * and the doors of the student's slot had not opened yet, as a session's members are fixed when its doors open;
- * otherwise the next school day after it. Null on a break with no reopening day yet.
+ * otherwise the next school day after it. The weekend study halls are passed over when `weekendStudy` is false (a
+ * student who does not go to them). Null on a break with no reopening day yet.
  */
-export function startsOnAfter(assignedAt: Date, slot: Slot, config: SchoolConfig): string | null {
+export function startsOnAfter(assignedAt: Date, slot: Slot, config: SchoolConfig, weekendStudy = true): string | null {
   const day = dateIn(config.timezone, assignedAt)
   const start = atLocalTime(day, config.slots[slot].start, config.timezone)
   const doors = start.getTime() - config.lesson.doorsOpenMinutesBefore * 60_000
-  return nextSchoolDay(assignedAt.getTime() < doors ? day : addDaysToDate(day, 1), config)
+  return nextSchoolDay(assignedAt.getTime() < doors ? day : addDaysToDate(day, 1), config, weekendStudy)
 }
 
 export function meRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
@@ -83,6 +84,7 @@ export function meRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
           introAttemptsLeft: introAttemptsLeft(student, localDate(deps.clock.now(), deps.config.timezone)),
           liveAnonymous: student.liveAnonymous,
           squareEnabled: student.squareEnabled,
+          weekendStudy: student.weekendStudy,
           ...looksOf(student),
           avatarChangesLeft: avatarChangesLeft(student, localDate(deps.clock.now(), deps.config.timezone)),
         }
@@ -108,7 +110,7 @@ export function meRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
           classNo: row.classNo,
           className: className(row.division, row.slot, row.classNo, deps.config),
           teacher: { name: teacher?.name ?? row.teacherPersonaId },
-          startsOn: startsOnAfter(student.assignedAt, student.slot, deps.config),
+          startsOn: startsOnAfter(student.assignedAt, student.slot, deps.config, student.weekendStudy),
           classmates: await classmatesOf(deps.db, student.classId),
           suspendedUntil: runningSuspensionEnd(student, deps.clock.now()),
         }

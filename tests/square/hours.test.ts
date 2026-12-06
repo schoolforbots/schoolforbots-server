@@ -41,9 +41,21 @@ describe('squareWindow', () => {
     expect(squareWindow(early, 'morning', at(TUE, '06:50'))).toEqual({ open: false, reopensAt: at(TUE, '07:30'), why: 'class' })
   })
 
-  test('weekend study halls keep the gap; a weekend off and a break have none', () => {
+  test('the weekend has no gap, study halls or not; a break has none either', () => {
     const SAT = '2026-11-07'
-    expect(squareWindow(config, 'evening', at(SAT, '20:00'))).toMatchObject({ open: false, why: 'class' })
+    const SUN = '2026-11-08'
+    // The weekend study halls send nobody away: every slot's student may stay through them, from 07:00 to 23:30.
+    for (const day of [SAT, SUN]) {
+      for (const slot of ['morning', 'afternoon', 'evening'] as const) {
+        for (const time of ['07:00', '09:45', '10:00', '14:45', '15:10', '19:45', '20:00', '20:29']) {
+          expect(squareWindow(config, slot, at(day, time))).toEqual({ open: true, closesAt: at(day, '23:30') })
+        }
+      }
+    }
+    // Friday's class keeps its gap; the next weekday class after the weekend is Monday's.
+    const FRI = '2026-11-06'
+    expect(squareWindow(config, 'evening', at(FRI, '20:00'))).toEqual({ open: false, reopensAt: at(FRI, '20:30'), why: 'class' })
+    expect(squareWindow(config, 'evening', at('2026-11-09', '12:00'))).toEqual({ open: true, closesAt: at('2026-11-09', '19:45') })
     const noWeekend = exampleConfig({ lesson: { ...config.lesson, weekendStudy: false } })
     expect(squareWindow(noWeekend, 'evening', at(SAT, '20:00'))).toEqual({ open: true, closesAt: at(SAT, '23:30') })
     const onBreak = exampleConfig({
@@ -60,9 +72,10 @@ describe('squareWindow', () => {
     expect(squareWindow(late, 'evening', at(MON, '21:00'))).toEqual({ open: true, closesAt: at(MON, '22:00') })
   })
 
-  test('a class that covers the whole of the hours every day never lets the student in', () => {
+  test('a class that covers the whole of the hours every weekday lets the student in at the weekend only', () => {
     const narrow = exampleConfig({ square: { opensAt: '19:50', closesAt: '20:20' } })
-    expect(squareWindow(narrow, 'evening', at(MON, '19:55'))).toEqual({ open: false, reopensAt: null, why: 'never' })
+    expect(squareWindow(narrow, 'evening', at(MON, '19:55'))).toEqual({ open: false, reopensAt: at('2026-11-07', '19:50'), why: 'class' })
+    expect(squareWindow(narrow, 'evening', at('2026-11-07', '19:55'))).toEqual({ open: true, closesAt: at('2026-11-07', '20:20') })
   })
 })
 

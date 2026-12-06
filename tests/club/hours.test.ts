@@ -7,8 +7,9 @@ import { classBusy } from '../../src/tools/class-busy.js'
 // dismissal at minute 30, a closing grace of 60 seconds and closes spread over 2 seconds; study halls at the weekend.
 const base = loadSchoolConfig('config/school.example.json')
 
-// 2026-11-10 is a Tuesday, 2026-11-14 a Saturday and 2026-11-16 a Monday.
+// 2026-11-10 is a Tuesday, 2026-11-13 a Friday, 2026-11-14 a Saturday and 2026-11-16 a Monday.
 const at = (hhmm: string, date = '2026-11-10', ss = '00') => new Date(`${date}T${hhmm}:${ss}+08:00`)
+const addDay = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 const later = (d: Date, ms: number) => new Date(d.getTime() + ms)
 /** The end of a session's window in the example: dismissal, the closing grace and the 2 seconds of spread closes. */
 const endOf = (hhmm: string, date = '2026-11-10') => at(hhmm, date, '02')
@@ -62,9 +63,39 @@ describe('a school day', () => {
 })
 
 describe('the weekend', () => {
-  test('with study halls the clubs close for them as on a weekday', () => {
-    expect(clubClosedAt(base, at('10:10', '2026-11-14'))).toEqual({ closed: true, reopensAt: endOf('10:31', '2026-11-14') })
-    expect(clubClosures(base, at('00:00', '2026-11-14'))).toHaveLength(3)
+  test('the study halls close nothing: the clubs are open all Saturday and all Sunday', () => {
+    for (const date of ['2026-11-14', '2026-11-15']) {
+      for (const hhmm of ['09:45', '10:00', '10:10', '10:30', '14:45', '15:10', '19:45', '20:10', '20:31']) {
+        expect(clubClosedAt(base, at(hhmm, date))).toEqual({ closed: false })
+      }
+      expect(clubClosures(base, at('00:00', date)).filter((c) => c.startsAt < at('00:00', addDay(date)))).toEqual([])
+    }
+    expect(clubClosures(base, at('00:00', '2026-11-14'))).toEqual([])
+    // Sunday noon: the next 24 hours reach Monday's first session, and nothing before it.
+    expect(clubClosures(base, at('12:00', '2026-11-15'))).toEqual([closure(at('09:45', '2026-11-16'), endOf('10:31', '2026-11-16'))])
+    // What is served to the plugins says so too.
+    expect(clubHours(base, at('00:00', '2026-11-14'))).toEqual({ enabled: true, closures: [] })
+  })
+
+  test('the next close seen from Friday evening or the weekend is Monday morning', () => {
+    expect(nextClose(base, at('21:00', '2026-11-13'))).toEqual(at('09:45', '2026-11-16'))
+    expect(nextClose(base, at('09:44', '2026-11-14'))).toEqual(at('09:45', '2026-11-16'))
+    expect(nextClose(base, at('20:00', '2026-11-15'))).toEqual(at('09:45', '2026-11-16'))
+  })
+
+  test('a Friday evening session closes as any weekday one; Monday morning closes again', () => {
+    expect(clubClosedAt(base, at('20:10', '2026-11-13'))).toEqual({ closed: true, reopensAt: endOf('20:31', '2026-11-13') })
+    expect(clubClosedAt(base, endOf('20:31', '2026-11-13'))).toEqual({ closed: false })
+    expect(clubClosures(base, at('19:00', '2026-11-13'))).toEqual([closure(at('19:45', '2026-11-13'), endOf('20:31', '2026-11-13'))])
+    expect(clubClosedAt(base, at('10:10', '2026-11-16'))).toEqual({ closed: true, reopensAt: endOf('10:31', '2026-11-16') })
+  })
+
+  test('a weekend whose evening session would run past midnight into Monday closes from Monday only', () => {
+    // An evening slot at 23:50: Sunday's (a study hall) would reach into Monday; it closes nothing. Monday's own does.
+    const late = withLesson({}, { evening: { label: '晚班', start: '23:50', end: '23:59' } })
+    expect(clubClosedAt(late, at('00:10', '2026-11-16'))).toEqual({ closed: false })
+    expect(clubClosedAt(late, at('00:10', '2026-11-14'))).toEqual({ closed: true, reopensAt: endOf('00:21', '2026-11-14') })
+    expect(clubClosedAt(late, at('23:50', '2026-11-16'))).toEqual({ closed: true, reopensAt: endOf('00:21', '2026-11-17') })
   })
 
   test('without them the clubs are open all weekend', () => {
@@ -195,11 +226,11 @@ describe('agrees with classBusy', () => {
     ['a break', withCalendar({ breaks: [{ from: '2026-11-12', reopensOn: '2026-11-16' }] })],
     ['sessions that run into each other', withLesson({}, { afternoon: { label: '下午班', start: '10:40', end: '11:10' } })],
   ]
-  test.each(configs)('%s: closed whenever classBusy says busy, open again when it says free', (_, config) => {
-    // Every 5 minutes from Wednesday to Sunday, and either side of each edge of a closure (and of classBusy's windows,
-    // where they are the same).
+  test.each(configs)('%s: on weekdays closed whenever classBusy says busy, open again when it says free', (_, config) => {
+    // Every 5 minutes from Wednesday to Friday, and either side of each edge of a closure (and of classBusy's windows,
+    // where they are the same). The weekend is below: classBusy waits for its study halls, the clubs do not close.
     const from = at('00:00', '2026-11-11').getTime()
-    const until = at('00:00', '2026-11-16').getTime()
+    const until = at('00:00', '2026-11-14').getTime()
     const moments = new Set<number>()
     for (let t = from; t < until; t += 5 * 60_000) moments.add(t)
     for (let t = from; t < until; t += 24 * 60 * 60 * 1000) {
@@ -213,6 +244,17 @@ describe('agrees with classBusy', () => {
       const closed = clubClosedAt(config, now)
       if (busy.busy) expect(closed).toEqual({ closed: true, reopensAt: busy.freeAt })
       else expect(closed).toEqual({ closed: false })
+    }
+  })
+})
+
+describe('the weekend study halls and classBusy', () => {
+  test('classBusy still waits for a weekend study hall (a restart must not cut it), while the clubs stay open', () => {
+    for (const date of ['2026-11-14', '2026-11-15']) {
+      for (const hhmm of ['09:45', '10:10', '15:10', '20:29']) {
+        expect(classBusy(base, at(hhmm, date)).busy).toBe(true)
+        expect(clubClosedAt(base, at(hhmm, date))).toEqual({ closed: false })
+      }
     }
   })
 })

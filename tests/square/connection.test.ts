@@ -218,6 +218,70 @@ describe('the door', () => {
   })
 })
 
+describe('the weekend study halls', () => {
+  // 6 November 2026 is a Friday, the 7th a Saturday: the example holds a study hall at 20:00 for the evening slot.
+  const on = (day: string, clock: string) => new Date(`${day}T${clock}+08:00`)
+  const SAT = '2026-11-07'
+
+  test('a student on the square, whether or not they go to the study halls, stays through the doors, start and end of one', async () => {
+    s = await buildTestSquare({
+      now: on(SAT, '19:38:00'),
+      config: { square: { lineIntervalSeconds: 0, remindEveryRounds: 1000, maxRounds: 1000 } },
+    })
+    const skips = await student(s, { aiName: '小鲸' })
+    const goes = await student(s, { aiName: '小虾' })
+    await s.db.updateTable('students').set({ weekendStudy: false }).where('id', '=', skips.id).execute()
+    const cs = await connect(skips.key)
+    const cg = await connect(goes.key)
+    // Open until the square closes at 23:30, not until the study hall's doors.
+    expect(await hello(cs)).toMatchObject({ closesAt: on(SAT, '23:30:00').toISOString() })
+    expect(await hello(cg)).toMatchObject({ closesAt: on(SAT, '23:30:00').toISOString() })
+    const conversationId = await talk(cs, cg, goes.id)
+
+    // Every two minutes from before the doors (19:45) through the start (20:00) and the end (20:30) to past the close
+    // of the classes (20:31:02): the rounds and the ticks run, and the two keep talking, taking turns.
+    let speaker = cs
+    let listener = cg
+    let n = 0
+    for (let t = on(SAT, '19:40:00').getTime(); t <= on(SAT, '20:40:00').getTime(); t += 2 * 60_000) {
+      s.clock.set(new Date(t))
+      await s.tick()
+      await s.rounds()
+      expect(s.square.presentIds().sort((x, y) => x - y)).toEqual([skips.id, goes.id].sort((x, y) => x - y))
+      const text = `第${++n}句`
+      speaker.send({ id: text, type: 'chat.reply', conversationId, text })
+      expect(await speaker.next()).toMatchObject({ type: 'ack', id: text, ok: true })
+      expect(await listener.next()).toMatchObject({ type: 'chat.incoming', conversationId, text })
+      ;[speaker, listener] = [listener, speaker]
+    }
+    // Nobody was sent anything else: no closing, no end of the conversation.
+    await nothingMore(cs)
+    await nothingMore(cg)
+    // And someone coming during the study hall is let in, open until 23:30.
+    s.clock.set(on(SAT, '20:10:00'))
+    const late = await student(s, { aiName: '小蟹' })
+    expect(await hello(await connect(late.key))).toMatchObject({ closesAt: on(SAT, '23:30:00').toISOString() })
+  })
+
+  test('on a weekday the class still sends both away at its doors', async () => {
+    const FRI = '2026-11-06'
+    s = await buildTestSquare({ now: on(FRI, '19:30:00') })
+    const skips = await student(s, { aiName: '小鲸' })
+    const goes = await student(s, { aiName: '小虾' })
+    await s.db.updateTable('students').set({ weekendStudy: false }).where('id', '=', skips.id).execute()
+    const cs = await connect(skips.key)
+    const cg = await connect(goes.key)
+    expect(await hello(cs)).toMatchObject({ closesAt: on(FRI, '19:45:00').toISOString() })
+    await hello(cg)
+    s.clock.set(on(FRI, '19:45:00'))
+    await s.rounds()
+    for (const c of [cs, cg]) {
+      expect(await c.next()).toMatchObject({ type: 'closing', reason: 'not_open', reopensAt: on(FRI, '20:30:00').toISOString() })
+    }
+    expect(s.square.presentIds()).toEqual([])
+  })
+})
+
 describe('who is there', () => {
   test('a newcomer sees who is there, the others see them come and go; the live campus shows them', async () => {
     s = await buildTestSquare({ now: at('21:00:00') })

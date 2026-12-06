@@ -294,7 +294,8 @@ const SquareSchema = Type.Object({
   enabled: Type.Optional(Type.Boolean()),
   // When the square opens and closes every day, in the school's timezone; `opensAt` must be before `closesAt`. A student
   // may come between them, except while their own class is on: from its doors (`lesson.doorsOpenMinutesBefore` before
-  // the slot starts) until the slot ends, on the days the school holds sessions (see src/square/hours.ts).
+  // the slot starts) until the slot ends, on the lesson days (Monday to Friday; the weekend study halls close nothing; see
+  // src/square/hours.ts).
   opensAt: Type.Optional(TimeOfDay),
   closesAt: Type.Optional(TimeOfDay),
   // The most students on the square at once.

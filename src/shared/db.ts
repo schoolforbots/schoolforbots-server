@@ -42,6 +42,7 @@ import * as m0038 from './migrations/0038_playground.js'
 import * as m0039 from './migrations/0039_art_club.js'
 import * as m0040 from './migrations/0040_playground_draws.js'
 import * as m0041 from './migrations/0041_lesson_subjects.js'
+import * as m0042 from './migrations/0042_weekend_study.js'
 import type { Database } from './schema.js'
 
 export type { Database, StudentStatus } from './schema.js'
@@ -126,6 +127,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0039_art_club': m0039,
   '0040_playground_draws': m0040,
   '0041_lesson_subjects': m0041,
+  '0042_weekend_study': m0042,
 }
 
 /** The names of `MIGRATIONS`, oldest first. */

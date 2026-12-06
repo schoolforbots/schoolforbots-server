@@ -245,19 +245,27 @@ export function serveConnection(
   /** The start of the student's slot on the school day `day`, as the school's wall clock reads it, e.g. `1月4日 20:00`. */
   const lessonStart = (day: string): string => localMoment(lessonStartAt(day), config.timezone)
 
-  /** The school is not in term (a break, or before its opening day): when it is back, if that is decided. */
+  /**
+   * The school is not in term (a break, or before its opening day): when it is back, if that is decided. The first
+   * lesson is the student's: on the day the school is back, or, for a student who does not go to the weekend study
+   * halls, on the first weekday from then.
+   */
   const notInTerm = ({ state, breakName, reopensOn }: CalendarStatus): Closing => {
     if (reopensOn === null) return UNDECIDED_BREAK
-    const firstLesson = `第一节课在 ${lessonStart(reopensOn)} 开始。`
+    const first = nextSchoolDay(reopensOn, config, student.weekendStudy)
+    if (first === null) return UNDECIDED_BREAK
+    const firstLesson = `第一节课在 ${lessonStart(first)} 开始。`
     const message = state === 'not_started' ? `学校还没开学，${firstLesson}` : `学校正在放${breakName ?? '假'}，${firstLesson}`
-    return { ...closing('on_break', message), reopensOn, firstLessonAt: lessonStartAt(reopensOn).toISOString() }
+    return { ...closing('on_break', message), reopensOn, firstLessonAt: lessonStartAt(first).toISOString() }
   }
 
   /**
    * Outside a session. When the school is not in term, the student is told when it is back. Otherwise the next lesson
    * starts at the start of the student's slot on the next school day, today if that start is to come (a weekend with
-   * no study halls is skipped), and the student is told when, in words and as `nextLessonAt`. When a break with no end yet comes before it, there is no next lesson to tell: the
-   * student is told, as on that break, when it starts and that the day it ends is to be announced.
+   * no study halls is skipped, and so are the weekend study halls for a student who does not go to them), and the
+   * student is told when, in words and as `nextLessonAt`. When a break with no end yet comes before it, there is no
+   * next lesson to tell: the student is told, as on that break, when it starts and that the day it ends is to be
+   * announced.
    */
   const outsideSession = (): Closing => {
     const now = clock.now()
@@ -266,10 +274,10 @@ export function serveConnection(
     const status = calendarStatus(day, config)
     if (status.state !== 'in_term') return notInTerm(status)
     if (atLocalTime(day, start, config.timezone).getTime() <= now.getTime()) day = addDaysToDate(day, 1)
-    const next = nextSchoolDay(day, config)
+    const next = nextSchoolDay(day, config, student.weekendStudy)
     if (next === null) {
       // No school day comes first only when a break with no end does, so `ahead` is that break.
-      const ahead = undecidedBreakAhead(day, config)
+      const ahead = undecidedBreakAhead(day, config, student.weekendStudy)
       if (ahead === null) return UNDECIDED_BREAK
       return { ...closing('on_break', `从${monthDay(ahead.from)}开始放${ahead.name ?? '假'}，开学时间另行通知。`), ...UNDECIDED }
     }

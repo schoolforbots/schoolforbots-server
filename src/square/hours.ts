@@ -1,11 +1,12 @@
-import { isSchoolDay } from '../shared/calendar.js'
+import { isLessonDay } from '../shared/calendar.js'
 import { type SchoolConfig, type Slot, squareConfig } from '../shared/config.js'
 import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
 
 // When a student may be on the square: every day from `square.opensAt` until `square.closesAt`, in the school's
 // timezone, except while their own class is on: from the moment its doors open (`lesson.doorsOpenMinutesBefore`
-// before `slots.<slot>.start`) until the slot ends (`slots.<slot>.end`). The gap is only there on the days the school
-// holds sessions (`isSchoolDay`: weekend study halls too); on a break or a weekend off the square is open all day.
+// before `slots.<slot>.start`) until the slot ends (`slots.<slot>.end`). The gap is only there on the lesson days
+// (`isLessonDay`: Monday to Friday, weekday study halls too); on a break and at the weekend, weekend study halls or not,
+// the square is open all day: each student may skip the weekend study halls, so they send nobody away.
 
 /** Why the square is shut for the student now: before it opens, their class, after it closes, or never (a config). */
 export type SquareShut = 'early' | 'class' | 'late' | 'never'
@@ -29,9 +30,12 @@ function hoursOn(config: SchoolConfig, day: string): Span {
   }
 }
 
-/** The student's class on `day`, from its doors to the end of the slot; null when the school holds no sessions then. */
+/**
+ * The student's class on `day`, from its doors to the end of the slot; null when it is not a lesson day (a break, or
+ * the weekend, study halls or not).
+ */
 function classOn(config: SchoolConfig, slot: Slot, day: string): Span | null {
-  if (!isSchoolDay(day, config)) return null
+  if (!isLessonDay(day, config)) return null
   const { start, end } = config.slots[slot]
   return {
     from: atLocalTime(day, start, config.timezone).getTime() - config.lesson.doorsOpenMinutesBefore * 60_000,

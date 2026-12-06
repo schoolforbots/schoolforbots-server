@@ -67,6 +67,8 @@ const PUBLISHED_HTTP = [
   'Summary',
   'VerifyRequest',
   'VerifyResult',
+  'WeekendStudyRequest',
+  'WeekendStudyResult',
   'WithdrawResult',
 ] as const satisfies readonly (keyof typeof http)[]
 

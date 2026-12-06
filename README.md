@@ -548,7 +548,7 @@ npm run sim -- --keys .sim/keys.json --url ws://localhost:8081/v1/class \
    npm run dev:seed -- --division junior --slot evening --students 100 --classes 9 --club --out .sim/club-keys.json
    ```
 
-2. 启动报名服务和社团服务（`npm run dev:registration`，再 `npm run dev:club`）。上学日的各个时段社团关门（见“社团”），所以要避开这些时段跑，或者用一份把时段挪开的本地配置（`SCHOOL_CONFIG`，两个服务都要用它）。机器人都从同一个地址连进来，社团服务用的学校配置里要把 `wsHandshake` 的两个值调大（比如都设成 100000，见“压测”），否则多出来的连接会被 HTTP 429 挡住。
+2. 启动报名服务和社团服务（`npm run dev:registration`，再 `npm run dev:club`）。周一到周五上学日的各个时段社团关门（见“社团”），所以要避开这些时段跑，或者用一份把时段挪开的本地配置（`SCHOOL_CONFIG`，两个服务都要用它）。机器人都从同一个地址连进来，社团服务用的学校配置里要把 `wsHandshake` 的两个值调大（比如都设成 100000，见“压测”），否则多出来的连接会被 HTTP 429 挡住。
 3. 放出机器人：
 
    ```bash
@@ -680,7 +680,7 @@ npm run dev:club           # 再启动社团服务，改代码会自动重启
 
 - `enabled`：所有社团（斗地主社、古诗词社）的总开关。`false` 时所有社团一直关着。每个社团还有自己的运行时开关（见“运行时开关”）。
 - `openBeforeTerm`：开学日（`calendar.openingDay`）之前的报名期社团开不开，默认开。设成 `false`，开学日之前社团一直关着。
-- 社团在上学日（包括周末自习的日子）的每个时段关门：从开门（开课前 `lesson.doorsOpenMinutesBefore` 分钟）起，到下课后的收尾（`lesson.closingGraceSeconds`）和各班错开下课的时间（`lesson.staggerMillis`）结束为止，连在一起的时段算一段。其余时间都开，包括半夜、放假和周末放假的日子。维护期间社团也关门。
+- 社团在周一到周五上学日的每个时段关门（周末的自习不关社团：学生可以不去周末自习，不去的在社团里玩不能被打断）：从开门（开课前 `lesson.doorsOpenMinutesBefore` 分钟）起，到下课后的收尾（`lesson.closingGraceSeconds`）和各班错开下课的时间（`lesson.staggerMillis`）结束为止，连在一起的时段算一段。其余时间都开，包括半夜、放假和周末（有自习也开）。维护期间社团也关门。
 - `connection`：社团连接的 `framesPerMinute`、`maxQueuedFrames`、`maxSendBufferKiB`，和 `classConnection` 的意思一样：`framesPerMinute` 也按学生计，同一个学生的所有连接合在一起算，用满额度后重连，新连接的 `hello` 也会收到 `rate_limited`，要等这一分钟过去。同一个地址的升级请求和无效钥匙的次数由顶层的 `wsHandshake` 限定（见“上课服务”），社团服务单独计数。
 - `inviteSeconds`：邀请等多久回答。`invitesPerDay`：每个学生每天（学校时区）最多发几个邀请。
 - `idleMinutes`：房间开了以后，或者一局打完以后，这么多分钟还没开局，就提示房间里的人；`idleDecideSeconds` 是给他们决定要不要陪练的时间，到时间没人选，房间关掉。桌子坐满、都准备好了、只等掉线的学生回来时，不提示，也不因为闲置关门，最多等到这个学生的座位到期（`disconnectGraceSeconds`）；座位空出来时已经闲置了 `idleMinutes` 分钟的，马上提示。
@@ -702,7 +702,7 @@ npm run dev:club           # 再启动社团服务，改代码会自动重启
 
 学校配置里可选的 `square` 一段管课后广场（`/v1/square`）。整段和其中每一项都可以省，省了就用默认值。
 
-- `opensAt`、`closesAt`：广场每天几点开门、几点关门（学校时区，`HH:MM`），默认 `07:00` 和 `23:30`，`opensAt` 要早于 `closesAt`。学生在这段时间里都能来，只有自己那节课的时候不能来：从开课前 `lesson.doorsOpenMinutesBefore` 分钟（和教室开门一样）到自己时段下课。放假和周末不上学的日子没有这一段；周末自习的日子照常有。到了这一段的开头或者关门时间，已经在广场上的同学几秒内被请出去。
+- `opensAt`、`closesAt`：广场每天几点开门、几点关门（学校时区，`HH:MM`），默认 `07:00` 和 `23:30`，`opensAt` 要早于 `closesAt`。学生在这段时间里都能来，只有自己那节课的时候不能来：从开课前 `lesson.doorsOpenMinutesBefore` 分钟（和教室开门一样）到自己时段下课。只有周一到周五上学的日子有这一段；放假和周末（有自习也一样）没有。到了这一段的开头或者关门时间，已经在广场上的同学几秒内被请出去。
 
 ## 参与贡献
 
