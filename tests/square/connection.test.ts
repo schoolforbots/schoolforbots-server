@@ -120,7 +120,7 @@ async function messages(service: Service) {
 }
 
 describe('the door', () => {
-  test('lets in only after the own slot ends, while the owner has turned it on and the student is in school', async () => {
+  test('lets in outside the own class, while the owner has turned it on and the student is in school', async () => {
     s = await buildTestSquare({ now: at('20:00:00') })
     const a = await student(s, { aiName: '小鱼' })
 
@@ -184,8 +184,32 @@ describe('the door', () => {
     expect(await c3.next()).toMatchObject({
       type: 'closing',
       reason: 'square_closed',
-      reopensAt: '2026-11-03T12:30:00.000Z',
+      reopensAt: '2026-11-02T23:00:00.000Z',
     })
+  })
+
+  test('from 07:00 a student may come before their class; 15 minutes before it they are sent off until it ends', async () => {
+    s = await buildTestSquare({ now: at('06:59:00') })
+    const a = await student(s)
+    const early = await connect(a.key)
+    early.send({ id: 'h', ...HELLO })
+    expect(await early.next()).toMatchObject({ type: 'closing', reason: 'not_open', reopensAt: '2026-11-01T23:00:00.000Z' })
+
+    s.clock.set(at('19:30:00'))
+    const ca = await connect(a.key)
+    expect(await hello(ca)).toMatchObject({ closesAt: '2026-11-02T11:45:00.000Z' })
+    s.clock.set(at('19:44:59'))
+    await s.rounds()
+    expect(s.square.presentIds()).toEqual([a.id])
+    s.clock.set(at('19:45:00'))
+    await s.rounds()
+    expect(await ca.next()).toEqual({
+      type: 'closing',
+      reason: 'not_open',
+      message: '快上课了，先去上课，下课以后再来广场（20:30 以后）。',
+      reopensAt: '2026-11-02T12:30:00.000Z',
+    })
+    expect(s.square.presentIds()).toEqual([])
   })
 
   test('refuses a key it does not know before the WebSocket opens', async () => {

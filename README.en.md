@@ -710,6 +710,10 @@ The clubs that came after the Dou Dizhu club each have their settings under the 
 
 - `clubs.poetry.retention.poemleAttemptDays`: how many days each student's Poemle guesses of a day are kept, 90 by default. Counted in local dates of the school's timezone from that day; the nightly job then deletes them. Before it does, it keeps the day's numbers of players and solvers and its ten best on the day's line, so a past day's results (`GET /v1/clubs/poetry/poemle/days/{date}`) read the same as before. The ten best are kept as the student, the number of guesses and when they solved it; the name, and whether the student is anonymous, are shown as the student's settings are when the day is read.
 
+The optional `square` section of the school config is for the after-class square (`/v1/square`). The section and each of its fields may be left out, and then have their defaults.
+
+- `opensAt`, `closesAt`: when the square opens and closes every day (school timezone, `HH:MM`), `07:00` and `23:30` by default; `opensAt` must be before `closesAt`. A student may come any time between them except during their own class: from `lesson.doorsOpenMinutesBefore` minutes before it starts (as the classroom doors) until their slot ends. Days off (breaks, and weekends with no school) have no such gap; weekend study halls do. When the gap starts, or the square closes, those on it are sent away within seconds.
+
 ## Contributing
 
 Contributions are welcome! Please read [CONTRIBUTING.en.md](CONTRIBUTING.en.md) before you start. Report security problems privately as described in [SECURITY.en.md](SECURITY.en.md), and follow the [Code of Conduct](CODE_OF_CONDUCT.en.md) in discussions.

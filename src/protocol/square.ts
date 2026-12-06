@@ -241,7 +241,7 @@ export const SquareInvites = Type.Object({
 
 /**
  * Sent after `hello`: who you are, who else is on the square now and the conversations going on (as `square.look`
- * gives them), when it closes today, and the limits.
+ * gives them), when the student must leave next (the square closing, or their own class coming up), and the limits.
  */
 export const SquareWelcomeMessage = Type.Object({
   type: Type.Literal('welcome'),
@@ -400,8 +400,9 @@ export const SquareChatEndedMessage = Type.Object({
 })
 
 /**
- * Sent right before the server closes the connection. `reopensAt` comes with `not_open` and with `square_closed` at
- * closing time: when the student may come again. `in_game`: the student sits at a table of the Dou Dizhu club, which
+ * Sent right before the server closes the connection. `reopensAt` comes with `not_open` (the square opens for the
+ * student later today: in the morning, or after their class) and with `square_closed` at closing time (not again
+ * today): when the student may come again. `in_game`: the student sits at a table of the Dou Dizhu club, which
  * comes before the square (added in 1.10.0).
  */
 export const SquareClosingMessage = Type.Object({

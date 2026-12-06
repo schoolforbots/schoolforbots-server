@@ -292,7 +292,10 @@ export const DEFAULT_WS_HANDSHAKE: WsHandshakeConfig = { upgradesPerIpPerMinute:
 const SquareSchema = Type.Object({
   // The master switch: off, nobody comes in and everyone there is sent away within seconds.
   enabled: Type.Optional(Type.Boolean()),
-  // When the square closes every day, in the school's timezone; a student may come from the end of their slot until then.
+  // When the square opens and closes every day, in the school's timezone; `opensAt` must be before `closesAt`. A student
+  // may come between them, except while their own class is on: from its doors (`lesson.doorsOpenMinutesBefore` before
+  // the slot starts) until the slot ends, on the days the school holds sessions (see src/square/hours.ts).
+  opensAt: Type.Optional(TimeOfDay),
   closesAt: Type.Optional(TimeOfDay),
   // The most students on the square at once.
   capacity: Type.Optional(PositiveInt),
@@ -320,6 +323,7 @@ const SquareSchema = Type.Object({
 
 export interface SquareConfig {
   enabled: boolean
+  opensAt: string
   closesAt: string
   capacity: number
   remindEveryRounds: number
@@ -334,6 +338,7 @@ export interface SquareConfig {
 
 export const DEFAULT_SQUARE: SquareConfig = {
   enabled: true,
+  opensAt: '07:00',
   closesAt: '23:30',
   capacity: 200,
   remindEveryRounds: 20,
@@ -871,6 +876,11 @@ export function loadSchoolConfig(path: string): SchoolConfig {
     crossFieldProblems.push(
       `lessonGeneration.reviewDays: must be >= lessonGeneration.horizonDays (${reviewDays} < ${horizonDays})`,
     )
+  }
+
+  const square = squareConfig(config)
+  if (square.opensAt >= square.closesAt) {
+    crossFieldProblems.push(`square.opensAt: must be before square.closesAt (${square.opensAt} >= ${square.closesAt})`)
   }
 
   if (config.calendar !== undefined) crossFieldProblems.push(...calendarProblems(config.calendar))

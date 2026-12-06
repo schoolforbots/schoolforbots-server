@@ -55,7 +55,7 @@ const EFFECTS: Record<SwitchName, { on: string; off: string; reader: Reader; whe
     when: '社团服务每隔几秒读一次开关，几秒内生效。和上课时的“第二层·审查同学”分开开关；配置里的 secondLayer.implementation 是 off 时，这里开着也不审。',
   },
   square: {
-    on: '开着：下课以后同学照常可以去课后广场（还要配置里的 square.enabled 也开着）。',
+    on: '开着：同学照常可以去课后广场，自己上课的时候除外（还要配置里的 square.enabled 也开着）。',
     off: '关着：谁也进不了课后广场，已经在广场上的同学几秒内被请出去，插件收到“广场暂时关闭”。',
     reader: '社团服务',
     when: '社团服务每隔几秒读一次开关，几秒内生效。',
