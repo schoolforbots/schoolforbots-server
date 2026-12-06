@@ -752,6 +752,76 @@ describe('conversations of more than two', () => {
     ])
   })
 
+  test('the live campus shows who talks with whom, in the order they joined, under ids of its own; never what is said', async () => {
+    s = await buildTestSquare({ now: at('21:00:00') })
+    const ids = []
+    const clients = []
+    for (const aiName of ['小鱼', '小虾', '小蟹', '小贝', '小螺', '小藻']) {
+      const st = await student(s, { aiName })
+      const c = await connect(st.key)
+      await hello(c)
+      ids.push(st)
+      clients.push(c)
+    }
+    const [a, b, c, d, e, f] = ids as [(typeof ids)[0], (typeof ids)[0], (typeof ids)[0], (typeof ids)[0], (typeof ids)[0], (typeof ids)[0]]
+    const [ca, cb, cc, cd, ce, cf] = clients as [Client, Client, Client, Client, Client, Client]
+    await s.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', e.id).execute()
+    const live = async () => {
+      const res = await s!.app.inject({ method: 'GET', url: '/v1/club/live' })
+      const body = res.json()
+      expect(Value.Check(ClubLiveResult, body), JSON.stringify([...Value.Errors(ClubLiveResult, body)].slice(0, 3))).toBe(true)
+      return { square: body.square, raw: res.body }
+    }
+    const who = (people: { studentId: number | null; anonId: string | null }[]) => people.map((p) => p.studentId ?? p.anonId)
+
+    // a and b, then e (anonymous) let in by b; c and d; f on their own, with an invite to c out, which is no conversation.
+    const first = await talk(ca, cb, b.id)
+    await inviteIn(cb, ce, e.id, [ca, cb], first)
+    await say(ca, first, '这是一句悄悄话', [cb, ce])
+    const second = await talk(cc, cd, d.id, 'j')
+    cf.send({ id: 'f', type: 'chat.invite', to: c.id })
+    expect(await cf.next()).toMatchObject({ id: 'f', ok: true })
+
+    const one = await live()
+    expect(one.square.students).toHaveLength(6)
+    const anon = one.square.students.find((p: { anonymous: boolean }) => p.anonymous)
+    expect(anon).toMatchObject({ studentId: null, aiName: null, anonId: expect.stringMatching(/^[A-Za-z0-9_-]{12}$/) })
+    expect(one.square.conversations.map((t: { members: never[] }) => who(t.members))).toEqual([
+      [a.id, b.id, anon.anonId],
+      [c.id, d.id],
+    ])
+    expect(one.square.conversations[0].members[2]).toEqual(anon)
+    expect(one.square.conversations[0].members[0]).toEqual(one.square.students.find((p: { studentId: number }) => p.studentId === a.id))
+    for (const t of one.square.conversations) expect(t.conversationId).toMatch(/^[A-Za-z0-9_-]{12}$/)
+    // f, on their own, is in no conversation; nothing said, no id the students use, no anonymous name.
+    expect(one.square.conversations.flatMap((t: { members: never[] }) => who(t.members))).not.toContain(f.id)
+    expect(one.raw).not.toContain('悄悄话')
+    expect(one.raw).not.toContain(first)
+    expect(one.raw).not.toContain(second)
+    expect(one.raw).not.toContain('小螺')
+
+    // The ids stay while the conversations go on; one who leaves is no longer in theirs.
+    later(5)
+    const two = await live()
+    expect(two.square.conversations.map((t: { conversationId: string }) => t.conversationId)).toEqual(one.square.conversations.map((t: { conversationId: string }) => t.conversationId))
+    ce.send({ id: 'out', type: 'chat.end', conversationId: first })
+    expect(await ce.next()).toMatchObject({ id: 'out', ok: true })
+    later(5)
+    const three = await live()
+    expect(three.square.conversations.map((t: { conversationId: string; members: never[] }) => [t.conversationId, who(t.members)])).toEqual([
+      [one.square.conversations[0].conversationId, [a.id, b.id]],
+      [one.square.conversations[1].conversationId, [c.id, d.id]],
+    ])
+
+    // A conversation that ends is gone; a new one gets a new id.
+    cd.send({ id: 'out', type: 'chat.end', conversationId: second })
+    expect(await cd.next()).toMatchObject({ id: 'out', ok: true })
+    later(5)
+    const last = await live()
+    expect(last.square.conversations.map((t: { conversationId: string }) => t.conversationId)).toEqual([one.square.conversations[0].conversationId])
+    expect(last.square.students).toHaveLength(6)
+  })
+
   test('at most maxMembers: a full conversation takes no invite, knock or accept', async () => {
     const { b, c, d, ca, cb, cc, cd } = await four({ config: { square: { maxMembers: 3 } } })
     const conversationId = await talk(ca, cb, b.id)

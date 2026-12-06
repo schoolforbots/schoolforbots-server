@@ -965,10 +965,17 @@ export const ClubLiveResult = Type.Object({
   /**
    * The after-class square: whether it is switched on, and the students connected to it (`GET /v1/square`), served
    * by the club service since 1.10.0. A student at a table is not on it; one in the lobby and on the square at once
-   * is shown on the square only. Nobody is told who talks to whom, nor what is said. An older service leaves it out
-   * (its square was in `GET /v1/class/live`).
+   * is shown on the square only. An older service leaves it out (its square was in `GET /v1/class/live`).
+   * `conversations`: who talks with whom, each conversation going on now with a `conversationId`, a random string kept
+   * while the conversation goes on (not the one the students use), and its `members`, in the order they joined, shown
+   * as in `students` (an anonymous one with the same `anonId`). One in `students` and in no conversation is on their
+   * own. Pending invites and knocks are not conversations. Never what is said. An older service leaves it out.
    */
-  square: Type.Object({ open: Type.Boolean(), students: Type.Array(LivePerson) }),
+  square: Type.Object({
+    open: Type.Boolean(),
+    students: Type.Array(LivePerson),
+    conversations: Type.Array(Type.Object({ conversationId: Type.String(), members: Type.Array(LivePerson) })),
+  }),
   poetry: Type.Object({ jielong: Type.Array(LivePerson), poemle: Type.Array(LivePerson) }),
   /**
    * The library: `reading`, in the reading room looking through the catalogue or reading a lesson (`lesson`, the one
