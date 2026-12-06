@@ -8,11 +8,11 @@ import { looksOf } from '../shared/avatar.js'
 import { displayName } from '../shared/identity.js'
 import type { Clock } from '../shared/clock.js'
 import { type SchoolConfig, type Slot, squareConfig } from '../shared/config.js'
-import { localMoment } from '../shared/local-time.js'
+import { atLocalTime, localDate, localMoment, localTimeOfDay } from '../shared/local-time.js'
 import type { Maintenance } from '../shared/maintenance.js'
 import type { RateWindow } from '../shared/rate-window.js'
 import type { Database } from '../shared/schema.js'
-import { squareWindow } from './hours.js'
+import { type SquareShut, squareWindow } from './hours.js'
 import type { Person, Square, SquareClosing, SquareConnection, SquareErrorCode, SquareMessage, SquareResult } from './square.js'
 import { notePluginSeen } from '../shared/plugin-seen.js'
 
@@ -67,12 +67,34 @@ export function squareMaintenanceClosing(m: Maintenance): SquareClosing {
   return closing('maintenance', m.message)
 }
 
-/** The square is closed for the student: not open yet today, or closed for today. */
-export function notOpenClosing(reopensAt: Date | null, config: SchoolConfig, closedForToday: boolean): SquareClosing {
-  const when = reopensAt === null ? '' : `，${localMoment(reopensAt, config.timezone)} 以后再来`
-  return closedForToday
-    ? closing('square_closed', `广场今天关门了${when}。`, reopensAt)
-    : closing('not_open', `下课以后才能去广场${when}。`, reopensAt)
+/**
+ * The square is shut for the student (`why`, from `squareWindow`) until `reopensAt`, null when it never opens for them.
+ * `square_closed` when it does not open again today, `not_open` when it does later today. `classStarted`: whether the
+ * student's class has started (not just its doors opened), for the words.
+ */
+export function notOpenClosing(
+  reopensAt: Date | null,
+  config: SchoolConfig,
+  why: SquareShut,
+  now: Date,
+  classStarted = false,
+): SquareClosing {
+  const tz = config.timezone
+  const sameDay = reopensAt !== null && localDate(reopensAt, tz) === localDate(now, tz)
+  const when = reopensAt === null ? null : sameDay ? localTimeOfDay(reopensAt, tz) : localMoment(reopensAt, tz)
+  const reason = sameDay ? 'not_open' : 'square_closed'
+  if (when === null) return closing('square_closed', '广场今天关门了。', null)
+  switch (why) {
+    case 'class': {
+      const first = classStarted ? '正在上课' : '快上课了，先去上课'
+      const text = sameDay ? `${first}，下课以后再来广场（${when} 以后）。` : `${first}，广场今天不再开了，${when} 以后再来。`
+      return closing(reason, text, reopensAt)
+    }
+    case 'early':
+      return closing(reason, `广场每天 ${squareConfig(config).opensAt} 开门，${when} 以后再来。`, reopensAt)
+    default:
+      return closing(reason, `广场今天关门了，${when} 以后再来。`, reopensAt)
+  }
 }
 
 export interface SquareConnectionDeps {
@@ -117,15 +139,11 @@ export function squareRefusal(
     return NOT_IN_SCHOOL
   }
   if (!standing.squareEnabled) return SQUARE_OFF
-  const window = squareWindow(config, standing.slot as Slot, now)
+  const slot = standing.slot as Slot
+  const window = squareWindow(config, slot, now)
   if (window.open) return null
-  // Not open, and next open on another day: today's square is over (or the slot never gets in).
-  const closedForToday = window.reopensAt === null || localDay(config, window.reopensAt) !== localDay(config, now)
-  return notOpenClosing(window.reopensAt, config, closedForToday)
-}
-
-function localDay(config: SchoolConfig, at: Date): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: config.timezone }).format(at)
+  const classStarted = now >= atLocalTime(localDate(now, config.timezone), config.slots[slot].start, config.timezone)
+  return notOpenClosing(window.reopensAt, config, window.why, now, classStarted)
 }
 
 /** The standings of `ids`, in one query. */

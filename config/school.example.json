@@ -151,6 +151,7 @@
     "ipRetentionDays": 180,
     "wordLists": { "phrases": "config/club/doudizhu-phrases.json", "emoji": "config/club/emoji.json" }
   },
+  "square": { "opensAt": "07:00", "closesAt": "23:30" },
   "clubs": { "poetry": { "retention": { "poemleAttemptDays": 90 } } },
   "activities": { "wall": { "retentionDays": 30 }, "playground": { "closesAt": "21:00", "matchDays": [2, 4], "matchesPerStudent": 3 } },
   "calendar": {

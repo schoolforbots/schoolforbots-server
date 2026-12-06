@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { DEFAULT_WEEKDAY_SUBJECTS, loadClassEnv, loadClubEnv, loadEnv, loadSchoolConfig, playgroundSettings, purposeRoute, splitSender } from '../../src/shared/config.js'
+import { DEFAULT_WEEKDAY_SUBJECTS, loadClassEnv, loadClubEnv, loadEnv, loadSchoolConfig, playgroundSettings, purposeRoute, splitSender, squareConfig } from '../../src/shared/config.js'
 
 let tmpDir: string
 
@@ -159,6 +159,29 @@ test('the playground plays on Tuesdays and Thursdays unless the config says othe
     c.activities = { playground: { matchDays: [6, 1] } }
   })
   expect(playgroundSettings(loadSchoolConfig(others)).matchDays).toEqual([1, 6])
+})
+
+test('the square opens at 07:00 and closes at 23:30 unless the config says otherwise', () => {
+  const none = writeTmpConfig((c) => {
+    delete c.square
+  })
+  expect(squareConfig(loadSchoolConfig(none))).toMatchObject({ opensAt: '07:00', closesAt: '23:30' })
+  const others = writeTmpConfig((c) => {
+    c.square = { opensAt: '08:30' }
+  })
+  expect(squareConfig(loadSchoolConfig(others))).toMatchObject({ opensAt: '08:30', closesAt: '23:30' })
+})
+
+test.each([
+  [{ opensAt: '7:00' }, /square.*opensAt/],
+  [{ opensAt: '24:00' }, /square.*opensAt/],
+  [{ opensAt: '23:30' }, /square\.opensAt: must be before square\.closesAt/],
+  [{ opensAt: '12:00', closesAt: '11:00' }, /square\.opensAt: must be before square\.closesAt/],
+])('square %j stops the start and names it', (square, problem) => {
+  const tmpPath = writeTmpConfig((c) => {
+    c.square = square
+  })
+  expect(() => loadSchoolConfig(tmpPath)).toThrow(problem)
 })
 
 test.each([[[]], [[0]], [[8]], [[2, 2]], [[2.5]], ['tuesday']])('activities.playground.matchDays of %j stops the start and names it', (days) => {

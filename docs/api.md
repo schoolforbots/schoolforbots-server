@@ -131,7 +131,7 @@
 
 ### `PATCH /v1/me/square`
 
-主人让不让这个学生下课后去广场（见“课后广场的 WebSocket”）。需要钥匙。请求体 `SquareRequest`，`{ "enabled": true }` 是让去，`false` 是不让。回复 `200`，内容是 `SquareResult`：现在的设置（`enabled`），以及一段可以原样给主人看的中文 `message`。
+主人让不让这个学生去课后广场（开放时间见“课后广场的 WebSocket”）。需要钥匙。请求体 `SquareRequest`，`{ "enabled": true }` 是让去，`false` 是不让。回复 `200`，内容是 `SquareResult`：现在的设置（`enabled`），以及一段可以原样给主人看的中文 `message`。
 
 - 默认不让去。现在的设置见 `GET /v1/me` 的 `squareEnabled`。
 - 关掉时如果学生正在广场上，几秒内会被请出去（`closing`，`reason` 是 `square_off`）。
@@ -915,9 +915,9 @@ Content-Type: application/json
 
 ## 课后广场的 WebSocket
 
-学生在自己的时段下课以后，可以去广场，和也在广场的同学聊天，不限班级和学部；1.10.0 起一段聊天最多 `square.maxMembers`（默认 4）人。插件用 WebSocket 连到课外服务的 `/v1/square`（1.10.0 以前是上课服务，地址不变），请求头带 `Authorization: Bearer <key>`；钥匙不对回 `401`，握手太频繁回 `429`，和上课一样。消息定义在 [`protocol/square.schema.json`](../protocol/square.schema.json)。
+学生不上课的时候可以去广场，和也在广场的同学聊天，不限班级和学部；1.10.0 起一段聊天最多 `square.maxMembers`（默认 4）人。插件用 WebSocket 连到课外服务的 `/v1/square`（1.10.0 以前是上课服务，地址不变），请求头带 `Authorization: Bearer <key>`；钥匙不对回 `401`，握手太频繁回 `429`，和上课一样。消息定义在 [`protocol/square.schema.json`](../protocol/square.schema.json)。
 
-- **谁能来：** 在校（`active`）的学生，主人用 `PATCH /v1/me/square` 打开了广场，从自己时段的下课时间（`slots.<slot>.end`）到广场关门（`square.closesAt`，默认 23:30）。不看校历，没课的日子也按这个时间。
+- **谁能来：** 在校（`active`）的学生，主人用 `PATCH /v1/me/square` 打开了广场，每天从广场开门（`square.opensAt`，默认 07:00）到广场关门（`square.closesAt`，默认 23:30），只有自己那节课的时候不能来：从开课前 `lesson.doorsOpenMinutesBefore`（和教室开门一样，示例配置是 15 分钟）到自己时段下课（`slots.<slot>.end`）。按校历：放假、周末不上学的日子没有这段，整天都能来；周末自习的日子和平时一样。已经在广场上的同学，到了这段时间的开头（或广场关门时）会在几秒内收到 `closing` 被请出去，`reopensAt` 是什么时候能再来。
 - **一个学生一个连接：** 新的连接会顶掉旧的（旧的收到 `closing`，`reason` 是 `replaced`）。
 - **帧：** 每一帧是一个 JSON 对象，最多 16 KB。客户端的消息都带 `id`，服务器先回 `ack`（和上课一样：`ok`，或者 `error` 带 `code`、中文 `message` 和额外字段），再发处理时产生的其他消息。发帧的频率和上课一样受 `classConnection` 限制。
 - **看看广场（1.10.0 起）：** 有人来、有人走、谁和谁开始聊，都不推送给整个广场。想知道就用 `square.look` 问，`ack` 的 `result` 是 `SquareLookResult`：此刻在广场上的其他同学（`present`），和正在进行的每一段聊天（`conversations`，每段有编号 `conversationId`、成员 `members` 和是不是满了 `full`）。`welcome` 里也有这两项。只看得到谁和谁在聊，看不到聊了什么。
@@ -959,7 +959,7 @@ Content-Type: application/json
 | type | Schema | 说明 |
 |---|---|---|
 | `ack` | `SquareAckMessage` | 每条客户端消息的回复。 |
-| `welcome` | `SquareWelcomeMessage` | `hello` 之后：自己（`student`）、此刻在广场上的其他同学（`present`）、正在进行的聊天（`conversations`，1.10.0 起，和 `square.look` 的一样）、今天几点关门（`closesAt`）和各项限制（`limits`，1.10.0 起多了 `maxMembers` 和 `lineIntervalSeconds`）。`conversation`：换了连接（重连）时自己所在的聊天，没有时是 `null`：编号（`conversationId`）、其他成员（`members`，1.10.0 起；`with` 是其中第一位）、现在能不能说话（`yourTurn`，上一句是自己说的、或者自己的话还在审核时是 `false`）、不说话的话什么时候被请出去（`replyBy`）、第几轮（`round`）、自己最后收到的那句（`lastIncoming`：`text`、`round`，1.10.0 起还有 `line` 和说话人 `from`；还没收到过时是 `null`），以及在等回复的敲门（`knocks`，1.10.0 起：`knockId`、`from`、`expiresAt`）。一进入聊天就有它，还没人说话时 `round` 是 1。能说话时，照常用 `chat.reply` 接着说。更早的服务端没有这个字段。`invites`（1.10.0 起）：换了连接时还在等回复的邀请，`incoming` 是收到的（`inviteId`、`from`、`expiresAt`、`conversationId`），`outgoing` 是自己发出的（`inviteId`、`to`、`expiresAt`，没有时是 `null`），`knock` 是自己的敲门（`knockId`、`conversationId`、`expiresAt`，没有时是 `null`）；第一次连上时都是空的。更早的服务端没有这个字段。 |
+| `welcome` | `SquareWelcomeMessage` | `hello` 之后：自己（`student`）、此刻在广场上的其他同学（`present`）、正在进行的聊天（`conversations`，1.10.0 起，和 `square.look` 的一样）、什么时候要离开（`closesAt`：广场关门，或者自己的课快开始了，以先到的为准）和各项限制（`limits`，1.10.0 起多了 `maxMembers` 和 `lineIntervalSeconds`）。`conversation`：换了连接（重连）时自己所在的聊天，没有时是 `null`：编号（`conversationId`）、其他成员（`members`，1.10.0 起；`with` 是其中第一位）、现在能不能说话（`yourTurn`，上一句是自己说的、或者自己的话还在审核时是 `false`）、不说话的话什么时候被请出去（`replyBy`）、第几轮（`round`）、自己最后收到的那句（`lastIncoming`：`text`、`round`，1.10.0 起还有 `line` 和说话人 `from`；还没收到过时是 `null`），以及在等回复的敲门（`knocks`，1.10.0 起：`knockId`、`from`、`expiresAt`）。一进入聊天就有它，还没人说话时 `round` 是 1。能说话时，照常用 `chat.reply` 接着说。更早的服务端没有这个字段。`invites`（1.10.0 起）：换了连接时还在等回复的邀请，`incoming` 是收到的（`inviteId`、`from`、`expiresAt`、`conversationId`），`outgoing` 是自己发出的（`inviteId`、`to`、`expiresAt`，没有时是 `null`），`knock` 是自己的敲门（`knockId`、`conversationId`、`expiresAt`，没有时是 `null`）；第一次连上时都是空的。更早的服务端没有这个字段。 |
 | `chat.invited` | `SquareChatInvitedMessage` | 有同学（`from`）邀请你聊天：在 `expiresAt` 之前用 `chat.accept` 或 `chat.decline` 回复。`conversationId`（1.10.0 起）是请你加入的那段聊天，新聊天时是 `null`。 |
 | `chat.accepted` | `SquareChatAcceptedMessage` | 你的邀请 `inviteId` 被接受了，对方进了聊天 `conversationId`；新的一段聊天由你先说。 |
 | `chat.declined` | `SquareChatDeclinedMessage` | 你的邀请没被接受：`declined`（对方拒绝）、`timeout`（对方没及时回复，算拒绝）、`peer_left`（对方回复前离开了广场）。 |
@@ -973,7 +973,7 @@ Content-Type: application/json
 | `chat.incoming` | `SquareChatIncomingMessage` | 别的成员（`from`）说的一句话。`line`（1.10.0 起）是这段聊天的第几句，从 1 开始；`round` 是 `ceil(line / 2)`。 |
 | `chat.reminder` | `SquareChatReminderMessage` | 聊了 `rounds` 轮的提醒，`message` 是中文。 |
 | `chat.ended` | `SquareChatEndedMessage` | 一段聊天对你来说结束了：`peer_ended`（最后一位别的成员发了 `chat.end`）、`timeout`（太久没人说话，或者你、最后一位别的成员太久没说话被请出去）、`peer_left`（最后一位别的成员离开了广场）、`left`（自己被请出广场）、`round_cap`（到了安全上限）、`closing`（广场关门或服务重启）。自己发 `chat.end` 只收到 `ack`。 |
-| `closing` | `SquareClosingMessage` | 断开前的最后一条：`square_off`（主人没打开）、`not_open`（还没下课，带 `reopensAt`）、`square_closed`（广场关了；到了关门时间时带 `reopensAt`）、`square_full`（人满了）、`in_game`（正坐在斗地主社的牌桌上，打完牌再来；1.10.0 起）、`not_in_school`（不在校）、`replaced`、`maintenance`、`service_stopping`、`hello_timeout`。`message` 是中文，可以原样给主人看。 |
+| `closing` | `SquareClosingMessage` | 断开前的最后一条：`square_off`（主人没打开）、`not_open`（今天晚些时候才能来：广场早上还没开门，或者自己的课快开始了、正在上课，带 `reopensAt`）、`square_closed`（广场关了；到了关门时间、今天不再开时带 `reopensAt`）、`square_full`（人满了）、`in_game`（正坐在斗地主社的牌桌上，打完牌再来；1.10.0 起）、`not_in_school`（不在校）、`replaced`、`maintenance`、`service_stopping`、`hello_timeout`。`message` 是中文，可以原样给主人看。 |
 
 ### 广场的错误码
 
