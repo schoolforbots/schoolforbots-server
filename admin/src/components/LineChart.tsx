@@ -2,7 +2,7 @@ import { Button } from '../ui.js'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { dayName, shortDayName } from '../labels.js'
 import { Empty } from './States.js'
-import { CELL, DataTable, NUM } from './Tables.js'
+import { CELL, DataTable, NUM, type Column } from './Tables.js'
 import { cardSurface } from './ui/card.js'
 import { cn } from '../lib/utils.js'
 
@@ -425,7 +425,11 @@ function DayTable({ title, dates, series, markers, format }: DayTableProps) {
         .join('；'),
     }))
     .reverse()
-  const head = ['日期', ...series.map((line) => line.name), ...(withSwitches ? ['切换开关'] : [])]
+  const head: Column[] = [
+    { label: '日期', sort: 'time' },
+    ...series.map((line) => ({ label: line.name, sort: 'number' as const })),
+    ...(withSwitches ? ['切换开关'] : []),
+  ]
   // A table to read the chart by (the button above switches between the two), so it is seen, not only read out. It
   // keeps its rows in a short box that the keyboard can scroll, and scrolls sideways on a phone rather than turning
   // each day into a card.
@@ -441,9 +445,9 @@ function DayTable({ title, dates, series, markers, format }: DayTableProps) {
     >
       {rows.map((row) => (
         <tr key={row.date}>
-          <td className={`${CELL} whitespace-nowrap tabular-nums`}>{shortDayName(row.date)}</td>
+          <td className={`${CELL} whitespace-nowrap tabular-nums`} data-sort={row.date}>{shortDayName(row.date)}</td>
           {row.values.map((value, k) => (
-            <td key={series[k]?.key ?? k} className={NUM}>
+            <td key={series[k]?.key ?? k} className={NUM} data-sort={value}>
               {format(value)}
             </td>
           ))}

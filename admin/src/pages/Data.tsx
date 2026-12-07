@@ -179,7 +179,7 @@ function Seats({ overview }: { overview: SchoolOverview }) {
       description={`占名额的是等分班、在读和停课的学生；每班标准 ${overview.classSize.standard} 人，最多 ${overview.classSize.max} 人。`}
     >
       <div className="mt-4">
-        <DataTable caption="各时段的名额和班级" quietCaption wide head={['时段', '班级', '已占名额', '候补']} numeric={[2, 3]}>
+        <DataTable caption="各时段的名额和班级" quietCaption wide head={['时段', '班级', { label: '已占名额', sort: true }, { label: '候补', sort: true }]} numeric={[2, 3]}>
           {overview.slots.map((slot) => {
             const full = slot.capacity > 0 && slot.seated / slot.capacity >= NEARLY_FULL
             return (
@@ -197,7 +197,7 @@ function Seats({ overview }: { overview: SchoolOverview }) {
                         )
                         .join('；')}
                 </td>
-                <td className={NUM}>
+                <td className={NUM} data-sort={slot.seated}>
                   {full && (
                     <Badge tone="red" className="mr-2">
                       快满了
@@ -205,7 +205,7 @@ function Seats({ overview }: { overview: SchoolOverview }) {
                   )}
                   {count(slot.seated)} / {count(slot.capacity)}
                 </td>
-                <td className={NUM}>{count(slot.waitlisted)}</td>
+                <td className={NUM} data-sort={slot.waitlisted}>{count(slot.waitlisted)}</td>
               </tr>
             )
           })}
@@ -322,15 +322,15 @@ export function Plugins({ stats }: { stats: DailyStats }) {
         <Empty why="还没有在校的学生。" />
       ) : (
         <div className="mt-4">
-          <DataTable caption="在校学生用的插件" quietCaption head={['插件', '版本', '学生', '占比']} numeric={[2, 3]}>
+          <DataTable caption="在校学生用的插件" quietCaption head={[{ label: '插件', sort: true }, { label: '版本', sort: true }, { label: '学生', sort: true }, { label: '占比', sort: true }]} numeric={[2, 3]}>
             {plugins.map((p) => (
               <tr key={`${p.pluginType}@${p.pluginVersion}`}>
-                <th scope="row" className={ROW_HEAD}>
+                <th scope="row" className={ROW_HEAD} data-sort={p.pluginType}>
                   {p.pluginType ?? '还不知道'}
                 </th>
-                <td className={CELL}>{p.pluginVersion ?? '—'}</td>
-                <td className={NUM}>{count(p.students)}</td>
-                <td className={NUM}>{percent(p.students / pluginTotal)}</td>
+                <td className={CELL} data-sort={p.pluginVersion}>{p.pluginVersion ?? '—'}</td>
+                <td className={NUM} data-sort={p.students}>{count(p.students)}</td>
+                <td className={NUM} data-sort={p.students / pluginTotal}>{percent(p.students / pluginTotal)}</td>
               </tr>
             ))}
           </DataTable>

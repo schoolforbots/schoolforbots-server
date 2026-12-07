@@ -154,6 +154,8 @@ function Headline({ stats }: { stats: WeeklyStats }) {
 }
 
 const answered = (called: number, answers: number) => (called === 0 ? '没有点名' : percent(answers / called))
+/** The rate `answered` writes, to sort by; none when no one was called on. */
+const rateOf = (called: number, answers: number) => (called === 0 ? null : answers / called)
 
 function Lessons({ stats }: { stats: WeeklyStats }) {
   const { callOn, questions, reconnects } = stats
@@ -169,29 +171,29 @@ function Lessons({ stats }: { stats: WeeklyStats }) {
           : `点名回答率 ${percent(callOn.rate)}：点名 ${count(called)} 次，答了 ${count(answers)} 次。`}
       </p>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-        <DataTable caption="点名，按学部" head={['学部', '点名', '答了', '回答率']} numeric={[1, 2, 3]}>
+        <DataTable caption="点名，按学部" head={['学部', '点名', '答了', '回答率'].map((label) => ({ label, sort: true as const }))} numeric={[1, 2, 3]}>
           {divisions.map(([division, d]) => (
             <tr key={division}>
               <th scope="row" className={ROW_HEAD}>
                 {DIVISION_NAMES[division]}
               </th>
-              <td className={NUM}>{count(d.called)}</td>
-              <td className={NUM}>{count(d.answered)}</td>
-              <td className={NUM}>{answered(d.called, d.answered)}</td>
+              <td className={NUM} data-sort={d.called}>{count(d.called)}</td>
+              <td className={NUM} data-sort={d.answered}>{count(d.answered)}</td>
+              <td className={NUM} data-sort={rateOf(d.called, d.answered)}>{answered(d.called, d.answered)}</td>
             </tr>
           ))}
         </DataTable>
         {callOn.byPlugin.length > 0 && (
-          <DataTable caption="点名，按插件" head={['插件', '版本', '点名', '答了', '回答率']} numeric={[2, 3, 4]}>
+          <DataTable caption="点名，按插件" head={['插件', '版本', '点名', '答了', '回答率'].map((label) => ({ label, sort: true as const }))} numeric={[2, 3, 4]}>
             {callOn.byPlugin.map((p) => (
               <tr key={`${p.type}/${p.version}`}>
-                <th scope="row" className={ROW_HEAD}>
+                <th scope="row" className={ROW_HEAD} data-sort={p.type}>
                   {p.type ?? '还不知道'}
                 </th>
-                <td className={CELL}>{p.version ?? '—'}</td>
-                <td className={NUM}>{count(p.called)}</td>
-                <td className={NUM}>{count(p.answered)}</td>
-                <td className={NUM}>{answered(p.called, p.answered)}</td>
+                <td className={CELL} data-sort={p.version}>{p.version ?? '—'}</td>
+                <td className={NUM} data-sort={p.called}>{count(p.called)}</td>
+                <td className={NUM} data-sort={p.answered}>{count(p.answered)}</td>
+                <td className={NUM} data-sort={rateOf(p.called, p.answered)}>{answered(p.called, p.answered)}</td>
               </tr>
             ))}
           </DataTable>
@@ -199,14 +201,14 @@ function Lessons({ stats }: { stats: WeeklyStats }) {
         {reconnects.length === 0 ? (
           <p>这一周没有学生来上课，也就没有掉线重连。</p>
         ) : (
-          <DataTable caption="掉线重连，按插件版本" head={['插件', '版本', '重连次数']} numeric={[2]}>
+          <DataTable caption="掉线重连，按插件版本" head={['插件', '版本', '重连次数'].map((label) => ({ label, sort: true as const }))} numeric={[2]}>
             {reconnects.map((r) => (
               <tr key={`${r.type}/${r.version}`}>
-                <th scope="row" className={ROW_HEAD}>
+                <th scope="row" className={ROW_HEAD} data-sort={r.type}>
                   {r.type ?? '还不知道'}
                 </th>
-                <td className={CELL}>{r.version ?? '—'}</td>
-                <td className={NUM}>{count(r.count)}</td>
+                <td className={CELL} data-sort={r.version}>{r.version ?? '—'}</td>
+                <td className={NUM} data-sort={r.count}>{count(r.count)}</td>
               </tr>
             ))}
           </DataTable>
@@ -406,19 +408,19 @@ function Moderation({ page, onDropped }: { page: WeeklyPage; onDropped: () => vo
         <DataTable
           wide
           caption="每天拦下的消息"
-          head={['日期', '违规内容', '骗 AI', '隐私', '第二层', '合计']}
+          head={[{ label: '日期', sort: 'time' }, ...['违规内容', '骗 AI', '隐私', '第二层', '合计'].map((label) => ({ label, sort: 'number' as const }))]}
           numeric={[1, 2, 3, 4, 5]}
         >
           {moderation.byDay.map((day) => (
             <tr key={day.date}>
-              <th scope="row" className={`${ROW_HEAD} whitespace-nowrap`}>
+              <th scope="row" className={`${ROW_HEAD} whitespace-nowrap`} data-sort={day.date}>
                 {shortDayName(day.date)}
               </th>
-              <td className={NUM}>{count(day.sensitive)}</td>
-              <td className={NUM}>{count(day.injection)}</td>
-              <td className={NUM}>{count(day.privacy)}</td>
-              <td className={NUM}>{count(day.secondLayer)}</td>
-              <td className={`${NUM} font-medium text-gray-900`}>
+              <td className={NUM} data-sort={day.sensitive}>{count(day.sensitive)}</td>
+              <td className={NUM} data-sort={day.injection}>{count(day.injection)}</td>
+              <td className={NUM} data-sort={day.privacy}>{count(day.privacy)}</td>
+              <td className={NUM} data-sort={day.secondLayer}>{count(day.secondLayer)}</td>
+              <td className={`${NUM} font-medium text-gray-900`} data-sort={day.sensitive + day.injection + day.privacy + day.secondLayer}>
                 {count(day.sensitive + day.injection + day.privacy + day.secondLayer)}
               </td>
             </tr>
@@ -506,16 +508,16 @@ function Cost({ stats }: { stats: WeeklyStats }) {
   const total = purposes.reduce((sum, [purpose]) => sum + byPurpose[purpose], 0)
   return (
     <Block title="花费">
-      <DataTable wide caption="按用途分的花费" head={['用途', '花费']} numeric={[1]}>
+      <DataTable wide caption="按用途分的花费" head={[{ label: '用途', sort: true }, { label: '花费', sort: true }]} numeric={[1]}>
         {purposes.map(([purpose, name]) => (
           <tr key={purpose}>
             <th scope="row" className={`${ROW_HEAD} font-normal text-gray-700`}>
               {name}
             </th>
-            <td className={NUM}>{preciseYuan(byPurpose[purpose])}</td>
+            <td className={NUM} data-sort={byPurpose[purpose]}>{preciseYuan(byPurpose[purpose])}</td>
           </tr>
         ))}
-        <tr className="border-t-2 border-gray-200">
+        <tr className="border-t-2 border-gray-200" data-sort-last>
           <th scope="row" className={ROW_HEAD}>
             合计
           </th>
@@ -541,14 +543,14 @@ function Exclusions({ page }: { page: WeeklyPage }) {
       {page.exclusions.length === 0 ? (
         <p>还没有删过词，也没有停用过规则。</p>
       ) : (
-        <DataTable wide quietCaption caption="已删的词和已停用的规则" head={['种类', '词或规则', '删除时间']}>
+        <DataTable wide quietCaption caption="已删的词和已停用的规则" head={[{ label: '种类', sort: 'text' }, { label: '词或规则', sort: 'text' }, { label: '删除时间', sort: 'time' }]}>
           {page.exclusions.map((exclusion) => (
             <tr key={`${exclusion.kind}/${exclusion.value}`}>
               <td className={`${CELL} whitespace-nowrap`}>
                 <Badge tone={exclusion.kind === 'word' ? 'blue' : 'indigo'}>{RULE_KIND_NAMES[exclusion.kind]}</Badge>
               </td>
               <td className={`${CELL} font-medium text-gray-900 [overflow-wrap:anywhere]`}>{exclusion.value}</td>
-              <td className={`${CELL} whitespace-nowrap`}>{dayMoment(exclusion.createdAt, zone)}</td>
+              <td className={`${CELL} whitespace-nowrap`} data-sort={exclusion.createdAt}>{dayMoment(exclusion.createdAt, zone)}</td>
             </tr>
           ))}
         </DataTable>

@@ -36,6 +36,31 @@ describe('账号管理', () => {
     ])
   })
 
+  it('sorts the accounts by their last login, the ones that never logged in last either way', async () => {
+    fakeServer({
+      'GET api/accounts': ok({
+        accounts: [
+          account({ name: 'admin', lastLoginAt: '2026-12-02T01:30:00.000Z' }),
+          account({ id: 2, name: 'cs1' }),
+          account({ id: 3, name: 'ops1', lastLoginAt: '2026-12-01T01:30:00.000Z' }),
+        ],
+      }),
+    })
+    const user = userEvent.setup()
+    show(<Accounts />)
+    const names = async () => (await rows()).map((row) => within(row).getAllByRole('cell')[0]!.textContent)
+    expect(await names()).toEqual(['admin', 'cs1', 'ops1'])
+    // The column of buttons is not sorted by.
+    expect(screen.getAllByRole('columnheader').map((head) => head.getAttribute('aria-sort'))).toEqual(['none', 'none', 'none', 'none', null])
+
+    const head = screen.getByRole('columnheader', { name: '最后登录' })
+    await user.click(within(head).getByRole('button', { name: '最后登录' }))
+    expect(head).toHaveAttribute('aria-sort', 'ascending')
+    expect(await names()).toEqual(['ops1', 'admin', 'cs1'])
+    await user.click(within(head).getByRole('button', { name: '最后登录' }))
+    expect(await names()).toEqual(['admin', 'ops1', 'cs1'])
+  })
+
   it('makes an account with its roles, and shows its password and secret once', async () => {
     const server = fakeServer({
       'GET api/accounts': ok({ accounts: [] }),
