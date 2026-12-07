@@ -591,6 +591,10 @@ main section > div > h2.text-xl::before {
     overflow: hidden;
     clip-path: inset(50%);
   }
+  /* Its sort buttons are not reached by the keyboard there, out of sight: the drop-down above the cards sorts them. */
+  .ui-table-stack > thead [data-slot='table-sort'] {
+    visibility: hidden;
+  }
   .ui-table-stack > tbody {
     border: 0;
   }

@@ -474,10 +474,10 @@ function BroadcastList({ broadcasts, onOpen }: { broadcasts: BroadcastView[]; on
   const zone = useSchoolZone()
   return (
     <div className="mt-4">
-      <DataTable caption="广播" quietCaption head={[{ label: '标题', min: '12rem', clamp: false }, { label: '发给谁', width: '9rem' }, { label: '重要程度', fit: true }, { label: '状态', fit: true }, { label: '发布时间', fit: true }]}>
+      <DataTable caption="广播" quietCaption head={[{ label: '标题', min: '12rem', clamp: false, sort: 'text' }, { label: '发给谁', width: '9rem', sort: 'text' }, { label: '重要程度', fit: true, sort: 'text' }, { label: '状态', fit: true, sort: 'text' }, { label: '发布时间', fit: true, sort: 'time' }]}>
         {broadcasts.map((b) => (
           <tr key={b.id}>
-            <td className={`${CELL} font-medium text-gray-900`}>
+            <td className={`${CELL} font-medium text-gray-900`} data-sort={b.title}>
               <span className="flex flex-wrap items-center gap-2">
                 <Button type="link" className="text-left whitespace-normal" onClick={() => onOpen(b)}>
                   {/* Cut at three lines; the whole title is in the broadcast this opens. */}
@@ -493,7 +493,7 @@ function BroadcastList({ broadcasts, onOpen }: { broadcasts: BroadcastView[]; on
             <td className={CELL}>
               <Badge tone={STATUS_TONES[b.status]}>{BROADCAST_STATUS_NAMES[b.status]}</Badge>
             </td>
-            <td className={`${CELL} whitespace-nowrap tabular-nums`}>
+            <td className={`${CELL} whitespace-nowrap tabular-nums`} data-sort={b.publishedAt}>
               {b.publishedAt === null ? '还没发布' : moment(b.publishedAt, zone)}
             </td>
           </tr>

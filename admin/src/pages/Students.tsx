@@ -611,14 +611,14 @@ function Messages({ studentId, onLookUp }: { studentId: number; onLookUp: (stude
 function Records({ records, zone }: { records: StudentRecord[]; zone: string }) {
   if (records.length === 0) return <Empty why="没有违纪记录。" />
   return (
-    <DataTable wide quietCaption caption="违纪记录" head={[{ label: '时间', fit: true }, { label: '记录', min: '14rem' }, { label: '命中的词或规则', width: '9rem' }, { label: '谁记的', fit: true }, { label: '现在', fit: true }]}>
+    <DataTable wide quietCaption caption="违纪记录" head={[{ label: '时间', fit: true, sort: 'time' }, { label: '记录', min: '14rem', sort: 'text' }, { label: '命中的词或规则', width: '9rem', sort: 'text' }, { label: '谁记的', fit: true, sort: 'text' }, { label: '现在', fit: true, sort: 'text' }]}>
       {records.map((record) => (
         <tr key={record.id}>
-          <td className={`${CELL} whitespace-nowrap tabular-nums`}>{moment(record.at, zone)}</td>
+          <td className={`${CELL} whitespace-nowrap tabular-nums`} data-sort={record.at}>{moment(record.at, zone)}</td>
           <td className={`${CELL} text-gray-900`}>{record.text}</td>
           <td className={CELL}>{record.matchedTerm ?? ''}</td>
           <td className={`${CELL} whitespace-nowrap`}>{record.by === 'admin' ? '你手动记的' : '学校记的'}</td>
-          <td className={`${CELL} whitespace-nowrap`}>
+          <td className={`${CELL} whitespace-nowrap`} data-sort={record.revoked ? '已撤销' : '有效'}>
             {record.revoked ? (
               <>
                 <Badge tone="gray">已撤销</Badge>

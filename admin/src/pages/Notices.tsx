@@ -579,10 +579,10 @@ function NoticeList({ notices, onOpen }: { notices: NoticeView[]; onOpen: (notic
   const zone = useSchoolZone()
   return (
     <div className="mt-4">
-      <DataTable caption="公告" quietCaption head={[{ label: '标题', min: '12rem', clamp: false }, { label: '类型', fit: true }, { label: '状态', fit: true }, { label: '发布时间', fit: true }]}>
+      <DataTable caption="公告" quietCaption head={[{ label: '标题', min: '12rem', clamp: false, sort: 'text' }, { label: '类型', fit: true, sort: 'text' }, { label: '状态', fit: true, sort: 'text' }, { label: '发布时间', fit: true, sort: 'time' }]}>
         {notices.map((notice) => (
           <tr key={notice.id}>
-            <td className={`${CELL} font-medium text-gray-900`}>
+            <td className={`${CELL} font-medium text-gray-900`} data-sort={notice.title}>
               <span className="flex flex-wrap items-center gap-2">
                 <Button type="link" className="text-left whitespace-normal" onClick={() => onOpen(notice)}>
                   {/* Cut at three lines; the whole title is in the notice this opens. */}
@@ -600,7 +600,7 @@ function NoticeList({ notices, onOpen }: { notices: NoticeView[]; onOpen: (notic
             <td className={CELL}>
               <Badge tone={STATUS_TONES[notice.status]}>{NOTICE_STATUS_NAMES[notice.status]}</Badge>
             </td>
-            <td className={`${CELL} whitespace-nowrap tabular-nums`}>
+            <td className={`${CELL} whitespace-nowrap tabular-nums`} data-sort={notice.publishedAt}>
               {notice.publishedAt === null ? '还没发布' : moment(notice.publishedAt, zone)}
             </td>
           </tr>
