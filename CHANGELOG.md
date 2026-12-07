@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.12.0...v1.13.0) (2026-12-07)
+
+
+### 新功能
+
+* **admin:** sort the admin tables by column ([5b02d61](https://github.com/schoolforbots/schoolforbots-server/commit/5b02d6134d5bcdf32f428640ec366e3b7e4eb13b))
+
 ## [1.12.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.11.1...v1.12.0) (2026-12-06)
 
 
