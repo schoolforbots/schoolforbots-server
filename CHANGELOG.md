@@ -5,7 +5,7 @@
 
 ### 新功能
 
-* **admin:** sort the admin tables by column ([5b02d61](https://github.com/schoolforbots/schoolforbots-server/commit/5b02d6134d5bcdf32f428640ec366e3b7e4eb13b))
+* **后台的表格可以按列排序**：点表头从小到大排，再点一下反过来，第三下回到原来的顺序；手机上在表格上方选。空的格子总排在最后，合计行一直在最下面。只显示了一部分数据的表格（学生列表、操作记录、留言墙这类要往下翻的，和只列前几名的榜单）暂时不能排。([#181](https://github.com/schoolforbots/schoolforbots-server/pull/181)) ([5b02d61](https://github.com/schoolforbots/schoolforbots-server/commit/5b02d6134d5bcdf32f428640ec366e3b7e4eb13b))
 
 ## [1.12.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.11.1...v1.12.0) (2026-12-06)
 
