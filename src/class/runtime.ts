@@ -464,7 +464,13 @@ export function createClassRuntime(deps: ClassRuntimeDeps): ClassRuntime {
       keyed(`rename-${r.id}`, [
         {
           kind: 'rename',
-          payload: { kind: 'rename', studentId: r.studentId, oldName: r.oldDisplayName, newName: r.newDisplayName },
+          // The names as classmates are shown them, with the student number; the teacher's line says the number once.
+          payload: {
+            kind: 'rename',
+            studentId: r.studentId,
+            oldName: withStudentTag(r.oldDisplayName, r.studentId),
+            newName: withStudentTag(r.newDisplayName, r.studentId),
+          },
         },
         teacherLine(teacher.renameAnnouncement(r.oldDisplayName, r.newDisplayName, r.studentId)),
       ]),
