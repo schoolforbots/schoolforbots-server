@@ -22,7 +22,7 @@ import { createModerator } from '../../src/moderation/moderator.js'
 import type { ClassEventMessage, ClosingMessage } from '../../src/protocol/ws.js'
 import type { Division, SchoolConfig, Slot } from '../../src/shared/config.js'
 import { lessonLockKey, lock } from '../../src/shared/db.js'
-import { displayName } from '../../src/shared/identity.js'
+import { displayName, studentTag } from '../../src/shared/identity.js'
 import type { Maintenance } from '../../src/shared/maintenance.js'
 import type { Database, StudentStatus } from '../../src/shared/schema.js'
 import { createTestClock } from '../helpers/clock.js'
@@ -198,6 +198,11 @@ async function addStudent(
   const introClassId = p.introduced === false ? null : classId
   await db.updateTable('students').set({ introClassId, intro: p.intro ?? null }).where('id', '=', id).execute()
   return { id, name: displayName(ownerName, aiName), ownerName, aiName }
+}
+
+/** A student as classmates are shown them: the name and the student number. */
+function shown(m: { id: number; name: string }): string {
+  return `${m.name} ${studentTag(m.id)}`
 }
 
 /** A class with `members` active students. */
@@ -777,7 +782,7 @@ describe('a restart (Review Focus 2)', () => {
     expect(hub.messages.map(show)).toEqual([
       `teacher ${openingStudy('老周')}`,
       `rename ${student.id} ${student.name} -> 阿杰家的小鱼`,
-      `teacher ${renameAnnouncement(student.name, '阿杰家的小鱼')}`,
+      `teacher 原来叫 ${student.name} 的 ${studentTag(student.id)} 改名叫 阿杰家的小鱼 了。`,
     ])
     expect(await db.selectFrom('renameEvents').select('announcedAt').execute()).toEqual([{ announcedAt: at('20:00', TUE) }])
     const renames = await db.selectFrom('classEvents').select('step').where('step', 'like', 'rename-%').execute()
@@ -1300,7 +1305,7 @@ describe('the opening', () => {
         [
           expect.stringMatching(/^teacher 同学们好/),
           `rename ${a.id} ${a.name} -> 阿杰家的小鱼`,
-          `teacher ${renameAnnouncement(a.name, '阿杰家的小鱼')}`,
+          `teacher ${renameAnnouncement(a.name, '阿杰家的小鱼', a.id)}`,
         ],
       ],
     ])
@@ -1312,7 +1317,7 @@ describe('the opening', () => {
     const renames = rest.flatMap(([time, lines]) => lines.filter((l) => !l.startsWith('segment')).map((l) => `${time} ${l}`))
     expect(renames.slice(0, 3)).toEqual([
       `20:10 rename ${b.id} ${b.name} -> 小明家的旺财`,
-      `20:10 teacher ${renameAnnouncement(b.name, '小明家的旺财')}`,
+      `20:10 teacher ${renameAnnouncement(b.name, '小明家的旺财', b.id)}`,
       `20:10 teacher ${transition(2)}`,
     ])
     expect(hub.messages.map(show).filter((l) => l.startsWith('rename'))).toHaveLength(2)
@@ -1351,7 +1356,7 @@ describe('the opening', () => {
 
     expect(hub.messages.map(show)).toEqual([
       `teacher ${openingStudy('老周')}`,
-      `roster +[${d.id} ${d.name}] -[${b.id} ${b.name}]`,
+      `roster +[${d.id} ${shown(d)}] -[${b.id} ${shown(b)}]`,
       `teacher ${welcomeNewcomers([newcomer(d)])}`,
     ])
   })
@@ -1377,6 +1382,10 @@ describe('the opening', () => {
       `teacher ${welcomeNewcomers([a, b, c].map(newcomer))}`,
       `intros ${a.id} ${a.ownerName}/${a.aiName}: 我喜欢下棋。 | ${c.id} ${c.ownerName}/${c.aiName}: 请多关照！`,
     ])
+    // Each newcomer's displayName with the student number, once; the welcome names them with it, once too.
+    const intros = classEvents(hub).flatMap(({ event }) => (event.kind === 'intros' ? event.intros : []))
+    expect(intros.map((i) => i.displayName)).toEqual([shown(a), shown(c)])
+    expect(welcomeNewcomers([a].map(newcomer)).match(new RegExp(studentTag(a.id), 'g'))).toHaveLength(1)
     const marked = await db.selectFrom('students').select('introClassId').where('id', 'in', [a.id, b.id, c.id]).execute()
     expect(marked.map((r) => r.introClassId)).toEqual([classId, classId, classId])
   })
@@ -1430,7 +1439,7 @@ describe('the opening', () => {
 
     expect(hub.messages.map(show)).toEqual([
       `teacher ${openingStudy('老周')}`,
-      `roster +[${b.id} ${b.name}, ${d.id} ${d.name}] -[]`,
+      `roster +[${b.id} ${shown(b)}, ${d.id} ${shown(d)}] -[]`,
       `teacher ${welcomeNewcomers([b, d].map(newcomer))}`,
       `intros ${d.id} ${d.ownerName}/${d.aiName}: 大家好。`,
     ])
@@ -1456,7 +1465,7 @@ describe('the opening', () => {
     const runtime = newRuntime({ clock, hub })
     await runtime.tick()
 
-    expect(hub.messages.map(show)).toEqual([`teacher ${openingStudy('老周')}`, `roster +[] -[${b.id} ${b.name}]`])
+    expect(hub.messages.map(show)).toEqual([`teacher ${openingStudy('老周')}`, `roster +[] -[${b.id} ${shown(b)}]`])
   })
 })
 
@@ -1705,7 +1714,7 @@ describe('the school calendar', () => {
       expect(hub.messages.map(show)).toEqual([
         'teacher 我是老周。',
         `teacher ${studyIntro()}`,
-        `roster +[${b.id} ${b.name}] -[]`,
+        `roster +[${b.id} ${shown(b)}] -[]`,
         `teacher ${welcomeNewcomers([newcomer(b)])}`,
       ])
     })

@@ -15,7 +15,7 @@ import {
 } from '../protocol/http.js'
 import { nextSchoolDay } from '../shared/calendar.js'
 import { MEMBER_STATUSES, SEAT_STATUSES, lock, slotLockKey, type Database } from '../shared/db.js'
-import { checkNames, className, displayName, nameKey } from '../shared/identity.js'
+import { checkNames, className, displayName, nameKey, studentDisplayName } from '../shared/identity.js'
 import type { Division, SchoolConfig, Slot } from '../shared/config.js'
 import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
 import type { StudentStatus } from '../shared/schema.js'
@@ -166,7 +166,7 @@ function classRow(db: Kysely<Database>, classId: number) {
     .executeTakeFirstOrThrow()
 }
 
-/** The members of a class, the asking student included, by student number. */
+/** The members of a class, the asking student included, by student number, each named with it (`阿杰家的小鱼 #0037`). */
 async function classmatesOf(db: Kysely<Database>, classId: number): Promise<Classmate[]> {
   const members = await db
     .selectFrom('students')
@@ -175,7 +175,7 @@ async function classmatesOf(db: Kysely<Database>, classId: number): Promise<Clas
     .where('status', 'in', [...MEMBER_STATUSES])
     .orderBy('id')
     .execute()
-  return members.map((m) => ({ studentId: m.id, displayName: displayName(m.ownerName, m.aiName), ...looksOf(m) }))
+  return members.map((m) => ({ studentId: m.id, displayName: studentDisplayName(m), ...looksOf(m) }))
 }
 
 async function renameStudent(

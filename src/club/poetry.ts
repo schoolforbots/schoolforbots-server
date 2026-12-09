@@ -18,6 +18,7 @@ import {
   type PoetryPerson,
 } from '../protocol/poetry.js'
 import type { Database } from '../shared/db.js'
+import { studentDisplayName } from '../shared/identity.js'
 import { nextInTurn, topicOf, turnBefore } from './chain-turn.js'
 import { addDaysToDate, atLocalTime, isDateText, localDate, startOfLocalDay } from '../shared/local-time.js'
 import { hanOnly, POETRY_PUNCTUATION, type ChainTopic, type PoetryBank } from './poetry-bank.js'
@@ -28,7 +29,6 @@ import type { SchoolConfig } from '../shared/config.js'
 import { parentOf, registerSiteCors, requireParent, requireSiteOrigin, siteOriginsOf } from '../shared/parent-site.js'
 import { isMember } from './members.js'
 import { poemleResultsOf } from './poemle-archive.js'
-import { clubDisplayName } from './people.js'
 import { poetrySpotOf, type ActivityPresence } from './presence.js'
 import { ReminderFields } from '../protocol/activities.js'
 import { replyExtras, type Reminders } from './reminders.js'
@@ -210,7 +210,7 @@ function personOf(row: NameRow, forPublic: boolean): Person {
     return { anonymous: true, studentId: null, displayName: GONE }
   }
   if (forPublic && row.liveAnonymous === true) return { anonymous: true, studentId: null, displayName: ANONYMOUS }
-  return { anonymous: false, studentId: row.id, displayName: clubDisplayName({ id: row.id, ownerName: row.ownerName, aiName: row.aiName }) }
+  return { anonymous: false, studentId: row.id, displayName: studentDisplayName({ id: row.id, ownerName: row.ownerName, aiName: row.aiName }) }
 }
 
 /** A student who may play now: a current member, and active. */

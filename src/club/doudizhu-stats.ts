@@ -3,12 +3,11 @@ import type { Static } from 'typebox'
 import type { ClubGameList, ClubLeaderboard, DoudizhuGameRecord, DoudizhuStats, LeaderboardEntry } from '../protocol/club-http.js'
 import type { ClubStatsSummary } from '../protocol/club.js'
 import type { SchoolConfig } from '../shared/config.js'
-import { className } from '../shared/identity.js'
+import { className, studentDisplayName } from '../shared/identity.js'
 import { isoWeekday, localDate, startOfLocalDay } from '../shared/local-time.js'
 import type { Database } from '../shared/schema.js'
 import type { StoredDoudizhuRecord } from './doudizhu-record.js'
 import { currentMembers } from './members.js'
-import { clubDisplayName } from './people.js'
 
 // What the stored games of doudizhu (`doudizhu_games`, `doudizhu_game_players`) say, worked out by SQL when asked: no
 // totals are kept anywhere. A student's record (`doudizhuStats`, and its summary for `welcome.stats`), the week's
@@ -194,7 +193,7 @@ export async function weekStandings(db: Kysely<Database>, config: SchoolConfig, 
     .execute()
   return rows.map((r) => ({
     studentId: r.id,
-    displayName: clubDisplayName(r),
+    displayName: studentDisplayName(r),
     className: className(r.division, r.slot, r.classNo, config),
     points: Number(r.points),
     games: Number(r.games),

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import type WebSocket from 'ws'
 import { isMember } from '../../src/club/members.js'
+import { studentTag } from '../../src/shared/identity.js'
 import { hashSecret } from '../../src/shared/secrets.js'
 import {
   databaseRefusal,
@@ -253,7 +254,8 @@ describe('seedClass', () => {
     const theOther = await welcomeOf(second.key)
     expect(theOther).toMatchObject({
       student: { studentId: second.studentId, displayName: '模拟主人2家的机器人2' },
-      online: [{ studentId: first.studentId, displayName: '模拟主人1家的机器人1' }],
+      // A classmate by name and student number.
+      online: [{ studentId: first.studentId, displayName: `模拟主人1家的机器人1 ${studentTag(first.studentId)}` }],
       probation: false,
     })
   })

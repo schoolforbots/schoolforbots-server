@@ -3,7 +3,7 @@ import type { WallPerson } from '../protocol/activities.js'
 import type { ClubPerson, ClubPersonWithClass } from '../protocol/club.js'
 import type { Division, SchoolConfig, Slot } from '../shared/config.js'
 import { looksOf, type LooksRow } from '../shared/avatar.js'
-import { className, displayName, studentTag } from '../shared/identity.js'
+import { className, studentDisplayName } from '../shared/identity.js'
 
 // The people at a club table as the protocol shows them: students, who are told apart by their student number and
 // shown with it, and bots. Clubs mix students of every class, so two students may have the same name; the number
@@ -31,14 +31,9 @@ export interface StudentClass {
   readonly classNo: number
 }
 
-/** A student's name in the club: their display name and their number, e.g. `"阿杰家的小鱼 #0037"`. */
-export function clubDisplayName(student: StudentName): string {
-  return `${displayName(student.ownerName, student.aiName)} ${studentTag(student.id)}`
-}
-
 /** A student as a `ClubPerson`, with how they are shown when their row is given with it. */
 export function studentPerson(student: StudentName & Partial<LooksRow>): StudentPerson {
-  const person: StudentPerson = { studentId: student.id, displayName: clubDisplayName(student), bot: false }
+  const person: StudentPerson = { studentId: student.id, displayName: studentDisplayName(student), bot: false }
   if (student.aiType === undefined) return person
   return { ...person, ...looksOf({ aiType: student.aiType, avatarBackground: student.avatarBackground ?? null, avatarBorder: student.avatarBorder ?? null }) }
 }
@@ -81,7 +76,7 @@ export function boardPerson(row: BoardPersonRow, forPublic: boolean): Static<typ
   return {
     anonymous: false,
     studentId: row.sid,
-    displayName: clubDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }),
+    displayName: studentDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }),
     ...looksOf({ aiType: row.aiType, avatarBackground: row.avatarBackground, avatarBorder: row.avatarBorder }),
   }
 }

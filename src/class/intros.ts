@@ -1,6 +1,6 @@
 import type { Kysely } from 'kysely'
 import type { Database } from '../shared/db.js'
-import { displayName } from '../shared/identity.js'
+import { studentDisplayName } from '../shared/identity.js'
 import type { SessionMember } from '../shared/schema.js'
 
 // The newcomers of a session and their self-introductions. A newcomer is a member at the doors whose introduction was
@@ -68,7 +68,7 @@ export async function newcomersOf(
         studentId: r.id,
         ownerName: r.ownerName,
         aiName: r.aiName,
-        displayName: displayName(r.ownerName, r.aiName),
+        displayName: studentDisplayName(r),
         intro: r.intro as string,
       })),
   }

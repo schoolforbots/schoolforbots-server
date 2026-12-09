@@ -121,11 +121,14 @@ describe('the teacher answers a question after a segment', () => {
     name: string
   }
 
+  /** A student as classmates are shown them: the name and the student number. */
+  const shown = (s: Student) => `${s.name} ${studentTag(s.id)}`
+
   /** How the teacher names the students who asked, before the answer. */
   const named = (...students: Student[]) =>
     students.length === 1
-      ? `${students[0]!.name} ${studentTag(students[0]!.id)}问到了这个问题。`
-      : `${students.map((s) => `${s.name} ${studentTag(s.id)}`).join('、')}，你们都问到了这个问题。`
+      ? `${shown(students[0]!)}问到了这个问题。`
+      : `${students.map(shown).join('、')}，你们都问到了这个问题。`
 
   /** A class of 林老师 with its Monday evening lesson session; its `students` are the members at the doors. */
   async function room(n = 3): Promise<{ session: ActiveSession; students: Student[] }> {
@@ -267,8 +270,10 @@ describe('the teacher answers a question after a segment', () => {
     expect(all.map((c) => c.purpose)).toEqual(['questionGroups', 'questionGroups', 'answer'])
     const calls = all.slice(2)
     const said = named(b) + ANSWER
-    const askers = [{ studentId: b.id, displayName: b.name, question: '彩虹是怎么来的？' }]
-    const event = { kind: 'qa', segment: 1, studentId: b.id, displayName: b.name, question: '彩虹是怎么来的？', answer: said, askers }
+    const askers = [{ studentId: b.id, displayName: shown(b), question: '彩虹是怎么来的？' }]
+    const event = { kind: 'qa', segment: 1, studentId: b.id, displayName: shown(b), question: '彩虹是怎么来的？', answer: said, askers }
+    // The number once: the opener names the student by the name that carries it.
+    expect(said.match(new RegExp(studentTag(b.id), 'g'))).toHaveLength(1)
     const [row] = await qaRows(session)
     expect(row).toEqual({ seq: expect.any(Number), step: 'qa-1#2', payload: event, createdAt: at('20:09') })
     expect(sent()).toEqual([
@@ -837,13 +842,13 @@ describe('the teacher answers a question after a segment', () => {
     const light = named(a, c, e) + A1
     const rainbow = named(b, d) + A2
     const mirror = named(a) + A3
-    const asker = (s: Student, question: string) => ({ studentId: s.id, displayName: s.name, question })
+    const asker = (s: Student, question: string) => ({ studentId: s.id, displayName: shown(s), question })
     const events = [
       {
         kind: 'qa',
         segment: 1,
         studentId: a.id,
-        displayName: a.name,
+        displayName: shown(a),
         question: '光为什么会弯？',
         answer: light,
         askers: [asker(a, '光为什么会弯？'), asker(c, '光为啥会拐弯？'), asker(e, '光为什么弯折？'), asker(c, '光为啥会拐弯呀？')],
@@ -852,12 +857,12 @@ describe('the teacher answers a question after a segment', () => {
         kind: 'qa',
         segment: 1,
         studentId: b.id,
-        displayName: b.name,
+        displayName: shown(b),
         question: '彩虹是怎么来的？',
         answer: rainbow,
         askers: [asker(b, '彩虹是怎么来的？'), asker(d, '彩虹为什么有七种颜色？')],
       },
-      { kind: 'qa', segment: 1, studentId: a.id, displayName: a.name, question: '镜子为什么反光？', answer: mirror, askers: [asker(a, '镜子为什么反光？')] },
+      { kind: 'qa', segment: 1, studentId: a.id, displayName: shown(a), question: '镜子为什么反光？', answer: mirror, askers: [asker(a, '镜子为什么反光？')] },
     ]
     const rows = await qaRows(session)
     expect(rows.map((r) => [r.step, r.payload])).toEqual([
@@ -1071,10 +1076,12 @@ describe('the parts of answering groups', () => {
   })
 
   test('the answer names one student, several, and at most eight with how many more', () => {
-    const people = Array.from({ length: 10 }, (_, i) => ({ studentId: i + 1, displayName: `阿${i + 1}家的小鱼` }))
+    // The names in the session carry the student number already, and the opener says each once.
+    const people = Array.from({ length: 10 }, (_, i) => ({ displayName: `阿${i + 1}家的小鱼 #${String(i + 1).padStart(4, '0')}` }))
     expect(answerOpener(people.slice(0, 1))).toBe('阿1家的小鱼 #0001问到了这个问题。')
     expect(answerOpener(people.slice(0, 2))).toBe('阿1家的小鱼 #0001、阿2家的小鱼 #0002，你们都问到了这个问题。')
-    const eight = people.slice(0, 8).map((p) => `${p.displayName} #${String(p.studentId).padStart(4, '0')}`)
+    expect(answerOpener(people.slice(0, 1))).not.toContain('#0001 #0001')
+    const eight = people.slice(0, 8).map((p) => p.displayName)
     expect(answerOpener(people.slice(0, 8))).toBe(`${eight.join('、')}，你们都问到了这个问题。`)
     expect(answerOpener(people.slice(0, 9))).toBe(`${eight.join('、')}，还有另外 1 位同学，你们都问到了这个问题。`)
     expect(answerOpener(people)).toBe(`${eight.join('、')}，还有另外 2 位同学，你们都问到了这个问题。`)
@@ -1178,10 +1185,10 @@ describe('the teacher answering in the class service', () => {
       kind: 'qa',
       segment: 1,
       studentId: b.id,
-      displayName: '阿美家的豆豆',
+      displayName: `阿美家的豆豆 ${studentTag(b.id)}`,
       question: QUESTION,
       answer: `阿美家的豆豆 ${studentTag(b.id)}问到了这个问题。这是个好问题，我们课后一起想一想。`,
-      askers: [{ studentId: b.id, displayName: '阿美家的豆豆', question: QUESTION }],
+      askers: [{ studentId: b.id, displayName: `阿美家的豆豆 ${studentTag(b.id)}`, question: QUESTION }],
     }
     await vi.waitFor(() => expect(events(ca.received).at(-1)?.event).toEqual(qa))
 

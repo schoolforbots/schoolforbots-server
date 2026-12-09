@@ -13,7 +13,7 @@ import type { ActiveSession } from '../../src/class/runtime.js'
 import { writeSummaries, type SummaryDeps } from '../../src/class/summaries.js'
 import { callOnQuestion } from '../../src/class/teacher.js'
 import { ServerMessage } from '../../src/protocol/ws.js'
-import { displayName } from '../../src/shared/identity.js'
+import { displayName, studentDisplayName, studentTag } from '../../src/shared/identity.js'
 import type { Database, DisciplineKind, MessageKind, SessionKind } from '../../src/shared/schema.js'
 import { exampleConfig, exampleModerator } from '../helpers/app.js'
 import { buildTestClassApp } from '../helpers/class-app.js'
@@ -65,7 +65,8 @@ describe('writeSummaries', () => {
 
   const log = (obj: object, msg: string) => void logged.push({ ...obj, msg })
   const deps = (): SummaryDeps => ({ db, config, clock, hub, log })
-  const classmate = (s: Student) => ({ studentId: s.id, displayName: s.name })
+  /** A classmate as the summary names them: by name and student number. */
+  const classmate = (s: Student) => ({ studentId: s.id, displayName: `${s.name} ${studentTag(s.id)}` })
 
   /**
    * A class with students and its session on `date` (an evening one): a lesson session with the day's lesson unless
@@ -96,7 +97,8 @@ describe('writeSummaries', () => {
       lessonId,
       startsAt,
       endsAt,
-      members: students.map(classmate),
+      // The members' snapshot keeps the names alone, as the runtime writes it.
+      members: students.map((s) => ({ studentId: s.id, displayName: s.name })),
     })
     const session: ActiveSession = {
       sessionId,
@@ -355,7 +357,7 @@ describe('writeSummaries', () => {
       await writeSummaries(deps(), session, { live: false })
 
       const { chattedWith } = (await stored(session, a)) as { chattedWith: unknown }
-      expect(chattedWith).toEqual([{ studentId: b.id, displayName: '开门时的名字' }, classmate(c)])
+      expect(chattedWith).toEqual([{ studentId: b.id, displayName: `开门时的名字 ${studentTag(b.id)}` }, classmate(c)])
     })
   })
 
@@ -767,7 +769,7 @@ describe('after class, through the lesson hooks', () => {
         s.hub.add(connection)
         const participant: Participant = {
           studentId,
-          displayName: displayName(p.ownerName, p.aiName),
+          displayName: studentDisplayName({ id: studentId, ...p }),
           aiType: 'deepseek',
           avatar: { background: null, border: null },
           classId,
@@ -848,6 +850,8 @@ describe('after class, through the lesson hooks', () => {
       criticisms: [],
     }
     const forC = { ...expected, teacherAnswers: [], myQuestions: [], calledOn: null, chattedWith: [], criticisms: [] }
+    // The classmate chatted with by name and student number, the number once.
+    expect(forA.chattedWith[0]!.displayName).toMatch(/^[^#]+ #[0-9]{4,}$/)
 
     // Everyone who attended has one, whether or not they were still connected at the end.
     const rows = await s.db.selectFrom('summaries').selectAll().orderBy('studentId').execute()

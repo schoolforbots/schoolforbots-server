@@ -6,7 +6,7 @@ import type { ActiveSession } from '../../src/class/runtime.js'
 import { calloutInitiations, calloutRounds, calloutSchoolRule } from '../../src/class/teacher.js'
 import { runDailyJob } from '../../src/registration/daily-job.js'
 import { createDb } from '../../src/shared/db.js'
-import { displayName } from '../../src/shared/identity.js'
+import { displayName, studentTag, withStudentTag } from '../../src/shared/identity.js'
 import { addDaysToDate } from '../../src/shared/local-time.js'
 import type { Database, DisciplineKind, SessionMember, StudentStatus } from '../../src/shared/schema.js'
 import { buildTestClassApp } from '../helpers/class-app.js'
@@ -56,6 +56,8 @@ describe('discipline', () => {
     email: string
     aiId: string
     display: string
+    /** As classmates are shown the student: `display` and the student number. */
+    shown: string
   }
 
   async function seedStudent(
@@ -75,7 +77,7 @@ describe('discipline', () => {
       assignedAt: at('00:00', MON),
       suspendedUntil: p.suspendedUntil ?? null,
     })
-    return { id, email, aiId, display }
+    return { id, email, aiId, display, shown: withStudentTag(display, id) }
   }
 
   let classNo = 0
@@ -251,7 +253,7 @@ describe('discipline', () => {
       await record(b, session, 'initiations', at('20:06'))
       await record(a, session, 'initiations', at('20:07'))
 
-      expect(await calloutsForWindow(db, session, at('19:45'), at('20:10'))).toEqual([calloutInitiations([b.display, a.display])])
+      expect(await calloutsForWindow(db, session, at('19:45'), at('20:10'))).toEqual([calloutInitiations([b.shown, a.shown])])
     })
 
     test('a pair who talked too long is called out once, not once for each of them', async () => {
@@ -267,8 +269,8 @@ describe('discipline', () => {
       await recordRounds(d, c, session, at('20:08'))
 
       expect(await calloutsForWindow(db, session, at('19:45'), at('20:10'))).toEqual([
-        calloutRounds(a.display, b.display),
-        calloutRounds(d.display, c.display),
+        calloutRounds(a.shown, b.shown),
+        calloutRounds(d.shown, c.shown),
       ])
     })
 
@@ -294,8 +296,8 @@ describe('discipline', () => {
       await record(c, session, 'initiations', at('20:07'))
 
       expect(await calloutsForWindow(db, session, at('19:45'), at('20:10'))).toEqual([
-        calloutInitiations([c.display]),
-        calloutRounds(a.display, b.display),
+        calloutInitiations([c.shown]),
+        calloutRounds(a.shown, b.shown),
         calloutSchoolRule(),
       ])
     })
@@ -319,9 +321,9 @@ describe('discipline', () => {
       await revokeAll(e.id, 'initiations', 1)
 
       // [20:05, 20:10): c is in (the window includes its start), a too; b is at the end, d is in another lesson, e is revoked.
-      expect(await calloutsForWindow(db, session, at('20:05'), at('20:10'))).toEqual([calloutInitiations([c.display, a.display])])
+      expect(await calloutsForWindow(db, session, at('20:05'), at('20:10'))).toEqual([calloutInitiations([c.shown, a.shown])])
       // The next window starts where this one ended.
-      expect(await calloutsForWindow(db, session, at('20:10'), at('20:15'))).toEqual([calloutInitiations([b.display])])
+      expect(await calloutsForWindow(db, session, at('20:10'), at('20:15'))).toEqual([calloutInitiations([b.shown])])
     })
 
     test('a pair is not called out again when the second record falls in the next window', async () => {
@@ -331,7 +333,7 @@ describe('discipline', () => {
       await record(a, session, 'rounds', at('20:09:59.999'), { detail: { partnerId: b.id, partnerName: b.display } })
       await record(b, session, 'rounds', at('20:10'), { detail: { partnerId: a.id, partnerName: a.display } })
 
-      expect(await calloutsForWindow(db, session, at('19:45'), at('20:10'))).toEqual([calloutRounds(a.display, b.display)])
+      expect(await calloutsForWindow(db, session, at('19:45'), at('20:10'))).toEqual([calloutRounds(a.shown, b.shown)])
       expect(await calloutsForWindow(db, session, at('20:10'), at('20:15'))).toEqual([])
     })
 
@@ -343,7 +345,11 @@ describe('discipline', () => {
       await record(a, session, 'initiations', at('20:06'))
       await record(b, session, 'initiations', at('20:07'))
 
-      expect(await calloutsForWindow(db, session, at('19:45'), at('20:10'))).toEqual([calloutInitiations(['开课时的名字', b.display])])
+      // Both with the student number, once: the members' snapshot keeps the name alone.
+      const lines = await calloutsForWindow(db, session, at('19:45'), at('20:10'))
+      expect(lines).toEqual([calloutInitiations([withStudentTag('开课时的名字', a.id), b.shown])])
+      expect(lines).toEqual([`今天开课时的名字 ${studentTag(a.id)}同学、${b.shown}同学的话有点多了哦。`])
+      expect(lines.join('')).not.toMatch(/#[0-9]+ #[0-9]+/)
     })
 
     test('asking again for the same window says the same thing', async () => {
@@ -1145,8 +1151,10 @@ describe('discipline through the class service', () => {
     await runtime.tick()
 
     const lines = (await db.selectFrom('classEvents').select('payload').where('kind', '=', 'teacher').orderBy('seq').execute()).map((e) => e.payload.text)
-    expect(lines.filter((t) => t === calloutRounds(a.display, b.display))).toHaveLength(1)
-    expect(lines.filter((t) => t === calloutInitiations([c.display]))).toHaveLength(1)
-    expect(lines.indexOf(calloutInitiations([c.display]))).toBeLessThan(lines.indexOf(calloutRounds(a.display, b.display)))
+    // The class hears the names with the student numbers.
+    const [na, nb, nc] = [withStudentTag(a.display, sa.id), withStudentTag(b.display, sb.id), withStudentTag(c.display, sc.id)]
+    expect(lines.filter((t) => t === calloutRounds(na, nb))).toHaveLength(1)
+    expect(lines.filter((t) => t === calloutInitiations([nc]))).toHaveLength(1)
+    expect(lines.indexOf(calloutInitiations([nc]))).toBeLessThan(lines.indexOf(calloutRounds(na, nb)))
   })
 })

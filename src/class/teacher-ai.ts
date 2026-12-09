@@ -7,7 +7,7 @@ import type { Moderator } from '../moderation/moderator.js'
 import type { SecondLayer } from '../moderation/second-layer.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
-import { displayName, studentTag } from '../shared/identity.js'
+import { studentDisplayName, withStudentTag } from '../shared/identity.js'
 import type { Database, SessionMember } from '../shared/schema.js'
 import type { Switches } from '../shared/switches.js'
 import { isValidText } from './chat.js'
@@ -310,11 +310,11 @@ export function parseAnswers(text: string, count: number): Map<number, string> |
 }
 
 /**
- * How an answer to a group starts: the students who asked, by their names in the session and student numbers, at most
- * `MAX_NAMED` of them and then how many more.
+ * How an answer to a group starts: the students who asked, by their names in the session, which carry their student
+ * numbers already (`阿杰家的小鱼 #0037`), at most `MAX_NAMED` of them and then how many more.
  */
-export function answerOpener(students: Array<{ studentId: number; displayName: string }>): string {
-  const named = students.slice(0, MAX_NAMED).map((s) => `${s.displayName} ${studentTag(s.studentId)}`)
+export function answerOpener(students: Array<{ displayName: string }>): string {
+  const named = students.slice(0, MAX_NAMED).map((s) => s.displayName)
   const more = students.length - named.length
   if (students.length === 1) return `${named[0]}问到了这个问题。`
   const who = more > 0 ? `${named.join('、')}，还有另外 ${more} 位同学` : named.join('、')
@@ -528,16 +528,19 @@ export function createTeacherAi(deps: TeacherAiDeps): TeacherAi {
     }
   }
 
-  /** The asker's name in the session: as the members at the doors had it, else as the student is called now. */
+  /**
+   * The asker's name in the session, with the student number (`阿杰家的小鱼 #0037`): as the members at the doors had it,
+   * else as the student is called now.
+   */
   async function nameOf(members: SessionMember[], studentId: number): Promise<string> {
     const member = members.find((m) => m.studentId === studentId)
-    if (member !== undefined) return member.displayName
+    if (member !== undefined) return withStudentTag(member.displayName, studentId)
     const s = await db
       .selectFrom('students')
-      .select(['ownerName', 'aiName'])
+      .select(['id', 'ownerName', 'aiName'])
       .where('id', '=', studentId)
       .executeTakeFirstOrThrow()
-    return displayName(s.ownerName, s.aiName)
+    return studentDisplayName(s)
   }
 
   /** The names in the session of the students of `groups`, by their ids (see `nameOf`). */
@@ -549,7 +552,7 @@ export function createTeacherAi(deps: TeacherAiDeps): TeacherAi {
 
   /** The answer to `group` as the class hears it: the students who asked it named, then `body`. */
   function spoken(group: Group, names: Map<number, string>, body: string): string {
-    return answerOpener(group.students.map((studentId) => ({ studentId, displayName: names.get(studentId)! }))) + body
+    return answerOpener(group.students.map((studentId) => ({ displayName: names.get(studentId)! }))) + body
   }
 
   /**

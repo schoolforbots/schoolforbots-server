@@ -5,7 +5,7 @@ import type { SecondLayer } from '../moderation/second-layer.js'
 import type { CalledOnMessage } from '../protocol/ws.js'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
-import { displayName } from '../shared/identity.js'
+import { studentDisplayName } from '../shared/identity.js'
 import type { Database } from '../shared/schema.js'
 import { isValidText, recordBlocked, writeLine, type Blocked, type Line } from './chat.js'
 import type { AckResult, MessageHandlers, Participant } from './connection.js'
@@ -247,10 +247,11 @@ export async function callOnStep(
     const studentId = online[Math.min(pick, online.length - 1)]!
     const student = await trx
       .selectFrom('students')
-      .select(['ownerName', 'aiName'])
+      .select(['id', 'ownerName', 'aiName'])
       .where('id', '=', studentId)
       .executeTakeFirstOrThrow()
-    const name = displayName(student.ownerName, student.aiName)
+    // By name and student number, in the teacher's line and the event alike.
+    const name = studentDisplayName(student)
     const said = teacher.callOnQuestion(name, question.text)
     const line = await append(trx, sessionId, callOnStepOf(n), teacherLine(said), at)
     const calledOn = { kind: 'called_on', studentId, displayName: name, questionKind: question.kind }

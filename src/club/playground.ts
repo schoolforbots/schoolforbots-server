@@ -8,11 +8,11 @@ import type { StudentRow } from '../shared/auth.js'
 import { playgroundSettings, type Division, type SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { ApiError } from '../shared/errors.js'
+import { studentDisplayName } from '../shared/identity.js'
 import { looksOf } from '../shared/avatar.js'
 import type { PenaltyKick, StoredPenaltyKick } from '../shared/schema.js'
 import { addDaysToDate, atLocalTime, isoWeekday, localDate } from '../shared/local-time.js'
 import { houseStrategy, pairEntrants, playMatch, REGULAR_ROUNDS, seededRandom, type MatchResult, type PenaltyStrategy } from './penalties.js'
-import { clubDisplayName } from './people.js'
 
 // The football club's penalty shoot-out on the playground, played by strategies (penalties.ts), on the match days only
 // (`activities.playground.matchDays`, Tuesdays and Thursdays by default) at `activities.playground.closesAt` (21:00 by
@@ -243,7 +243,7 @@ function playerOf(config: Config, row: NameCols | null, forPublic: boolean): Pla
     sparring: false,
     anonymous: false,
     studentId: row.sid,
-    displayName: clubDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }),
+    displayName: studentDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }),
     division: row.division,
     divisionName: config.divisions[row.division].label,
     // A row whose student is there has a type (NOT NULL); the left join only types it as nullable.

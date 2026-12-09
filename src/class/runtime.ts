@@ -6,7 +6,7 @@ import type { Division, SchoolConfig, Slot } from '../shared/config.js'
 import { lessonLockKey, lock, MEMBER_STATUSES } from '../shared/db.js'
 import { DEFAULT_AI_TYPE } from '../protocol/avatar.js'
 import { LOOKS_COLUMNS, looksOf } from '../shared/avatar.js'
-import { className, displayName } from '../shared/identity.js'
+import { className, displayName, withStudentTag } from '../shared/identity.js'
 import { atLocalTime, localDate } from '../shared/local-time.js'
 import { maintenanceBetween, type Maintenance } from '../shared/maintenance.js'
 import type { CallOnQuestions, Database, LessonSegment, SessionKind, SessionMember } from '../shared/schema.js'
@@ -466,7 +466,7 @@ export function createClassRuntime(deps: ClassRuntimeDeps): ClassRuntime {
           kind: 'rename',
           payload: { kind: 'rename', studentId: r.studentId, oldName: r.oldDisplayName, newName: r.newDisplayName },
         },
-        teacherLine(teacher.renameAnnouncement(r.oldDisplayName, r.newDisplayName)),
+        teacherLine(teacher.renameAnnouncement(r.oldDisplayName, r.newDisplayName, r.studentId)),
       ]),
     )
   }
@@ -599,7 +599,7 @@ export function createClassRuntime(deps: ClassRuntimeDeps): ClassRuntime {
       const looks = new Map(rows.map((r) => [r.id, looksOf(r)]))
       const classmate = (m: SessionMember) => ({
         studentId: m.studentId,
-        displayName: m.displayName,
+        displayName: withStudentTag(m.displayName, m.studentId),
         ...(looks.get(m.studentId) ?? looksOf({ aiType: DEFAULT_AI_TYPE, avatarBackground: null, avatarBorder: null })),
       })
       said.push({ kind: 'roster', payload: { kind: 'roster', joined: joined.map(classmate), left: left.map(classmate) } })

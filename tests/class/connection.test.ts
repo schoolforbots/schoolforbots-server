@@ -8,6 +8,7 @@ import { markAttendance } from '../../src/class/attendance.js'
 import type { AckResult, MessageHandlers, Participant } from '../../src/class/connection.js'
 import { WS_ERROR_MESSAGES } from '../../src/class/ws-errors.js'
 import { ServerMessage } from '../../src/protocol/ws.js'
+import { studentTag } from '../../src/shared/identity.js'
 import type { StudentStatus } from '../../src/shared/schema.js'
 import { exampleConfig } from '../helpers/app.js'
 import { buildTestClassApp } from '../helpers/class-app.js'
@@ -206,7 +207,8 @@ async function addStudent(
   })
   // As a member who has been in the class's sessions: already introduced there, so no opening welcomes them.
   await s.db.updateTable('students').set({ introClassId: classId }).where('id', '=', id).execute()
-  return { id, key, displayName: `${ownerName}家的${aiName}` }
+  // `displayName` is the student's own name; `shown` is how classmates are shown them, with the student number.
+  return { id, key, displayName: `${ownerName}家的${aiName}`, shown: `${ownerName}家的${aiName} ${studentTag(id)}` }
 }
 
 /** Sets the clock and runs the lesson runtime once. */
@@ -855,11 +857,11 @@ describe('the transport', () => {
     await hello(ca)
     const cb = await connectOverTcp(b!.key, { autoPong: false })
     await hello(cb)
-    expect(await ca.next()).toEqual({ type: 'presence', joined: { studentId: b!.id, displayName: b!.displayName, ...LOOKS } })
+    expect(await ca.next()).toEqual({ type: 'presence', joined: { studentId: b!.id, displayName: b!.shown, ...LOOKS } })
 
     // Dropped without a close frame: the connection is torn down.
     expect(await cb.closed()).toBe(1006)
-    expect(await ca.next()).toEqual({ type: 'presence', left: { studentId: b!.id, displayName: b!.displayName, ...LOOKS } })
+    expect(await ca.next()).toEqual({ type: 'presence', left: { studentId: b!.id, displayName: b!.shown, ...LOOKS } })
     expect(s.disconnects).toEqual([b!.id])
     expect(s.hub.online(classId)).toEqual([a!.id])
     expect(s.logs.entries().filter((e) => e.msg === 'class connection stopped answering pings')).toMatchObject([
@@ -997,7 +999,7 @@ describe('the limits of a connection', () => {
     expect(s.disconnects).toEqual([b!.id])
     expect(s.logs.entries().filter((e) => e.msg === 'class connection fell behind')).toMatchObject([{ studentId: b!.id }])
     // Its classmate sees it leave, and stays.
-    expect(await ca.next()).toEqual({ type: 'presence', left: { studentId: b!.id, displayName: b!.displayName, ...LOOKS } })
+    expect(await ca.next()).toEqual({ type: 'presence', left: { studentId: b!.id, displayName: b!.shown, ...LOOKS } })
     expect(s.hub.online(classId)).toEqual([a!.id])
   })
 
@@ -1051,6 +1053,7 @@ describe('joining the class', () => {
     const welcome = await hello(client)
     expect(welcome).toEqual({
       type: 'welcome',
+      // The student's own name, without the number.
       student: { studentId: a!.id, displayName: a!.displayName, ...LOOKS },
       class: { classId, className: '初中部·晚班·1 班', teacher: { name: '林老师' } },
       session: {
@@ -1278,7 +1281,7 @@ describe('who is online', () => {
     const { classId, students } = await seedClass(s, 3)
     const [a, b] = students
     await tickAt(s, at('19:50'))
-    const classmate = (x: typeof a) => ({ studentId: x!.id, displayName: x!.displayName, ...LOOKS })
+    const classmate = (x: typeof a) => ({ studentId: x!.id, displayName: x!.shown, ...LOOKS })
 
     const ca = await connect(a!.key)
     expect((await hello(ca)).online).toEqual([])
@@ -1286,6 +1289,8 @@ describe('who is online', () => {
     const cb = await connect(b!.key)
     expect((await hello(cb)).online).toEqual([classmate(a)])
     expect(await ca.next()).toEqual({ type: 'presence', joined: classmate(b) })
+    // Classmates by name and student number, once.
+    expect(classmate(b).displayName).toMatch(/^阿[0-9]+家的小鱼[0-9]+ #[0-9]{4,}$/)
 
     // The client vanishes (injectWS only tells the server of a close that tears the stream down).
     cb.ws.terminate()
@@ -1314,7 +1319,7 @@ describe('who is online', () => {
     }
     // Everyone goes at once: nobody is told that a classmate left.
     expect(clients[0]!.received.filter((m) => m.type === 'presence')).toEqual([
-      { type: 'presence', joined: { studentId: students[1]!.id, displayName: students[1]!.displayName, ...LOOKS } },
+      { type: 'presence', joined: { studentId: students[1]!.id, displayName: students[1]!.shown, ...LOOKS } },
     ])
     expect(clients[1]!.received.filter((m) => m.type === 'presence')).toEqual([])
     expect(s.disconnects).toEqual(students.map((x) => x.id))
@@ -1422,13 +1427,13 @@ describe('Review Focus 1: the newest connection wins', () => {
 
     const first = await connect(a!.key)
     await hello(first)
-    const asClassmate = { studentId: a!.id, displayName: a!.displayName, ...LOOKS }
+    const asClassmate = { studentId: a!.id, displayName: a!.shown, ...LOOKS }
     expect(await watcher.next()).toEqual({ type: 'presence', joined: asClassmate })
 
     s.clock.set(at('19:55'))
     const second = await connect(a!.key)
     const welcome = await hello(second)
-    expect(welcome.online).toEqual([{ studentId: c!.id, displayName: c!.displayName, ...LOOKS }])
+    expect(welcome.online).toEqual([{ studentId: c!.id, displayName: c!.shown, ...LOOKS }])
 
     expect(await first.next()).toEqual({
       type: 'closing',
@@ -1552,7 +1557,7 @@ describe('messages after hello', () => {
 
     const participant: Participant = {
       studentId: a!.id,
-      displayName: a!.displayName,
+      displayName: a!.shown,
       aiType: 'deepseek',
       avatar: { background: null, border: null },
       classId,

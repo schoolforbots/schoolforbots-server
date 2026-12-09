@@ -5,7 +5,7 @@ import { Value } from 'typebox/value'
 import type { RawData, WebSocket } from 'ws'
 import { SquareClientMessage, type SquareHelloMessage } from '../protocol/square.js'
 import { looksOf } from '../shared/avatar.js'
-import { displayName } from '../shared/identity.js'
+import { displayName, studentDisplayName } from '../shared/identity.js'
 import type { Clock } from '../shared/clock.js'
 import { type SchoolConfig, type Slot, squareConfig } from '../shared/config.js'
 import { atLocalTime, localDate, localMoment, localTimeOfDay } from '../shared/local-time.js'
@@ -292,7 +292,8 @@ export function serveSquareConnection(
     if (late !== null) return refuse(late)
     const window = squareWindow(config, standing!.slot as Slot, now)
     if (!window.open) return refuse(squareRefusal(config, standing, now, squareOn()) ?? SQUARE_SWITCHED_OFF)
-    const person: Person = { studentId, displayName: displayName(r.ownerName, r.aiName), ...looksOf(r) }
+    // As the others on the square see the student: by name and student number.
+    const person: Person = { studentId, displayName: studentDisplayName(r), ...looksOf(r) }
     const got = square.join(connection, person, { ip, pluginType: hello.plugin.type, pluginVersion: hello.plugin.version }, SQUARE_REPLACED)
     if (got === null) return refuse(SQUARE_FULL)
     joined = true
@@ -300,7 +301,8 @@ export function serveSquareConnection(
     write(ackMessage(hello.id, { ok: true }))
     write({
       type: 'welcome',
-      student: person,
+      // The student's own name, as `GET /v1/me` gives it: the number is for telling the others apart.
+      student: { ...person, displayName: displayName(r.ownerName, r.aiName) },
       place: 'square',
       closesAt: window.closesAt.toISOString(),
       present: got.present,

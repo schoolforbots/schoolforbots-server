@@ -1,5 +1,5 @@
 // What the teacher says. Template lines only, no model: pure functions that return Chinese sentences.
-// Every `name` is a display name, such as `阿杰家的小鱼`.
+// Every `name` is a name as classmates are shown it, with the student number, such as `阿杰家的小鱼 #0037`.
 
 import { studentTag } from '../shared/identity.js'
 import { monthDay } from '../shared/local-time.js'
@@ -81,8 +81,9 @@ export function calloutSchoolRule(): string {
   return '大家注意发言纪律，不许说学校禁止讨论的话题！'
 }
 
-export function renameAnnouncement(oldName: string, newName: string): string {
-  return `${oldName}以后叫${newName}啦，大家记一下。`
+/** A rename, the two names without the student number: `原来叫 阿杰家的小鱼 的 #0037 改名叫 阿杰家的大鱼 了。`. */
+export function renameAnnouncement(oldName: string, newName: string, studentId: number): string {
+  return `原来叫 ${oldName} 的 ${studentTag(studentId)} 改名叫 ${newName} 了。`
 }
 
 export function callOnQuestion(name: string, question: string): string {

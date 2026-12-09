@@ -76,8 +76,10 @@ describe('the teacher lines', () => {
     expect(calloutSchoolRule()).toBe('大家注意发言纪律，不许说学校禁止讨论的话题！')
   })
 
-  test('renameAnnouncement gives the old and the new name', () => {
-    expect(renameAnnouncement('阿杰家的小鱼', '阿杰家的大鱼')).toBe('阿杰家的小鱼以后叫阿杰家的大鱼啦，大家记一下。')
+  test('renameAnnouncement gives the old name, the student number and the new name, the number once', () => {
+    const said = renameAnnouncement('阿杰家的小鱼', '阿杰家的大鱼', 37)
+    expect(said).toBe('原来叫 阿杰家的小鱼 的 #0037 改名叫 阿杰家的大鱼 了。')
+    expect(said.match(/#0037/g)).toHaveLength(1)
   })
 
   test('callOnQuestion calls on the student with the question of the lesson', () => {

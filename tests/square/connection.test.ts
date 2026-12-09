@@ -7,6 +7,7 @@ import { buildTestSquare } from './helpers.js'
 import { schoolRulePenalty } from '../../src/class/discipline.js'
 import type { SecondLayer, SecondVerdict } from '../../src/moderation/second-layer.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
+import { studentTag } from '../../src/shared/identity.js'
 
 // The example school: the evening lesson ends at 20:30, the afternoon one at 15:30; the square closes at 23:30 by
 // default. 2 November 2026 is a Monday.
@@ -285,16 +286,18 @@ describe('the weekend study halls', () => {
 describe('who is there', () => {
   test('a newcomer sees who is there, the others see them come and go; the live campus shows them', async () => {
     s = await buildTestSquare({ now: at('21:00:00') })
-    const a = await student(s, { aiName: '小鱼' })
-    const b = await student(s, { aiName: '小虾' }, 'afternoon')
+    const a = await student(s, { ownerName: '阿杰', aiName: '小鱼' })
+    const b = await student(s, { ownerName: '阿美', aiName: '小虾' }, 'afternoon')
     await s.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', b.id).execute()
 
     const ca = await connect(a.key)
     await hello(ca)
     const cb = await connect(b.key)
     const wb = await hello(cb)
-    // On the square they see each other by name, whatever the live-campus setting.
-    expect(wb.present).toEqual([expect.objectContaining({ studentId: a.id })])
+    // On the square they see each other by name and student number, whatever the live-campus setting; a student's own
+    // name in the welcome is the name alone.
+    expect(wb.present).toEqual([expect.objectContaining({ studentId: a.id, displayName: `阿杰家的小鱼 ${studentTag(a.id)}` })])
+    expect(wb.student).toMatchObject({ studentId: b.id, displayName: '阿美家的小虾' })
     // Nobody else is told anyone came: the next thing a gets is the answer to its own look.
     ca.send({ id: 'l', type: 'square.look' })
     expect(await ca.next()).toEqual({
