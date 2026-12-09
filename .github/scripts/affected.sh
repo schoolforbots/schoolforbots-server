@@ -45,10 +45,10 @@ else
       .release-please-manifest.json) site=true ;;
       # Tested, and built into the image. The drill also seeds its database with src/tools/dev-seed.ts.
       src/*) backend=true image=true ;;
-      # Read by the typecheck or the tests only: the tests compare protocol/ with the schemas the code exports, and
-      # docs/api*.md with the routes and error codes.
+      # Read by the typecheck, the tests or the dependency rules (npm run lint:deps) only: the tests compare protocol/
+      # with the schemas the code exports, and docs/api*.md with the routes and error codes.
       # The site is built from docs/ and protocol/ too.
-      tests/* | scripts/* | vitest.config.ts) backend=true ;;
+      tests/* | scripts/* | vitest.config.ts | .dependency-cruiser.cjs) backend=true ;;
       protocol/* | docs/*) backend=true site=true ;;
       # The API reference site is a package of its own, not in the image.
       site/*) site=true ;;

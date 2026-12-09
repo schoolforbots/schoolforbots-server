@@ -1,6 +1,6 @@
 import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { IntroLimitError, IntroResult, InvalidIntroError, Me } from '../../src/protocol/http.js'
+import { IntroLimitError, IntroResult, InvalidIntroError, Me } from '../../src/protocol/registration/http.js'
 import { normalizeIntro, introLength } from '../../src/registration/intro.js'
 import { BODY_LIMIT } from '../../src/shared/errors.js'
 import { buildTestApp } from '../helpers/app.js'

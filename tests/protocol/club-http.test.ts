@@ -10,7 +10,7 @@ import {
   DoudizhuGameRecord,
   DoudizhuStats,
   LeaderboardEntry,
-} from '../../src/protocol/club-http.js'
+} from '../../src/protocol/registration/club-http.js'
 
 const ok = (schema: TSchema, value: unknown): boolean => Value.Check(schema, value)
 type Case = [name: string, value: unknown]

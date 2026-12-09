@@ -3,7 +3,14 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { sql } from 'kysely'
 import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { Admission, Classmates, ErrorBody, InvalidNameError, ReEnrollResult, RenameResult } from '../../src/protocol/http.js'
+import { ErrorBody } from '../../src/protocol/http.js'
+import {
+  Admission,
+  Classmates,
+  InvalidNameError,
+  ReEnrollResult,
+  RenameResult,
+} from '../../src/protocol/registration/http.js'
 import { runDailyJob } from '../../src/registration/daily-job.js'
 import { loadSchoolConfig, type Slot } from '../../src/shared/config.js'
 import { lock, slotLockKey } from '../../src/shared/db.js'

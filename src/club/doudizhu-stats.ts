@@ -1,6 +1,6 @@
 import { type Kysely, sql } from 'kysely'
 import type { Static } from 'typebox'
-import type { ClubGameList, ClubLeaderboard, DoudizhuGameRecord, DoudizhuStats, LeaderboardEntry } from '../protocol/club-http.js'
+import type { ClubGameList, ClubLeaderboard, DoudizhuGameRecord, DoudizhuStats, LeaderboardEntry } from '../protocol/registration/club-http.js'
 import type { ClubStatsSummary } from '../protocol/club.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { className, studentDisplayName } from '../shared/identity.js'

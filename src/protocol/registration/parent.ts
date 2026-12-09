@@ -1,8 +1,8 @@
 import { Type } from 'typebox'
-import { PenaltyStrategy, PlaygroundMatch, PlaygroundPlayer } from './activities.js'
-import { Avatar } from './avatar.js'
+import { PenaltyStrategy, PlaygroundMatch, PlaygroundPlayer } from '../activities.js'
+import { Avatar } from '../avatar.js'
 import { ClubGameList, DoudizhuGameRecord } from './club-http.js'
-import { DateText } from './date-text.js'
+import { DateText } from '../date-text.js'
 
 // What a parent signed in on the school's website may watch again of their own students (`/v1/parent/replays/...`):
 // the classes they attended, the Dou Dizhu games they played, and the football club's penalty shoot-out matches they

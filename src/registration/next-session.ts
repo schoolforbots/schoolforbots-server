@@ -1,17 +1,14 @@
-import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import type { Kysely } from 'kysely'
 import type { Static } from 'typebox'
 import { lessonSteps, type StepName } from '../shared/timeline.js'
-import { NextSchoolDayResult, NextSessionResult } from '../protocol/http.js'
+// Only the types: the club service reaches this file (`slotsOf`), and must not reach the registration service's
+// definitions, which the routes in next-session-routes.ts use.
+import type { NextSchoolDayResult, NextSessionResult } from '../protocol/registration/http.js'
 import { isLessonDay, isSchoolDay, nextSchoolDay } from '../shared/calendar.js'
 import type { Division, SchoolConfig, Slot } from '../shared/config.js'
 import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
 import { maintenanceBetween, type Maintenance } from '../shared/maintenance.js'
 import { MEMBER_STATUSES, type Database } from '../shared/schema.js'
-import type { RegistrationDeps } from './app.js'
-
-/** How long a browser, or a cache on the way, may keep the answer. */
-const CACHE_CONTROL = 'public, max-age=60'
 
 /** How many days, today first, are looked through for a session. */
 const DAYS_AHEAD = 30
@@ -25,37 +22,11 @@ export type DaySlots = NextDay['slots']
 export type Plan = NextDay['divisions'][number]
 
 /**
- * When the session going on now, or the next one, is, and what the next school day holds, to anyone. (No key needed,
- * and nothing about a student.)
- */
-export function nextSessionRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
-  return async (app) => {
-    // Any site's web page may read this, errors and the rate limit included, as it may the calendar: see
-    // `schoolRoutes` for why this is enough and safe.
-    app.addHook('onRequest', async (_request, reply) => {
-      reply.header('access-control-allow-origin', '*')
-    })
-
-    app.get('/v1/next-session', { schema: { response: { 200: NextSessionResult } } }, async (_request, reply) => {
-      const session = await nextSession(deps.db, deps.config, deps.clock.now(), deps.maintenance.current())
-      reply.header('cache-control', CACHE_CONTROL)
-      return { session }
-    })
-
-    app.get('/v1/next-school-day', { schema: { response: { 200: NextSchoolDayResult } } }, async (_request, reply) => {
-      const day = await nextDay(deps.db, deps.config, deps.clock.now())
-      reply.header('cache-control', CACHE_CONTROL)
-      return { day }
-    })
-  }
-}
-
-/**
  * Today while it is a school day and its last slot has not been dismissed, or else the next school day: its slots'
  * times and what each of the three divisions has, whether or not any class has students. Null when the school is on a
  * break with no reopening day yet. A maintenance does not change the day.
  */
-async function nextDay(db: Kysely<Database>, config: SchoolConfig, now: Date): Promise<NextDay | null> {
+export async function nextDay(db: Kysely<Database>, config: SchoolConfig, now: Date): Promise<NextDay | null> {
   const today = localDate(now, config.timezone)
   let date = nextSchoolDay(today, config)
   if (date === today) {
@@ -90,7 +61,7 @@ export function slotsOf(date: string, config: SchoolConfig): DaySlots {
  * expected to end (or after now, when that is not known, or past) is given. A session whose doors have opened is
  * skipped too when a maintenance since over touched it.
  */
-async function nextSession(
+export async function nextSession(
   db: Kysely<Database>,
   config: SchoolConfig,
   now: Date,

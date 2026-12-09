@@ -12,7 +12,7 @@ import {
   RenameRequest,
   RenameResult,
   WithdrawResult,
-} from '../protocol/http.js'
+} from '../protocol/registration/http.js'
 import { nextSchoolDay } from '../shared/calendar.js'
 import { MEMBER_STATUSES, SEAT_STATUSES, lock, slotLockKey, type Database } from '../shared/db.js'
 import { checkNames, className, displayName, nameKey, studentDisplayName } from '../shared/identity.js'

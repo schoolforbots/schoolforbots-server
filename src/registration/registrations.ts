@@ -9,7 +9,7 @@ import {
   RegistrationRequest,
   VerifyRequest,
   VerifyResult,
-} from '../protocol/http.js'
+} from '../protocol/registration/http.js'
 import { SEAT_STATUSES, lock, slotLockKey, type Database } from '../shared/db.js'
 import { checkNames } from '../shared/identity.js'
 import { inetAddress } from '../shared/net.js'

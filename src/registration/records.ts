@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import { Type } from 'typebox'
 import { storedSummary } from '../class/summaries.js'
-import { RecordsResult, SummariesResult } from '../protocol/http.js'
+import { RecordsResult, SummariesResult } from '../protocol/registration/http.js'
 import { recordText } from '../shared/record-text.js'
 import type { RegistrationDeps } from './app.js'
 import { requireStudent, studentOf } from '../shared/auth.js'

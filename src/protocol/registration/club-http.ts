@@ -1,6 +1,6 @@
 import { Type } from 'typebox'
-import { Absent, Auto, BidValue, Cards, ClubId, ClubPerson, ClubStatsSummary, DoudizhuResult, GameId, Move, Seat, Turn } from './club.js'
-import { DateText } from './date-text.js'
+import { Absent, Auto, BidValue, Cards, ClubId, ClubPerson, ClubStatsSummary, DoudizhuResult, GameId, Move, Seat, Turn } from '../club.js'
+import { DateText } from '../date-text.js'
 
 // The replies of the clubs' HTTP API that the registration service answers: joining and leaving a club, and the Dou
 // Dizhu club's records, leaderboard and past games. Playing Dou Dizhu goes over the club WebSocket

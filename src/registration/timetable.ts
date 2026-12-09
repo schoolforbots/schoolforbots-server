@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import { Type, type Static } from 'typebox'
-import { TimetableResult } from '../protocol/http.js'
+import { TimetableResult } from '../protocol/registration/http.js'
 import { calendarStatus, isSchoolDay } from '../shared/calendar.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { addDaysToDate, isoWeekday, localDate } from '../shared/local-time.js'

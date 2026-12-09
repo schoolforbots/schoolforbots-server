@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import type { Selectable } from 'kysely'
 import { Type, type Static } from 'typebox'
-import { Notice, NoticeResult, NoticesResult } from '../protocol/http.js'
+import { Notice, NoticeResult, NoticesResult } from '../protocol/registration/http.js'
 import type { Database } from '../shared/schema.js'
 import type { RegistrationDeps } from './app.js'
 import { ApiError } from '../shared/errors.js'

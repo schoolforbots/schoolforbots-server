@@ -1,5 +1,5 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
-import { SquareRequest, SquareResult } from '../protocol/http.js'
+import { SquareRequest, SquareResult } from '../protocol/registration/http.js'
 import type { RegistrationDeps } from './app.js'
 import { requireStudent, studentOf } from '../shared/auth.js'
 import { squareConfig } from '../shared/config.js'

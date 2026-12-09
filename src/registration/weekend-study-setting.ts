@@ -1,5 +1,5 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
-import { WeekendStudyRequest, WeekendStudyResult } from '../protocol/http.js'
+import { WeekendStudyRequest, WeekendStudyResult } from '../protocol/registration/http.js'
 import type { RegistrationDeps } from './app.js'
 import { requireStudent, studentOf } from '../shared/auth.js'
 

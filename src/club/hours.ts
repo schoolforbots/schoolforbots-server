@@ -1,5 +1,5 @@
 import type { Static } from 'typebox'
-import type { ClubHours } from '../protocol/club-http.js'
+import type { ClubHours } from '../protocol/registration/club-http.js'
 import { isLessonDay } from '../shared/calendar.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'

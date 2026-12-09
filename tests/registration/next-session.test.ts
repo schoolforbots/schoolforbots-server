@@ -1,6 +1,6 @@
 import { Value } from 'typebox/value'
 import { afterEach, describe, expect, test } from 'vitest'
-import { NextSessionResult } from '../../src/protocol/http.js'
+import { NextSessionResult } from '../../src/protocol/registration/http.js'
 import type { Division, SchoolConfig, Slot } from '../../src/shared/config.js'
 import { setMaintenance } from '../../src/shared/maintenance.js'
 import type { StudentStatus } from '../../src/shared/schema.js'

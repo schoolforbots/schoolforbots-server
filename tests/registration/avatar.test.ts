@@ -1,6 +1,6 @@
 import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { AvatarLimitError, AvatarResult, Classmates, Me } from '../../src/protocol/http.js'
+import { AvatarLimitError, AvatarResult, Classmates, Me } from '../../src/protocol/registration/http.js'
 import { buildTestApp } from '../helpers/app.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
 
