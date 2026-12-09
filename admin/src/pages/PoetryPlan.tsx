@@ -1,11 +1,14 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import {
   clearChainTopic,
   clearPoemleLine,
   POETRY_PLAN_PATH,
+  previewChainTopic,
+  restoreChainTopic,
   setChainTopic,
   setPoemleLine,
   useLoad,
+  type ChainKind,
   type ChainTopicInput,
   type PlannedChain,
   type PlannedPoemle,
@@ -21,6 +24,10 @@ import { NativeSelect } from '../components/ui/native-select.js'
 // The poetry club's days ahead, today first: each day's chain topic and Poemle line, set by hand or left to the school.
 // A day can be set or cleared until it is begun (a poem started, a guess made). Everything is answered by
 // `api/clubs/poetry/plan`; every change answers with the plan as it now is.
+//
+// A chain topic is set one of two ways: in place of the day's topic in turn (that topic is then never set again, until
+// given back in the list below the plan; the days after keep theirs), or as a day of its own (the day's topic and all
+// after it move on a day). The dialog shows the days after as the choice would make them before it is kept.
 
 type Shape = 'jueju5' | 'jueju7' | 'lvshi5' | 'lvshi7' | 'ci'
 const SHAPES: { value: Shape; label: string }[] = [
@@ -37,9 +44,20 @@ export function shapeName(chain: Pick<PlannedChain, 'form' | 'chars' | 'cipai'>)
   return `${chain.chars === 5 ? '五言' : '七言'}${chain.form === 'jueju' ? '绝句' : '律诗'}`
 }
 
+const KINDS: { value: ChainKind; label: string }[] = [
+  { value: 'replace', label: '换掉这天的题目' },
+  { value: 'insert', label: '这天插一个题目' },
+]
+
+/** A topic with its shape, as the plan lists it: 《冬夜》（七言绝句）, 《忆江南·江南》. */
+const topicName = (chain: Pick<PlannedChain, 'topic' | 'form' | 'chars' | 'cipai'>) =>
+  `${chainTitle(chain)}${chain.form !== 'ci' ? `（${shapeName(chain)}）` : ''}`
+
+const sameTopic = (a: PlannedChain, b: PlannedChain) => a.topic === b.topic && a.form === b.form && a.chars === b.chars && a.cipai === b.cipai
+
 function chainState(chain: PlannedChain) {
   if (chain.started) return <Badge tone="gray">已开写，不能改</Badge>
-  if (chain.setByAdmin) return <Badge tone="blue">指定</Badge>
+  if (chain.setByAdmin) return chain.kind === 'replace' ? <Badge tone="blue">指定·换题</Badge> : <Badge tone="indigo">指定·插题</Badge>
   if (chain.fixed) return <Badge tone="gray">已定（轮换）</Badge>
   return <Badge tone="gray">按轮换</Badge>
 }
@@ -52,46 +70,112 @@ function poemleState(poemle: PlannedPoemle) {
 
 type Asking =
   | { what: 'chain'; date: string; chain: PlannedChain }
-  | { what: 'clearChain'; date: string }
+  | { what: 'clearChain'; date: string; chain: PlannedChain }
+  | { what: 'restore'; topic: string }
   | { what: 'poemle'; date: string; poemle: PlannedPoemle }
   | { what: 'clearPoemle'; date: string }
+
+/** What the choice does to the day's topic in turn, said with the topic when it is known. */
+function kindSays(kind: ChainKind | null, chain: PlannedChain): string {
+  // Set here already, the day shows its own topic: the one of the turn is known only for a replace.
+  const own = !chain.setByAdmin ? chain.topic : chain.kind === 'replace' ? chain.replaced : null
+  const theirs = own === null ? '这天本来轮到的题目' : `这天本来轮到的《${own}》`
+  if (kind === 'replace') return `${theirs}以后都不再出（不管什么体裁），后面的日子题目不变。不再出的题目列在排期下面，可以恢复。`
+  if (kind === 'insert') return `${theirs}和后面的题目都往后推一天，照样会出。`
+  return '题目不好想换掉，选“换掉这天的题目”；特殊日子想多出一个，选“这天插一个题目”。'
+}
+
+/** The days from `date` on, as the preview gives them, each with what it had before when that changes. */
+const PREVIEW_DAYS = 8
+
+function ChainPreview({ date, plan, preview }: { date: string; plan: PoetryPlan; preview: PoetryPlan | string | undefined }) {
+  if (preview === undefined) return <p className="text-gray-600">写好题目、选好方式后，这里列出这天起 {PREVIEW_DAYS} 天的题目。</p>
+  if (typeof preview === 'string') return <p className="text-gray-600">预览不了：{preview}</p>
+  const from = preview.days.findIndex((day) => day.date === date)
+  const days = preview.days.slice(from, from + PREVIEW_DAYS)
+  const was = new Map(plan.days.map((day) => [day.date, day.chain]))
+  return (
+    <div>
+      <p className="mb-1 font-medium text-gray-900">指定以后，这天起 {PREVIEW_DAYS} 天的题目</p>
+      <ul className="space-y-1" aria-label="指定以后的题目">
+        {days.map(({ date: day, chain }) => {
+          const before = was.get(day)
+          return (
+            <li key={day}>
+              <span className="text-gray-600">{dayName(day)}</span> {topicName(chain)}
+              {before !== undefined && !sameTopic(before, chain) && <span className="text-gray-600">，原来是{topicName(before)}</span>}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
 
 function ChainDialog({
   date,
   chain,
-  cipai,
+  plan,
   onDone,
   onCancel,
 }: {
   date: string
   chain: PlannedChain
-  cipai: PoetryPlan['cipai']
+  plan: PoetryPlan
   onDone: (plan: PoetryPlan) => void
   onCancel: () => void
 }) {
+  const { cipai } = plan
   const topicId = useId()
   const tuneId = useId()
+  const [kind, setKind] = useState<ChainKind | null>(chain.setByAdmin ? (chain.kind ?? 'insert') : null)
+  const [preview, setPreview] = useState<PoetryPlan | string>()
   const [topic, setTopic] = useState(chain.setByAdmin ? chain.topic : '')
   const [shape, setShape] = useState<Shape>(
     chain.setByAdmin ? (chain.form === 'ci' ? 'ci' : (`${chain.form}${chain.chars ?? 7}` as Shape)) : 'jueju7',
   )
   const [tune, setTune] = useState(chain.setByAdmin && chain.cipai !== null ? chain.cipai : (cipai[0]?.name ?? ''))
-  const input = (): ChainTopicInput =>
+  const filled = topic.trim() !== '' && (shape !== 'ci' || tune !== '')
+  const input = (chosen: ChainKind): ChainTopicInput =>
     shape === 'ci'
-      ? { topic: topic.trim(), form: 'ci', cipai: tune }
-      : { topic: topic.trim(), form: shape.startsWith('jueju') ? 'jueju' : 'lvshi', chars: shape.endsWith('5') ? 5 : 7 }
+      ? { topic: topic.trim(), form: 'ci', cipai: tune, kind: chosen }
+      : { topic: topic.trim(), form: shape.startsWith('jueju') ? 'jueju' : 'lvshi', chars: shape.endsWith('5') ? 5 : 7, kind: chosen }
   const shapeOfTune = cipai.find((one) => one.name === tune)?.lineChars
+  // The preview follows the dialog, a moment after the typing stops; an answer to an older choice is dropped.
+  useEffect(() => {
+    if (kind === null || !filled) {
+      setPreview(undefined)
+      return
+    }
+    let current = true
+    const asked = input(kind)
+    const timer = setTimeout(() => {
+      previewChainTopic(date, asked).then(
+        (next) => current && setPreview(next),
+        (err: unknown) => current && setPreview(err instanceof Error ? err.message : '没能读取预览。'),
+      )
+    }, 300)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [date, kind, topic, shape, tune, filled])
   return (
     <Confirm
       title={`指定 ${dayName(date)} 的接龙题目`}
       confirm="指定"
       busy="正在指定"
       cancel="不改了"
-      canConfirm={topic.trim() !== '' && (shape !== 'ci' || tune !== '')}
-      onConfirm={async () => onDone(await setChainTopic(date, input()))}
+      canConfirm={filled && kind !== null}
+      onConfirm={async () => onDone(await setChainTopic(date, input(kind!)))}
       onCancel={onCancel}
     >
-      <p>这一天有人写下第一句以后就不能再改。指定的题目不参加轮换，后一天接着轮换。</p>
+      <p>这一天有人写下第一句以后就不能再改。指定的题目如果之后按轮换也会轮到，到那一天跳过它一次，换下一个。</p>
+      <fieldset>
+        <legend className="mb-1 font-medium text-gray-900">怎么指定</legend>
+        <RadioGroup<ChainKind> value={kind} options={KINDS} onChange={(event) => setKind(event.target.value)} />
+        <p className="mt-1 text-gray-600">{kindSays(kind, chain)}</p>
+      </fieldset>
       <div>
         <label htmlFor={topicId} className="mb-1 block font-medium text-gray-900">
           题目
@@ -126,6 +210,7 @@ function ChainDialog({
           )}
         </div>
       )}
+      <ChainPreview date={date} plan={plan} preview={preview} />
     </Confirm>
   )
 }
@@ -190,19 +275,17 @@ function Plan({ plan, all, onAsk }: { plan: PoetryPlan; all: boolean; onAsk: (as
           </td>
           <td className={CELL}>
             <div className="flex flex-wrap items-center gap-2">
-              <span>
-                {chainTitle(chain)}
-                {chain.form !== 'ci' && `（${shapeName(chain)}）`}
-              </span>
+              <span>{topicName(chain)}</span>
               {chainState(chain)}
             </div>
+            {chain.kind === 'replace' && chain.replaced !== null && <div className="mt-1 text-gray-600">换掉了《{chain.replaced}》</div>}
             {!chain.started && (
               <div className="mt-2 flex gap-2">
                 <Button size="small" onClick={() => onAsk({ what: 'chain', date, chain })} aria-label={`指定 ${dayName(date)} 的接龙题目`}>
                   {chain.setByAdmin ? '改' : '指定'}
                 </Button>
                 {chain.setByAdmin && (
-                  <Button size="small" onClick={() => onAsk({ what: 'clearChain', date })} aria-label={`取消 ${dayName(date)} 指定的接龙题目`}>
+                  <Button size="small" onClick={() => onAsk({ what: 'clearChain', date, chain })} aria-label={`取消 ${dayName(date)} 指定的接龙题目`}>
                     取消指定
                   </Button>
                 )}
@@ -234,6 +317,40 @@ function Plan({ plan, all, onAsk }: { plan: PoetryPlan; all: boolean; onAsk: (as
         </tr>
       ))}
     </DataTable>
+  )
+}
+
+/** The topics put aside by a replace, each to be given back. */
+function TopicBans({ bans, onAsk }: { bans: PoetryPlan['bans']; onAsk: (asking: Asking) => void }) {
+  const headingId = useId()
+  return (
+    <section className="mt-6" aria-labelledby={headingId}>
+      <h3 id={headingId} className="inline-flex items-center gap-2 font-medium text-gray-900">
+        不再出的题目
+        <Tip about="不再出的题目">
+          换题时被换掉的题目，不管什么体裁，按轮换都不会再出。恢复以后，还没定下的日子按轮换又会轮到它。
+        </Tip>
+      </h3>
+      {bans.length === 0 ? (
+        <p className="mt-2 text-gray-600">还没有。用“换掉这天的题目”指定时，被换掉的题目会列在这里。</p>
+      ) : (
+        <div className="mt-2">
+          <DataTable caption="不再出的题目" quietCaption head={['题目', '在哪天被换掉', '']}>
+            {bans.map((ban) => (
+              <tr key={ban.topic}>
+                <td className={`${CELL} break-all`}>《{ban.topic}》</td>
+                <td className={`${CELL} whitespace-nowrap`}>{dayName(ban.date)}</td>
+                <td className={CELL}>
+                  <Button size="small" onClick={() => onAsk({ what: 'restore', topic: ban.topic })} aria-label={`恢复《${ban.topic}》`}>
+                    恢复
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -273,8 +390,21 @@ export function PoetryPlanCard() {
           </Button>
         </div>
       )}
+      {plan.data !== undefined && <TopicBans bans={plan.data.bans} onAsk={setAsking} />}
       {asking?.what === 'chain' && plan.data !== undefined && (
-        <ChainDialog date={asking.date} chain={asking.chain} cipai={plan.data.cipai} onDone={done} onCancel={close} />
+        <ChainDialog date={asking.date} chain={asking.chain} plan={plan.data} onDone={done} onCancel={close} />
+      )}
+      {asking?.what === 'restore' && (
+        <Confirm
+          title={`恢复《${asking.topic}》`}
+          confirm="恢复"
+          busy="正在恢复"
+          cancel="不恢复"
+          onConfirm={async () => done(await restoreChainTopic(asking.topic))}
+          onCancel={close}
+        >
+          <p>恢复以后，还没定下的日子按轮换又会轮到它，后面几天的题目可能会变。已经定下的日子不变。</p>
+        </Confirm>
       )}
       {asking?.what === 'poemle' && <PoemleDialog date={asking.date} poemle={asking.poemle} onDone={done} onCancel={close} />}
       {asking?.what === 'clearChain' && (
@@ -286,7 +416,10 @@ export function PoetryPlanCard() {
           onConfirm={async () => done(await clearChainTopic(asking.date))}
           onCancel={close}
         >
-          <p>这一天回到按题目列表轮换。</p>
+          <p>
+            这一天回到按题目列表轮换，还没定下的日子按轮换重新排。
+            {asking.chain.kind === 'replace' && asking.chain.replaced !== null && `被换掉的《${asking.chain.replaced}》也恢复，又会按轮换出。`}
+          </p>
         </Confirm>
       )}
       {asking?.what === 'clearPoemle' && (

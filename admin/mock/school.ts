@@ -40,6 +40,7 @@ import type {
   Role,
   SessionAccount,
   PoetryPlan,
+  ChainKind,
   PlannedChain,
   PlannedPoemle,
   WallId,
@@ -723,76 +724,136 @@ function partnerOf(id: number): number | null {
   return students.has(id - 1) ? id - 1 : null
 }
 
-// The poetry club's days ahead: today begun on both, the third day set by hand, the rest left to the school.
+// The poetry club's days ahead: today begun on both, the third day set by hand (in place of its topic, which is put
+// aside), the rest left to the school. A replace takes a day of the turn, an insert none; a topic put aside is passed
+// over. (The rule that a topic set by hand is passed over once when the turn next comes to it is the server's alone.)
 
 const MOCK_CIPAI = [
   { name: '忆江南', lineChars: [3, 5, 7, 7, 5] },
   { name: '浣溪沙', lineChars: [7, 7, 7, 7, 7, 7] },
   { name: '长相思', lineChars: [3, 3, 7, 5, 3, 3, 7, 5] },
 ]
-const MOCK_TOPICS: Omit<PlannedChain, 'setByAdmin' | 'fixed' | 'started'>[] = [
+type MockTopic = Pick<PlannedChain, 'topic' | 'form' | 'chars' | 'cipai' | 'lineChars'>
+const MOCK_TOPICS: MockTopic[] = [
   { topic: '冬夜', form: 'jueju', chars: 7, cipai: null, lineChars: [7, 7, 7, 7] },
   { topic: '江南', form: 'ci', chars: null, cipai: '忆江南', lineChars: [3, 5, 7, 7, 5] },
   { topic: '初雪', form: 'jueju', chars: 5, cipai: null, lineChars: [5, 5, 5, 5] },
   { topic: '归途', form: 'lvshi', chars: 7, cipai: null, lineChars: [7, 7, 7, 7, 7, 7, 7, 7] },
+  { topic: '寒梅', form: 'jueju', chars: 5, cipai: null, lineChars: [5, 5, 5, 5] },
+  { topic: '炉火', form: 'jueju', chars: 7, cipai: null, lineChars: [7, 7, 7, 7] },
 ]
-const setChains = new Map<number, PlannedChain>()
-const setPoemles = new Map<number, PlannedPoemle>()
-let poetrySetUp = false
+interface MockSet {
+  chain: MockTopic
+  kind: ChainKind
+  /** The topic a replace put aside. */
+  replaced: string | null
+}
+interface MockPoetry {
+  chains: Map<number, MockSet>
+  poemles: Map<number, PlannedPoemle>
+  /** The topics put aside, the latest first. */
+  bans: { topic: string; date: string }[]
+}
+let mockPoetry: MockPoetry | undefined
 
-function poetryPlan(): PoetryPlan {
-  if (!poetrySetUp) {
-    poetrySetUp = true
-    setChains.set(2, { topic: '寒梅', form: 'jueju', chars: 5, cipai: null, lineChars: [5, 5, 5, 5], setByAdmin: true, fixed: true, started: false })
-    setPoemles.set(2, { setByAdmin: true, line: { sentence: '墙角数枝梅，凌寒独自开', title: '梅花', author: '王安石' }, picked: false, started: false })
+function poetryState(): MockPoetry {
+  if (mockPoetry === undefined) {
+    mockPoetry = { chains: new Map(), poemles: new Map(), bans: [] }
+    mockPoetry.chains.set(2, { chain: { topic: '大雪', form: 'jueju', chars: 5, cipai: null, lineChars: [5, 5, 5, 5] }, kind: 'replace', replaced: '初雪' })
+    mockPoetry.bans.push({ topic: '初雪', date: shiftDate(schoolToday(), 2) })
+    mockPoetry.poemles.set(2, { setByAdmin: true, line: { sentence: '墙角数枝梅，凌寒独自开', title: '梅花', author: '王安石' }, picked: false, started: false })
   }
-  const today = schoolToday()
-  let turn = 0
-  const days = Array.from({ length: 30 }, (_, i) => {
-    const set = setChains.get(i)
-    const chain: PlannedChain = set ?? { ...MOCK_TOPICS[turn++ % MOCK_TOPICS.length]!, setByAdmin: false, fixed: i === 0, started: i === 0 }
-    const poemle: PlannedPoemle = setPoemles.get(i) ?? { setByAdmin: false, line: null, picked: i === 0, started: i === 0 }
-    return { date: shiftDate(today, i), chain, poemle }
-  })
-  return { today, days, cipai: MOCK_CIPAI }
+  return mockPoetry
 }
 
-/** A change of the plan, as the server checks it. */
-function changePlan(method: string, date: string, what: string, body: Record<string, unknown>): MockReply {
-  const plan = poetryPlan()
+/** The plan of `state`. */
+function poetryPlan(state: MockPoetry = poetryState()): PoetryPlan {
+  const today = schoolToday()
+  const banned = new Set(state.bans.map((b) => b.topic))
+  let turn = 0
+  const next = () => {
+    for (let k = 0; k < MOCK_TOPICS.length; k++) {
+      const topic = MOCK_TOPICS[turn++ % MOCK_TOPICS.length]!
+      if (!banned.has(topic.topic)) return topic
+    }
+    return MOCK_TOPICS[turn++ % MOCK_TOPICS.length]!
+  }
+  const days = Array.from({ length: 30 }, (_, i) => {
+    const set = state.chains.get(i)
+    let chain: PlannedChain
+    if (set !== undefined) {
+      // A replace takes its day of the turn, the topic it put aside.
+      if (set.kind === 'replace') turn++
+      chain = { ...set.chain, setByAdmin: true, kind: set.kind, replaced: set.replaced, fixed: true, started: false }
+    } else chain = { ...next(), setByAdmin: false, kind: null, replaced: null, fixed: i === 0, started: i === 0 }
+    const poemle: PlannedPoemle = state.poemles.get(i) ?? { setByAdmin: false, line: null, picked: i === 0, started: i === 0 }
+    return { date: shiftDate(today, i), chain, poemle }
+  })
+  return { today, days, cipai: MOCK_CIPAI, bans: state.bans }
+}
+
+/** A change of the plan, as the server checks it; a preview makes it on a copy and keeps nothing. */
+function changePlan(method: string, date: string, what: string, body: Record<string, unknown>, preview = false): MockReply {
+  const kept = poetryState()
+  const state: MockPoetry = preview ? { chains: new Map(kept.chains), poemles: new Map(kept.poemles), bans: [...kept.bans] } : kept
+  const plan = poetryPlan(state)
   const i = plan.days.findIndex((day) => day.date === date)
   if (i === -1) return fail(422, 'invalid_request', '只能指定今天起 30 天以内的日子。')
   const day = plan.days[i]!
+  const giveBack = (set: MockSet | undefined) => {
+    if (set?.kind === 'replace') state.bans = state.bans.filter((b) => !(b.topic === set.replaced && b.date === date))
+  }
   if (what === 'chain') {
     if (day.chain.started) return fail(409, 'poetry_day_started')
-    if (method === 'DELETE') setChains.delete(i)
-    else {
+    const was = state.chains.get(i)
+    if (method === 'DELETE') {
+      giveBack(was)
+      state.chains.delete(i)
+    } else {
       const topic = String(body.topic ?? '').trim()
       if (topic === '') return fail(422, 'invalid_request', '题目要写 1 到 20 个字，不能有“|”和换行。')
+      if (body.kind !== 'replace' && body.kind !== 'insert') return fail(422, 'invalid_request', '要选是换掉这天的题目，还是这天插一个题目。')
       const tune = MOCK_CIPAI.find((one) => one.name === body.cipai)
       if (body.form === 'ci' && tune === undefined) return fail(422, 'invalid_request', '词牌要从词牌表里选。')
       const chars = body.chars === 5 ? 5 : 7
       const form = body.form === 'ci' ? 'ci' : body.form === 'lvshi' ? 'lvshi' : 'jueju'
-      setChains.set(i, {
+      const chain: MockTopic = {
         topic,
         form,
         chars: form === 'ci' ? null : chars,
         cipai: tune?.name ?? null,
         lineChars: tune?.lineChars ?? Array<number>(form === 'lvshi' ? 8 : 4).fill(chars),
-        setByAdmin: true,
-        fixed: true,
-        started: false,
-      })
+      }
+      let replaced: string | null = null
+      if (body.kind === 'replace') {
+        if (was?.kind === 'replace') replaced = was.replaced
+        else {
+          // The topic the turn gives the day with it not set.
+          const without: MockPoetry = { ...state, chains: new Map(state.chains) }
+          without.chains.delete(i)
+          replaced = poetryPlan(without).days[i]!.chain.topic
+          if (!state.bans.some((b) => b.topic === replaced)) state.bans = [{ topic: replaced, date }, ...state.bans]
+        }
+      } else giveBack(was)
+      state.chains.set(i, { chain, kind: body.kind, replaced })
     }
   } else {
     if (day.poemle.started) return fail(409, 'poetry_day_started')
-    if (method === 'DELETE') setPoemles.delete(i)
+    if (method === 'DELETE') state.poemles.delete(i)
     else {
       const line = { sentence: String(body.sentence ?? '').trim(), title: String(body.title ?? '').trim(), author: String(body.author ?? '').trim() }
       if (line.sentence === '' || line.title === '' || line.author === '') return fail(422, 'invalid_request', '诗题和作者都要写，各不超过 40 个字。')
-      setPoemles.set(i, { setByAdmin: true, line, picked: false, started: false })
+      state.poemles.set(i, { setByAdmin: true, line, picked: false, started: false })
     }
   }
+  return ok(poetryPlan(state))
+}
+
+/** Gives back a topic put aside. */
+function restoreTopic(topic: string): MockReply {
+  const state = poetryState()
+  if (!state.bans.some((b) => b.topic === topic)) return fail(404, 'not_found')
+  state.bans = state.bans.filter((b) => b.topic !== topic)
   return ok(poetryPlan())
 }
 
@@ -1160,6 +1221,8 @@ export function answer(method: string, path: string, body: Record<string, unknow
     return ok(session())
   }
   if (!loggedIn) return fail(401, 'admin_login_required')
+  // A topic is any words, so the route is matched by its start.
+  if (method === 'DELETE' && parts.length === 4 && route.startsWith('DELETE /clubs/poetry/topic-bans/')) return restoreTopic(decodeURIComponent(parts[3]!))
 
   switch (route) {
     case 'GET /session':
@@ -1211,6 +1274,8 @@ export function answer(method: string, path: string, body: Record<string, unknow
     case 'PUT /clubs/poetry/plan/:date/poemle':
     case 'DELETE /clubs/poetry/plan/:date/poemle':
       return changePlan(method, parts[3] ?? '', parts[4] ?? '', body)
+    case 'POST /clubs/poetry/plan/:date/chain/preview':
+      return changePlan('PUT', parts[3] ?? '', 'chain', body, true)
     case 'GET /clubs/doudizhu':
       return ok(doudizhu(Number(url.searchParams.get('days') ?? 7)))
 

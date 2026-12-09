@@ -543,6 +543,8 @@ export const LESSON_QUEUE_PATH = 'api/lessons/queue'
 export type ClubKey = 'doudizhu'
 
 export type ChainForm = 'jueju' | 'lvshi' | 'ci'
+/** A chain topic set in place of the day's topic in turn (which is then never set again), or as a day of its own. */
+export type ChainKind = 'replace' | 'insert'
 
 /** A day's chain topic in the plan: set here, fixed by the club, or what the topics in turn would give it. */
 export interface PlannedChain {
@@ -552,6 +554,10 @@ export interface PlannedChain {
   cipai: string | null
   lineChars: number[]
   setByAdmin: boolean
+  /** How it was set here: in place of the day's topic in turn, or as a day of its own; null when not set here. */
+  kind: ChainKind | null
+  /** The topic a `replace` put aside. */
+  replaced: string | null
   fixed: boolean
   /** A poem was started that day: locked. */
   started: boolean
@@ -571,9 +577,13 @@ export interface PoetryPlan {
   today: string
   days: { date: string; chain: PlannedChain; poemle: PlannedPoemle }[]
   cipai: { name: string; lineChars: number[] }[]
+  /** The topics put aside by a replace, never to be set by the turn again; the latest first. */
+  bans: { topic: string; date: string }[]
 }
 
-export type ChainTopicInput = { topic: string; form: 'jueju' | 'lvshi'; chars: 5 | 7 } | { topic: string; form: 'ci'; cipai: string }
+export type ChainTopicInput = ({ topic: string; form: 'jueju' | 'lvshi'; chars: 5 | 7 } | { topic: string; form: 'ci'; cipai: string }) & {
+  kind: ChainKind
+}
 export interface PoemleLineInput {
   sentence: string
   title: string
@@ -583,6 +593,11 @@ export interface PoemleLineInput {
 export const POETRY_PLAN_PATH = 'api/clubs/poetry/plan'
 export const setChainTopic = (date: string, topic: ChainTopicInput) =>
   request<PoetryPlan>('PUT', `${POETRY_PLAN_PATH}/${date}/chain`, topic)
+/** The plan as setting the topic would make it; nothing is kept. */
+export const previewChainTopic = (date: string, topic: ChainTopicInput) =>
+  request<PoetryPlan>('POST', `${POETRY_PLAN_PATH}/${date}/chain/preview`, topic)
+/** Gives back a topic put aside: the days of the turn not fixed yet may take it again. */
+export const restoreChainTopic = (topic: string) => request<PoetryPlan>('DELETE', `api/clubs/poetry/topic-bans/${encodeURIComponent(topic)}`)
 export const clearChainTopic = (date: string) => request<PoetryPlan>('DELETE', `${POETRY_PLAN_PATH}/${date}/chain`)
 export const setPoemleLine = (date: string, line: PoemleLineInput) =>
   request<PoetryPlan>('PUT', `${POETRY_PLAN_PATH}/${date}/poemle`, line)

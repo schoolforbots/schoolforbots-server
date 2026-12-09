@@ -71,4 +71,55 @@ describe('chainTopicOf', () => {
     expect(x).toEqual(y)
     expect(await t.db.selectFrom('chainDays').selectAll().execute()).toHaveLength(1)
   })
+
+  test('the day after one set in place of its topic goes on from it, and the topic put aside is never taken again', async () => {
+    t = await createTestDb()
+    const file = bank(A, B, C, D)
+    await t.db.insertInto('chainDays').values({ ...shape(A), date: '2026-12-01', position: 0, createdAt: NOW }).execute()
+    // 12-02 had B in turn; set to 显卡 in its place.
+    await t.db
+      .insertInto('chainDays')
+      .values({ ...shape(poemTopic('显卡', 7, 'jueju')), date: '2026-12-02', position: 1, setByAdmin: true, kind: 'replace', replacedTopic: '乙', createdAt: NOW })
+      .execute()
+    await t.db.insertInto('chainTopicBans').values({ topic: '乙', date: '2026-12-02', createdAt: NOW }).execute()
+    const days = ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07']
+    const topics = []
+    for (const date of days) topics.push((await chainTopicOf(t.db, file, date, NOW)).topic)
+    expect(topics).toEqual(['丙', '丁', '甲', '丙', '丁'])
+  })
+
+  test('a day set as an insert, or set before the kinds came, moves the topics after it on a day', async () => {
+    for (const kind of ['insert', null] as const) {
+      t = await createTestDb()
+      const file = bank(A, B, C, D)
+      await t.db.insertInto('chainDays').values({ ...shape(A), date: '2026-12-01', position: 0, createdAt: NOW }).execute()
+      await t.db
+        .insertInto('chainDays')
+        .values({ ...shape(poemTopic('春节', 7, 'jueju')), date: '2026-12-02', position: null, setByAdmin: true, kind, createdAt: NOW })
+        .execute()
+      expect((await chainTopicOf(t.db, file, '2026-12-03', NOW)).topic).toBe('乙')
+      expect((await chainTopicOf(t.db, file, '2026-12-04', NOW)).topic).toBe('丙')
+      await t.destroy()
+      t = undefined
+    }
+  })
+
+  test('a topic set by hand is passed over once, and the day that passes it over says so', async () => {
+    t = await createTestDb()
+    const file = bank(A, B, C, D)
+    await t.db.insertInto('chainDays').values({ ...shape(A), date: '2026-12-01', position: 0, createdAt: NOW }).execute()
+    await t.db
+      .insertInto('chainDays')
+      .values({ ...shape(poemTopic('丙', 5, 'jueju')), date: '2026-12-02', position: null, setByAdmin: true, kind: 'insert', createdAt: NOW })
+      .execute()
+    const topics = []
+    for (const date of ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07']) topics.push((await chainTopicOf(t.db, file, date, NOW)).topic)
+    expect(topics).toEqual(['乙', '丁', '甲', '乙', '丙'])
+    const row = await t.db.selectFrom('chainDays').select(['position', 'skippedTopics']).where('date', '=', '2026-12-04').executeTakeFirstOrThrow()
+    expect(row).toEqual({ position: 3, skippedTopics: ['丙'] })
+  })
 })
+
+function shape(topic: ChainTopic) {
+  return { topic: topic.topic, chars: topic.chars, form: topic.form, cipai: topic.cipai, lineChars: [...topic.lineChars] }
+}

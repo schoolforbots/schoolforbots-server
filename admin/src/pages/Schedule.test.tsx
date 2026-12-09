@@ -34,7 +34,7 @@ const loaded = (data: LessonQueue | undefined, more: Partial<Loaded<LessonQueue>
   ...more,
 })
 
-const poetryPlan = { today: '2026-11-04', days: [], cipai: [] }
+const poetryPlan = { today: '2026-11-04', days: [], cipai: [], bans: [] }
 
 describe('排课', () => {
   it('lists the lesson days after today with their topics, and the poetry club’s days', async () => {

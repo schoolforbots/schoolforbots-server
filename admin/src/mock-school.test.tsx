@@ -56,10 +56,22 @@ describe('the mock school poetry plan', () => {
       status: 409,
       body: { error: { code: 'poetry_day_started' } },
     })
-    const set = answer('PUT', `clubs/poetry/plan/${tomorrow}/chain`, { topic: '江南', form: 'ci', cipai: '长相思' }).body as PoetryPlan
-    expect(set.days[1]!.chain).toMatchObject({ topic: '江南', cipai: '长相思', setByAdmin: true })
+    expect(answer('PUT', `clubs/poetry/plan/${tomorrow}/chain`, { topic: '江南', form: 'ci', cipai: '长相思' }).status).toBe(422)
+    const set = answer('PUT', `clubs/poetry/plan/${tomorrow}/chain`, { topic: '江南', form: 'ci', cipai: '长相思', kind: 'insert' }).body as PoetryPlan
+    expect(set.days[1]!.chain).toMatchObject({ topic: '江南', cipai: '长相思', setByAdmin: true, kind: 'insert' })
     const cleared = answer('DELETE', `clubs/poetry/plan/${tomorrow}/chain`).body as PoetryPlan
     expect(cleared.days[1]!.chain.setByAdmin).toBe(false)
+
+    // A replace puts the day's topic aside, the days after keep theirs; a preview keeps nothing.
+    const was = cleared.days[1]!.chain.topic
+    const preview = answer('POST', `clubs/poetry/plan/${tomorrow}/chain/preview`, { topic: '显卡', form: 'jueju', chars: 5, kind: 'replace' }).body as PoetryPlan
+    expect(preview.bans.map((b) => b.topic)).toContain(was)
+    expect((answer('GET', 'clubs/poetry/plan').body as PoetryPlan).bans.map((b) => b.topic)).not.toContain(was)
+    const replaced = answer('PUT', `clubs/poetry/plan/${tomorrow}/chain`, { topic: '显卡', form: 'jueju', chars: 5, kind: 'replace' }).body as PoetryPlan
+    expect(replaced.days[1]!.chain).toMatchObject({ topic: '显卡', kind: 'replace', replaced: was })
+    expect(replaced.days[3]!.chain.topic).toBe(cleared.days[3]!.chain.topic)
+    const given = answer('DELETE', `clubs/poetry/topic-bans/${encodeURIComponent(was)}`).body as PoetryPlan
+    expect(given.bans.map((b) => b.topic)).not.toContain(was)
     const line = answer('PUT', `clubs/poetry/plan/${tomorrow}/poemle`, { sentence: '山中无甲子', title: '答人', author: '太上隐者' }).body as PoetryPlan
     expect(line.days[1]!.poemle.line).toEqual({ sentence: '山中无甲子', title: '答人', author: '太上隐者' })
   })
