@@ -3,7 +3,12 @@ import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { Static } from 'typebox'
-import { ParentLoginCodeRequest, ParentLoginCodeSent, ParentLoginRequest, ParentMe } from '../protocol/http.js'
+import {
+  ParentLoginCodeRequest,
+  ParentLoginCodeSent,
+  ParentLoginRequest,
+  ParentMe,
+} from '../protocol/registration/http.js'
 import { lock, type Database } from '../shared/db.js'
 import {
   endParentSession,

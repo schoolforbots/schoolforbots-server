@@ -6,7 +6,7 @@ import type { GameClientMessage, GameOutput, SeatPlayer } from '../../src/club/g
 import { join, leave } from '../../src/club/members.js'
 import { botPerson, studentPerson } from '../../src/club/people.js'
 import { writeGame } from '../../src/club/recorder.js'
-import { ClubGameList, ClubLeaderboard, DoudizhuGameRecord, DoudizhuStats } from '../../src/protocol/club-http.js'
+import { ClubGameList, ClubLeaderboard, DoudizhuGameRecord, DoudizhuStats } from '../../src/protocol/registration/club-http.js'
 import type { YourTurnMessage } from '../../src/protocol/club.js'
 import { ErrorBody } from '../../src/protocol/http.js'
 import { ERROR_MESSAGES } from '../../src/shared/errors.js'

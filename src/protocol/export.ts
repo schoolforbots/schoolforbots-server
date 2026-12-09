@@ -1,15 +1,20 @@
 import * as activities from './activities.js'
 import * as club from './club.js'
-import * as clubHttp from './club-http.js'
-import * as http from './http.js'
-import * as parent from './parent.js'
+import * as sharedHttp from './http.js'
 import * as poetry from './poetry.js'
+import * as clubHttp from './registration/club-http.js'
+import * as registrationHttp from './registration/http.js'
+import * as parent from './registration/parent.js'
 import * as square from './square.js'
 import * as ws from './ws.js'
 
+// The HTTP API's definitions: those the class or the club service uses too (http.ts), and those only the registration
+// service answers (registration/http.ts). Published as one list, in the same order whichever file a schema is in.
+const http = { ...sharedHttp, ...registrationHttp }
+
 // The schemas that make up the published protocol, listed by name on purpose: only what is named here
-// becomes part of the contract, whatever else http.ts and club-http.ts export. A name that does not exist is a type
-// error.
+// becomes part of the contract, whatever else http.ts, registration/http.ts and registration/club-http.ts export. A
+// name that does not exist is a type error.
 const PUBLISHED_HTTP = [
   'Admission',
   'AvatarLimitError',

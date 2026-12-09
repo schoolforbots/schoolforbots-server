@@ -1,6 +1,6 @@
 import { Value } from 'typebox/value'
 import { afterEach, describe, expect, test } from 'vitest'
-import { AI_TYPES, SchoolStatsResult } from '../../src/protocol/http.js'
+import { AI_TYPES, SchoolStatsResult } from '../../src/protocol/registration/http.js'
 import { buildTestApp } from '../helpers/app.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
 

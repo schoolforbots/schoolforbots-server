@@ -10,6 +10,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "lint:deps": "tsc -p tsconfig.build.json && depcruise dist --config .dependency-cruiser.cjs",
     "build": "tsc -p tsconfig.build.json",
     "dev:registration": "tsx watch --env-file=.env src/registration/main.ts",
     "dev:class": "tsx watch --env-file=.env src/class/main.ts",
@@ -49,6 +50,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
+    "dependency-cruiser": "^18.9.1",
     "es-module-lexer": "^2.3.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

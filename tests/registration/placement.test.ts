@@ -1,7 +1,7 @@
 import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { isMember } from '../../src/club/members.js'
-import { PlacementResult } from '../../src/protocol/http.js'
+import { PlacementResult } from '../../src/protocol/registration/http.js'
 import { runHourlyAssignment } from '../../src/registration/daily-job.js'
 import { buildTestApp } from '../helpers/app.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'

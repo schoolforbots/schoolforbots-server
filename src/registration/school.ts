@@ -6,7 +6,7 @@ import {
   SchoolRulesDiffResult,
   SchoolRulesResult,
   SchoolRulesVersionResult,
-} from '../protocol/http.js'
+} from '../protocol/registration/http.js'
 import { clubHours } from '../club/hours.js'
 import { calendarStatus, nextSchoolDay } from '../shared/calendar.js'
 import type { SchoolConfig } from '../shared/config.js'

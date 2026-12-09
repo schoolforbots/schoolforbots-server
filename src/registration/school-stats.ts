@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import { sql, type Kysely } from 'kysely'
 import type { Static } from 'typebox'
-import { AI_TYPES, SchoolStatsResult } from '../protocol/http.js'
+import { AI_TYPES, SchoolStatsResult } from '../protocol/registration/http.js'
 import type { Division, SchoolConfig, Slot } from '../shared/config.js'
 import { MEMBER_STATUSES } from '../shared/db.js'
 import { startOfLocalDay } from '../shared/local-time.js'

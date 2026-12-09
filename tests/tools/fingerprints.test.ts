@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -88,6 +89,16 @@ describe('computeFingerprints', () => {
 
   test('a file only the registration service uses changes its hash only', async () => {
     expect(await changedBy((root) => put(root, 'dist/registration/only.js', 'export const only = 2\n'))).toEqual(['registration'])
+  })
+
+  test('a definition in protocol/registration/, which only the registration service reaches, changes its hash only', async () => {
+    const root = fixture()
+    put(root, 'dist/registration/main.js', "import { Me } from '../protocol/registration/http.js'\nimport { a } from '../shared/a.js'\n")
+    put(root, 'dist/protocol/registration/http.js', "import { b } from '../../shared/b.js'\nexport const Me = b\n")
+    const before = await hashes(root)
+    put(root, 'dist/protocol/registration/http.js', "import { b } from '../../shared/b.js'\nexport const Me = [b]\n")
+    const after = await hashes(root)
+    expect(Object.keys(before).filter((s) => before[s] !== after[s])).toEqual(['registration'])
   })
 
   test('a file in shared, even one reached through another, changes every hash', async () => {
@@ -236,6 +247,20 @@ describe('LAYOUT', () => {
       .filter((l) => l.startsWith('deploy'))
     expect(ignored).toEqual(DEPLOY_EXCLUDED.map((p) => `deploy/${p}`))
     expect(readFileSync(join(repo, 'Dockerfile'), 'utf8')).toMatch(/^COPY deploy\/ deploy\/\nRUN node dist\/tools\/fingerprints\.js$/m)
+  })
+
+  test('npm run lint:deps starts from the entry points of the class and the club services', () => {
+    const config = createRequire(import.meta.url)(join(repo, '.dependency-cruiser.cjs')) as {
+      forbidden: { name: string; from: { path: string }; to: { path: string; reachable?: boolean } }[]
+    }
+    const rule = config.forbidden.find((r) => r.name === 'class-and-club-skip-registration-definitions')
+    expect(rule?.to).toEqual({ path: '^dist/protocol/registration/', reachable: true })
+    const from = new RegExp(rule?.from.path ?? '$^')
+    const entries = (service: string) => (LAYOUT.services[service]?.('dist') ?? []).map((e) => `dist/${e}`)
+    const classAndClub = [...new Set([...entries('class'), ...entries('club')])]
+    expect(classAndClub.length).toBeGreaterThan(0)
+    for (const entry of classAndClub) expect(entry).toMatch(from)
+    expect('dist/registration/main.js').not.toMatch(from)
   })
 
   test('ships what the Dockerfile copies into the image', () => {

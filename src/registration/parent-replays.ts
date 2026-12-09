@@ -6,7 +6,7 @@ import { bareCallOnQuestion } from '../class/teacher.js'
 import { doudizhuGameRecord, doudizhuGames } from '../club/doudizhu-stats.js'
 import { matchesOf, withoutIds, type StoredMatch } from '../club/playground.js'
 import type { ClubPerson } from '../protocol/club.js'
-import type { ParentChild } from '../protocol/http.js'
+import type { ParentChild } from '../protocol/registration/http.js'
 import {
   ClassReplay,
   ClassReplayList,
@@ -15,7 +15,7 @@ import {
   FootballReplay,
   FootballReplayList,
   type ReplayClassEvent,
-} from '../protocol/parent.js'
+} from '../protocol/registration/parent.js'
 import type { ClassEvent } from '../protocol/ws.js'
 import { replaySettings, type SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'

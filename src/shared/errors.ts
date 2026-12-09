@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import type { Static } from 'typebox'
-import type { InvalidNameError } from '../protocol/http.js'
+import type { InvalidNameError } from '../protocol/registration/http.js'
 
 export type ErrorCode =
   | 'invalid_request'

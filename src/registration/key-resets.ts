@@ -3,7 +3,12 @@ import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Kysely } from 'kysely'
 import { Type, type Static } from 'typebox'
-import { KeyResetAccepted, KeyResetRequest, KeyResetResult, KeyResetVerifyRequest } from '../protocol/http.js'
+import {
+  KeyResetAccepted,
+  KeyResetRequest,
+  KeyResetResult,
+  KeyResetVerifyRequest,
+} from '../protocol/registration/http.js'
 import { lock, type Database } from '../shared/db.js'
 import { generateCode, generateStudentKey, hashSecret } from '../shared/secrets.js'
 import type { RegistrationDeps } from './app.js'

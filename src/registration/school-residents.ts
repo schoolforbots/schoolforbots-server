@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import type { Kysely } from 'kysely'
 import type { Static } from 'typebox'
-import { SchoolResidentsResult } from '../protocol/http.js'
+import { SchoolResidentsResult } from '../protocol/registration/http.js'
 import { LOOKS_COLUMNS, looksOf } from '../shared/avatar.js'
 import { MEMBER_STATUSES } from '../shared/db.js'
 import { LIVE_SNAPSHOT_MS } from '../shared/live.js'

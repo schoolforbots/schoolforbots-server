@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import { Type, type Static } from 'typebox'
 import { join, joinedAt, leave, type Club } from '../club/members.js'
-import { ClubMembership, MemberClubId } from '../protocol/club-http.js'
+import { ClubMembership, MemberClubId } from '../protocol/registration/club-http.js'
 import type { StudentStatus } from '../shared/schema.js'
 import type { RegistrationDeps } from './app.js'
 import { requireStudent, studentOf } from '../shared/auth.js'

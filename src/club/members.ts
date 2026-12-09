@@ -1,6 +1,6 @@
 import { sql, type Expression, type Kysely, type SqlBool } from 'kysely'
 import type { Static } from 'typebox'
-import type { MemberClubId } from '../protocol/club-http.js'
+import type { MemberClubId } from '../protocol/registration/club-http.js'
 import type { Database } from '../shared/db.js'
 import { ApiError } from '../shared/errors.js'
 import { MEMBER_STATUSES, type StudentStatus } from '../shared/schema.js'

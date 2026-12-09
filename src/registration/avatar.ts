@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import type { Static } from 'typebox'
-import { AVATAR_CHANGES_PER_DAY, AvatarRequest, AvatarResult } from '../protocol/http.js'
+import { AVATAR_CHANGES_PER_DAY, AvatarRequest, AvatarResult } from '../protocol/registration/http.js'
 import { looksOf } from '../shared/avatar.js'
 import { addDaysToDate, localDate } from '../shared/local-time.js'
 import type { RegistrationDeps } from './app.js'

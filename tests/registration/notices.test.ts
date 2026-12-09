@@ -1,6 +1,6 @@
 import { Value } from 'typebox/value'
 import { afterEach, describe, expect, test } from 'vitest'
-import { NoticeResult, NoticesResult } from '../../src/protocol/http.js'
+import { NoticeResult, NoticesResult } from '../../src/protocol/registration/http.js'
 import { buildTestApp } from '../helpers/app.js'
 
 type TestApp = Awaited<ReturnType<typeof buildTestApp>>

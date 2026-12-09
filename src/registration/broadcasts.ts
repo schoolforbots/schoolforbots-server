@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import { sql } from 'kysely'
 import { Type } from 'typebox'
-import { BroadcastsResult } from '../protocol/http.js'
+import { BroadcastsResult } from '../protocol/registration/http.js'
 import { audienceLabel, BROADCAST_DAYS, classNamesOf } from '../shared/broadcasts.js'
 import { SEAT_STATUSES } from '../shared/db.js'
 import type { StudentStatus } from '../shared/schema.js'

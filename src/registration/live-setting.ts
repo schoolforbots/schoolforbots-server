@@ -1,5 +1,5 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
-import { LiveRequest, LiveResult } from '../protocol/http.js'
+import { LiveRequest, LiveResult } from '../protocol/registration/http.js'
 import type { RegistrationDeps } from './app.js'
 import { requireStudent, studentOf } from '../shared/auth.js'
 

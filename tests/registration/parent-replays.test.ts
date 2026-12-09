@@ -7,7 +7,7 @@ import { houseStrategy, playMatch, type PenaltyStrategy } from '../../src/club/p
 import { botPerson, studentPerson } from '../../src/club/people.js'
 import { writeGame } from '../../src/club/recorder.js'
 import { ErrorBody } from '../../src/protocol/http.js'
-import { ClassReplay, ClassReplayList, DoudizhuReplay, DoudizhuReplayList, FootballReplay, FootballReplayList } from '../../src/protocol/parent.js'
+import { ClassReplay, ClassReplayList, DoudizhuReplay, DoudizhuReplayList, FootballReplay, FootballReplayList } from '../../src/protocol/registration/parent.js'
 import { DEFAULT_REPLAYS, replaySettings } from '../../src/shared/config.js'
 import { buildTestApp, type ConfigOverrides } from '../helpers/app.js'
 import { insertClass, insertSession, insertStudent } from '../helpers/factories.js'

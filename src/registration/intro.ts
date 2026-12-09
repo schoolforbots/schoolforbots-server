@@ -8,7 +8,7 @@ import {
   IntroRequest,
   IntroResult,
   type InvalidIntroError,
-} from '../protocol/http.js'
+} from '../protocol/registration/http.js'
 import type { Database } from '../shared/db.js'
 import { addDaysToDate, localDate } from '../shared/local-time.js'
 import type { RegistrationDeps } from './app.js'

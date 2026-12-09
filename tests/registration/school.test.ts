@@ -2,7 +2,12 @@ import { fileURLToPath } from 'node:url'
 import { Value } from 'typebox/value'
 import { afterEach, describe, expect, test } from 'vitest'
 import { clubHours } from '../../src/club/hours.js'
-import { SchoolCalendar, SchoolRulesDiffResult, SchoolRulesResult, SchoolRulesVersionResult } from '../../src/protocol/http.js'
+import {
+  SchoolCalendar,
+  SchoolRulesDiffResult,
+  SchoolRulesResult,
+  SchoolRulesVersionResult,
+} from '../../src/protocol/registration/http.js'
 import type { SchoolConfig } from '../../src/shared/config.js'
 import { setMaintenance } from '../../src/shared/maintenance.js'
 import { diffSchoolRules, loadSchoolRules, schoolRulesUrl, type SchoolRules } from '../../src/shared/school-rules.js'
