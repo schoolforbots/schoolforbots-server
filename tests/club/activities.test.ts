@@ -6,7 +6,7 @@ import { ActivityList, PublicWallPage, WallList, WallNoteResult, WallPage } from
 import { PUBLIC_PER_MINUTE } from '../../src/club/poetry.js'
 import { poemTopic, type PoetryBank } from '../../src/club/poetry-bank.js'
 import { Reminders, remindersOf } from '../../src/club/reminders.js'
-import { purgeWallNotes, WALL_SHOWN } from '../../src/club/wall.js'
+import { purgeWallNotes, WALL_DAILY_NOTES, WALL_SHOWN } from '../../src/club/wall.js'
 import { createClubService, type ClubService } from '../../src/club/service.js'
 import { runDailyJob } from '../../src/registration/daily-job.js'
 import type { StudentRow } from '../../src/shared/auth.js'
@@ -386,6 +386,69 @@ describe('reminders', () => {
     expect(await remind(a.id)).toContain('回复了你')
     await t.db.updateTable('wallNotes').set({ removedAt: NOON, removedBy: 'cs1', removedReason: '测试' }).where('id', '=', later).execute()
     expect(await remind(a.id)).not.toContain('回复了你')
+  })
+
+  describe('no note on a wall today', () => {
+    const open = async (id: number, wallOpen?: () => boolean) =>
+      remindersOf({ db: t.db, config: t.config, clock: t.clock, ...(wallOpen === undefined ? {} : { wallOpen }) }, await rowOf(id), t.clock.now())
+    const each = `每张墙每天能留 ${WALL_DAILY_NOTES} 句。`
+    const QUIET = `今天你还没在留言墙留过言，${each}`
+    const NEW = `留言墙有同学的新留言，你今天还没留过言，${each}`
+    const read = async (key: string, wall: string) => expect((await call('GET', `/v1/me/activities/walls/${wall}`, key)).statusCode).toBe(200)
+
+    test('the number is the daily limit of a wall', () => {
+      expect(each).toBe('每张墙每天能留 10 句。')
+    })
+
+    test('new notes of others since the student last read their wall, or else only that there is no note today', async () => {
+      const a = await student()
+      const b = await student()
+      // Nothing on any wall yet.
+      expect(await open(a.id, () => true)).toContain(QUIET)
+      // A note of another on a wall the student never read: new.
+      await post(b.key, 'junior', { text: '大家好' })
+      expect(await open(a.id, () => true)).toContain(NEW)
+      await read(a.key, 'junior')
+      expect(await open(a.id, () => true)).toContain(QUIET)
+      // Another wall, read or not, each on its own.
+      const later = (await post(b.key, 'senior', { text: '高中部有人吗' })).json<{ note: { id: number } }>().note.id
+      expect(await open(a.id, () => true)).toContain(NEW)
+      // One taken down is not new.
+      await t.db.updateTable('wallNotes').set({ removedAt: NOON, removedBy: 'cs1', removedReason: '测试' }).where('id', '=', later).execute()
+      expect(await open(a.id, () => true)).toContain(QUIET)
+      // The one who wrote them has posted today: no reminder for them at all, new notes of a or not.
+      expect(await open(b.id, () => true)).not.toContain('留言墙')
+    })
+
+    test('gone once the student posts one note on any wall today, even one taken down; back the next school day', async () => {
+      const a = await student()
+      const b = await student()
+      await post(b.key, 'school', { text: '早上好' })
+      t.clock.set(new Date('2026-11-02T23:59:00+08:00'))
+      const mine = await post(a.key, 'primary', { text: '晚安' })
+      expect(mine.statusCode).toBe(201)
+      // The reply to the note is worked out afresh.
+      expect(mine.json<{ reminders: string }>().reminders).not.toContain('还没留过言')
+      expect(await open(a.id, () => true)).not.toContain('还没留过言')
+      await t.db.updateTable('wallNotes').set({ removedAt: t.clock.now(), removedBy: 'cs1', removedReason: '测试' }).where('id', '=', mine.json<{ note: { id: number } }>().note.id).execute()
+      expect(await open(a.id, () => true)).not.toContain('还没留过言')
+      // Midnight in the school's timezone: a new day.
+      t.clock.set(new Date('2026-11-03T00:00:00+08:00'))
+      expect(await open(a.id, () => true)).toContain(NEW)
+    })
+
+    test('only for a student in school, and only while the walls are open', async () => {
+      const a = await student()
+      expect(await open(a.id)).not.toContain('还没')
+      expect(await open(a.id, () => false)).not.toContain('还没')
+      const s = await student({ status: 'suspended' })
+      expect(await open(s.id, () => true)).toBe('')
+      // In the service: the walls' switch.
+      expect((await call('GET', '/v1/me/activities/walls', a.key)).json<{ reminders: string }>().reminders).toContain(QUIET)
+      switchedOff.add('activityWall')
+      const c = await student()
+      expect((await call('GET', '/v1/me/activities', c.key)).json<{ reminders: string }>().reminders).not.toContain('留言墙')
+    })
   })
 
   test('kept a while per student; a failure gives none, not a failed reply', async () => {

@@ -2,6 +2,7 @@ import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { playMatch, type PenaltyStrategy } from '../../src/club/penalties.js'
 import { join, leave } from '../../src/club/members.js'
+import { remindersOf } from '../../src/club/reminders.js'
 import { nextMatchDay, playDay, playDueDays, practiceSummary, standingsOf } from '../../src/club/playground.js'
 import { createClubService, type ClubService } from '../../src/club/service.js'
 import {
@@ -614,6 +615,55 @@ describe('the switch and the live campus', () => {
     const res = await call('GET', '/v1/club/live')
     expect(Value.Check(ClubLiveResult, res.json())).toBe(true)
     expect(res.json().playground.students).toMatchObject([{ studentId: a.id }])
+  })
+})
+
+describe('the reminder of no strategy', () => {
+  const remind = async (id: number, footballOpen?: () => boolean) =>
+    remindersOf(
+      { db: t.db, config: t.config, clock: t.clock, ...(footballOpen === undefined ? {} : { footballOpen }) },
+      await t.db.selectFrom('students').selectAll().where('id', '=', id).executeTakeFirstOrThrow(),
+      t.clock.now(),
+    )
+  const TUESDAY_TEXT = '足球社下一场点球大战在11月3日周二 21:00，你还没交策略。没交就不参加；交了以后，比赛前随时可以改。'
+  const THURSDAY_TEXT = '足球社下一场点球大战在11月5日周四 21:00，你还没交策略。没交就不参加；交了以后，比赛前随时可以改。'
+
+  test('for the next match day until the member hands one in; from its closing on, for the match day after', async () => {
+    const a = await student()
+    expect(await remind(a.id, () => true)).toContain(TUESDAY_TEXT)
+    // Handing one in: the reply is worked out afresh.
+    const handed = await submit(a.key)
+    expect(handed.json<{ reminders: string }>().reminders).not.toContain('足球社')
+    t.clock.set(new Date('2026-11-03T20:59:00+08:00'))
+    expect(await remind(a.id, () => true)).not.toContain('足球社')
+    // 21:00: Tuesday's is closed, Thursday has none.
+    t.clock.set(CLOSING)
+    expect(await remind(a.id, () => true)).toContain(THURSDAY_TEXT)
+    expect((await submit(a.key, OTHER)).json<{ date: string }>().date).toBe(THURSDAY)
+    expect(await remind(a.id, () => true)).not.toContain('足球社')
+    // A day that is not a match day: the next one.
+    t.clock.set(new Date('2026-11-06T09:00:00+08:00'))
+    expect(await remind(a.id, () => true)).toContain('足球社下一场点球大战在11月10日周二 21:00，你还没交策略。')
+  })
+
+  test('not to one who is not a member, left, or is out of school, nor while the club is closed', async () => {
+    const outsider = await student({}, { member: false })
+    expect(await remind(outsider.id, () => true)).not.toContain('足球社')
+    const left = await student()
+    await leave(t.db, left.id, 'football')
+    expect(await remind(left.id, () => true)).not.toContain('足球社')
+    const suspended = await student({ status: 'suspended' })
+    expect(await remind(suspended.id, () => true)).toBe('')
+    const a = await student()
+    expect(await remind(a.id)).not.toContain('足球社')
+    expect(await remind(a.id, () => false)).not.toContain('足球社')
+    // In the service: the club's switch.
+    expect((await call('GET', '/v1/me/clubs/football/today', a.key)).json<{ reminders: string }>().reminders).toContain(TUESDAY_TEXT)
+    switchedOff.add('clubFootball')
+    const b = await student()
+    const list = await call('GET', '/v1/me/activities', b.key)
+    expect(list.statusCode).toBe(200)
+    expect(list.json<{ reminders: string }>().reminders).not.toContain('足球社')
   })
 })
 

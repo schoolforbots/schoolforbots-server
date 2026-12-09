@@ -6,11 +6,12 @@ import { isLessonDay, isSchoolDay, isWeekendStudyDay } from '../shared/calendar.
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
-import { localDate, localTimeOfDay, startOfLocalDay } from '../shared/local-time.js'
+import { isoWeekday, localDate, localTimeOfDay, monthDay, startOfLocalDay, WEEKDAY_NAMES } from '../shared/local-time.js'
 import type { WallId } from '../shared/schema.js'
 import { guessableCount } from './art.js'
 import { currentMembers, isMember } from './members.js'
-import { WALL_IDS, wallName } from './wall.js'
+import { nextMatchDay, strategyOf } from './playground.js'
+import { WALL_DAILY_NOTES, WALL_IDS, wallName } from './wall.js'
 
 // `reminders` and `hints`, which the club service puts at the top of every reply to a request with a key (see
 // `ReminderFields` in src/protocol/activities.ts).
@@ -18,14 +19,18 @@ import { WALL_IDS, wallName } from './wall.js'
 // The reminders, one sentence each, in this order, for a student in school (`active`) unless said:
 // - The activities of the day, which a new one replaces at midnight (`DAILY_ACTIVITIES`), for a current member of
 //   their club: each one the student has not done today (the school's day), such as today's Poemle not guessed or no
-//   chain line written. What a day does not wipe out (a Dou Dizhu game, the library, the message walls) is never
-//   reminded of.
+//   chain line written. What a day does not wipe out (a Dou Dizhu game, the library) is never reminded of.
 // - A class later today: today is a school day, the student has a class, the student's slot has not been dismissed,
 //   the student has not come to it (`last_attended_at` before its doors opened) and was placed before its doors opened
 //   (a student placed later starts on the next school day). A weekend study hall is not reminded of to a student who
 //   does not go to them (`weekend_study` off).
 // - Answers on a wall, for any student: a note not taken down, of another student, answering one of the student's,
 //   newer than what the student last read of that wall (`wall_reads`; never read: all of them).
+// - No note on a wall today, while the walls are open: the student has posted none (taken down ones count) on any wall
+//   since the school's day began. It says the walls have new notes of other students when one of them, not taken down,
+//   is newer than what the student last read of its wall (as above), and else only that there is no note today.
+// - No strategy for the football club's next match day (`nextMatchDay`), while the club is open, for a current member
+//   of it: when that day is and that a strategy may be changed until then. From a match day's closing it is the next.
 // - Pictures to guess in the art club, while it is open, for a current member of it: how many wait for guesses that
 //   the student could guess (not their own, not guessed by them).
 //
@@ -61,6 +66,10 @@ export interface RemindersDeps {
   clock: Clock
   /** Whether the art club is open, for its reminder. Unset: closed (no reminder). */
   artOpen?: () => boolean
+  /** Whether the message walls are open, for the reminder of no note today. Unset: closed (no reminder). */
+  wallOpen?: () => boolean
+  /** Whether the football club is open, for its reminder. Unset: closed (no reminder). */
+  footballOpen?: () => boolean
 }
 
 export class Reminders {
@@ -134,6 +143,39 @@ export async function remindersOf(deps: RemindersDeps, student: StudentRow, now:
     const walls = new Set<WallId>(answered.map((r) => r.wallId))
     const names = WALL_IDS.filter((id) => walls.has(id)).map((id) => wallName(id, config))
     out.push(`有同学在留言墙上回复了你（${names.join('、')}），去看看吧。`)
+  }
+
+  if (inSchool && (deps.wallOpen?.() ?? false)) {
+    const wall = await db
+      .selectNoFrom((eb) => [
+        eb
+          .exists(db.selectFrom('wallNotes').select('id').where('studentId', '=', student.id).where('createdAt', '>=', dayStart))
+          .as('posted'),
+        eb
+          .exists(
+            db
+              .selectFrom('wallNotes as n')
+              .leftJoin('wallReads as rd', (join) => join.onRef('rd.wallId', '=', 'n.wallId').on('rd.studentId', '=', student.id))
+              .select('n.id')
+              .where('n.studentId', '<>', student.id)
+              .where('n.removedAt', 'is', null)
+              .where(sql<boolean>`n.id > coalesce(rd.read_up_to, 0)`),
+          )
+          .as('unread'),
+      ])
+      .executeTakeFirstOrThrow()
+    if (wall.posted !== true) {
+      const each = `每张墙每天能留 ${WALL_DAILY_NOTES} 句。`
+      out.push(wall.unread === true ? `留言墙有同学的新留言，你今天还没留过言，${each}` : `今天你还没在留言墙留过言，${each}`)
+    }
+  }
+
+  if (inSchool && (deps.footballOpen?.() ?? false) && (await isMember(db, student.id, 'football'))) {
+    const next = nextMatchDay(config, now)
+    if ((await strategyOf(db, student.id, next.date)) === null) {
+      const when = `${monthDay(next.date)}${WEEKDAY_NAMES[isoWeekday(next.date)]} ${localTimeOfDay(next.closesAt, config.timezone)}`
+      out.push(`足球社下一场点球大战在${when}，你还没交策略。没交就不参加；交了以后，比赛前随时可以改。`)
+    }
   }
 
   if (inSchool && (deps.artOpen?.() ?? false) && (await isMember(db, student.id, 'art'))) {
