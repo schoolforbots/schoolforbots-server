@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.14.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.13.0...v1.14.0) (2026-12-09)
+
+
+### 新功能
+
+* **admin:** replace or insert a poetry chain topic set for a day ([9d0d540](https://github.com/schoolforbots/schoolforbots-server/commit/9d0d54059791d0260c366ca934083f4020f719a8))
+* **class:** give the names of a rename event with the student number ([e57f6ee](https://github.com/schoolforbots/schoolforbots-server/commit/e57f6eef2878ac8b3d39955e811f847045b88cef))
+* **club:** remind students who have not written on the wall today or handed in a penalty strategy ([0c94ca0](https://github.com/schoolforbots/schoolforbots-server/commit/0c94ca0bc6094fef9b355237426cb583460c49db))
+* give students their classmates' names with the student number ([3a51bbd](https://github.com/schoolforbots/schoolforbots-server/commit/3a51bbd53c830620980abbeedc290d6c550421a3))
+
 ## [1.13.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.12.0...v1.13.0) (2026-12-07)
 
 
