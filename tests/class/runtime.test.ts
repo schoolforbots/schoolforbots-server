@@ -781,9 +781,12 @@ describe('a restart (Review Focus 2)', () => {
     await second.tick()
     expect(hub.messages.map(show)).toEqual([
       `teacher ${openingStudy('老周')}`,
-      `rename ${student.id} ${student.name} -> 阿杰家的小鱼`,
+      `rename ${student.id} ${student.name} ${studentTag(student.id)} -> 阿杰家的小鱼 ${studentTag(student.id)}`,
       `teacher 原来叫 ${student.name} 的 ${studentTag(student.id)} 改名叫 阿杰家的小鱼 了。`,
     ])
+    // The event's names carry the student number; the teacher's line says it once, the names in it without it.
+    const said = hub.messages.map(show).find((l) => l.startsWith('teacher 原来叫'))!
+    expect(said.match(new RegExp(studentTag(student.id), 'g'))).toHaveLength(1)
     expect(await db.selectFrom('renameEvents').select('announcedAt').execute()).toEqual([{ announcedAt: at('20:00', TUE) }])
     const renames = await db.selectFrom('classEvents').select('step').where('step', 'like', 'rename-%').execute()
     expect(renames).toHaveLength(2) // the rename event and the teacher's line, both in Tuesday's session
@@ -1304,7 +1307,7 @@ describe('the opening', () => {
         '20:00',
         [
           expect.stringMatching(/^teacher 同学们好/),
-          `rename ${a.id} ${a.name} -> 阿杰家的小鱼`,
+          `rename ${a.id} ${shown(a)} -> 阿杰家的小鱼 ${studentTag(a.id)}`,
           `teacher ${renameAnnouncement(a.name, '阿杰家的小鱼', a.id)}`,
         ],
       ],
@@ -1316,7 +1319,7 @@ describe('the opening', () => {
     const rest = await runUntil(runtime, clock, hub, at('20:32'))
     const renames = rest.flatMap(([time, lines]) => lines.filter((l) => !l.startsWith('segment')).map((l) => `${time} ${l}`))
     expect(renames.slice(0, 3)).toEqual([
-      `20:10 rename ${b.id} ${b.name} -> 小明家的旺财`,
+      `20:10 rename ${b.id} ${shown(b)} -> 小明家的旺财 ${studentTag(b.id)}`,
       `20:10 teacher ${renameAnnouncement(b.name, '小明家的旺财', b.id)}`,
       `20:10 teacher ${transition(2)}`,
     ])
