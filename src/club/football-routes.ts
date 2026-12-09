@@ -18,7 +18,7 @@ import type { Clock } from '../shared/clock.js'
 import { playgroundSettings, type SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { ApiError } from '../shared/errors.js'
-import { isDateText, localDate } from '../shared/local-time.js'
+import { isDateText, localDate, WEEKDAY_NAMES } from '../shared/local-time.js'
 import { isMember, requireMember } from './members.js'
 import { dayPlayed, dayResults, latestPlayedDay, myResults, nextMatchDay, practice, saveStrategy, strategyOf } from './playground.js'
 import { PUBLIC_PER_MINUTE } from './poetry.js'
@@ -49,8 +49,6 @@ export interface FootballDeps {
 
 export const PLAYGROUND_EXAMPLE =
   '{"shots": ["L", "R", "M", "R", "L"], "saves": ["R", "L", "L", "M", "R"], "rules": [{"when": "opponentLastShot", "is": "L", "save": "L"}, {"when": "behind", "shoot": "M"}]}'
-
-const WEEKDAY_NAMES = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
 /** The match days as the school writes them: `每周二、周四`. */
 export function matchDaysText(config: SchoolConfig): string {

@@ -143,6 +143,9 @@ export function addDaysToDate(date: string, days: number): string {
   return new Date(requireDateText(date) + days * DAY_MS).toISOString().slice(0, 10)
 }
 
+/** The weekdays as the school writes them, by ISO number (`isoWeekday`): 1 is `周一`, 7 is `周日`. */
+export const WEEKDAY_NAMES = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'] as const
+
 /** The month and day of a `YYYY-MM-DD` date as the school writes it, without padding: `12月7日`. */
 export function monthDay(date: string): string {
   const day = new Date(requireDateText(date))

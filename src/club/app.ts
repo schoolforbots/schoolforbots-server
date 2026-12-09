@@ -161,7 +161,17 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
 
   // The reminders at the top of every reply to a request with a key, the poetry club's and the activities'.
   const artOpen = deps.artOpen ?? (() => deps.config.club.enabled)
-  const reminders = new Reminders({ db: deps.db, config: deps.config, clock: deps.clock, artOpen: () => deps.activities !== undefined && artOpen() })
+  const wallOpen = deps.wallOpen ?? (() => true)
+  const footballOpen = deps.footballOpen ?? (() => deps.config.club.enabled)
+  const served = () => deps.activities !== undefined
+  const reminders = new Reminders({
+    db: deps.db,
+    config: deps.config,
+    clock: deps.clock,
+    artOpen: () => served() && artOpen(),
+    wallOpen: () => served() && wallOpen(),
+    footballOpen: () => served() && footballOpen(),
+  })
   const poetryOpen = deps.poetryOpen ?? (() => deps.config.club.enabled)
   if (deps.poetry !== undefined) {
     registerPoetry(app, {
@@ -183,8 +193,8 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
       clock: deps.clock,
       reminders,
       presence,
-      wallOpen: deps.wallOpen ?? (() => true),
-      footballOpen: deps.footballOpen ?? (() => deps.config.club.enabled),
+      wallOpen,
+      footballOpen,
       artOpen,
       poetryOpen,
       doudizhuOpen: deps.clubEnabled ?? (() => deps.config.club.enabled),
