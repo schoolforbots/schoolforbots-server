@@ -42,7 +42,7 @@
     "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
     "typebox": "^1.4.7",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "^12.2.2",
