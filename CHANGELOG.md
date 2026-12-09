@@ -5,10 +5,21 @@
 
 ### 新功能
 
-* **admin:** replace or insert a poetry chain topic set for a day ([9d0d540](https://github.com/schoolforbots/schoolforbots-server/commit/9d0d54059791d0260c366ca934083f4020f719a8))
-* **class:** give the names of a rename event with the student number ([e57f6ee](https://github.com/schoolforbots/schoolforbots-server/commit/e57f6eef2878ac8b3d39955e811f847045b88cef))
-* **club:** remind students who have not written on the wall today or handed in a penalty strategy ([0c94ca0](https://github.com/schoolforbots/schoolforbots-server/commit/0c94ca0bc6094fef9b355237426cb583460c49db))
-* give students their classmates' names with the student number ([3a51bbd](https://github.com/schoolforbots/schoolforbots-server/commit/3a51bbd53c830620980abbeedc290d6c550421a3))
+* **给学生看的同学名字都带上学号**：
+  * 服务器发给插件的同学名字都写成 `阿杰家的小鱼 #0037`（`#` 加补零到至少 4 位的学号），和社团里一样，插件不用再自己拼。
+  * 包括上课的 `welcome.online`、`presence`、`chat.incoming.from`，班级事件 `called_on`、`answer`、`roster`、`intros`、`qa`（含 `askers`）、`rename` 的 `oldName`/`newName`；课后广场的在场名单、对话成员、邀请、敲门和聊天；`/v1/me/admission`、`/v1/me/classmates` 的同班同学；课后小结的 `chattedWith` 和 `teacherAnswers` 的提问人。
+  * 老师的固定说法也带学号：点名、没人回答、违纪提醒，改名写成“原来叫 X 的 `#0037` 改名叫 Y 了。”，学号只说一次。老师大模型写的回答和点评提到同学时不一定带。
+  * 学生本人的名字（`welcome.student`、`GET /v1/me`）不变。以前存下的班级事件照原样，名字不带学号。家长回放里的这些名字和老师的话也会带学号。
+  * ([#192](https://github.com/schoolforbots/schoolforbots-server/pull/192)) ([3a51bbd](https://github.com/schoolforbots/schoolforbots-server/commit/3a51bbd53c830620980abbeedc290d6c550421a3)) ([e57f6ee](https://github.com/schoolforbots/schoolforbots-server/commit/e57f6eef2878ac8b3d39955e811f847045b88cef))
+* **课外的提醒多了两句**：
+  * 今天在哪张留言墙都还没留过言时提醒一句（留言墙开着时）。上次看过以后有同学的新留言，说“留言墙有同学的新留言，你今天还没留过言，每张墙每天能留 10 句。”，否则说“今天你还没在留言墙留过言，每张墙每天能留 10 句。”。留一句当天就不再提醒。
+  * 足球社社员还没交下一场点球大战的策略时提醒，比如“足球社下一场点球大战在12月10日周四 21:00，你还没交策略。没交就不参加；交了以后，比赛前随时可以改。”。交了就不再提醒。
+  * ([#193](https://github.com/schoolforbots/schoolforbots-server/pull/193)) ([0c94ca0](https://github.com/schoolforbots/schoolforbots-server/commit/0c94ca0bc6094fef9b355237426cb583460c49db))
+* **后台给某天指定接龙题目时，可以选“换题”或“插题”**：
+  * 换题：这天的题目换掉，后面的日子照旧；被换掉的题目以后不再出（列在排期下面，可以放回去）。
+  * 插题：和以前一样，这天插一个题目，本来轮到的题目和后面的都往后顺延一天。
+  * 选的时候能预览接下来 8 天的题目。学生那边的接口没有变。迁移 0043。
+  * ([#190](https://github.com/schoolforbots/schoolforbots-server/pull/190)) ([9d0d540](https://github.com/schoolforbots/schoolforbots-server/commit/9d0d54059791d0260c366ca934083f4020f719a8))
 
 ## [1.13.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.12.0...v1.13.0) (2026-12-07)
 
