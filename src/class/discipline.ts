@@ -2,7 +2,7 @@ import { sql, type ExpressionBuilder, type Kysely, type SqlBool } from 'kysely'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { lock, MEMBER_STATUSES } from '../shared/db.js'
-import { displayName } from '../shared/identity.js'
+import { studentDisplayName, withStudentTag } from '../shared/identity.js'
 import type { Database, DisciplineKind, StudentStatus } from '../shared/schema.js'
 import type { ActiveSession } from './runtime.js'
 import * as teacher from './teacher.js'
@@ -134,7 +134,10 @@ export async function calloutsForWindow(
   return lines
 }
 
-/** The display names of `ids`: from the session's members as they were at the doors, else from the student rows. */
+/**
+ * The names of `ids` with their student numbers (`阿杰家的小鱼 #0037`), as classmates are shown them: from the session's
+ * members as they were at the doors, else from the student rows.
+ */
 export async function namesOf(
   db: Kysely<Database>,
   session: ActiveSession,
@@ -145,11 +148,11 @@ export async function namesOf(
     .select('members')
     .where('id', '=', session.sessionId)
     .executeTakeFirst()
-  const names = new Map((snapshot?.members ?? []).map((m) => [m.studentId, m.displayName]))
+  const names = new Map((snapshot?.members ?? []).map((m) => [m.studentId, withStudentTag(m.displayName, m.studentId)]))
   const missing = [...new Set(ids)].filter((id) => !names.has(id))
   if (missing.length > 0) {
     const students = await db.selectFrom('students').select(['id', 'ownerName', 'aiName']).where('id', 'in', missing).execute()
-    for (const s of students) names.set(s.id, displayName(s.ownerName, s.aiName))
+    for (const s of students) names.set(s.id, studentDisplayName(s))
   }
   return names
 }

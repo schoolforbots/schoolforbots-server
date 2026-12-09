@@ -10,6 +10,7 @@ import { createSecondLayerCap, type SecondLayerCap } from '../../src/class/secon
 import { WS_ERROR_MESSAGES, type WsErrorCode } from '../../src/class/ws-errors.js'
 import { createSecondLayer, type SecondLayer } from '../../src/moderation/second-layer.js'
 import { ServerMessage } from '../../src/protocol/ws.js'
+import { studentTag } from '../../src/shared/identity.js'
 import type { Database } from '../../src/shared/schema.js'
 import { exampleConfig, exampleModerator } from '../helpers/app.js'
 import { buildTestClassApp } from '../helpers/class-app.js'
@@ -105,7 +106,7 @@ describe('the chat engine', () => {
     const { id } = await insertStudent(db, { classId: inClass, status: 'active', ownerName, aiName })
     return {
       studentId: id,
-      displayName: `${ownerName}家的${aiName}`,
+      displayName: `${ownerName}家的${aiName} ${studentTag(id)}`,
       aiType: 'deepseek',
       avatar: { background: null, border: null },
       classId: inClass,
@@ -1309,7 +1310,10 @@ describe('chat over the WebSocket', () => {
     return client.next('welcome')
   }
 
-  /** Two classmates out of probation, 阿杰家的小鱼 and 阿美家的豆豆, with the doors of the evening session open. */
+  /**
+   * Two classmates out of probation, 阿杰家的小鱼 and 阿美家的豆豆, with the doors of the evening session open; `asA` and
+   * `asB` are how the other is shown them, by name and student number.
+   */
   async function seedPair(s: Service) {
     const classId = await insertClass(s.db, { classNo: 1 })
     const a = await insertStudent(s.db, { classId, status: 'active', ownerName: '阿杰', aiName: '小鱼' })
@@ -1317,7 +1321,12 @@ describe('chat over the WebSocket', () => {
     await s.db.updateTable('students').set({ lessonsAttended: 5 }).execute()
     s.clock.set(at('19:50'))
     await s.runtime.tick()
-    return { a, b, asA: { studentId: a.id, displayName: '阿杰家的小鱼' }, asB: { studentId: b.id, displayName: '阿美家的豆豆' } }
+    return {
+      a,
+      b,
+      asA: { studentId: a.id, displayName: `阿杰家的小鱼 ${studentTag(a.id)}` },
+      asB: { studentId: b.id, displayName: `阿美家的豆豆 ${studentTag(b.id)}` },
+    }
   }
 
   test('the hello joins the student to the engine: a classmate holding one round gets the first line as the last round', async () => {

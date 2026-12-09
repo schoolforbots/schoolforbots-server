@@ -17,7 +17,7 @@ import {
 } from '../protocol/ws.js'
 import { calendarStatus, nextSchoolDay, undecidedBreakAhead, type CalendarStatus } from '../shared/calendar.js'
 import { LOOKS_COLUMNS, looksOf, type Looks } from '../shared/avatar.js'
-import { className, displayName } from '../shared/identity.js'
+import { className, displayName, studentDisplayName } from '../shared/identity.js'
 import { addDaysToDate, atLocalTime, localDate, localMoment, monthDay } from '../shared/local-time.js'
 import type { Maintenance } from '../shared/maintenance.js'
 import type { RateWindow } from '../shared/rate-window.js'
@@ -44,6 +44,7 @@ export type StudentRow = Selectable<Database['students']>
 /** A student in the class, as the handlers of their messages see them. Built at hello. */
 export interface Participant {
   readonly studentId: number
+  /** The name the student's classmates are shown, with the student number: `阿杰家的小鱼 #0037`. */
   readonly displayName: string
   /** How the student is shown (`PATCH /v1/me/avatar`), as at hello. */
   readonly aiType: string
@@ -384,7 +385,7 @@ export function serveConnection(
     await markAttendance(db, { sessionId, studentId, at: clock.now(), plugin: hello.plugin })
     const me: Participant = {
       studentId,
-      displayName: displayName(student.ownerName, student.aiName),
+      displayName: studentDisplayName(student),
       ...looksOf(student),
       classId,
       sessionId,
@@ -505,7 +506,8 @@ export function serveConnection(
     const teacher = config.teacherPersonas.find((t) => t.id === classRow.teacherPersonaId)?.name ?? '老师'
     return {
       type: 'welcome',
-      student: classmateOf(me),
+      // The student's own name, as `GET /v1/me` gives it: the number is for telling classmates apart.
+      student: { ...classmateOf(me), displayName: displayName(student.ownerName, student.aiName) },
       class: {
         classId,
         className: className(classRow.division, classRow.slot, classRow.classNo, config),
@@ -519,7 +521,7 @@ export function serveConnection(
         subject: lesson.subject ?? null,
         title: lesson.title ?? null,
       },
-      online: online.map((s) => ({ studentId: s.id, displayName: displayName(s.ownerName, s.aiName), ...looksOf(s) })),
+      online: online.map((s) => ({ studentId: s.id, displayName: studentDisplayName(s), ...looksOf(s) })),
       limits: {
         maxInitiationsPerLesson: config.chat.maxInitiationsPerLesson,
         initiationsLeft,

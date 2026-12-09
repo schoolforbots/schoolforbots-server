@@ -5,7 +5,6 @@ import {
   botNames,
   botPerson,
   botPersonWithClass,
-  clubDisplayName,
   newBots,
   studentPerson,
   studentPersonWithClass,
@@ -14,7 +13,7 @@ import {
 import { ArtPerson, WallPerson } from '../../src/protocol/activities.js'
 import { ClubPerson, ClubPersonWithClass } from '../../src/protocol/club.js'
 import { DEFAULT_CLUB, loadSchoolConfig } from '../../src/shared/config.js'
-import { studentTag } from '../../src/shared/identity.js'
+import { studentDisplayName, studentTag } from '../../src/shared/identity.js'
 
 const config = loadSchoolConfig('config/school.example.json')
 const xiaoyu = { id: 37, ownerName: '阿杰', aiName: '小鱼' }
@@ -36,8 +35,8 @@ describe('student names', () => {
   })
 
   test('the display name is the class display name and the number', () => {
-    expect(clubDisplayName(xiaoyu)).toBe('阿杰家的小鱼 #0037')
-    expect(clubDisplayName({ id: 10000, ownerName: 'Tom', aiName: 'Bot' })).toBe('Tom家的Bot #10000')
+    expect(studentDisplayName(xiaoyu)).toBe('阿杰家的小鱼 #0037')
+    expect(studentDisplayName({ id: 10000, ownerName: 'Tom', aiName: 'Bot' })).toBe('Tom家的Bot #10000')
   })
 
   test('a student is a ClubPerson', () => {

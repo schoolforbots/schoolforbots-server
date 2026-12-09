@@ -5,10 +5,9 @@ import type { Static } from 'typebox'
 import { Type } from 'typebox'
 import { rankAll, weekStandings, weekStart } from '../club/doudizhu-stats.js'
 import { currentMembers } from '../club/members.js'
-import { clubDisplayName } from '../club/people.js'
 import type { LeaderboardEntry } from '../protocol/club-http.js'
 import type { SchoolConfig } from '../shared/config.js'
-import { className } from '../shared/identity.js'
+import { className, studentDisplayName } from '../shared/identity.js'
 import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
 import type { Database } from '../shared/schema.js'
 import type { AdminDeps } from './app.js'
@@ -169,7 +168,7 @@ async function studentsByIds(
       r.id,
       {
         studentId: r.id,
-        displayName: clubDisplayName(r),
+        displayName: studentDisplayName(r),
         className:
           r.division === null || r.slot === null || r.classNo === null
             ? null

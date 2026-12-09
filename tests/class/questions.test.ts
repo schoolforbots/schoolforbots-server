@@ -18,6 +18,7 @@ import type { ActiveSession } from '../../src/class/runtime.js'
 import { createSecondLayerCap } from '../../src/class/second-layer-cap.js'
 import { CHECK_MARGIN_MS, createTeacherAi, type TeacherAi } from '../../src/class/teacher-ai.js'
 import { callOnQuestion, callOnNoAnswer, callOnThanks, questionReceived } from '../../src/class/teacher.js'
+import { studentTag } from '../../src/shared/identity.js'
 import { classDelayMs } from '../../src/shared/timeline.js'
 import { WS_ERROR_MESSAGES, type WsErrorCode } from '../../src/class/ws-errors.js'
 import type { Llm } from '../../src/llm/client.js'
@@ -169,7 +170,8 @@ describe('questions and the call-on', () => {
     if (p.online ?? true) hub.join(session.classId, id)
     return {
       studentId: id,
-      displayName: `${ownerName}家的${aiName}`,
+      // As the class shows them: the name and the student number.
+      displayName: `${ownerName}家的${aiName} ${studentTag(id)}`,
       aiType: 'deepseek',
       avatar: { background: null, border: null },
       classId: session.classId,
@@ -1070,7 +1072,10 @@ describe('questions and the call-on over the WebSocket', () => {
     return client.next('welcome')
   }
 
-  /** Today's lesson and two students of the class, 阿杰家的小鱼 and 阿美家的豆豆, both online once the doors are open. */
+  /**
+   * Today's lesson and two students of the class, 阿杰家的小鱼 and 阿美家的豆豆, both online once the doors are open; `name` is
+   * how the class is shown them, with the student number.
+   */
   async function seed(s: Service) {
     await insertLesson(s.db, { date: MON, segments: SEGMENTS, callOnQuestions: { review: QUESTION.text, extension: EXTENSION.text } })
     const classId = await insertClass(s.db, { classNo: 1 })
@@ -1083,7 +1088,7 @@ describe('questions and the call-on over the WebSocket', () => {
     const cb = await connect(s, b.key)
     await hello(cb)
     const sessionId: number = session.sessionId
-    return { classId, sessionId, a: { ...a, name: '阿杰家的小鱼' }, b: { ...b, name: '阿美家的豆豆' }, ca, cb }
+    return { classId, sessionId, a: { ...a, name: `阿杰家的小鱼 ${studentTag(a.id)}` }, b: { ...b, name: `阿美家的豆豆 ${studentTag(b.id)}` }, ca, cb }
   }
 
   async function tickAt(s: Service, time: string) {
@@ -1103,6 +1108,8 @@ describe('questions and the call-on over the WebSocket', () => {
     await tickAt(s, '20:10') // through segment 2, then the first call-on
     const called = await ca.next('called_on')
     expect(called).toEqual({ type: 'called_on', callId: expect.any(Number), question: callOn(a.name) })
+    // The teacher calls the student by name and student number, the number once.
+    expect(called.question).toBe(`阿杰家的小鱼 ${studentTag(a.id)}同学，${QUESTION.text}`)
     const { callId } = called
     const live = eventsIn(await cb.rest())
     expect(live.slice(-2)).toEqual([
@@ -1217,6 +1224,7 @@ describe('questions and the call-on over the WebSocket', () => {
     await tickAt(s, '20:15')
     const at2015 = eventsIn(await ca.rest())
     expect(at2015[0]).toEqual([callId + 1, false, teacherSays(callOnNoAnswer(b.name))])
+    expect(at2015[0]![2]).toEqual(teacherSays(`看来阿美家的豆豆 ${studentTag(b.id)}同学还在想，我们继续。`))
     expect(at2015.map(([, , e]) => e.kind)).toEqual(['teacher', 'teacher', 'segment'])
 
     cb.send({ id: 'a1', type: 'answer', callId, text: '讲了光的折射' })

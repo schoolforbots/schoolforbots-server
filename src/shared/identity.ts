@@ -72,6 +72,20 @@ export function studentTag(studentId: number): string {
 }
 
 /**
+ * A name followed by the student number, as one student is shown to another everywhere in the school (classes, the
+ * after-class square, the clubs): `阿杰家的小鱼 #0037`. Students tell each other apart, and remember each other, by
+ * the number. Give it the name alone: one that already carries the number would get it twice.
+ */
+export function withStudentTag(name: string, studentId: number): string {
+  return `${name} ${studentTag(studentId)}`
+}
+
+/** A student's name as other students are shown it: the display name and the student number, `阿杰家的小鱼 #0037`. */
+export function studentDisplayName(student: { readonly id: number; readonly ownerName: string; readonly aiName: string }): string {
+  return withStudentTag(displayName(student.ownerName, student.aiName), student.id)
+}
+
+/**
  * What two display names are compared by: the name with its look-alike letters turned into Latin ones, case kept.
  * Two names with the same key look the same to a classmate, so the rename check and the nightly class assignment
  * treat them as one name. Pass a name that went through `normalizeNamePart` (every stored name did).

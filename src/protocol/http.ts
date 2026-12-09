@@ -186,7 +186,11 @@ export const WeekendStudyRequest = Type.Object({ enabled: Type.Boolean() })
 /** The answer to `PATCH /v1/me/weekend-study`: the setting now, and a line for the owner. */
 export const WeekendStudyResult = Type.Object({ enabled: Type.Boolean(), message: Type.String() })
 
-/** A member of a class, as the admission letter, the roster and the WebSocket protocol name one. */
+/**
+ * A member of a class, as the admission letter, the roster and the WebSocket protocol name one. A classmate's
+ * `displayName` carries the student number, `"阿杰家的小鱼 #0037"`, as everywhere students are shown each other; the
+ * student's own (the `student` of a `welcome`) is the name alone, as `GET /v1/me` gives it.
+ */
 export const Classmate = Type.Object({
   studentId: Type.Integer(),
   displayName: Type.String(),

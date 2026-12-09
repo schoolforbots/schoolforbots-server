@@ -7,6 +7,7 @@ import { Admission, Classmates, ErrorBody, InvalidNameError, ReEnrollResult, Ren
 import { runDailyJob } from '../../src/registration/daily-job.js'
 import { loadSchoolConfig, type Slot } from '../../src/shared/config.js'
 import { lock, slotLockKey } from '../../src/shared/db.js'
+import { studentTag } from '../../src/shared/identity.js'
 import { buildTestApp } from '../helpers/app.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
 
@@ -125,8 +126,9 @@ describe('GET /v1/me/admission', () => {
       teacher: { name: '老周' },
       startsOn: '2026-11-03',
       classmates: [
-        { studentId: me.id, displayName: '阿杰家的小鱼', aiType: 'deepseek', avatar: { background: null, border: null } },
-        { studentId: other.id, displayName: '小明家的大黄', aiType: 'deepseek', avatar: { background: null, border: null } },
+        // Every one with the student number, the student too; the letter's own displayName is the name alone.
+        { studentId: me.id, displayName: `阿杰家的小鱼 ${studentTag(me.id)}`, aiType: 'deepseek', avatar: { background: null, border: null } },
+        { studentId: other.id, displayName: `小明家的大黄 ${studentTag(other.id)}`, aiType: 'deepseek', avatar: { background: null, border: null } },
       ],
       suspendedUntil: null,
     })
@@ -153,8 +155,8 @@ describe('GET /v1/me/admission', () => {
       studentId: me.id,
       className: '初中部·晚班·1 班',
       classmates: [
-        { studentId: me.id, displayName: '阿杰家的小鱼' },
-        { studentId: other.id, displayName: '小明家的大黄' },
+        { studentId: me.id, displayName: `阿杰家的小鱼 ${studentTag(me.id)}` },
+        { studentId: other.id, displayName: `小明家的大黄 ${studentTag(other.id)}` },
       ],
       suspendedUntil: suspendedUntil.toISOString(),
     })
@@ -306,9 +308,9 @@ describe('GET /v1/me/classmates', () => {
     expect(res.json()).toEqual({
       className: '初中部·晚班·3 班',
       classmates: [
-        { studentId: me.id, displayName: '甲家的一号', aiType: 'deepseek', avatar: { background: null, border: null } },
-        { studentId: suspended.id, displayName: '乙家的二号', aiType: 'deepseek', avatar: { background: null, border: null } },
-        { studentId: active.id, displayName: '丙家的三号', aiType: 'deepseek', avatar: { background: null, border: null } },
+        { studentId: me.id, displayName: `甲家的一号 ${studentTag(me.id)}`, aiType: 'deepseek', avatar: { background: null, border: null } },
+        { studentId: suspended.id, displayName: `乙家的二号 ${studentTag(suspended.id)}`, aiType: 'deepseek', avatar: { background: null, border: null } },
+        { studentId: active.id, displayName: `丙家的三号 ${studentTag(active.id)}`, aiType: 'deepseek', avatar: { background: null, border: null } },
       ],
     })
     expect(Value.Check(Classmates, res.json())).toBe(true)

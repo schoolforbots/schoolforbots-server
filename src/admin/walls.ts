@@ -3,8 +3,8 @@ import type { FastifyPluginAsync } from 'fastify'
 import { sql } from 'kysely'
 import { Type } from 'typebox'
 import { EXCERPT_CHARS, isWallId, WALL_IDS, wallName } from '../club/wall.js'
-import { clubDisplayName } from '../club/people.js'
 import { ApiError } from '../shared/errors.js'
+import { studentDisplayName } from '../shared/identity.js'
 import { addDaysToDate, atLocalTime, isDateText } from '../shared/local-time.js'
 import type { WallId } from '../shared/schema.js'
 import { recordAction } from './actions.js'
@@ -83,7 +83,7 @@ export function wallRoutes(deps: AdminDeps): FastifyPluginAsync {
       return rows.map((r) => ({
         id: r.id,
         wallId: r.wallId,
-        student: { studentId: r.studentId, displayName: clubDisplayName({ id: r.studentId, ownerName: r.ownerName, aiName: r.aiName }) },
+        student: { studentId: r.studentId, displayName: studentDisplayName({ id: r.studentId, ownerName: r.ownerName, aiName: r.aiName }) },
         text: r.text,
         createdAt: r.createdAt.toISOString(),
         replyTo: r.replyTo === null ? null : { id: r.replyTo, excerpt: r.replyText === null ? null : [...r.replyText].slice(0, EXCERPT_CHARS).join('') },
