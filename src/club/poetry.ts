@@ -18,7 +18,7 @@ import {
   type PoetryPerson,
 } from '../protocol/poetry.js'
 import type { Database } from '../shared/db.js'
-import type { ChainDaysTable } from '../shared/schema.js'
+import { nextInTurn, topicOf, turnBefore } from './chain-turn.js'
 import { addDaysToDate, atLocalTime, isDateText, localDate, startOfLocalDay } from '../shared/local-time.js'
 import { hanOnly, POETRY_PUNCTUATION, type ChainTopic, type PoetryBank } from './poetry-bank.js'
 import { requireStudent, studentOf, type StudentRow } from '../shared/auth.js'
@@ -142,52 +142,22 @@ export function maskOf(sentence: string): string {
   return [...sentence].map((ch) => (POETRY_PUNCTUATION.has(ch) || /\s/u.test(ch) ? ch : '□')).join('')
 }
 
-/**
- * Where in the topics a day's topic is when there is no day before it to go on from (the first day after this came):
- * the topics in turn, one a day, counted from 1970-01-01, as all days were before.
- */
-export function firstTopicPosition(bank: PoetryBank, date: string): number {
-  const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000)
-  return ((day % bank.topics.length) + bank.topics.length) % bank.topics.length
-}
-
-const sameTopic = (a: ChainTopic, b: ChainTopic): boolean =>
-  a.topic === b.topic && a.form === b.form && a.chars === b.chars && a.cipai === b.cipai
-
-/**
- * Where the topic after `previous` is, `previous` having been at `position` in the topics then: the line after it,
- * found where it is now (the one at `position` if it is still there, else the first like it), from the start again
- * after the last. Taken out of the file, the line now at `position` is the one that came after it.
- */
-export function nextTopicPosition(bank: PoetryBank, previous: ChainTopic, position: number): number {
-  const n = bank.topics.length
-  const at = bank.topics[position] !== undefined && sameTopic(bank.topics[position]!, previous) ? position : bank.topics.findIndex((t) => sameTopic(t, previous))
-  return at === -1 ? position % n : (at + 1) % n
-}
-
-type DayRow = Pick<ChainDaysTable, 'topic' | 'chars' | 'form' | 'cipai' | 'lineChars' | 'position'>
-
-const topicOfRow = (r: Pick<DayRow, 'topic' | 'chars' | 'form' | 'cipai' | 'lineChars'>): ChainTopic => ({
-  topic: r.topic,
-  chars: r.chars as 5 | 7 | null,
-  form: r.form,
-  cipai: r.cipai,
-  lineChars: r.lineChars,
-})
+export { firstTopicPosition, nextTopicPosition } from './chain-turn.js'
 
 /**
  * The day's chain topic, fixed the first time it is asked for (`chain_days`), so a change to the topics file changes
  * no day already fixed. A day not fixed yet takes: the shape of its first poem, when one was started (before the days
- * were kept); else the topic after the one of the last day before it that came from the file (`nextTopicPosition`);
- * else, with no such day, the topics in turn by the date (`firstTopicPosition`). Two asking at once get the same one.
+ * were kept); else the topic of the turn (`nextInTurn` in chain-turn.ts, as the admin's plan works it out too). Two
+ * asking at once get the same one.
  */
 export async function chainTopicOf(db: Db, bank: PoetryBank, date: string, now: Date): Promise<ChainTopic> {
   const columns = ['topic', 'chars', 'form', 'cipai', 'lineChars', 'position'] as const
   const fixed = await db.selectFrom('chainDays').select(columns).where('date', '=', date).executeTakeFirst()
-  if (fixed !== undefined) return topicOfRow(fixed)
+  if (fixed !== undefined) return topicOf(fixed)
 
   let topic: ChainTopic
   let position: number | null
+  let skipped: string[] = []
   const begun = await db
     .selectFrom('chainPoems')
     .select(['topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount'])
@@ -197,18 +167,12 @@ export async function chainTopicOf(db: Db, bank: PoetryBank, date: string, now: 
     .executeTakeFirst()
   if (begun !== undefined) {
     topic = { topic: begun.topic, chars: begun.chars as 5 | 7 | null, form: begun.form, cipai: begun.cipai, lineChars: lineCharsOf(begun) }
-    const at = bank.topics.findIndex((t) => sameTopic(t, topic))
+    const at = bank.topics.findIndex((t) => t.topic === topic.topic && t.form === topic.form && t.chars === topic.chars && t.cipai === topic.cipai)
     position = at === -1 ? null : at
   } else {
-    const before = await db
-      .selectFrom('chainDays')
-      .select(columns)
-      .where('date', '<', date)
-      .where('position', 'is not', null)
-      .orderBy('date', 'desc')
-      .limit(1)
-      .executeTakeFirst()
-    position = before === undefined ? firstTopicPosition(bank, date) : nextTopicPosition(bank, topicOfRow(before), before.position!)
+    const turn = nextInTurn(bank, await turnBefore(db, bank, date), date)
+    position = turn.position
+    skipped = turn.skipped
     topic = bank.topics[position]!
   }
   await db
@@ -221,11 +185,12 @@ export async function chainTopicOf(db: Db, bank: PoetryBank, date: string, now: 
       cipai: topic.cipai,
       lineChars: [...topic.lineChars],
       position,
+      skippedTopics: skipped,
       createdAt: now,
     })
     .onConflict((oc) => oc.column('date').doNothing())
     .execute()
-  return topicOfRow(await db.selectFrom('chainDays').select(columns).where('date', '=', date).executeTakeFirstOrThrow())
+  return topicOf(await db.selectFrom('chainDays').select(columns).where('date', '=', date).executeTakeFirstOrThrow())
 }
 
 /** How many characters each line of a stored piece has: as stored, or, on a row from before ci came, `chars` each. */

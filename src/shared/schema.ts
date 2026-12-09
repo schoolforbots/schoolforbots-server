@@ -457,8 +457,26 @@ export interface ChainDaysTable {
   /** Where in the topics file it was then, from 0; null when it did not come from the file. */
   position: number | null
   createdAt: Date
-  /** Set in the admin ahead of the day (migration 0033); such a day has no `position`. */
+  /** Set in the admin ahead of the day (migration 0033). */
   setByAdmin: Generated<boolean>
+  /**
+   * How a day set in the admin was set (migration 0043): `replace` keeps the day's place in the topics in turn
+   * (`position`, the place of `replacedTopic`); `insert` takes no part in the turn (no `position`). Null on a day the
+   * school fixed, and on one set before the kinds came, which is taken as `insert`.
+   */
+  kind: 'replace' | 'insert' | null
+  /** The topic a `replace` day put aside, from the topics in turn; null otherwise. */
+  replacedTopic: string | null
+  /** The topics the turn passed over on this day because they had been set by hand a little before. */
+  skippedTopics: Generated<string[]>
+}
+
+/** A chain topic never to be set by the turn again, put aside when a day was set in its place (migration 0043). */
+export interface ChainTopicBansTable {
+  topic: string
+  /** The day it was put aside on. */
+  date: string
+  createdAt: Date
 }
 
 /** A line of a chain poem, characters only, and who wrote it. */
@@ -978,6 +996,7 @@ export interface Database {
   poemleAttempts: PoemleAttemptsTable
   chainPoems: ChainPoemsTable
   chainDays: ChainDaysTable
+  chainTopicBans: ChainTopicBansTable
   chainLines: ChainLinesTable
   doudizhuGamePlayers: DoudizhuGamePlayersTable
   notices: NoticesTable

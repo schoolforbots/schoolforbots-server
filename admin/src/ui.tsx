@@ -242,13 +242,14 @@ export function RadioGroup<T extends string>({
   onChange,
   options,
 }: {
-  value: T
+  /** Null while none is chosen yet. */
+  value: T | null
   onChange: (event: { target: { value: T } }) => void
   options: { value: T; label: string }[]
 }) {
   const name = useId()
   return (
-    <RadioGroupBase value={value} onValueChange={(chosen) => onChange({ target: { value: chosen as T } })}>
+    <RadioGroupBase value={value ?? ''} onValueChange={(chosen) => onChange({ target: { value: chosen as T } })}>
       {options.map((option, i) => (
         <label
           key={option.value}

@@ -52,6 +52,8 @@ export const ROUTE_ROLES: Record<string, readonly AdminRole[] | typeof ANY> = {
   'GET /clubs/poetry/plan': ['teach'],
   'PUT /clubs/poetry/plan/:date/chain': ['teach'],
   'DELETE /clubs/poetry/plan/:date/chain': ['teach'],
+  'POST /clubs/poetry/plan/:date/chain/preview': ['teach'],
+  'DELETE /clubs/poetry/topic-bans/:topic': ['teach'],
   'PUT /clubs/poetry/plan/:date/poemle': ['teach'],
   'DELETE /clubs/poetry/plan/:date/poemle': ['teach'],
 
