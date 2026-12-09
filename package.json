@@ -46,7 +46,7 @@
   },
   "devDependencies": {
     "@testcontainers/postgresql": "^12.2.2",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
