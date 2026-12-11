@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { sql, type Kysely } from 'kysely'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
@@ -12,7 +13,7 @@ import { insertClass, insertSession, insertStudent } from '../helpers/factories.
 
 const HOUR = 60 * 60_000
 const DAY = 24 * HOUR
-const exampleConfig = loadSchoolConfig(new URL('../../config/school.example.json', import.meta.url).pathname)
+const exampleConfig = loadSchoolConfig(join(import.meta.dirname, '../../config/school.example.json'))
 
 let db: Kysely<Database>
 let destroy: () => Promise<void>

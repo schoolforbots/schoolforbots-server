@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { sql, type Kysely } from 'kysely'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
@@ -11,7 +12,7 @@ import { createTestClock } from '../helpers/clock.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertClass, insertLesson, insertSession } from '../helpers/factories.js'
 
-const fromRoot = (relative: string) => new URL(`../../${relative}`, import.meta.url).pathname
+const fromRoot = (relative: string) => join(import.meta.dirname, '../..', relative)
 
 const config: SchoolConfig = loadSchoolConfig(fromRoot('config/school.example.json'))
 const moderator = createModerator({

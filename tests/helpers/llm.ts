@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { vi } from 'vitest'
 import type { Llm, LlmPurpose } from '../../src/llm/client.js'
 import { loadPrompts, type PromptName, type PromptTemplate } from '../../src/llm/prompts.js'
@@ -8,7 +9,7 @@ import type { SwitchName, Switches } from '../../src/shared/switches.js'
 export function examplePrompts(): Record<PromptName, PromptTemplate> {
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   try {
-    return loadPrompts(new URL('../../data/prompts', import.meta.url).pathname)
+    return loadPrompts(join(import.meta.dirname, '../../data/prompts'))
   } finally {
     stderr.mockRestore()
   }

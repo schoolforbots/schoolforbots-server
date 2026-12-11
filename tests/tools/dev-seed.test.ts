@@ -368,6 +368,10 @@ describe('--club', () => {
   })
 })
 
+// Windows has no owner/group/other permission bits: chmod there only sets or clears read-only, and stat reports 0o666
+// for any writable file. The mode checks only mean something on a POSIX system.
+const POSIX_MODES = process.platform !== 'win32'
+
 describe('writeKeysFile', () => {
   let dir: string | undefined
 
@@ -387,10 +391,11 @@ describe('writeKeysFile', () => {
     writeKeysFile(path, students)
 
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(students)
+    if (!POSIX_MODES) return
     expect(statSync(path).mode & 0o777).toBe(0o600)
   })
 
-  test('tightens a file that was already there to the owner only', () => {
+  test.skipIf(!POSIX_MODES)('tightens a file that was already there to the owner only', () => {
     dir = mkdtempSync(join(tmpdir(), 'dev-seed-'))
     const path = join(dir, 'keys.json')
     writeFileSync(path, '[]', { mode: 0o644 })

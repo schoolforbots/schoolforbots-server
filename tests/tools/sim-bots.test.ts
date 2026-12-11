@@ -577,10 +577,15 @@ test('a refused conversation line is taken back, and an unmatched line is report
   })
   const sampler = createSampler()
   startBot(school.url, sampler, { chatEvery: 0.02 })
-  await waitUntil(() => (sampler.samples.errors.peer_busy ?? 0) >= 1, 'the refusal')
-  // The refused line is not a lost one: nothing is waiting for its receipt.
-  await waitUntil(() => sampler.sent.size === 0 && sampler.samples.chatSent === 0, 'the line taken back')
-  expect(summarize(sampler.samples).chatUnmatched).toBe(0)
+  await waitUntil(() => (sampler.samples.errors.peer_busy ?? 0) >= 3, 'three refusals')
+  // A refused line is not a lost one: nothing is left waiting for its receipt. The bot keeps starting conversations,
+  // so one line may be in flight right now; without the take-back, three refused lines would still be waiting. Waiting
+  // for none at all is not reliable: with Windows' coarse timers the bot's next start and this wait fire in the same
+  // tick, so every check lands while a line is out.
+  expect(sampler.sent.size).toBeLessThanOrEqual(1)
+  expect(sampler.samples.chatSent).toBe(sampler.sent.size)
+  // At most the line in flight counts as unmatched, never a refused one.
+  expect(summarize(sampler.samples).chatUnmatched).toBe(sampler.sent.size)
 
   // A line the school accepted but nobody received is reported as unmatched.
   sampler.samples.chatSent = 3
