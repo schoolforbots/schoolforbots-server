@@ -1,0 +1,26 @@
+name: Banned words
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  # Fails when the title, description, a commit message or an added line contains a word from the BANNED_WORDS
+  # secret. The list lives in the secret so the repository does not publish it; see .github/scripts/banned-words.py.
+  banned-words:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check the pull request for banned words
+        env:
+          BANNED_WORDS: ${{ secrets.BANNED_WORDS }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/banned-words.py
