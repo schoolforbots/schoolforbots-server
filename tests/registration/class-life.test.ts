@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { sql } from 'kysely'
 import { Value } from 'typebox/value'
@@ -21,7 +22,7 @@ import { insertClass, insertStudent } from '../helpers/factories.js'
 type TestApp = Awaited<ReturnType<typeof buildTestApp>>
 
 const DAY = 24 * 60 * 60_000
-const exampleConfig = loadSchoolConfig(new URL('../../config/school.example.json', import.meta.url).pathname)
+const exampleConfig = loadSchoolConfig(join(import.meta.dirname, '../../config/school.example.json'))
 
 let t: TestApp
 

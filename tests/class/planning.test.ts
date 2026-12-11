@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { Kysely } from 'kysely'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { planSession } from '../../src/class/planning.js'
@@ -6,7 +7,7 @@ import type { Database } from '../../src/shared/schema.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertClass, insertLesson, insertSession, teachLesson } from '../helpers/factories.js'
 
-const exampleConfig = loadSchoolConfig(new URL('../../config/school.example.json', import.meta.url).pathname)
+const exampleConfig = loadSchoolConfig(join(import.meta.dirname, '../../config/school.example.json'))
 
 // The week of Monday 2 November 2026.
 const MON = '2026-11-02'
