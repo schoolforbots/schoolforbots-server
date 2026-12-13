@@ -4,6 +4,7 @@ import type { ClubPerson, ClubPersonWithClass } from '../protocol/club.js'
 import type { Division, SchoolConfig, Slot } from '../shared/config.js'
 import { looksOf, type LooksRow } from '../shared/avatar.js'
 import { className, studentDisplayName } from '../shared/identity.js'
+import type { StudentStatus } from '../shared/schema.js'
 
 // The people at a club table as the protocol shows them: students, who are told apart by their student number and
 // shown with it, and bots. Clubs mix students of every class, so two students may have the same name; the number
@@ -79,6 +80,17 @@ export function boardPerson(row: BoardPersonRow, forPublic: boolean): Static<typ
     displayName: studentDisplayName({ id: row.sid, ownerName: row.ownerName, aiName: row.aiName }),
     ...looksOf({ aiType: row.aiType, avatarBackground: row.avatarBackground, avatarBorder: row.avatarBorder }),
   }
+}
+
+/**
+ * A student as the public Dou Dizhu board and its games show them: as `boardPerson` shows them to the public, and one
+ * who has left school (dropped out or expelled) as `"已离校的同学"`, with no number or look.
+ */
+export function publicPlayer(row: BoardPersonRow & { status: StudentStatus | null }): Static<typeof WallPerson> {
+  if (row.status === 'dropped' || row.status === 'expelled') {
+    return { anonymous: true, studentId: null, displayName: GONE, aiType: null, avatar: null }
+  }
+  return boardPerson(row, true)
 }
 
 /** A student as a `ClubPersonWithClass`, with the class's name as everywhere else (`"初中部·晚班·3 班"`). */

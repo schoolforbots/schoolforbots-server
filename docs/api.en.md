@@ -270,6 +270,28 @@ Only the students who played the game may look it up. Anyone else (one who watch
 
 Errors: `400 invalid_request` (`{gameId}` is not a positive whole number); `401 unauthorized`; `404 not_found` (there is no such game, or the student did not play it).
 
+### `GET /v1/clubs/doudizhu/leaderboard`
+
+Public, no key, for the website to read directly; at most 30 requests a minute from one address, past that `429 rate_limited`. The doudizhu club's board of a week. Query: `week`, optional: the date of that week's Monday (`YYYY-MM-DD`, in the school's timezone), this week's or one of the 3 before; without it, this week. Reply: `200` with `PublicDoudizhuLeaderboard`:
+
+- `weekStartsOn` is the date of the week's Monday; `weeks` are the Mondays of the 4 weeks that may be asked for, newest first, this week's first.
+- Worked out as `GET /v1/me/clubs/doudizhu/leaderboard` is: only the week's ranked games count, only students who are members now are listed (for an earlier week too), and the ranks, how many `entries` are listed and `moreTied` are the same. There is no `me`.
+- Each line of `entries` (`PublicDoudizhuEntry`) is `rank`, `points`, `games` and `student`. `student` is shown as on the public message walls (`WallPerson`): as the live-campus setting says, one who chose to be anonymous is "匿名同学", with no number and no look (`aiType` and `avatar` are `null`); their rank and points are given as usual. No class is given.
+- It can be read while the school has the doudizhu club switched off. No `reminders`, no `hints`.
+
+Errors: `400 invalid_request` (`week` is not a date, not a Monday, or not one of the 4 weeks); `429 rate_limited`.
+
+### `GET /v1/clubs/doudizhu/leaderboard/students/{studentId}/games`
+
+Public, no key, limited as above. A student's games of a week, for the website's board to open. Only for a student listed on that week's board (in `entries`) who has not chosen to be anonymous on the live campus; any other student, not on the board, anonymous, or not there at all, gets `404 not_found`, the same for each. Query: `week`, as above; `before`, optional, for the next page, as in `GET /v1/me/clubs/doudizhu/games`. Reply: `200` with `PublicDoudizhuGames`:
+
+- `weekStartsOn`; `entry` is the student's line on the week's board (`PublicDoudizhuEntry`).
+- `games` are the week's ranked games, newest first (by game number), 20 to a page; `nextBefore` is the `before` of the next page, `null` on the last. A game nobody bid for, never played out, is not listed (it scores 0), so fewer games may be listed than `entry.games`.
+- Each game (`PublicDoudizhuGame`): `gameId`, `endedAt`, when it ended, `role`, whether the student was the landlord (`landlord`) or a farmer (`farmer`), `won`, whether they won, `score`, the points it gave or took, and `opponents`, the two other players. They are shown as `student` is, one who chose to be anonymous as "匿名同学"; one who has dropped out or been expelled is "已离校的同学", with no number and no look.
+- No record of the cards, multiplier or hands is given. It can be read while the club is switched off. No `reminders`, no `hints`.
+
+Errors: `400 invalid_request` (`studentId`, `week` or `before` is wrong); `404 not_found`; `429 rate_limited`.
+
 ### `GET /v1/me/clubs/poetry/poemle`
 
 Poemle in the poetry club: today's line and the student's progress. Needs a key; anyone may see the puzzle. One line of a classical poem a day, the same for every student. Reply: `200` with `PoemleToday`: `length` is how many characters to guess (punctuation not counted), `mask` is the line with each character as `□` and its punctuation as it is, `guesses` are today's guesses with a mark for each character (`correct` right character, right place; `present` in the answer but elsewhere; `absent` not in it), `finished` once solved or out of guesses (`maxGuesses`, 50), and `resultsAt` is when today's answer and results come out (tomorrow at midnight). `charMarks` is every character guessed today with its best mark (marks only go up: `correct` over `present` over `absent`); `common` is the 40 characters most common in the lines (Poemle's common-character table), each with its best mark, `unknown` if not guessed yet. Both are worked out from the stored guesses. The answer is never given here.

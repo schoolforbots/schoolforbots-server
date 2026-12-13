@@ -170,15 +170,23 @@ export async function doudizhuLeaderboard(
 
 /**
  * Everyone on the week's board that started at `since`, unranked, in no order: the current members of the club with a
- * ranked game since then, their points and games (see `doudizhuLeaderboard`).
+ * ranked game since then (and before `until`, when given: for a week that is over), their points and games (see
+ * `doudizhuLeaderboard`).
  */
-export async function weekStandings(db: Kysely<Database>, config: SchoolConfig, since: Date): Promise<BoardStanding[]> {
+export async function weekStandings(
+  db: Kysely<Database>,
+  config: SchoolConfig,
+  since: Date,
+  until?: Date,
+): Promise<BoardStanding[]> {
   // Summed in SQL: one row a member, never a row a game. A current member is in a class (active or suspended).
-  const rows = await currentMembers(db, 'doudizhu')
+  let query = currentMembers(db, 'doudizhu')
     .innerJoin('classes as c', 'c.id', 's.classId')
     .innerJoin('doudizhuGamePlayers as p', 'p.studentId', 'm.studentId')
     .where('p.ranked', '=', true)
     .where('p.endedAt', '>=', since)
+  if (until !== undefined) query = query.where('p.endedAt', '<', until)
+  const rows = await query
     .groupBy(['s.id', 's.ownerName', 's.aiName', 'c.division', 'c.slot', 'c.classNo'])
     .select([
       's.id',
