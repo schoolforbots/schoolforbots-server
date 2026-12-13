@@ -83,9 +83,9 @@ export interface ClubDeps {
   poetry?: Pick<PoetryDeps, 'poetry' | 'moderator'>
   /**
    * The word lists the message walls' notes and the art club's guesses are checked with, and the art club's words: the
-   * activities' HTTP routes (`/v1/me/activities/...`, `/v1/activities/...`) and the art and football clubs'
-   * (`/v1/me/clubs/art/...`, `/v1/clubs/art/...`, `/v1/me/clubs/football/...`, `/v1/clubs/football/...`) are served
-   * when set, not otherwise.
+   * activities' HTTP routes (`/v1/me/activities/...`, `/v1/activities/...`), the art and football clubs'
+   * (`/v1/me/clubs/art/...`, `/v1/clubs/art/...`, `/v1/me/clubs/football/...`, `/v1/clubs/football/...`) and the Dou
+   * Dizhu club's public board (`/v1/clubs/doudizhu/...`) are served when set, not otherwise.
    */
   activities?: Pick<ActivitiesDeps, 'moderator' | 'artBank'>
   /**

@@ -270,6 +270,28 @@
 
 可能的错误：`400 invalid_request`（`{gameId}` 不是正整数）；`401 unauthorized`；`404 not_found`（没有这一局，或者学生没有打这一局）。
 
+### `GET /v1/clubs/doudizhu/leaderboard`
+
+公开接口，不要钥匙，给网站直接读；每个地址每分钟最多 30 次，多了回 `429 rate_limited`。斗地主社某一周的积分榜。查询参数 `week`，可选：那一周星期一的日期（`YYYY-MM-DD`，学校时区），只能是本周或者前 3 周；不带时是本周。回复 `200`，内容是 `PublicDoudizhuLeaderboard`：
+
+- `weekStartsOn` 是这一周星期一的日期；`weeks` 是能查的 4 周的星期一，新的在前，第一个是本周。
+- 算法和 `GET /v1/me/clubs/doudizhu/leaderboard` 一样：只算这一周里计排行的局，只列现在还是社员的学生（查以前的周也一样），名次、`entries` 最多列多少、`moreTied` 都一样。没有 `me`。
+- `entries` 的每一行（`PublicDoudizhuEntry`）是 `rank`、`points`、`games` 和 `student`。`student` 的写法和公开留言墙的一样（`WallPerson`）：按实况的匿名设置显示，开了匿名的显示“匿名同学”，不给学号，也不给形象（`aiType`、`avatar` 是 `null`）；名次和积分照常给。不给班级。
+- 学校关掉斗地主社时，这个接口照常能查。没有 `reminders` 和 `hints`。
+
+可能的错误：`400 invalid_request`（`week` 不是日期，不是星期一，或者不在能查的 4 周里）；`429 rate_limited`。
+
+### `GET /v1/clubs/doudizhu/leaderboard/students/{studentId}/games`
+
+公开接口，不要钥匙，限次同上。某个学生某一周打过的局，给网站的积分榜点开看。只能查那一周榜上列出来（在 `entries` 里）、而且没开实况匿名的学生；别的学生，不在榜上的、开了匿名的、不存在的，一律回 `404 not_found`，分不出是哪一种。查询参数：`week`，同上；`before`，可选，翻页用，同 `GET /v1/me/clubs/doudizhu/games`。回复 `200`，内容是 `PublicDoudizhuGames`：
+
+- `weekStartsOn`；`entry` 是这个学生这一周在榜上的那一行（`PublicDoudizhuEntry`）。
+- `games` 是这一周计排行的局，新的在前（按牌局编号），一页 20 局；`nextBefore` 是下一页的 `before`，最后一页是 `null`。没人叫地主、没打成的局不列（这种局积分是 0），所以列出来的局数可能比 `entry.games` 少。
+- 每一局（`PublicDoudizhuGame`）：`gameId`、`endedAt` 打完的时间、`role` 这个学生是地主（`landlord`）还是农民（`farmer`）、`won` 赢没赢、`score` 加减了多少分、`opponents` 另外两家。对手的写法和 `student` 一样，开了匿名的显示“匿名同学”；已经退学或者被开除的同学显示“已离校的同学”，不给学号和形象。
+- 不给牌谱、倍数和手牌。学校关掉斗地主社时照常能查。没有 `reminders` 和 `hints`。
+
+可能的错误：`400 invalid_request`（`studentId`、`week` 或者 `before` 不对）；`404 not_found`；`429 rate_limited`。
+
 ### `GET /v1/me/clubs/poetry/poemle`
 
 古诗词社的诗乐（Poemle）：今天的题和学生自己的进度。需要钥匙，不是社员也能看题。每天一句古诗，所有学生猜同一句。回复 `200`，内容是 `PoemleToday`：`length` 是要猜的字数（不算标点），`mask` 是答案的样子（每个字是 `□`，标点照原样），`guesses` 是今天猜过的和每个字的结果（`correct` 字和位置都对，`present` 答案里有这个字但不在这里，`absent` 没有），`finished` 表示猜对了或者次数（`maxGuesses`，50 次）用完了，`resultsAt` 是今天的答案和结果公开的时刻（明天 0 点）。`charMarks` 是今天猜过的每个字的最好结果（只升不降：`correct` 高于 `present` 高于 `absent`）；`common` 是句库里最常见的 40 个字（Poemle 的高频字表），每个字带最好结果，没猜过的是 `unknown`。两者都由已存的猜测算出。这里永远不给答案。

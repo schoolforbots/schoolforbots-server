@@ -28,6 +28,7 @@ import type { Division } from '../shared/config.js'
 import { registerSiteCors, siteOriginsOf } from '../shared/parent-site.js'
 import { playgroundSettings } from '../shared/config.js'
 import { ART_LIKE_PATH, ART_RULES, artRoutes, type ArtDeps } from './art-routes.js'
+import { doudizhuPublicRoutes } from './doudizhu-public.js'
 import { footballRoutes, footballRules, matchDaysText, PLAYGROUND_EXAMPLE, type FootballDeps } from './football-routes.js'
 import { libraryEntries, libraryLesson, libraryMonths, type LibraryFilter } from './library.js'
 import { clubsOf, type Club } from './members.js'
@@ -177,9 +178,9 @@ export function activityList(
 }
 
 /**
- * Serves the activities' routes on `app`, and the art and football clubs', in a scope of their own that answers as
- * the registration service does: the same error bodies, request checks and per-address limit
- * (`httpRateLimitPerMinute`, and the stricter one of the public routes).
+ * Serves the activities' routes on `app`, the art and football clubs', and the Dou Dizhu club's public board, in a
+ * scope of their own that answers as the registration service does: the same error bodies, request checks and
+ * per-address limit (`httpRateLimitPerMinute`, and the stricter one of the public routes).
  */
 export function registerActivities(app: FastifyInstance, deps: ActivitiesDeps & { onInternalError?: () => void }): void {
   app.register(async (scope) => {
@@ -199,6 +200,7 @@ export function registerActivities(app: FastifyInstance, deps: ActivitiesDeps & 
     await typed.register(wallRoutes(deps))
     await typed.register(footballRoutes(deps))
     await typed.register(artRoutes(deps))
+    await typed.register(doudizhuPublicRoutes(deps))
     // A wrong path under the activities' and the clubs' prefixes is answered by the club app, in the school's own body (see app.ts).
   })
 }

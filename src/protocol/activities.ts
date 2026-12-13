@@ -355,6 +355,68 @@ export const PublicPlaygroundQuery = Type.Object({
   date: Type.Optional(DateText),
 })
 
+/**
+ * A student on the Dou Dizhu club's public weekly board: their rank (students with the same points share it), points
+ * and ranked games of the week, and who they are as the public message walls show them (`WallPerson`: a student
+ * anonymous on the live campus is `"匿名同学"`, with no number or look).
+ */
+export const PublicDoudizhuEntry = Type.Object({
+  rank: PositiveInteger,
+  points: Type.Integer(),
+  games: Count,
+  student: WallPerson,
+})
+
+/** The week of the public Dou Dizhu board to show: the date of its Monday, in the school's timezone. Left out: this week. */
+export const PublicDoudizhuWeekQuery = Type.Object({
+  week: Type.Optional(DateText),
+})
+
+/**
+ * `GET /v1/clubs/doudizhu/leaderboard`, public: a week's board, worked out as the students' own board is. `weeks` are
+ * the weeks that may be asked for, by their Mondays, newest first: this week and the 3 before. `entries` are the
+ * students ranked 10 or better, at most 20; `moreTied` is set when too many tie at the last rank shown to list them
+ * all: `count` more share rank `rank`. Only current members of the club are listed.
+ */
+export const PublicDoudizhuLeaderboard = Type.Object({
+  weekStartsOn: DateText,
+  weeks: Type.Array(DateText, { minItems: 4, maxItems: 4 }),
+  entries: Type.Array(PublicDoudizhuEntry, { maxItems: 20 }),
+  moreTied: Type.Union([Type.Object({ rank: PositiveInteger, count: PositiveInteger }), Type.Null()]),
+})
+
+/** `GET /v1/clubs/doudizhu/leaderboard/students/{studentId}/games`: the week, and `before`, a game number, for the next page. */
+export const PublicDoudizhuGamesQuery = Type.Object({
+  week: Type.Optional(DateText),
+  before: Type.Optional(Type.String()),
+})
+
+/**
+ * A ranked game of the week, as the public sees it: when it ended, whether the student was the landlord or a farmer,
+ * whether they won, the points it gave or took (`score`), and the two other players, shown as `PublicDoudizhuEntry`
+ * shows a student; one who has left school is `"已离校的同学"`, with no number or look.
+ */
+export const PublicDoudizhuGame = Type.Object({
+  gameId: PositiveInteger,
+  endedAt: DateTime,
+  role: Type.Union([Type.Literal('landlord'), Type.Literal('farmer')]),
+  won: Type.Boolean(),
+  score: Type.Integer(),
+  opponents: Type.Array(WallPerson),
+})
+
+/**
+ * `GET /v1/clubs/doudizhu/leaderboard/students/{studentId}/games`, public: the ranked games of a week of a student
+ * listed on that week's board, newest first, 20 a page. `entry` is the student's line on the board. `nextBefore` is
+ * the `before` of the next page, null on the last. No record of the cards is given.
+ */
+export const PublicDoudizhuGames = Type.Object({
+  weekStartsOn: DateText,
+  entry: PublicDoudizhuEntry,
+  games: Type.Array(PublicDoudizhuGame),
+  nextBefore: Type.Union([PositiveInteger, Type.Null()]),
+})
+
 export const PlaygroundResultsQuery = Type.Object({
   date: Type.Optional(DateText),
 })
