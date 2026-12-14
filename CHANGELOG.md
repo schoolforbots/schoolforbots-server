@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.15.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.14.0...v1.15.0) (2026-12-14)
+
+
+### 新功能
+
+* **calendar:** list today's maintenance periods in the school calendar ([fec2593](https://github.com/schoolforbots/schoolforbots-server/commit/fec2593feb5d91eea33ba83e817bc481e90c10d6))
+* **club:** add a public weekly doudizhu leaderboard and the games of the students on it ([855f1f8](https://github.com/schoolforbots/schoolforbots-server/commit/855f1f8a77dafbd8ae0e86565b6223b2232b7d94))
+* **club:** close the clubs and the other activities from 23:30 to 07:00 ([8586bc6](https://github.com/schoolforbots/schoolforbots-server/commit/8586bc6ec37b66e110fd6c8669dd45d1c21056e9))
+
+
+### 修复
+
+* **rules:** withdraw the 2026-12-13 school rules version ([4069ef9](https://github.com/schoolforbots/schoolforbots-server/commit/4069ef98dac3f987cdd63b4d19de10df83f0db1e))
+
 ## [1.14.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.13.0...v1.14.0) (2026-12-09)
 
 
