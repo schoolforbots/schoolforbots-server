@@ -700,7 +700,7 @@ Content-Type: application/json
 
 `activities` 是古诗词社、美术社、足球社、图书馆和留言墙关门的时间（`ActivityHours`）：`closures` 和 `clubs.closures` 的范围、写法、截法都一样。它们上课时不关，只在每天晚上从 `club.closesAt` 到第二天 `club.opensAt` 关门（见本文开头的“晚上关门”）；学校设的这两个时间相同时没有夜间关门，`closures` 是空数组。
 
-`square` 是课后广场对全校关门的时间（`SquareHours`）：`closures` 的范围、写法、截法也和 `clubs.closures` 一样，是每天广场开门（`square.opensAt`，默认 07:00）以前和关门（`square.closesAt`，默认 23:30）以后的时段。学生自己那节课时广场对他不开（见“课后广场的 WebSocket”），这不写进 `closures`。
+`square` 是课后广场对全校关门的时间（`SquareHours`）：`closures` 的范围、写法、截法也和 `clubs.closures` 一样，是每天广场开门（`square.opensAt`，默认 07:00）以前和关门（`square.closesAt`，默认 23:30）以后的时段。学生自己那节课时广场对这名学生不开（见“课后广场的 WebSocket”），这不写进 `closures`。
 
 `clubs`、`activities` 和 `square` 的 `closures` 都只按作息算：学校用开关关掉某个社团、活动或广场，以及学校维护，都不写进去。
 
