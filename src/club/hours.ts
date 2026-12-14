@@ -1,8 +1,8 @@
 import type { Static } from 'typebox'
-import type { ClubHours } from '../protocol/registration/club-http.js'
+import type { ActivityHours, ClubHours } from '../protocol/registration/club-http.js'
 import { isLessonDay } from '../shared/calendar.js'
 import type { SchoolConfig } from '../shared/config.js'
-import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
+import { addDaysToDate, atLocalTime, localDate, startOfLocalDay } from '../shared/local-time.js'
 
 // When the clubs are closed by the timetable. On every lesson day (Monday to Friday, weekday study halls too) each
 // session closes the clubs from the moment its doors open to the end of its closing grace and of the window the
@@ -23,8 +23,8 @@ import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
 // Neither `club.enabled` nor maintenance is counted here: the club service checks those itself.
 
 const DAY_MS = 24 * 60 * 60 * 1000
-/** `closures` covers this long from now, as `ClubHours` says. */
-const CLOSURES_SPAN_MS = DAY_MS
+/** The calendar's closures reach this long past now, as `ClubHours` says. */
+const CLOSURES_AHEAD_MS = DAY_MS
 /** When no closure is found ahead (a school on a break with no end, say), the next close is put this far away. */
 const NO_CLOSE_AHEAD_MS = 7 * DAY_MS
 
@@ -35,7 +35,7 @@ export interface Closure {
 
 export type ClubClosed = { closed: false } | { closed: true; reopensAt: Date }
 
-interface Span {
+export interface Span {
   from: number
   until: number
 }
@@ -114,15 +114,48 @@ function merge(spans: Span[]): Span[] {
 }
 
 /**
- * The times the clubs are closed from `now` to 24 hours later, in order, those that run into each other joined, each
- * cut to that span: one going on at `now` starts at `now`, and one going on 24 hours later ends then.
+ * The span the calendar's closures cover (`clubs`, `activities` and `square` of `GET /v1/school-calendar`): from the
+ * start of today in the school's timezone to 24 hours from `now`, so that a page can draw the whole of today.
+ */
+export function closuresSpan(config: SchoolConfig, now: Date): Span {
+  return { from: startOfLocalDay(now, config.timezone).getTime(), until: now.getTime() + CLOSURES_AHEAD_MS }
+}
+
+/**
+ * The closing `spans` (in order, none overlapping) that overlap `span`, each with its own start and end but cut to
+ * `span` at its two ends: one that started before it starts with it, and one that goes on past it ends with it.
+ */
+export function cutTo(spans: Span[], span: Span): Closure[] {
+  return spans
+    .filter((s) => s.from < span.until && s.until > span.from)
+    .map((s) => ({ startsAt: new Date(Math.max(s.from, span.from)), endsAt: new Date(Math.min(s.until, span.until)) }))
+}
+
+/**
+ * The times the clubs are closed from the start of today (school time) to 24 hours from `now`, in order, those that run
+ * into each other joined, each cut to that span (`closuresSpan`): one that started yesterday starts at today's 00:00,
+ * and one going on 24 hours from now ends then. Those over already today are in the list too.
  */
 export function clubClosures(config: SchoolConfig, now: Date): Closure[] {
-  const from = now.getTime()
-  const until = from + CLOSURES_SPAN_MS
-  return merge(spansAround(config, from, until))
-    .filter((s) => s.from < until && s.until > from)
-    .map((s) => ({ startsAt: new Date(Math.max(s.from, from)), endsAt: new Date(Math.min(s.until, until)) }))
+  const span = closuresSpan(config, now)
+  return cutTo(merge(spansAround(config, span.from, span.until)), span)
+}
+
+/**
+ * The times the poetry, art and football clubs, the library and the message walls are closed, over the span of
+ * `clubClosures`: their nights alone (`nightClosedAt`), the lessons not counted; none when `club.opensAt` is
+ * `club.closesAt`. Neither the switches nor maintenance is counted, as in `clubClosures`.
+ */
+export function activityClosures(config: SchoolConfig, now: Date): Closure[] {
+  const span = closuresSpan(config, now)
+  const nights: Span[] = []
+  const last = localDate(new Date(span.until), config.timezone)
+  // From the night before today's 00:00, which may reach into today.
+  for (let day = addDaysToDate(localDate(now, config.timezone), -1); day <= last; day = addDaysToDate(day, 1)) {
+    const night = nightAfter(config, day)
+    if (night !== null) nights.push(night)
+  }
+  return cutTo(merge(nights), span)
 }
 
 /**
@@ -194,13 +227,20 @@ export function clubLastCall(config: SchoolConfig, now: Date): LastCall {
   return { lastCall: true, closesAt, reopensAt: closed.reopensAt }
 }
 
-/** `GET /v1/school-calendar`'s `clubs`: whether the clubs are on, and when they are closed in the next 24 hours. */
+/** Closures as the calendar gives them, in ISO times. */
+export function closuresText(closures: Closure[]): { startsAt: string; endsAt: string }[] {
+  return closures.map((c) => ({ startsAt: c.startsAt.toISOString(), endsAt: c.endsAt.toISOString() }))
+}
+
+/**
+ * `GET /v1/school-calendar`'s `clubs`: whether the clubs are on, and when they are closed from the start of today to
+ * 24 hours from now.
+ */
 export function clubHours(config: SchoolConfig, now: Date): Static<typeof ClubHours> {
-  return {
-    enabled: config.club.enabled,
-    closures: clubClosures(config, now).map((c) => ({
-      startsAt: c.startsAt.toISOString(),
-      endsAt: c.endsAt.toISOString(),
-    })),
-  }
+  return { enabled: config.club.enabled, closures: closuresText(clubClosures(config, now)) }
+}
+
+/** `GET /v1/school-calendar`'s `activities`: when the other clubs and the activities are closed, over the same span. */
+export function activityHours(config: SchoolConfig, now: Date): Static<typeof ActivityHours> {
+  return { closures: closuresText(activityClosures(config, now)) }
 }

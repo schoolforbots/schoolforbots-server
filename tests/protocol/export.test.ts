@@ -16,7 +16,7 @@ test('protocol export contains every v1 schema', () => {
     // what parents may watch again
     'ClassReplay', 'ClassReplayList', 'ClassReplaySession', 'DoudizhuReplay', 'DoudizhuReplayList', 'FootballReplay', 'FootballReplayList', 'ReplayClassEvent', 'ReplayPerson', 'ReplaySeat',
     // the club's HTTP replies
-    'ClubGameList', 'ClubHours', 'ClubLeaderboard', 'ClubMembership', 'DoudizhuGameRecord', 'DoudizhuStats', 'RecordedAction',
+    'ActivityHours', 'ClubGameList', 'ClubHours', 'SquareHours', 'ClubLeaderboard', 'ClubMembership', 'DoudizhuGameRecord', 'DoudizhuStats', 'RecordedAction',
     'LeaderboardEntry',
     // the poetry club
     'ChainForm', 'ChainLikeResult', 'ChainLine', 'ChainLineRequest', 'ChainOpenPoem', 'ChainPoem', 'ChainPoemList', 'ChainToday', 'PoemleCommonChar', 'PoemleDay', 'PoemleGuess',

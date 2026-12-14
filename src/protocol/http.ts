@@ -227,8 +227,10 @@ export const ClubLiveResult = Type.Object({
    * the club service's memory, so empty again after it restarts. An older service leaves it out.
    */
   /**
-   * The after-class square: whether it is switched on, and the students connected to it (`GET /v1/square`), served
-   * by the club service since 1.10.0. A student at a table is not on it; one in the lobby and on the square at once
+   * The after-class square: whether it is open now, and the students connected to it (`GET /v1/square`), served
+   * by the club service since 1.10.0. `open` is true while it is switched on and within its hours for the whole school
+   * (`square.opensAt` to `square.closesAt`; a student's own class, which shuts it for them alone, is not counted);
+   * before 1.16.0 it said only whether it was switched on, at night too. A student at a table is not on it; one in the lobby and on the square at once
    * is shown on the square only. An older service leaves it out (its square was in `GET /v1/class/live`).
    * `conversations`: who talks with whom, each conversation going on now with a `conversationId`, a random string kept
    * while the conversation goes on (not the one the students use), and its `members`, in the order they joined, shown

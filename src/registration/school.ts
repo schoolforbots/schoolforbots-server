@@ -7,11 +7,12 @@ import {
   SchoolRulesResult,
   SchoolRulesVersionResult,
 } from '../protocol/registration/http.js'
-import { clubHours } from '../club/hours.js'
+import { activityHours, clubHours } from '../club/hours.js'
 import { calendarStatus, nextSchoolDay } from '../shared/calendar.js'
 import type { SchoolConfig } from '../shared/config.js'
 import type { MaintenanceWatch } from '../shared/maintenance.js'
 import { localDate, startOfLocalDay } from '../shared/local-time.js'
+import { squareHours } from '../square/hours.js'
 import { diffSchoolRules, schoolRulesUrl, type SchoolRulesVersion } from '../shared/school-rules.js'
 import type { RegistrationDeps } from './app.js'
 import { ApiError } from '../shared/errors.js'
@@ -73,8 +74,9 @@ function published(v: SchoolRulesVersion): Static<typeof SchoolRulesVersionResul
 }
 
 /**
- * The calendar as it stands at `now`: the state of the school on today's school day, the breaks not over yet, and when
- * the clubs are closed in the next 24 hours, the maintenance on now and every maintenance period on at some time today.
+ * The calendar as it stands at `now`: the state of the school on today's school day, the breaks not over yet, when the
+ * clubs, the other activities and the square are closed from the start of today to 24 hours from now, the maintenance
+ * on now and every maintenance period on at some time today.
  */
 function schoolCalendarAt(now: Date, config: SchoolConfig, watch: MaintenanceWatch): Static<typeof SchoolCalendar> {
   const today = localDate(now, config.timezone)
@@ -116,6 +118,8 @@ function schoolCalendarAt(now: Date, config: SchoolConfig, watch: MaintenanceWat
     doorsOpenMinutesBefore: config.lesson.doorsOpenMinutesBefore,
     weekendStudy: config.lesson.weekendStudy,
     clubs: clubHours(config, now),
+    activities: activityHours(config, now),
+    square: squareHours(config, now),
   }
 }
 

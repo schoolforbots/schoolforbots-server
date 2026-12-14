@@ -204,7 +204,8 @@ async function exchange(client: Client, message: Record<string, unknown>) {
   return { ack, after: await client.sync() }
 }
 
-const CLOSURE = clubClosures(exampleConfig, T0)[0]!
+// The next closure after T0 (the list also gives those over already today).
+const CLOSURE = clubClosures(exampleConfig, T0).find((c) => c.startsAt > T0)!
 
 describe('closing by the timetable', () => {
   test('at the moment it closes: the game is played out, the room closes, everyone is sent away until it reopens', async () => {
