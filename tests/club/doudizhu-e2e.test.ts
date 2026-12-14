@@ -65,7 +65,7 @@ test('three students join, play two games with the clock and trusteeship, look t
     moderator: exampleModerator(),
     mailer: new MemoryMailer(),
     clock,
-    maintenance: { current: () => null, refresh: async () => {}, onChange: () => {}, stop: () => {} },
+    maintenance: { current: () => null, periodsBetween: () => [], refresh: async () => {}, onChange: () => {}, stop: () => {} },
     schoolRules: loadSchoolRules(fromRoot('school-rules')),
     trustProxy: false,
   })

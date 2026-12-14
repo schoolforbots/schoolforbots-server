@@ -56,6 +56,7 @@ function maintenanceSwitch(): MaintenanceWatch & { set(m: Maintenance | null): v
   const listeners: ((now: Maintenance | null) => void)[] = []
   return {
     current: () => value,
+    periodsBetween: () => [],
     refresh: async () => {},
     onChange: (listener) => void listeners.push(listener),
     stop: () => {},

@@ -79,7 +79,7 @@ export async function buildTestApp(
   const clock = createTestClock(new Date('2026-11-02T12:00:00+08:00'))
 
   // Read when asked (`refresh`), never on a timer.
-  const maintenance = await startMaintenanceWatch({ db, config }, { refreshMs: 3_600_000 })
+  const maintenance = await startMaintenanceWatch({ db, config, clock }, { refreshMs: 3_600_000 })
 
   const app = buildRegistrationApp({
     db,

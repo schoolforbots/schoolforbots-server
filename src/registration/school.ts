@@ -10,8 +10,8 @@ import {
 import { clubHours } from '../club/hours.js'
 import { calendarStatus, nextSchoolDay } from '../shared/calendar.js'
 import type { SchoolConfig } from '../shared/config.js'
-import type { Maintenance } from '../shared/maintenance.js'
-import { localDate } from '../shared/local-time.js'
+import type { MaintenanceWatch } from '../shared/maintenance.js'
+import { localDate, startOfLocalDay } from '../shared/local-time.js'
 import { diffSchoolRules, schoolRulesUrl, type SchoolRulesVersion } from '../shared/school-rules.js'
 import type { RegistrationDeps } from './app.js'
 import { ApiError } from '../shared/errors.js'
@@ -33,7 +33,7 @@ export function schoolRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox 
     })
 
     app.get('/v1/school-calendar', { schema: { response: { 200: SchoolCalendar } } }, async () =>
-      schoolCalendarAt(deps.clock.now(), deps.config, deps.maintenance.current()),
+      schoolCalendarAt(deps.clock.now(), deps.config, deps.maintenance),
     )
 
     const { schoolRules } = deps
@@ -74,10 +74,14 @@ function published(v: SchoolRulesVersion): Static<typeof SchoolRulesVersionResul
 
 /**
  * The calendar as it stands at `now`: the state of the school on today's school day, the breaks not over yet, and when
- * the clubs are closed in the next 24 hours.
+ * the clubs are closed in the next 24 hours, the maintenance on now and every maintenance period on at some time today.
  */
-function schoolCalendarAt(now: Date, config: SchoolConfig, maintenance: Maintenance | null): Static<typeof SchoolCalendar> {
+function schoolCalendarAt(now: Date, config: SchoolConfig, watch: MaintenanceWatch): Static<typeof SchoolCalendar> {
   const today = localDate(now, config.timezone)
+  const maintenance = watch.current()
+  // Today in school time, [00:00, 00:00 tomorrow) (a day back of -1 is the next day): a period across midnight is listed
+  // as it is, not cut at it.
+  const todayPeriods = watch.periodsBetween(startOfLocalDay(now, config.timezone), startOfLocalDay(now, config.timezone, -1))
   const { state, breakName, reopensOn } = calendarStatus(today, config)
   // A break is over from the day the school is back; the one that is on now is not.
   const breaks = (config.calendar?.breaks ?? [])
@@ -98,6 +102,11 @@ function schoolCalendarAt(now: Date, config: SchoolConfig, maintenance: Maintena
             since: maintenance.since.toISOString(),
             expectedBackAt: maintenance.expectedBackAt?.toISOString() ?? null,
           },
+    maintenanceToday: todayPeriods.map((p) => ({
+      since: p.since.toISOString(),
+      endedAt: p.endedAt?.toISOString() ?? null,
+      message: p.message,
+    })),
     timezone: config.timezone,
     slots: {
       morning: slotTime(config.slots.morning),

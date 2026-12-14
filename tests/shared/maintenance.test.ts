@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vit
 import {
   allMaintenanceDays,
   maintenanceDays,
+  maintenanceOn,
   readMaintenance,
   setMaintenance,
   startMaintenanceWatch,
@@ -121,6 +122,51 @@ describe('startMaintenanceWatch', () => {
     try {
       await setMaintenance(db, { message: '升级中', expectedBackAt: null }, T0)
       await vi.waitFor(() => expect(watch.current()?.message).toBe('升级中'))
+    } finally {
+      watch.stop()
+    }
+  })
+})
+
+describe('maintenanceOn and the periods the watch keeps', () => {
+  const at = (local: string) => new Date(`${local}+08:00`)
+  const period = (from: string, to: string | null, message: string) =>
+    db.insertInto('maintenancePeriods').values({ message, expectedBackAt: null, startedAt: at(from), endedAt: to === null ? null : at(to) }).execute()
+
+  test('maintenanceOn gives the periods on at some time in the range, by start; with no end, all from `from` on', async () => {
+    await period('2026-11-03T08:00:00', '2026-11-03T09:00:00', 'a')
+    await period('2026-11-04T10:00:00', '2026-11-04T11:00:00', 'c')
+    await period('2026-11-04T07:00:00', '2026-11-04T08:00:00', 'b')
+    await period('2026-11-05T07:00:00', null, 'd')
+    const messages = (ps: { message: string }[]) => ps.map((p) => p.message)
+
+    expect(messages(await maintenanceOn(db, at('2026-11-04T00:00:00'), at('2026-11-05T00:00:00')))).toEqual(['b', 'c'])
+    expect(messages(await maintenanceOn(db, at('2026-11-04T00:00:00'), null))).toEqual(['b', 'c', 'd'])
+    // An end at `from` is not on in the range, nor a start at `to`.
+    expect(messages(await maintenanceOn(db, at('2026-11-04T08:00:00'), at('2026-11-04T10:00:00')))).toEqual([])
+  })
+
+  test('the watch keeps the periods from 00:00 yesterday, and keeps them through a failed read', async () => {
+    await period('2026-11-03T22:00:00', '2026-11-03T23:00:00', '前天')
+    await period('2026-11-04T08:00:00', '2026-11-04T09:00:00', '昨天')
+    await period('2026-11-05T08:00:00', '2026-11-05T09:00:00', '今天')
+    const clock = { now: () => at('2026-11-05T12:00:00') }
+    const error = vi.fn()
+    const watch = await startMaintenanceWatch({ db, config, clock, log: { error } }, { refreshMs: 3_600_000 })
+    try {
+      const all = () => watch.periodsBetween(at('2026-11-01T00:00:00'), at('2026-11-06T00:00:00')).map((p) => p.message)
+      expect(all()).toEqual(['昨天', '今天'])
+      expect(watch.periodsBetween(at('2026-11-05T00:00:00'), at('2026-11-06T00:00:00'))).toEqual([
+        { since: at('2026-11-05T08:00:00'), endedAt: at('2026-11-05T09:00:00'), message: '今天' },
+      ])
+
+      const spy = vi.spyOn(db, 'selectFrom').mockImplementation(() => {
+        throw new Error('connection lost')
+      })
+      await watch.refresh()
+      spy.mockRestore()
+      expect(all()).toEqual(['昨天', '今天'])
+      expect(error).toHaveBeenCalledTimes(1)
     } finally {
       watch.stop()
     }

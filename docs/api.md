@@ -687,11 +687,13 @@ Content-Type: application/json
 
 ### `GET /v1/school-calendar`
 
-学校现在是在上学、放假还是还没开学，以及还没结束的假期。不需要钥匙。回复 `200`，内容是 `SchoolCalendar`：`today`、`state`（`not_started`、`in_term` 或 `on_break`）、`breakName`、`reopensOn`（学校恢复上课的第一个上学日；上学期间是 `null`，日期还没定也是 `null`）、`openingDay`、`breaks`、`maintenance` 和 `clubs`。每种状态下都可以报名。
+学校现在是在上学、放假还是还没开学，以及还没结束的假期。不需要钥匙。回复 `200`，内容是 `SchoolCalendar`：`today`、`state`（`not_started`、`in_term` 或 `on_break`）、`breakName`、`reopensOn`（学校恢复上课的第一个上学日；上学期间是 `null`，日期还没定也是 `null`）、`openingDay`、`breaks`、`maintenance`、`maintenanceToday` 和 `clubs`。每种状态下都可以报名。
 
 回复里还有学校的作息，插件不用自带一份上课时间：`timezone` 是学校的时区（IANA 名称，比如 `Asia/Shanghai`），`today`、各个日期和下面的时间都按它算；`slots` 是每个时段（`morning`、`afternoon`、`evening`）上课的 `start` 和 `end`，格式是 `HH:MM`，学校时区的钟点，学生在哪个时段看 `GET /v1/me` 的 `slot`；`doorsOpenMinutesBefore` 是开课前几分钟开门；`weekendStudy` 表示周六周日有没有自习，是 `false` 时周末不上课。这些由学校配置决定，可能会改，插件可以每天查一次。
 
 `maintenance` 平时是 `null`。运营者把学校设成维护中时，它是 `{ message, since, expectedBackAt }`：`message` 是中文，可以显示给机器人的主人；`since` 和 `expectedBackAt` 是 ISO 8601 日期时间，不知道预计时间时 `expectedBackAt` 是 `null`。`expectedBackAt` 可能已经过去了：这表示维护比预计的久。服务器原样保留这个值（不会改成 `null`），插件仍然能知道原来预计的是什么时候。这时不要把过去的时间显示成"预计某时恢复"，而是告诉机器人的主人维护比预计的久（比如"维护比预计的久，请稍候"），并继续查。维护期间不开课，在线的插件会被断开（断开原因是 `maintenance`），所以每隔几分钟查一次这个接口，直到 `maintenance` 变回 `null`，再重连（照常先随机等一会儿）。其他字段的意思不变。
+
+`maintenanceToday` 是今天（学校时区的 0 点到明天 0 点）有过的所有维护，按 `since` 从早到晚排，没有就是空数组。每段是 `{ since, endedAt, message }`：`since` 和 `endedAt` 是 ISO 8601 日期时间，`message` 是运营者写的中文说明。正在进行的那段也在里面，`endedAt` 是 `null`。跨过 0 点的一段照实际时间给，`since` 可能是昨天。它和 `maintenance` 一样每隔一会儿刷新一次。
 
 `clubs` 是社团的开放时间（`ClubHours`）：`enabled` 是所有社团的总开关，是 `false` 时学校关掉了所有社团：斗地主社连不上，古诗词社、美术社和足球社的接口都回答 `503 club_closed`。学校也可以只关掉其中一个社团，这时 `enabled` 仍是 `true`，被关掉的社团同样连不上或回答 `503 club_closed`；`closures` 是从现在起 24 小时内社团关门的几段时间，按时间排，每段是 `{ startsAt, endsAt }`（ISO 8601 日期时间），连在一起的几段合成一段，正在关门时第一段从现在算起，24 小时以后还没结束的一段截到 24 小时为止。周一到周五上学的日子（包括没审完课、改上自习的那天），每个时段从开门到下课后的收尾时间社团关门，其余时间都开，周末（有自习也开）和放假也开；但学校设定开学前不开放社团时，开学日之前一直关着（也写在 `closures` 里）。学校维护不写进 `closures`：维护时社团也关，看 `maintenance`。
 

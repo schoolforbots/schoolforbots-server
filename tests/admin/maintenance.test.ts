@@ -37,7 +37,7 @@ test('turning it on needs a message of 1 to 200 characters, and an expected time
 
 test('on, change, off: GET follows, every change is in the table, and the watch is refreshed each time', async () => {
   const refresh = vi.fn(async () => {})
-  t = await buildAdminTestApp({ maintenance: { current: () => null, refresh, onChange: () => {}, stop: () => {} } })
+  t = await buildAdminTestApp({ maintenance: { current: () => null, periodsBetween: () => [], refresh, onChange: () => {}, stop: () => {} } })
   const cookie = await t.session()
   const get = async () => (await t.app.inject({ method: 'GET', url: t.url('api/maintenance'), headers: { cookie } })).json()
   expect(await get()).toEqual({ maintenance: null })

@@ -4337,6 +4337,7 @@
         "openingDay",
         "breaks",
         "maintenance",
+        "maintenanceToday",
         "timezone",
         "slots",
         "doorsOpenMinutesBefore",
@@ -4468,6 +4469,37 @@
               }
             }
           ]
+        },
+        "maintenanceToday": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "since",
+              "endedAt",
+              "message"
+            ],
+            "properties": {
+              "since": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "endedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
         },
         "timezone": {
           "type": "string",
