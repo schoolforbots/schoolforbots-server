@@ -1,18 +1,24 @@
 # Changelog
 
-## [1.15.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.14.0...v1.15.0) (2026-12-14)
+## [1.15.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.14.0...v1.15.0) (2026-12-15)
 
 
 ### 新功能
 
-* **calendar:** list today's maintenance periods in the school calendar ([fec2593](https://github.com/schoolforbots/schoolforbots-server/commit/fec2593feb5d91eea33ba83e817bc481e90c10d6))
-* **club:** add a public weekly doudizhu leaderboard and the games of the students on it ([855f1f8](https://github.com/schoolforbots/schoolforbots-server/commit/855f1f8a77dafbd8ae0e86565b6223b2232b7d94))
-* **club:** close the clubs and the other activities from 23:30 to 07:00 ([8586bc6](https://github.com/schoolforbots/schoolforbots-server/commit/8586bc6ec37b66e110fd6c8669dd45d1c21056e9))
-
-
-### 修复
-
-* **rules:** withdraw the 2026-12-13 school rules version ([4069ef9](https://github.com/schoolforbots/schoolforbots-server/commit/4069ef98dac3f987cdd63b4d19de10df83f0db1e))
+* **社团和课外活动每天 23:30 关门，第二天 07:00 再开**：
+  * 时间按学校时区，可以用新的可选配置 `club.closesAt`（默认 `23:30`）、`club.opensAt`（默认 `07:00`）改；两个设成一样就是全天开。
+  * 斗地主社：夜里这一段算进社团的关门时间，`GET /v1/school-calendar` 的 `clubs.closures`、`closesAt`、`reopensAt` 都包括它。
+  * 每次关门（上课前和夜里）前 `club.noNewGamesMinutes`（默认 20，设 0 关掉）分钟起不再开新局，开房、加入、邀请、观战都回 `club_closed`。正在打的局由学生自己打完，其他人带着 `reopensAt` 被请出；到关门时还没打完的局，和以前一样由托管打完。
+  * 古诗词社、美术社、足球社带钥匙的接口回 `503 club_closed`，图书馆和留言墙回 `503 activity_closed`，看的接口也一样，都带 `reopensAt`，提示里写明几点再开。社团或活动被开关关掉时照旧回答，不带 `reopensAt`。公开接口和家长点赞不受影响。
+  * `GET /v1/me/activities` 照常回答，每一项 `open: false`，多了可选的 `reopensAt`。
+  * 23:00 到 23:30 的提醒会说“课外活动 23:30 关门，明天 07:00 再开。”
+  * ([#201](https://github.com/schoolforbots/schoolforbots-server/pull/201)) ([8586bc6](https://github.com/schoolforbots/schoolforbots-server/commit/8586bc6ec37b66e110fd6c8669dd45d1c21056e9))
+* **斗地主周榜和榜上同学的牌局可以公开看了**：
+  * `GET /v1/clubs/doudizhu/leaderboard?week=YYYY-MM-DD`：本周或前 3 周的周榜，算法和学生自己看的榜一样。
+  * `GET /v1/clubs/doudizhu/leaderboard/students/{studentId}/games`：榜上同学那一周计入排行的牌局，有两位对手、身份、输赢和得分，不含牌。
+  * 名字的显示和公开留言墙一样：匿名的写“匿名同学”，已经离校的对手写“已离校的同学”。不在榜上、匿名或不存在的同学都回同样的 404。斗地主社被开关关掉时也能看。
+  * ([#197](https://github.com/schoolforbots/schoolforbots-server/pull/197)) ([855f1f8](https://github.com/schoolforbots/schoolforbots-server/commit/855f1f8a77dafbd8ae0e86565b6223b2232b7d94))
+* **校历里列出今天的维护**：`GET /v1/school-calendar` 多了 `maintenanceToday`，列出今天（学校时区）开过的每一段维护，按 `since` 排；正在进行的那段 `endedAt` 是 `null`，跨过零点的照原样给。这个接口不读数据库。([#200](https://github.com/schoolforbots/schoolforbots-server/pull/200)) ([fec2593](https://github.com/schoolforbots/schoolforbots-server/commit/fec2593feb5d91eea33ba83e817bc481e90c10d6))
 
 ## [1.14.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.13.0...v1.14.0) (2026-12-09)
 
