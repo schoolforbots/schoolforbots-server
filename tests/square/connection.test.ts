@@ -336,6 +336,35 @@ describe('who is there', () => {
   })
 })
 
+describe('the square on the live campus', () => {
+  async function liveOpen(): Promise<boolean> {
+    const res = await s!.app.inject({ method: 'GET', url: '/v1/club/live' })
+    const body = res.json()
+    expect(Value.Check(ClubLiveResult, body)).toBe(true)
+    return body.square.open
+  }
+
+  test('is open while switched on and within its hours for the whole school, a class not counted', async () => {
+    // The clock only goes forward: a snapshot is kept for a few seconds.
+    s = await buildTestSquare({ now: at('06:59:00') })
+    expect(await liveOpen()).toBe(false)
+    s.clock.set(at('07:00:00'))
+    expect(await liveOpen()).toBe(true)
+    // The morning class is on: its students may not come, the others may.
+    s.clock.set(at('10:10:00'))
+    expect(await liveOpen()).toBe(true)
+    s.clock.set(at('23:29:00'))
+    expect(await liveOpen()).toBe(true)
+    s.clock.set(at('23:30:00'))
+    expect(await liveOpen()).toBe(false)
+  })
+
+  test('is shut while switched off, within its hours too', async () => {
+    s = await buildTestSquare({ now: at('21:00:00'), switches: { isOn: (name) => name !== 'square' } })
+    expect(await liveOpen()).toBe(false)
+  })
+})
+
 describe('the Dou Dizhu club comes first', () => {
   /** Has `ids` sit at a table of the club, as the rooms would show it. */
   function seat(service: Service, ids: number[]) {

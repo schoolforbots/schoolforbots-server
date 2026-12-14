@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { Static } from 'typebox'
 import type { ClubLiveResult } from '../protocol/http.js'
 import { squareConfig } from '../shared/config.js'
+import { squareHoursOpenAt } from '../square/hours.js'
 import { AnonIds, byShownOrder, livePeople } from '../shared/live.js'
 import type { ClubDeps } from './app.js'
 import { clubDoor } from './connection.js'
@@ -89,7 +90,8 @@ export function clubLive(deps: ClubDeps, presence?: ActivityPresence): (now: num
         spectators: shown(r.spectators),
       })),
       square: {
-        open: deps.square !== undefined && squareOpen,
+        // Switched on, and within the square's hours for the whole school (a student's own class not counted).
+        open: deps.square !== undefined && squareOpen && squareHoursOpenAt(deps.config, new Date(now)),
         students: shown(onSquare),
         // Only those shown on the square: one at a table is shown there alone.
         conversations: talks.flatMap((c) => {

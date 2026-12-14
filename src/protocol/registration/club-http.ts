@@ -33,14 +33,36 @@ export const ClubMembership = Type.Object({
 })
 
 /**
+ * Times something is closed, in order, from the start of today in the school's timezone to 24 hours from now: each with
+ * its own start and end, cut only at the two ends of that span (one that started before today's 00:00 starts then, and
+ * one going on 24 hours from now ends then). Those over already today are among them.
+ */
+const Closures = Type.Array(Type.Object({ startsAt: DateTime, endsAt: DateTime }))
+
+/**
  * When the clubs are closed: `enabled` is false when the school has turned every club off (one club turned off alone
- * leaves it true, and that club answers `club_closed`), and `closures` lists the
- * times the clubs are closed from now to 24 hours from now. It is the `clubs` field of `SchoolCalendar`.
+ * leaves it true, and that club answers `club_closed`), and `closures` lists the times the clubs are closed from the
+ * start of today to 24 hours from now (see `Closures`), the lessons' and the night's. It is the `clubs` field of
+ * `SchoolCalendar`.
  */
 export const ClubHours = Type.Object({
   enabled: Type.Boolean(),
-  closures: Type.Array(Type.Object({ startsAt: DateTime, endsAt: DateTime })),
+  closures: Closures,
 })
+
+/**
+ * When the poetry, art and football clubs, the library and the message walls are closed: `closures`, their nights
+ * (`club.closesAt` to `club.opensAt`), over the same span as `ClubHours`; empty when the school has no night. The
+ * switches and maintenance are not among them. It is the `activities` field of `SchoolCalendar`.
+ */
+export const ActivityHours = Type.Object({ closures: Closures })
+
+/**
+ * When the after-class square is closed for the whole school: `closures`, the times outside `square.opensAt` to
+ * `square.closesAt`, over the same span as `ClubHours`. A student's own class shuts it for them too, and is not among
+ * them; nor are the switches and maintenance. It is the `square` field of `SchoolCalendar`.
+ */
+export const SquareHours = Type.Object({ closures: Closures })
 
 /**
  * `GET /v1/me/clubs/doudizhu/stats`: the student's doudizhu record. `games` and `wins` count every

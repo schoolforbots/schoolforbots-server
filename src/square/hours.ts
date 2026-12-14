@@ -1,3 +1,6 @@
+import type { Static } from 'typebox'
+import { type Closure, closuresSpan, closuresText, cutTo } from '../club/hours.js'
+import type { SquareHours } from '../protocol/registration/club-http.js'
 import { isLessonDay } from '../shared/calendar.js'
 import { type SchoolConfig, type Slot, squareConfig } from '../shared/config.js'
 import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
@@ -85,4 +88,36 @@ export function squareWindow(config: SchoolConfig, slot: Slot, now: Date): Squar
   // Within today's hours and outside today's class: a class of the day before or after reaching in.
   else why = 'class'
   return { open: false, reopensAt, why }
+}
+
+/**
+ * Whether `now` is within the square's opening hours for the whole school (`square.opensAt` to `square.closesAt`, in
+ * the school's timezone), the classes not counted. Neither the switches nor maintenance is counted either.
+ */
+export function squareHoursOpenAt(config: SchoolConfig, now: Date): boolean {
+  const t = now.getTime()
+  const hours = hoursOn(config, localDate(now, config.timezone))
+  return hours.from <= t && t < hours.until
+}
+
+/**
+ * The times the square is closed for the whole school, over the span of the calendar's closures (`closuresSpan`: from
+ * the start of today to 24 hours from `now`), each cut to it: outside `square.opensAt` to `square.closesAt`, the
+ * classes not counted (they shut it for their own students only). Neither the switches nor maintenance is counted.
+ */
+export function squareClosures(config: SchoolConfig, now: Date): Closure[] {
+  const span = closuresSpan(config, now)
+  // The opening hours from the day before the span to the day after it, so that a gap reaching into it is between two.
+  const first = addDaysToDate(localDate(new Date(span.from), config.timezone), -1)
+  const last = addDaysToDate(localDate(new Date(span.until), config.timezone), 1)
+  const open: Span[] = []
+  for (let day = first; day <= last; day = addDaysToDate(day, 1)) open.push(hoursOn(config, day))
+  const shut: Span[] = []
+  for (let i = 1; i < open.length; i++) shut.push({ from: open[i - 1]!.until, until: open[i]!.from })
+  return cutTo(shut, span)
+}
+
+/** `GET /v1/school-calendar`'s `square`: when the square is closed for the whole school. */
+export function squareHours(config: SchoolConfig, now: Date): Static<typeof SquareHours> {
+  return { closures: closuresText(squareClosures(config, now)) }
 }

@@ -81,6 +81,8 @@ const PUBLISHED_HTTP = [
 const PUBLISHED_CLUB_HTTP = [
   'ClubMembership',
   'ClubHours',
+  'ActivityHours',
+  'SquareHours',
   'DoudizhuStats',
   'LeaderboardEntry',
   'ClubLeaderboard',

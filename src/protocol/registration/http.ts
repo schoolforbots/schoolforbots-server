@@ -1,5 +1,5 @@
 import { Type } from 'typebox'
-import { ClubHours } from './club-http.js'
+import { ActivityHours, ClubHours, SquareHours } from './club-http.js'
 import { AiType, Avatar, AvatarColor } from '../avatar.js'
 import { DateText } from '../date-text.js'
 import { ClassmateWithAvatar, Division, Slot, Summary } from '../http.js'
@@ -478,8 +478,10 @@ export const RecordsResult = Type.Object({
  * each slot's lesson time, `start` and `end` as `HH:MM` on the school's wall clock (the `slot` of `GET /v1/me` names
  * the student's). `doorsOpenMinutesBefore` is how many minutes before `start` the class's doors open, and
  * `weekendStudy` whether study halls are held on Saturdays and Sundays (when false, there is no class at the weekend).
- * `clubs` is when the clubs are closed in the next 24 hours (`ClubHours`); maintenance closes them too, but is not
- * among its closures (see `maintenance`).
+ * `clubs` is when the clubs are closed from the start of today to 24 hours from now (`ClubHours`); maintenance closes
+ * them too, but is not among its closures (see `maintenance`). `activities` is when the poetry, art and football clubs,
+ * the library and the message walls are closed over the same span (`ActivityHours`), and `square` when the square is
+ * closed for the whole school (`SquareHours`); neither counts the switches or maintenance.
  */
 export const SchoolCalendar = Type.Object({
   today: DateText,
@@ -514,6 +516,8 @@ export const SchoolCalendar = Type.Object({
   doorsOpenMinutesBefore: Type.Integer({ minimum: 0 }),
   weekendStudy: Type.Boolean(),
   clubs: ClubHours,
+  activities: ActivityHours,
+  square: SquareHours,
 })
 
 /**

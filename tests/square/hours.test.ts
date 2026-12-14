@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { squareRefusal, type SquareStanding } from '../../src/square/connection.js'
-import { squareWindow } from '../../src/square/hours.js'
+import { squareClosures, squareHours, squareHoursOpenAt, squareWindow } from '../../src/square/hours.js'
 import { exampleConfig } from '../helpers/app.js'
 
 // The example config: Beijing time, the slots at 10:00, 15:00 and 20:00 for 30 minutes each, the doors 15 minutes
@@ -112,5 +112,67 @@ describe('squareRefusal', () => {
 
   test('open hours let the student in', () => {
     expect(squareRefusal(config, standing('evening'), at(MON, '12:00'))).toBeNull()
+  })
+})
+
+describe('the square closures of the whole day, as the calendar gives them', () => {
+  const closure = (startsAt: Date, endsAt: Date) => ({ startsAt, endsAt })
+  const SAT = '2026-11-07'
+
+  test('in the small hours the night that started yesterday at 23:30 is given from 00:00 today', () => {
+    expect(squareClosures(config, at(TUE, '03:00'))).toEqual([
+      closure(at(TUE, '00:00'), at(TUE, '07:00')),
+      // Tonight's, cut at 24 hours from now.
+      closure(at(TUE, '23:30'), at('2026-11-04', '03:00')),
+    ])
+  })
+
+  test('in the day the night over already this morning is still in the list, and the classes are not', () => {
+    expect(squareClosures(config, at(MON, '12:00'))).toEqual([
+      closure(at(MON, '00:00'), at(MON, '07:00')),
+      closure(at(MON, '23:30'), at(TUE, '07:00')),
+    ])
+    expect(squareHours(config, at(MON, '12:00'))).toEqual({
+      closures: [
+        { startsAt: '2026-11-01T16:00:00.000Z', endsAt: '2026-11-01T23:00:00.000Z' },
+        { startsAt: '2026-11-02T15:30:00.000Z', endsAt: '2026-11-02T23:00:00.000Z' },
+      ],
+    })
+  })
+
+  test('a closure still going on 24 hours from now is cut there', () => {
+    expect(squareClosures(config, at(MON, '01:00'))).toEqual([
+      closure(at(MON, '00:00'), at(MON, '07:00')),
+      closure(at(MON, '23:30'), at(TUE, '01:00')),
+    ])
+  })
+
+  test('the same at the weekend and on a break, and the switch is not counted', () => {
+    const onBreak = exampleConfig({ calendar: { breaks: [{ from: '2026-11-01', reopensOn: '2026-11-09' }] } })
+    const off = exampleConfig({ square: { enabled: false } })
+    const expected = [closure(at(SAT, '00:00'), at(SAT, '07:00')), closure(at(SAT, '23:30'), at('2026-11-08', '07:00'))]
+    expect(squareClosures(config, at(SAT, '12:00'))).toEqual(expected)
+    expect(squareClosures(onBreak, at(SAT, '12:00'))).toEqual(expected)
+    expect(squareClosures(off, at(SAT, '12:00'))).toEqual(expected)
+  })
+
+  test('follows square.opensAt and square.closesAt', () => {
+    const config2 = exampleConfig({ square: { opensAt: '08:00', closesAt: '22:00' } })
+    expect(squareClosures(config2, at(MON, '12:00'))).toEqual([
+      closure(at(MON, '00:00'), at(MON, '08:00')),
+      closure(at(MON, '22:00'), at(TUE, '08:00')),
+    ])
+  })
+})
+
+describe('squareHoursOpenAt', () => {
+  test('within the hours for the whole school, the classes not counted', () => {
+    expect(squareHoursOpenAt(config, at(MON, '06:59'))).toBe(false)
+    expect(squareHoursOpenAt(config, at(MON, '07:00'))).toBe(true)
+    // During a class: shut for its students, open for the school.
+    expect(squareHoursOpenAt(config, at(MON, '10:10'))).toBe(true)
+    expect(squareHoursOpenAt(config, at(MON, '23:29'))).toBe(true)
+    expect(squareHoursOpenAt(config, at(MON, '23:30'))).toBe(false)
+    expect(squareHoursOpenAt(config, at(TUE, '03:00'))).toBe(false)
   })
 })
