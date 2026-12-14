@@ -14301,6 +14301,10 @@
         "open": {
           "type": "boolean"
         },
+        "reopensAt": {
+          "type": "string",
+          "format": "date-time"
+        },
         "member": {
           "type": "boolean"
         },
@@ -14384,6 +14388,10 @@
               },
               "open": {
                 "type": "boolean"
+              },
+              "reopensAt": {
+                "type": "string",
+                "format": "date-time"
               },
               "member": {
                 "type": "boolean"

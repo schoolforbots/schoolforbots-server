@@ -43,13 +43,12 @@ let t: TestApp
 let club: ClubService
 let switchedOff: Set<SwitchName>
 
-beforeEach(async () => {
-  t = await buildTestApp()
-  t.clock.set(NOON)
-  switchedOff = new Set()
+/** The club service on `config` (the test app's), the one before it closed. */
+async function startClub(config = t.config): Promise<void> {
+  if (club !== undefined) await club.app.close()
   club = createClubService({
     db: t.db,
-    config: t.config,
+    config,
     clock: t.clock,
     game: fakeGame(),
     wordLists: exampleWordLists,
@@ -57,6 +56,14 @@ beforeEach(async () => {
     activities: { moderator: exampleModerator(), artBank: BANK },
   })
   await club.app.ready()
+}
+
+beforeEach(async () => {
+  t = await buildTestApp()
+  t.clock.set(NOON)
+  switchedOff = new Set()
+  club = undefined as unknown as ClubService
+  await startClub()
 })
 
 afterEach(async () => {
@@ -122,6 +129,8 @@ async function picture(studentId: number, opts: { word?: string; minutesAgo?: nu
 
 describe('drawing', () => {
   test('three words a day, the same when asked again; one of them drawn, once a day', async () => {
+    // A new day at midnight, which the activities' night (23:30 to 07:00) would close: no night here.
+    await startClub({ ...t.config, club: { ...t.config.club, opensAt: '00:00', closesAt: '00:00' } })
     const a = await student()
     const today = await call('GET', '/v1/me/clubs/art/today', a.key)
     expect(today.statusCode).toBe(200)

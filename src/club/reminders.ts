@@ -6,7 +6,7 @@ import { isLessonDay, isSchoolDay, isWeekendStudyDay } from '../shared/calendar.
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
-import { isoWeekday, localDate, localTimeOfDay, monthDay, startOfLocalDay, WEEKDAY_NAMES } from '../shared/local-time.js'
+import { atLocalTime, isoWeekday, localDate, localTimeOfDay, monthDay, startOfLocalDay, WEEKDAY_NAMES } from '../shared/local-time.js'
 import type { WallId } from '../shared/schema.js'
 import { guessableCount } from './art.js'
 import { currentMembers, isMember } from './members.js'
@@ -33,6 +33,8 @@ import { WALL_DAILY_NOTES, WALL_IDS, wallName } from './wall.js'
 //   of it: when that day is and that a strategy may be changed until then. From a match day's closing it is the next.
 // - Pictures to guess in the art club, while it is open, for a current member of it: how many wait for guesses that
 //   the student could guess (not their own, not guessed by them).
+// - For any student, in the last half hour before `club.closesAt`: that the activities close then, and open again at
+//   `club.opensAt` (see src/club/night.ts).
 //
 // Each is worked out with a few queries and kept for `REMINDERS_TTL_MS` a student; a request that changes what they say
 // (a note, a guess, a line, reading a wall) asks for them afresh. A failure gives no reminders, never a failed reply.
@@ -182,7 +184,23 @@ export async function remindersOf(deps: RemindersDeps, student: StudentRow, now:
     const waiting = await guessableCount(db, student.id)
     if (waiting > 0) out.push(`美术社有 ${waiting} 幅画在等人猜。`)
   }
+
+  const closing = closingSoon(config, now, today)
+  if (closing !== null) out.push(closing)
   return out.join('')
+}
+
+/** How long before `club.closesAt` the reminder that the activities close tonight is given. */
+const CLOSING_SOON_MS = 30 * 60_000
+
+/** The reminder that the activities close tonight, in the last half hour before `club.closesAt`, or null. */
+function closingSoon(config: SchoolConfig, now: Date, today: string): string | null {
+  const { opensAt, closesAt } = config.club
+  if (opensAt === closesAt) return null
+  const at = atLocalTime(today, closesAt, config.timezone).getTime()
+  const t = now.getTime()
+  if (t < at - CLOSING_SOON_MS || t >= at) return null
+  return `课外活动 ${closesAt} 关门，明天 ${opensAt} 再开。`
 }
 
 /** The reminder of a class later today, or null; see the top of this file. */

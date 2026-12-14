@@ -11,7 +11,7 @@ import type {
   GameReaction,
   GameSession,
 } from './game.js'
-import { nextClose } from './hours.js'
+import { clubLastCall, nextClose } from './hours.js'
 import { type LobbyFrame, lobbyMessage, quickJoinRoom, type RoomSummary } from './lobby.js'
 import type { Outbox, RoomEventFrame } from './outbox.js'
 import { newBots, type Person, type StudentPersonWithClass, withoutClass } from './people.js'
@@ -96,6 +96,11 @@ export interface RoomsOptions {
   readonly onError?: (roomId: string, err: unknown) => void
   /** When the club next closes, seen from `now`: `nextClose` of the config when absent. */
   readonly nextClose?: (now: Date) => Date
+  /**
+   * Whether no new game may start at `now`, the club closing soon (`club.noNewGamesMinutes`): `clubLastCall` of the
+   * config when absent.
+   */
+  readonly noNewGames?: (now: Date) => boolean
 }
 
 /** A room as the live campus sees it (see `Rooms.live`). */
@@ -198,6 +203,7 @@ export class Rooms {
   private gamesStopped = false
   private readonly onError: (roomId: string, err: unknown) => void
   private readonly findNextClose: (now: Date) => Date
+  private readonly noNewGames: (now: Date) => boolean
   /** The last next close found, and the moment it was found from. */
   private nextCloseCache: { from: number; at: Date } | null = null
 
@@ -211,6 +217,7 @@ export class Rooms {
     this.onError = options.onError ?? (() => {})
     const config = options.config
     this.findNextClose = options.nextClose ?? ((now) => nextClose(config, now))
+    this.noNewGames = options.noNewGames ?? ((now) => clubLastCall(config, now).lastCall)
   }
 
   /**
@@ -543,6 +550,35 @@ export class Rooms {
   }
 
   /**
+   * The club closes soon (`club.noNewGamesMinutes`), and no new game starts: every room with no game being played
+   * closes (`club_closed`), and every room with one closes once it is over, the students waiting there seated in no
+   * seat. Called about once a second until the club closes; the games still being played then are played out by the
+   * trustee as it closes (`closeAll`).
+   */
+  lastCall(now: Date): void {
+    for (const room of [...this.rooms.values()]) {
+      try {
+        if (this.playing(room)) room.closing = true
+        else this.close(room, 'club_closed', now)
+      } catch (err) {
+        this.onError(room.id, err)
+        if (this.rooms.get(room.id) !== room) continue
+        try {
+          this.forget(room, 'club_closed', now)
+        } catch (again) {
+          this.onError(room.id, again)
+        }
+      }
+    }
+  }
+
+  /** Whether the student sits in a seat of a room whose game is being played. */
+  playingIn(studentId: number): boolean {
+    const room = this.seated.get(studentId)
+    return room !== undefined && this.playing(room)
+  }
+
+  /**
    * The service is stopping: every game being played is played out at once by the trustee, as when the club closes
    * (`auto: "closing"`), and its room events are sent as usual; from then on no game starts. The rooms stay as they
    * are: none closes, nobody is put out. One room's game failing as it is played out goes to `onError`, and the others
@@ -799,7 +835,8 @@ export class Rooms {
    * them to come back (`startAfterReturn`), or for their grace to end.
    */
   private startIfReady(room: Room, now: Date): void {
-    if (room.closed || this.playing(room) || this.gamesStopped) return
+    if (room.closed || room.closing || this.playing(room) || this.gamesStopped) return
+    if (this.noNewGames(now)) return
     if (!room.seats.every((occupant) => occupant !== null && occupant.ready && occupant.online)) return
     room.prompt = null
     // Everyone is connected, so no grace is running: this cuts none short.

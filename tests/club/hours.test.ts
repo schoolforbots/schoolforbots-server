@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'vitest'
-import { clubClosedAt, clubClosures, clubHours, nextClose } from '../../src/club/hours.js'
+import { clubClosedAt, clubClosures, clubHours, clubLastCall, nightClosedAt, nextClose } from '../../src/club/hours.js'
 import { loadSchoolConfig, type SchoolConfig } from '../../src/shared/config.js'
 import { classBusy } from '../../src/tools/class-busy.js'
 
 // The example school: sessions at 10:00, 15:00 and 20:00 on the school's clock (UTC+8), doors 15 minutes before,
-// dismissal at minute 30, a closing grace of 60 seconds and closes spread over 2 seconds; study halls at the weekend.
-const base = loadSchoolConfig('config/school.example.json')
+// dismissal at minute 30, a closing grace of 60 seconds and closes spread over 2 seconds; study halls at the weekend;
+// the clubs closed every night from 23:30 to 07:00.
+const example = loadSchoolConfig('config/school.example.json')
+// The same with no night (`opensAt` the same as `closesAt`), to see the lessons' closures alone; the night is below.
+const base: SchoolConfig = { ...example, club: { ...example.club, opensAt: '00:00', closesAt: '00:00' } }
 
 // 2026-11-10 is a Tuesday, 2026-11-13 a Friday, 2026-11-14 a Saturday and 2026-11-16 a Monday.
 const at = (hhmm: string, date = '2026-11-10', ss = '00') => new Date(`${date}T${hhmm}:${ss}+08:00`)
@@ -276,5 +279,106 @@ describe('clubHours', () => {
     const hours = clubHours(off, at('09:00'))
     expect(hours.enabled).toBe(false)
     expect(hours.closures).toHaveLength(3)
+  })
+})
+
+describe('the night', () => {
+  const night = (date: string) => closure(at('23:30', date), at('07:00', addDay(date)))
+
+  test('every night from 23:30 to 07:00, on school days, at the weekend and on a break alike', () => {
+    for (const date of ['2026-11-10', '2026-11-14', '2026-11-15']) {
+      expect(clubClosedAt(example, later(at('23:30', date), -1))).toEqual({ closed: false })
+      expect(clubClosedAt(example, at('23:30', date))).toEqual({ closed: true, reopensAt: at('07:00', addDay(date)) })
+      expect(clubClosedAt(example, at('03:00', addDay(date)))).toEqual({ closed: true, reopensAt: at('07:00', addDay(date)) })
+      expect(clubClosedAt(example, at('07:00', addDay(date)))).toEqual({ closed: false })
+    }
+    const onBreak: SchoolConfig = { ...example, calendar: { breaks: [{ from: '2026-11-09', reopensOn: '2026-11-16' }] } }
+    expect(clubClosures(onBreak, at('12:00'))).toEqual([night('2026-11-10')])
+  })
+
+  test('is a closure in the list and in the calendar, with the lessons around it', () => {
+    expect(clubClosures(example, at('09:00'))).toEqual([
+      closure(at('09:45'), endOf('10:31')),
+      closure(at('14:45'), endOf('15:31')),
+      closure(at('19:45'), endOf('20:31')),
+      night('2026-11-10'),
+    ])
+    // From the middle of the night: it starts now, the day's sessions follow, and the next night is cut at 24 hours.
+    expect(clubClosures(example, at('02:00', '2026-11-11'))).toEqual([
+      closure(at('02:00', '2026-11-11'), at('07:00', '2026-11-11')),
+      closure(at('09:45', '2026-11-11'), endOf('10:31', '2026-11-11')),
+      closure(at('14:45', '2026-11-11'), endOf('15:31', '2026-11-11')),
+      closure(at('19:45', '2026-11-11'), endOf('20:31', '2026-11-11')),
+      closure(at('23:30', '2026-11-11'), at('02:00', '2026-11-12')),
+    ])
+    expect(clubHours(example, at('21:00')).closures).toEqual([
+      { startsAt: '2026-11-10T15:30:00.000Z', endsAt: '2026-11-10T23:00:00.000Z' },
+      { startsAt: '2026-11-11T01:45:00.000Z', endsAt: '2026-11-11T02:31:02.000Z' },
+      { startsAt: '2026-11-11T06:45:00.000Z', endsAt: '2026-11-11T07:31:02.000Z' },
+      { startsAt: '2026-11-11T11:45:00.000Z', endsAt: '2026-11-11T12:31:02.000Z' },
+    ])
+    expect(nextClose(example, at('21:00'))).toEqual(at('23:30'))
+    expect(nextClose(example, at('21:00', '2026-11-14'))).toEqual(at('23:30', '2026-11-14'))
+  })
+
+  test('joins a session it runs into: one closure, and the clubs open when both are over', () => {
+    // An evening session at 23:00: its doors open at 22:45, and its window runs past 23:30 into the night.
+    const late = { ...example, slots: { ...example.slots, evening: { label: '晚班', start: '23:00', end: '23:30' } } }
+    expect(clubClosedAt(late, at('22:50'))).toEqual({ closed: true, reopensAt: at('07:00', '2026-11-11') })
+    expect(clubClosures(late, at('22:00'))[0]).toEqual(closure(at('22:45'), at('07:00', '2026-11-11')))
+    // A morning session whose doors open as the night ends: the night and the session are one closure too.
+    const early = { ...example, slots: { ...example.slots, morning: { label: '上午班', start: '07:15', end: '07:45' } } }
+    expect(clubClosedAt(early, at('03:00', '2026-11-11'))).toEqual({ closed: true, reopensAt: endOf('07:46', '2026-11-11') })
+  })
+
+  test('follows the times of the config, in the school timezone', () => {
+    const config = { ...example, club: { ...example.club, opensAt: '08:30', closesAt: '22:00' } }
+    expect(clubClosedAt(config, at('21:59'))).toEqual({ closed: false })
+    expect(clubClosedAt(config, at('22:00'))).toEqual({ closed: true, reopensAt: at('08:30', '2026-11-11') })
+    expect(clubClosedAt(config, at('08:29', '2026-11-11')).closed).toBe(true)
+    expect(clubClosedAt(config, at('08:30', '2026-11-11'))).toEqual({ closed: false })
+    // Another timezone: the same times on its own clock.
+    const tokyo = { ...example, timezone: 'Asia/Tokyo' }
+    expect(clubClosedAt(tokyo, new Date('2026-11-10T23:29:00+09:00'))).toEqual({ closed: false })
+    expect(clubClosedAt(tokyo, new Date('2026-11-10T23:30:00+09:00'))).toEqual({
+      closed: true,
+      reopensAt: new Date('2026-11-11T07:00:00+09:00'),
+    })
+  })
+
+  test('nightClosedAt is the night alone: the lessons do not count', () => {
+    expect(nightClosedAt(example, at('10:10'))).toEqual({ closed: false })
+    expect(nightClosedAt(example, at('23:29'))).toEqual({ closed: false })
+    expect(nightClosedAt(example, at('23:30'))).toEqual({ closed: true, reopensAt: at('07:00', '2026-11-11') })
+    expect(nightClosedAt(example, at('00:00', '2026-11-11'))).toEqual({ closed: true, reopensAt: at('07:00', '2026-11-11') })
+    expect(nightClosedAt(example, at('06:59', '2026-11-11'))).toEqual({ closed: true, reopensAt: at('07:00', '2026-11-11') })
+    expect(nightClosedAt(example, at('07:00', '2026-11-11'))).toEqual({ closed: false })
+    expect(nightClosedAt(base, at('03:00', '2026-11-11'))).toEqual({ closed: false })
+  })
+})
+
+describe('the last minutes before a closure: no new games', () => {
+  test('from club.noNewGamesMinutes (20 by default) before a lesson closure or the night', () => {
+    expect(example.club.noNewGamesMinutes).toBe(20)
+    expect(clubLastCall(example, at('09:24'))).toEqual({ lastCall: false })
+    expect(clubLastCall(example, at('09:25'))).toEqual({ lastCall: true, closesAt: at('09:45'), reopensAt: endOf('10:31') })
+    expect(clubLastCall(example, at('09:44'))).toEqual({ lastCall: true, closesAt: at('09:45'), reopensAt: endOf('10:31') })
+    // Once closed, it is a closure, not the last minutes before one.
+    expect(clubLastCall(example, at('09:45'))).toEqual({ lastCall: false })
+    expect(clubLastCall(example, at('23:09'))).toEqual({ lastCall: false })
+    expect(clubLastCall(example, at('23:10'))).toEqual({ lastCall: true, closesAt: at('23:30'), reopensAt: at('07:00', '2026-11-11') })
+  })
+
+  test('follows the config; 0 turns it off', () => {
+    const five = { ...example, club: { ...example.club, noNewGamesMinutes: 5 } }
+    expect(clubLastCall(five, at('09:39'))).toEqual({ lastCall: false })
+    expect(clubLastCall(five, at('09:40')).lastCall).toBe(true)
+    const none = { ...example, club: { ...example.club, noNewGamesMinutes: 0 } }
+    expect(clubLastCall(none, at('09:44'))).toEqual({ lastCall: false })
+  })
+
+  test('none with no closure ahead', () => {
+    const endless: SchoolConfig = { ...base, calendar: { breaks: [{ from: '2026-11-09', reopensOn: null }] } }
+    expect(clubLastCall(endless, at('23:20'))).toEqual({ lastCall: false })
   })
 })

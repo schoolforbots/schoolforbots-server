@@ -208,6 +208,11 @@ describe('GET /v1/school-calendar', () => {
 })
 
 describe('the clubs in the school calendar', () => {
+  /** The night after `date` in Beijing: the clubs closed from 23:30 until 07:00 the next day (`club.closesAt`, `club.opensAt`). */
+  const NIGHT = (date: string) => {
+    const startsAt = new Date(`${date}T23:30:00+08:00`)
+    return { startsAt: startsAt.toISOString(), endsAt: new Date(startsAt.getTime() + 7.5 * 60 * 60_000).toISOString() }
+  }
   /** A school with the example calendar settings and these club settings, whose clock reads `now`. */
   async function clubSchool(now: string, club: { enabled?: boolean; openBeforeTerm?: boolean } = {}, calendar = OPENING) {
     const config = exampleConfig()
@@ -215,7 +220,7 @@ describe('the clubs in the school calendar', () => {
     t.clock.set(new Date(now))
   }
 
-  test('in term: the closures of the next 24 hours, one per slot, from the doors to the end of the closing grace', async () => {
+  test('in term: the closures of the next 24 hours, one per slot, from the doors to the end of the closing grace, and the night', async () => {
     // Monday 7 December 2026, 09:00 in Beijing: the morning doors open at 09:45.
     await clubSchool('2026-12-07T09:00:00+08:00')
     const { clubs } = await getFullCalendar()
@@ -230,19 +235,20 @@ describe('the clubs in the school calendar', () => {
       window('2026-12-07T10:00:00'),
       window('2026-12-07T15:00:00'),
       window('2026-12-07T20:00:00'),
+      NIGHT('2026-12-07'),
     ])
   })
 
-  test('on a break the clubs are open all day: no closures', async () => {
+  test('on a break the clubs are open all day, but for the night', async () => {
     await clubSchool('2026-12-25T12:00:00+08:00')
-    expect((await getFullCalendar()).clubs).toEqual({ enabled: true, closures: [] })
+    expect((await getFullCalendar()).clubs).toEqual({ enabled: true, closures: [NIGHT('2026-12-25')] })
   })
 
   test('switched off, the calendar says so, and the timetable still gives the closures', async () => {
     await clubSchool('2026-12-07T09:00:00+08:00', { enabled: false })
     const { clubs } = await getFullCalendar()
     expect(clubs.enabled).toBe(false)
-    expect(clubs.closures).toHaveLength(3)
+    expect(clubs.closures).toHaveLength(4)
   })
 
   test('closed before term when the clubs do not open early: one closure to 24 hours from now', async () => {
@@ -253,7 +259,7 @@ describe('the clubs in the school calendar', () => {
     })
 
     await clubSchool('2026-11-20T12:00:00+08:00', { openBeforeTerm: true })
-    expect((await getFullCalendar()).clubs).toEqual({ enabled: true, closures: [] })
+    expect((await getFullCalendar()).clubs).toEqual({ enabled: true, closures: [NIGHT('2026-11-20')] })
   })
 
   test('maintenance is not among the closures', async () => {
@@ -262,7 +268,7 @@ describe('the clubs in the school calendar', () => {
     await t.maintenance.refresh()
     const calendar = await getFullCalendar()
     expect(calendar.maintenance).not.toBeNull()
-    expect(calendar.clubs).toEqual({ enabled: true, closures: [] })
+    expect(calendar.clubs).toEqual({ enabled: true, closures: [NIGHT('2026-12-25')] })
   })
 })
 

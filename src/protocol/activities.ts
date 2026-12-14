@@ -113,14 +113,17 @@ export const ActivityRoute = Type.Object({
 /**
  * An activity, or a club listed with them to say where it is. `kind` is `activity` for what is under
  * `/v1/me/activities`, `club` for a club, whose routes are under `/v1/me/clubs/{club}` (and which the student's parent
- * lets them join first, through `POST /v1/me/clubs/{club}`). `open` is false while the school has it closed. `member`,
- * on a club only, says whether the student is a current member of it.
+ * lets them join first, through `POST /v1/me/clubs/{club}`). `open` is false while the school has it closed: switched
+ * off, or for the night (every one of them, from `club.closesAt` until `club.opensAt`). `reopensAt` comes only with the
+ * night: when it opens again (an activity the school has switched off has none, the night ending does not open it).
+ * `member`, on a club only, says whether the student is a current member of it.
  */
 export const ActivityInfo = Type.Object({
   id: Type.String(),
   kind: Type.Union([Type.Literal('activity'), Type.Literal('club')]),
   name: Type.String(),
   open: Type.Boolean(),
+  reopensAt: Type.Optional(DateTime),
   member: Type.Optional(Type.Boolean()),
   description: Type.String(),
   routes: Type.Array(ActivityRoute),

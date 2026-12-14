@@ -10,7 +10,15 @@ import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
 // but from the doors themselves, without the restart tool's minimum lead. Windows that run into each other, or touch,
 // are one closure. The weekend study halls close nothing: each student may skip them (`students.weekend_study`), and a
 // student who does must be able to play on through them. With `club.openBeforeTerm` false the clubs are also closed
-// until the opening day (`calendar.openingDay`).
+// until the opening day (`calendar.openingDay`). Every night, too, from `club.closesAt` until `club.opensAt` the next
+// day (in the school's timezone, every day of the year; never when the two are the same), the clubs are closed: that night is a closure like a session's,
+// joined to one it runs into.
+//
+// The night is also when the rest of the club service closes: every route with a key of the other clubs and the
+// activities is refused from `club.closesAt` until `club.opensAt` (`nightClosedAt`), the lessons' closures not.
+//
+// From `club.noNewGamesMinutes` before each closure starts (`clubLastCall`) no new game starts: the games being played
+// go on to their end, and whoever plays none is sent away until the closure ends.
 //
 // Neither `club.enabled` nor maintenance is counted here: the club service checks those itself.
 
@@ -54,6 +62,19 @@ function windowsOn(config: SchoolConfig, day: string): Span[] {
   })
 }
 
+/**
+ * The night after `day`: from `club.closesAt` on it until `club.opensAt` the next day; null when the two are the same
+ * (no night: the clubs are open all day).
+ */
+function nightAfter(config: SchoolConfig, day: string): Span | null {
+  const { opensAt, closesAt } = config.club
+  if (opensAt === closesAt) return null
+  return {
+    from: atLocalTime(day, closesAt, config.timezone).getTime(),
+    until: atLocalTime(addDaysToDate(day, 1), opensAt, config.timezone).getTime(),
+  }
+}
+
 /** The closure before the opening day, when the clubs do not open before term; it has no start. */
 function beforeTerm(config: SchoolConfig): Span | null {
   const openingDay = config.calendar?.openingDay
@@ -70,7 +91,11 @@ function spansAround(config: SchoolConfig, from: number, until: number): Span[] 
   const first = localDate(new Date(from - tail - DAY_MS), config.timezone)
   const last = localDate(new Date(until + lead + DAY_MS), config.timezone)
   const spans: Span[] = []
-  for (let day = first; day <= last; day = addDaysToDate(day, 1)) spans.push(...windowsOn(config, day))
+  for (let day = first; day <= last; day = addDaysToDate(day, 1)) {
+    spans.push(...windowsOn(config, day))
+    const night = nightAfter(config, day)
+    if (night !== null) spans.push(night)
+  }
   const pre = beforeTerm(config)
   if (pre !== null) spans.push(pre)
   return spans
@@ -135,6 +160,38 @@ export function nextClose(config: SchoolConfig, now: Date): Date {
     .map((s) => s.from)
     .filter((start) => start > from && start <= until)
   return new Date(starts.length > 0 ? Math.min(...starts) : from + NO_CLOSE_AHEAD_MS)
+}
+
+/**
+ * Whether the club service's routes with a key are closed for the night at `now` (from `club.closesAt` until
+ * `club.opensAt` the next day, in the school's timezone), and if so when they open again: the `opensAt` that ends it.
+ * The lessons' closures and the one before term do not count here.
+ */
+export function nightClosedAt(config: SchoolConfig, now: Date): ClubClosed {
+  const t = now.getTime()
+  const today = localDate(now, config.timezone)
+  for (const day of [addDaysToDate(today, -1), today]) {
+    const night = nightAfter(config, day)
+    if (night !== null && night.from <= t && t < night.until) return { closed: true, reopensAt: new Date(night.until) }
+  }
+  return { closed: false }
+}
+
+export type LastCall = { lastCall: false } | { lastCall: true; closesAt: Date; reopensAt: Date }
+
+/**
+ * Whether `now` is in the last `club.noNewGamesMinutes` before a closure of the Dou Dizhu club (see the top of this
+ * file), and if so when that closure starts and when it ends (the club opens again). Not while the club is closed.
+ */
+export function clubLastCall(config: SchoolConfig, now: Date): LastCall {
+  const lead = config.club.noNewGamesMinutes * 60_000
+  if (lead <= 0 || clubClosedAt(config, now).closed) return { lastCall: false }
+  const closesAt = nextClose(config, now)
+  if (closesAt.getTime() - now.getTime() > lead) return { lastCall: false }
+  // `nextClose` gives a moment far away when no closure is found; one so close is a real one, checked all the same.
+  const closed = clubClosedAt(config, closesAt)
+  if (!closed.closed) return { lastCall: false }
+  return { lastCall: true, closesAt, reopensAt: closed.reopensAt }
 }
 
 /** `GET /v1/school-calendar`'s `clubs`: whether the clubs are on, and when they are closed in the next 24 hours. */
