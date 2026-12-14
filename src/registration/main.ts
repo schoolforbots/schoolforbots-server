@@ -98,7 +98,7 @@ async function main(): Promise<void> {
 
   // Read from the database, so a change made in the admin reaches this service within a few seconds.
   const switches = await startSwitches({ db, config, clock: systemClock, log })
-  const maintenance = await startMaintenanceWatch({ db, config, log })
+  const maintenance = await startMaintenanceWatch({ db, config, clock: systemClock, log })
 
   const app = buildRegistrationApp({
     db,

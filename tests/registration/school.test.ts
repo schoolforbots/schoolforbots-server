@@ -72,6 +72,7 @@ describe('GET /v1/school-calendar', () => {
       openingDay: null,
       breaks: [],
       maintenance: null,
+      maintenanceToday: [],
       ...EXAMPLE_TIMES,
     })
   })
@@ -87,6 +88,7 @@ describe('GET /v1/school-calendar', () => {
       openingDay: '2026-12-05',
       breaks: [{ from: '2026-12-21', reopensOn: '2027-01-04', name: '寒假' }],
       maintenance: null,
+      maintenanceToday: [],
       ...EXAMPLE_TIMES,
     })
   })
@@ -127,6 +129,7 @@ describe('GET /v1/school-calendar', () => {
       openingDay: null,
       breaks: [{ from: '2026-12-21', reopensOn: null, name: null }],
       maintenance: null,
+      maintenanceToday: [],
       ...EXAMPLE_TIMES,
     })
   })
@@ -294,7 +297,7 @@ describe('the school calendar in maintenance', () => {
       since: '2026-12-04T23:30:00.000Z',
       expectedBackAt: '2026-12-05T04:00:00.000Z',
     })
-    expect({ ...during, maintenance: null }).toEqual(before)
+    expect({ ...during, maintenance: null, maintenanceToday: [] }).toEqual(before)
 
     await setMaintenance(t.db, { message: '服务器升级中', expectedBackAt: null }, new Date())
     await t.maintenance.refresh()
@@ -303,6 +306,69 @@ describe('the school calendar in maintenance', () => {
     await setMaintenance(t.db, null, new Date())
     await t.maintenance.refresh()
     expect((await getCalendar()).maintenance).toBeNull()
+  })
+})
+
+describe('maintenanceToday in the school calendar', () => {
+  // School time is UTC+8; the clock reads 5 December 2026, noon.
+  const at = (local: string) => new Date(`${local}+08:00`)
+  const iso = (local: string) => at(local).toISOString()
+  async function period(from: string, to: string | null, message = '升级') {
+    await t.db
+      .insertInto('maintenancePeriods')
+      .values({ message, expectedBackAt: null, startedAt: at(from), endedAt: to === null ? null : at(to) })
+      .execute()
+  }
+  async function today() {
+    await t.maintenance.refresh()
+    return (await getCalendar()).maintenanceToday
+  }
+
+  test('is empty with no maintenance on record', async () => {
+    await schoolWith(OPENING, '2026-12-05T12:00:00+08:00')
+    expect(await today()).toEqual([])
+  })
+
+  test('lists a period that ended today, and the one on now with endedAt null', async () => {
+    await schoolWith(OPENING, '2026-12-05T12:00:00+08:00')
+    await period('2026-12-05T09:00:00', '2026-12-05T10:00:00', '换硬盘')
+    await setMaintenance(t.db, { message: '升级中', expectedBackAt: null }, at('2026-12-05T11:30:00'))
+
+    expect(await today()).toEqual([
+      { since: iso('2026-12-05T09:00:00'), endedAt: iso('2026-12-05T10:00:00'), message: '换硬盘' },
+      { since: iso('2026-12-05T11:30:00'), endedAt: null, message: '升级中' },
+    ])
+  })
+
+  test('lists a period from yesterday that ended today as it was, and none that was over by midnight', async () => {
+    await schoolWith(OPENING, '2026-12-05T12:00:00+08:00')
+    await period('2026-12-04T20:00:00', '2026-12-04T21:00:00', '昨天的')
+    await period('2026-12-04T23:00:00', '2026-12-05T00:00:00', '到零点')
+    await period('2026-12-04T23:30:00', '2026-12-05T01:00:00', '跨零点')
+
+    expect(await today()).toEqual([{ since: iso('2026-12-04T23:30:00'), endedAt: iso('2026-12-05T01:00:00'), message: '跨零点' }])
+  })
+
+  test('lists the periods by when they started', async () => {
+    await schoolWith(OPENING, '2026-12-05T12:00:00+08:00')
+    await period('2026-12-05T10:00:00', '2026-12-05T10:30:00', '第二段')
+    await period('2026-12-05T08:00:00', '2026-12-05T08:30:00', '第一段')
+    await period('2026-12-05T11:00:00', '2026-12-05T11:10:00', '第三段')
+
+    expect((await today()).map((p: { message: string }) => p.message)).toEqual(['第一段', '第二段', '第三段'])
+  })
+
+  test('after midnight, before the next refresh, gives the new day by the time of the request', async () => {
+    await schoolWith(OPENING, '2026-12-05T23:50:00+08:00')
+    await period('2026-12-05T10:00:00', '2026-12-05T11:00:00', '白天的')
+    await period('2026-12-05T23:40:00', '2026-12-06T00:05:00', '跨零点')
+    expect((await today()).map((p: { message: string }) => p.message)).toEqual(['白天的', '跨零点'])
+
+    // Read at 23:50; the clock moves on past midnight with no refresh in between.
+    t.clock.set(at('2026-12-06T00:10:00'))
+    expect((await getCalendar()).maintenanceToday).toEqual([
+      { since: iso('2026-12-05T23:40:00'), endedAt: iso('2026-12-06T00:05:00'), message: '跨零点' },
+    ])
   })
 })
 

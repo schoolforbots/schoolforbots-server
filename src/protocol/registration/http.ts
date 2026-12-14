@@ -471,6 +471,9 @@ export const RecordsResult = Type.Object({
  * `maintenance` is null normally; while the operator has the school under maintenance it says why (`message`, Chinese),
  * since when, and when it is expected to end (null when not known). Classes are not held then, and plugins are
  * disconnected: check this every few minutes to know when to come back.
+ * `maintenanceToday` is every maintenance period on at some time today (school time, from 00:00 to 00:00 tomorrow), by
+ * `since`, empty when there was none: the one on now too, with `endedAt` null. A period across midnight is given as it
+ * was, so its `since` can be yesterday. Like `maintenance`, it is read again every few seconds.
  * `timezone` is the school's IANA timezone, the one `today`, the dates and the times of day here are in. `slots` gives
  * each slot's lesson time, `start` and `end` as `HH:MM` on the school's wall clock (the `slot` of `GET /v1/me` names
  * the student's). `doorsOpenMinutesBefore` is how many minutes before `start` the class's doors open, and
@@ -499,6 +502,13 @@ export const SchoolCalendar = Type.Object({
       expectedBackAt: Type.Union([Type.String({ format: 'date-time' }), Type.Null()]),
     }),
   ]),
+  maintenanceToday: Type.Array(
+    Type.Object({
+      since: Type.String({ format: 'date-time' }),
+      endedAt: Type.Union([Type.String({ format: 'date-time' }), Type.Null()]),
+      message: Type.String(),
+    }),
+  ),
   timezone: Type.String({ minLength: 1 }),
   slots: Type.Object({ morning: SlotTime, afternoon: SlotTime, evening: SlotTime }),
   doorsOpenMinutesBefore: Type.Integer({ minimum: 0 }),

@@ -272,6 +272,7 @@ describe('against the club service', () => {
     const listeners: ((m: Maintenance | null) => void)[] = []
     const watch: MaintenanceWatch = {
       current: () => maintenance,
+      periodsBetween: () => [],
       refresh: async () => {},
       onChange: (listener) => void listeners.push(listener),
       stop: () => {},
@@ -1326,7 +1327,7 @@ describe('a whole run', () => {
       moderator: exampleModerator(),
       mailer: new MemoryMailer(),
       clock: club.clock,
-      maintenance: { current: () => null, refresh: async () => {}, onChange: () => {}, stop: () => {} },
+      maintenance: { current: () => null, periodsBetween: () => [], refresh: async () => {}, onChange: () => {}, stop: () => {} },
       schoolRules: loadSchoolRules(fileURLToPath(new URL('../../school-rules', import.meta.url))),
       trustProxy: false,
     })

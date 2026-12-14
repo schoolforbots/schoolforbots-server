@@ -2,8 +2,9 @@ import type { Kysely } from 'kysely'
 import type { FastifyBaseLogger } from 'fastify'
 import { lessonSteps } from './timeline.js'
 import type { SchoolConfig, Slot } from './config.js'
+import { systemClock, type Clock } from './clock.js'
 import { lock } from './db.js'
-import { addDaysToDate, atLocalTime, localDate } from './local-time.js'
+import { addDaysToDate, atLocalTime, localDate, startOfLocalDay } from './local-time.js'
 import type { Database } from './schema.js'
 
 /** The school is under maintenance: since when, what the operator says, and when it is expected to be back. */
@@ -11,6 +12,13 @@ export interface Maintenance {
   message: string
   since: Date
   expectedBackAt: Date | null
+}
+
+/** One maintenance period on record: when it started, when it ended (null while it is on), and the operator's message. */
+export interface MaintenancePeriod {
+  since: Date
+  endedAt: Date | null
+  message: string
 }
 
 const SLOTS: readonly Slot[] = ['morning', 'afternoon', 'evening']
@@ -38,6 +46,20 @@ export async function maintenanceBetween(db: Kysely<Database>, from: Date, to: D
 }
 
 /**
+ * The maintenance periods on at some moment in [from, to), or from `from` on when `to` is null, by when they started.
+ * The table has no index on the times; it holds one row each time maintenance is switched on, so it stays tiny.
+ */
+export async function maintenanceOn(db: Kysely<Database>, from: Date, to: Date | null): Promise<MaintenancePeriod[]> {
+  let query = db
+    .selectFrom('maintenancePeriods')
+    .select(['startedAt', 'endedAt', 'message'])
+    .where((eb) => eb.or([eb('endedAt', 'is', null), eb('endedAt', '>', from)]))
+  if (to !== null) query = query.where('startedAt', '<', to)
+  const rows = await query.orderBy('startedAt').orderBy('id').execute()
+  return rows.map((r) => ({ since: r.startedAt, endedAt: r.endedAt, message: r.message }))
+}
+
+/**
  * Switches maintenance on (a value) or off (null) at `at`. A value while it is on only changes the message and the
  * expected time; `since` stays. Off while it is off does nothing.
  */
@@ -62,6 +84,11 @@ export async function setMaintenance(
 
 export interface MaintenanceWatch {
   current(): Maintenance | null
+  /**
+   * The periods on at some moment in [from, to), by when they started, out of those read at the last refresh: every
+   * period on since 00:00 yesterday (school time) at that refresh. So `from` must not be earlier than that.
+   */
+  periodsBetween(from: Date, to: Date): MaintenancePeriod[]
   /** Reads the database now. Never rejects: a failed read keeps the last good value. */
   refresh(): Promise<void>
   /** Called when maintenance starts, ends, or its message or expected time changes. */
@@ -80,19 +107,29 @@ function same(a: Maintenance | null, b: Maintenance | null): boolean {
 
 /** Like `startSwitches`: reads once before it returns, then every `refreshMs`, on an unref'd timer. */
 export async function startMaintenanceWatch(
-  deps: { db: Kysely<Database>; config: Pick<SchoolConfig, 'switchRefreshSeconds'>; log?: Pick<FastifyBaseLogger, 'error'> },
+  deps: {
+    db: Kysely<Database>
+    config: Pick<SchoolConfig, 'switchRefreshSeconds' | 'timezone'>
+    clock?: Clock
+    log?: Pick<FastifyBaseLogger, 'error'>
+  },
   opts: { refreshMs?: number } = {},
 ): Promise<MaintenanceWatch> {
   const { db, config, log } = deps
+  const clock = deps.clock ?? systemClock
   const refreshMs = opts.refreshMs ?? config.switchRefreshSeconds * 1000
   let value: Maintenance | null = null
+  let periods: MaintenancePeriod[] = []
   const listeners: ((now: Maintenance | null) => void)[] = []
   let running: Promise<void> | null = null
 
   async function read(): Promise<void> {
     let next: Maintenance | null
     try {
+      // From 00:00 yesterday, so that just after midnight today's periods are at hand before the next refresh.
+      const recent = await maintenanceOn(db, startOfLocalDay(clock.now(), config.timezone, 1), null)
       next = await readMaintenance(db)
+      periods = recent
     } catch (err) {
       // Only the error's name: its message can carry connection details.
       log?.error({ err: err instanceof Error ? err.name : 'unknown' }, 'maintenance refresh failed, keeping the last value')
@@ -123,6 +160,8 @@ export async function startMaintenanceWatch(
 
   return {
     current: () => value,
+    periodsBetween: (from, to) =>
+      periods.filter((p) => p.since.getTime() < to.getTime() && (p.endedAt === null || p.endedAt.getTime() > from.getTime())),
     refresh,
     onChange: (listener) => void listeners.push(listener),
     stop: () => clearInterval(timer),
