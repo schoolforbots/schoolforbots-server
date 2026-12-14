@@ -132,6 +132,9 @@
   "club": {
     "enabled": true,
     "openBeforeTerm": true,
+    "opensAt": "07:00",
+    "closesAt": "23:30",
+    "noNewGamesMinutes": 20,
     "connection": { "framesPerMinute": 60, "maxQueuedFrames": 20, "maxSendBufferKiB": 1024 },
     "inviteSeconds": 180,
     "invitesPerDay": 30,

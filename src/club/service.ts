@@ -15,7 +15,7 @@ import { SQUARE_IN_GAME, SQUARE_STOPPING, squareMaintenanceClosing, squareRefusa
 import { Square } from '../square/square.js'
 import { buildClubApp, type ClubDeps } from './app.js'
 import { Club, type ClubOptions, type DoorClosing, SERVICE_STOPPING, studentRefusal } from './club.js'
-import { clubDoor } from './connection.js'
+import { clubDoor, clubLastCallClosing } from './connection.js'
 import type { GameModule } from './game.js'
 import { GONE_STANDING, standingsAmong } from './members.js'
 import { playDueDays } from './playground.js'
@@ -32,6 +32,11 @@ import type { WordLists } from './reactions.js'
 //   no hello that comes after it gets in. The tick (and a change of the maintenance switch, at once) then finds the
 //   club closed where it was open and closes it for those inside: every game played out, every room closed, everyone
 //   sent `closing` (`club_closed` with `reopensAt`, none when the clubs are switched off; or `maintenance`).
+//   From `club.noNewGamesMinutes` before a closure of the timetable (a lesson's, the night's) no new game starts: the
+//   door lets in only a student who plays in a game being played (back after losing the connection), and each tick
+//   closes the rooms with no game being played and sends away everyone who plays in none (`club_closed` with when the
+//   club opens again; see `Club.lastCall`). The games being played go on to their end, played by the students; one
+//   still going when the club closes is played out by the trustee, as above.
 // - The rounds: one query for the standing and the membership of everyone online; whoever may no longer be in
 //   (suspended, expelled, no longer a member) is sent `closing` saying so and disconnected, their seat then handled as
 //   for any disconnect. The standing is the one read by the query: a student whose standing changes again in the
@@ -214,6 +219,8 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
   // Whether the last look found the club closed. False at first: a service started while the club is closed closes
   // it at its first tick, which finds nobody inside.
   let wasClosed = false
+  // Whether the last look found the club in its last minutes before a closure, no new game starting.
+  let lastCalled = false
 
   /** Closes the club for those inside when it has closed since the last look (see the top of this file). */
   function checkDoors(now: Date): void {
@@ -222,6 +229,15 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     if (door === null) {
       if (wasClosed) app.log.info({}, 'club open')
       wasClosed = false
+      // The last minutes before a closure: no new game, and whoever plays in none is sent away (see `Club.lastCall`).
+      const last = clubLastCallClosing(appDeps, now)
+      if (last === null) {
+        lastCalled = false
+        return
+      }
+      if (!lastCalled) app.log.info({ online: club.online().length, rooms: club.rooms.size }, 'club closing soon, no new games')
+      lastCalled = true
+      club.lastCall(last, now)
       return
     }
     if (door.reason !== 'club_closed' && door.reason !== 'maintenance') return

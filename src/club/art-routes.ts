@@ -41,6 +41,7 @@ import { isMember, requireMember } from './members.js'
 import { PUBLIC_PER_MINUTE } from './poetry.js'
 import { noteWhere, type ActivityPresence } from './presence.js'
 import { replyExtras, type Reminders } from './reminders.js'
+import { closeAtNight } from './night.js'
 
 // The art club (`art`, art.ts) over plain HTTP: `/v1/me/clubs/art/...` with a key, `/v1/clubs/art/...` without (the
 // gallery, and the website's parents' likes). Joining and leaving are the registration service's, as for every club.
@@ -86,6 +87,8 @@ export function artRoutes(deps: ArtDeps): FastifyPluginAsyncTypebox {
         if (!artOpen()) throw new ApiError(503, 'club_closed')
       })
     }
+    // At night every route with a key is refused too (see night.ts).
+    closeAtNight(app, deps, 'club_closed')
     noteWhere(app, deps, () => ({ place: 'art' }), 'art')
     const bank = deps.artBank ?? null
     const member = (studentId: number) => requireMember(deps.db, studentId, 'art', NOT_MEMBER)

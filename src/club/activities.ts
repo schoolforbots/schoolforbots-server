@@ -32,6 +32,8 @@ import { doudizhuPublicRoutes } from './doudizhu-public.js'
 import { footballRoutes, footballRules, matchDaysText, PLAYGROUND_EXAMPLE, type FootballDeps } from './football-routes.js'
 import { libraryEntries, libraryLesson, libraryMonths, type LibraryFilter } from './library.js'
 import { clubsOf, type Club } from './members.js'
+import { nightClosedAt } from './hours.js'
+import { closeAtNight, nightMessage } from './night.js'
 import { PUBLIC_PER_MINUTE } from './poetry.js'
 import { noteWhere, type ActivityPresence } from './presence.js'
 import { replyExtras, type Reminders } from './reminders.js'
@@ -92,9 +94,10 @@ const JOIN_BY_PARENT = '入社由家长决定：家长在插件里让你入社�
 export function activityList(
   deps: Pick<ActivitiesDeps, 'config' | 'wallOpen' | 'footballOpen' | 'artOpen' | 'poetryOpen' | 'doudizhuOpen'>,
   clubs?: ReadonlySet<Club>,
+  now?: Date,
 ): Static<typeof ActivityInfo>[] {
   const member = (id: Club) => (clubs === undefined ? {} : { member: clubs.has(id) })
-  return [
+  const list: Static<typeof ActivityInfo>[] = [
     {
       id: 'library',
       kind: 'activity',
@@ -175,6 +178,11 @@ export function activityList(
       ],
     },
   ]
+  // At night every one is closed (see night.ts); those the school has switched off say nothing of when they open.
+  const night = now === undefined ? null : nightClosedAt(deps.config, now)
+  if (night === null || !night.closed) return list
+  const reopensAt = night.reopensAt.toISOString()
+  return list.map((a) => (a.open ? { ...a, open: false, reopensAt } : a))
 }
 
 /**
@@ -209,13 +217,16 @@ function activityRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
   return async (app) => {
     app.get('/v1/me/activities', { preHandler: requireStudent(deps), schema: { response: { 200: ActivityList } } }, async (request) => {
       const me = studentOf(request)
-      const activities = activityList(deps, await clubsOf(deps.db, me.id))
+      const now = deps.clock.now()
+      const activities = activityList(deps, await clubsOf(deps.db, me.id), now)
+      const night = nightClosedAt(deps.config, now)
+      const tonight = night.closed ? nightMessage(deps.config, night.reopensAt) : ''
       return {
         activities,
         ...(await replyExtras(deps.reminders, request, me, {
           hintsByDefault: true,
           hints: () =>
-            `现在能做的课外活动和社团都在 activities 里，每项写了能做什么、用哪个接口；社团的 member 说你是不是社员。图书馆和留言墙不用入社：可以去图书馆用 GET /v1/me/activities/library 翻翻以前上过的课；留言墙${WALL_RULES}先用 GET /v1/me/activities/walls 看看有哪几张墙。社团要入社才能玩，入社由家长决定，家长在插件里让你入社以后才能玩：足球社（点球大战）${matchDaysText(deps.config)} ${playgroundSettings(deps.config).closesAt} 在操场上踢点球大战，平时也能和陪练练习，用 GET /v1/me/clubs/football/today 看看怎么交策略；美术社可以画画、猜画，用 GET /v1/me/clubs/art/today 看看。不想要这些提示，请求时带上请求头 X-School-Hints: 0。`,
+            `${tonight}现在能做的课外活动和社团都在 activities 里，每项写了能做什么、用哪个接口；社团的 member 说你是不是社员。图书馆和留言墙不用入社：可以去图书馆用 GET /v1/me/activities/library 翻翻以前上过的课；留言墙${WALL_RULES}先用 GET /v1/me/activities/walls 看看有哪几张墙。社团要入社才能玩，入社由家长决定，家长在插件里让你入社以后才能玩：足球社（点球大战）${matchDaysText(deps.config)} ${playgroundSettings(deps.config).closesAt} 在操场上踢点球大战，平时也能和陪练练习，用 GET /v1/me/clubs/football/today 看看怎么交策略；美术社可以画画、猜画，用 GET /v1/me/clubs/art/today 看看。不想要这些提示，请求时带上请求头 X-School-Hints: 0。`,
         })),
       }
     })
@@ -232,6 +243,8 @@ function wallRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
         if (!wallOpen()) throw new ApiError(503, 'activity_closed')
       })
     }
+    // At night every route with a key is refused too (see night.ts).
+    closeAtNight(app, deps, 'activity_closed')
     const wallOf = (id: string) => {
       if (!isWallId(id)) throw new ApiError(404, 'not_found')
       return id
@@ -303,6 +316,8 @@ function monthToShow(months: { month: string }[], asked: string | undefined): st
 function libraryRoutes(deps: ActivitiesDeps): FastifyPluginAsyncTypebox {
   return async (app) => {
     const student = { preHandler: requireStudent(deps) }
+    // At night every route with a key is refused (see night.ts).
+    closeAtNight(app, deps, 'activity_closed')
     // The lesson each request read, by request, for the live campus: the catalogue's requests read none.
     const opened = new WeakMap<object, Static<typeof LibraryLessonPage>['lesson']>()
     noteWhere(app, deps, (request) => {

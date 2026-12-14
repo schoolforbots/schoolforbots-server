@@ -32,6 +32,7 @@ import { poemleResultsOf } from './poemle-archive.js'
 import { poetrySpotOf, type ActivityPresence } from './presence.js'
 import { ReminderFields } from '../protocol/activities.js'
 import { replyExtras, type Reminders } from './reminders.js'
+import { closeAtNight } from './night.js'
 
 // The poetry club (`poetry`): Poemle and the chain, over plain HTTP, served by the club service (the shapes and what
 // they mean are in src/protocol/poetry.ts). Joining and leaving it are the registration service's, as for every club. A student plays with their key once they are a current member and active; anyone may read
@@ -766,6 +767,8 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
         if (!open()) throw new ApiError(503, 'club_closed')
       })
     }
+    // At night every route with a key is refused too (see night.ts).
+    closeAtNight(app, deps, 'club_closed')
 
     // A current, active member who asks anything with their key is in the club's room for a while: at the blackboard
     // for Poemle, at the desk for the chain (see presence.ts). Before the reply goes, so the next live snapshot

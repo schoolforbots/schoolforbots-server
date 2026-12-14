@@ -24,6 +24,7 @@ import { dayPlayed, dayResults, latestPlayedDay, myResults, nextMatchDay, practi
 import { PUBLIC_PER_MINUTE } from './poetry.js'
 import { noteWhere, type ActivityPresence } from './presence.js'
 import { replyExtras, type Reminders } from './reminders.js'
+import { closeAtNight } from './night.js'
 
 // The football club (`football`) over plain HTTP: its penalty shoot-out on the playground (playground.ts),
 // `/v1/me/clubs/football/...` with a key and `/v1/clubs/football/results` without. Joining and leaving are the
@@ -73,6 +74,8 @@ export function footballRoutes(deps: FootballDeps): FastifyPluginAsyncTypebox {
         if (!footballOpen()) throw new ApiError(503, 'club_closed')
       })
     }
+    // At night every route with a key is refused too (see night.ts).
+    closeAtNight(app, deps, 'club_closed')
     noteWhere(app, deps, () => ({ place: 'playground' }), 'football')
     const member = (studentId: number) => requireMember(deps.db, studentId, 'football', NOT_MEMBER)
 

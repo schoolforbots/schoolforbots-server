@@ -1,7 +1,7 @@
 import type { Static } from 'typebox'
 import type { ClubClientMessage, InviteMessage, RoomState } from '../protocol/club.js'
 import type { SchoolConfig } from '../shared/config.js'
-import { localMoment } from '../shared/local-time.js'
+import { localMoment, localTimeOfDay } from '../shared/local-time.js'
 import type { Maintenance } from '../shared/maintenance.js'
 import { MEMBER_STATUSES } from '../shared/schema.js'
 import type { StudentStatus } from '../shared/schema.js'
@@ -39,6 +39,7 @@ export interface ClubOptions {
   readonly randomInt?: ClubPartsOptions['randomInt']
   readonly onError?: ClubPartsOptions['onError']
   readonly nextClose?: ClubPartsOptions['nextClose']
+  readonly noNewGames?: ClubPartsOptions['noNewGames']
   readonly listeners?: ClubPartsOptions['listeners']
 }
 
@@ -78,6 +79,7 @@ export class Club {
       ...(options.randomInt === undefined ? {} : { randomInt: options.randomInt }),
       ...(options.onError === undefined ? {} : { onError: options.onError }),
       ...(options.nextClose === undefined ? {} : { nextClose: options.nextClose }),
+      ...(options.noNewGames === undefined ? {} : { noNewGames: options.noNewGames }),
       ...(options.listeners === undefined ? {} : { listeners: options.listeners }),
     })
     this.rooms = parts.rooms
@@ -199,6 +201,22 @@ export class Club {
   }
 
   /**
+   * The club closes soon and no new game starts (`club.noNewGamesMinutes`): every room with no game being played
+   * closes, those with one once it is over (see `Rooms.lastCall`), and everyone connected who plays in no game being
+   * played (spectators, students waiting for a seat, those in no room) is sent `closing` and disconnected. Called about
+   * once a second until the club closes, so a student whose game ends meanwhile is sent away a moment after.
+   */
+  lastCall(closing: DoorClosing, now: Date): void {
+    try {
+      this.rooms.lastCall(now)
+    } finally {
+      for (const studentId of this.hub.online()) {
+        if (!this.rooms.playingIn(studentId)) this.hub.disconnect(studentId, closing)
+      }
+    }
+  }
+
+  /**
    * The service is stopping: every game being played is played out at once and its events sent, and no game starts
    * after; the rooms stay as they are (see `Rooms.finishAll`).
    */
@@ -240,6 +258,19 @@ export function clubClosedClosing(reopensAt: Date | null, config: SchoolConfig):
     type: 'closing',
     reason: 'club_closed',
     message: `社团现在关门了，${localMoment(reopensAt, config.timezone)} 以后再来。`,
+    reopensAt: reopensAt.toISOString(),
+  }
+}
+
+/**
+ * The club closes at `closesAt` (a lesson's closure, or the night's) and opens again at `reopensAt`, and no new game
+ * starts before that (`club.noNewGamesMinutes`): what a student who plays in no game is told as they are sent away.
+ */
+export function lastCallClosing(closesAt: Date, reopensAt: Date, config: SchoolConfig): DoorClosing {
+  return {
+    type: 'closing',
+    reason: 'club_closed',
+    message: `社团 ${localTimeOfDay(closesAt, config.timezone)} 关门，关门前 ${config.club.noNewGamesMinutes} 分钟起不再开新局，${localMoment(reopensAt, config.timezone)} 以后再来。`,
     reopensAt: reopensAt.toISOString(),
   }
 }

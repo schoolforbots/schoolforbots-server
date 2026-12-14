@@ -32,13 +32,12 @@ let t: TestApp
 let club: ClubService
 let switchedOff: Set<SwitchName>
 
-beforeEach(async () => {
-  t = await buildTestApp()
-  t.clock.set(NOON)
-  switchedOff = new Set()
+/** The club service on `config` (the test app's), the one before it closed. */
+async function startClub(config = t.config): Promise<void> {
+  if (club !== undefined) await club.app.close()
   club = createClubService({
     db: t.db,
-    config: t.config,
+    config,
     clock: t.clock,
     game: fakeGame(),
     wordLists: exampleWordLists,
@@ -47,6 +46,20 @@ beforeEach(async () => {
     activities: { moderator: exampleModerator() },
   })
   await club.app.ready()
+}
+
+/**
+ * The club service with no night (`club.opensAt` the same as `club.closesAt`): for a test of what happens at midnight,
+ * which the activities' night (23:30 to 07:00) would otherwise close.
+ */
+const noNight = () => startClub({ ...t.config, club: { ...t.config.club, opensAt: '00:00', closesAt: '00:00' } })
+
+beforeEach(async () => {
+  t = await buildTestApp()
+  t.clock.set(NOON)
+  switchedOff = new Set()
+  club = undefined as unknown as ClubService
+  await startClub()
 })
 
 afterEach(async () => {
@@ -122,6 +135,7 @@ describe('the walls', () => {
   })
 
   test('ten notes a wall and day, answers included; the next day again, and another wall meanwhile', async () => {
+    await noNight()
     const a = await student()
     const first = await post(a.key, 'school', { text: '第1句' })
     const firstId = first.json<{ note: { id: number } }>().note.id
@@ -421,6 +435,7 @@ describe('reminders', () => {
     })
 
     test('gone once the student posts one note on any wall today, even one taken down; back the next school day', async () => {
+      await noNight()
       const a = await student()
       const b = await student()
       await post(b.key, 'school', { text: '早上好' })
@@ -483,5 +498,180 @@ describe('the proxy', () => {
     for (const path of ['/v1/me/activitiesx', '/v1/me', '/v1/activity']) expect(pattern.test(path)).toBe(false)
     expect(caddyfile).toMatch(/handle @activitiesApi \{\s*reverse_proxy club:8082\s*\}/)
     expect(caddyfile.indexOf('handle @activitiesApi')).toBeLessThan(caddyfile.indexOf('\thandle {'))
+  })
+})
+
+describe('the night: from club.closesAt (23:30) to club.opensAt (07:00)', () => {
+  // Monday 2 November 2026 in Beijing, as NOON.
+  const local = (clock: string, date = '2026-11-02') => new Date(`${date}T${clock}+08:00`)
+  const MORNING = local('07:00:00', '2026-11-03')
+
+  /** Every route with a key of the club service, each with the code it answers at night. */
+  const WITH_KEY: Array<['GET' | 'POST', string, 'club_closed' | 'activity_closed']> = [
+    ['GET', '/v1/me/activities/library', 'activity_closed'],
+    ['GET', '/v1/me/activities/library/lessons/1', 'activity_closed'],
+    ['GET', '/v1/me/activities/walls', 'activity_closed'],
+    ['GET', '/v1/me/activities/walls/school', 'activity_closed'],
+    ['POST', '/v1/me/activities/walls/school/notes', 'activity_closed'],
+    ['GET', '/v1/me/clubs/poetry/poemle', 'club_closed'],
+    ['POST', '/v1/me/clubs/poetry/poemle/guesses', 'club_closed'],
+    ['GET', '/v1/me/clubs/poetry/chain', 'club_closed'],
+    ['POST', '/v1/me/clubs/poetry/chain/lines', 'club_closed'],
+    ['GET', '/v1/me/clubs/poetry/chain/poems', 'club_closed'],
+    ['GET', '/v1/me/clubs/art/today', 'club_closed'],
+    ['POST', '/v1/me/clubs/art/words', 'club_closed'],
+    ['POST', '/v1/me/clubs/art/pictures', 'club_closed'],
+    ['GET', '/v1/me/clubs/art/guess', 'club_closed'],
+    ['POST', '/v1/me/clubs/art/pictures/1/guesses', 'club_closed'],
+    ['GET', '/v1/me/clubs/art/mine', 'club_closed'],
+    ['GET', '/v1/me/clubs/football/today', 'club_closed'],
+    ['POST', '/v1/me/clubs/football/strategy', 'club_closed'],
+    ['POST', '/v1/me/clubs/football/practice', 'club_closed'],
+    ['GET', '/v1/me/clubs/football/results', 'club_closed'],
+  ]
+  /** The public routes: open all night. */
+  const PUBLIC = [
+    '/v1/activities/library',
+    '/v1/activities/walls/school',
+    '/v1/clubs/poetry/chain',
+    '/v1/clubs/poetry/chain/poems',
+    '/v1/clubs/poetry/poemle/days/2026-11-01',
+    '/v1/clubs/art/pictures',
+    '/v1/clubs/football/results',
+    '/v1/clubs/doudizhu/leaderboard',
+    '/v1/club/live',
+  ]
+  const MESSAGE = '现在是晚上休息时间：社团和课外活动每天 23:30 关门，11月3日 07:00 再开，到时候再来吧。'
+
+  test('every route with a key is refused, reading ones too, with when it opens again; the public ones answer', async () => {
+    const a = await student()
+    for (const at of [local('23:30:00'), local('03:00:00', '2026-11-03'), local('06:59:59', '2026-11-03')]) {
+      t.clock.set(at)
+      for (const [method, url, code] of WITH_KEY) {
+        const res = await call(method, url, a.key, method === 'POST' ? {} : undefined)
+        expect([res.statusCode, res.json()], `${method} ${url}`).toEqual([
+          503,
+          { error: { code, message: MESSAGE, reopensAt: MORNING.toISOString() } },
+        ])
+      }
+      for (const url of PUBLIC) expect((await call('GET', url)).statusCode, url).not.toBe(503)
+      // The parents' likes on the website are not the students' activities.
+      for (const url of ['/v1/clubs/poetry/chain/poems/1/like', '/v1/clubs/art/pictures/1/like']) {
+        expect((await club.app.inject({ method: 'PUT', url })).statusCode, url).not.toBe(503)
+      }
+    }
+  })
+
+  test('open until 23:30 and again from 07:00', async () => {
+    const a = await student()
+    for (const at of [local('23:29:59'), MORNING]) {
+      t.clock.set(at)
+      for (const [method, url] of WITH_KEY) {
+        const res = await call(method, url, a.key, method === 'POST' ? {} : undefined)
+        expect(res.statusCode, `${at.toISOString()} ${method} ${url}`).not.toBe(503)
+      }
+    }
+    t.clock.set(local('23:29:59'))
+    expect((await post(a.key, 'school', { text: '晚安' })).statusCode).toBe(201)
+  })
+
+  test('a key is not looked at: the night answers first, a bad key too', async () => {
+    t.clock.set(local('23:45:00'))
+    const res = await call('GET', '/v1/me/activities/walls', 'no-such-key')
+    expect([res.statusCode, codeOf(res)]).toEqual([503, 'activity_closed'])
+    // A path that is no route is still not found.
+    expect((await call('GET', '/v1/me/activities/nope', 'no-such-key')).statusCode).toBe(404)
+  })
+
+  test('a club or activity switched off says so as before, with no reopensAt: the night ending does not open it', async () => {
+    const a = await student()
+    t.clock.set(local('23:45:00'))
+    for (const off of ['activityWall', 'clubPoetry', 'clubArt', 'clubFootball'] as const) switchedOff.add(off)
+    for (const [url, code] of [
+      ['/v1/me/activities/walls', 'activity_closed'],
+      ['/v1/me/clubs/poetry/chain', 'club_closed'],
+      ['/v1/me/clubs/art/today', 'club_closed'],
+      ['/v1/me/clubs/football/today', 'club_closed'],
+    ] as const) {
+      const res = await call('GET', url, a.key)
+      expect([res.statusCode, res.json()], url).toEqual([503, { error: { code, message: expect.stringContaining('另行通知') } }])
+    }
+    // The library has no switch: the night.
+    expect((await call('GET', '/v1/me/activities/library', a.key)).json()).toMatchObject({ error: { code: 'activity_closed', reopensAt: MORNING.toISOString() } })
+  })
+
+  test('the list of activities answers, every one not open, with when it opens again', async () => {
+    const a = await student()
+    switchedOff.add('clubArt')
+    t.clock.set(local('23:30:00'))
+    const res = await call('GET', '/v1/me/activities', a.key)
+    expect(res.statusCode).toBe(200)
+    expect(Value.Check(ActivityList, res.json())).toBe(true)
+    const body = res.json<{ activities: { id: string; open: boolean; reopensAt?: string }[]; hints: string }>()
+    expect(body.activities.map((x) => [x.id, x.open, x.reopensAt])).toEqual([
+      ['library', false, MORNING.toISOString()],
+      ['wall', false, MORNING.toISOString()],
+      ['football', false, MORNING.toISOString()],
+      // Switched off: nothing of when.
+      ['art', false, undefined],
+      ['poetry', false, MORNING.toISOString()],
+      ['doudizhu', false, MORNING.toISOString()],
+    ])
+    expect(body.hints.startsWith(MESSAGE)).toBe(true)
+    // By day: open, with no reopensAt.
+    t.clock.set(MORNING)
+    const day = (await call('GET', '/v1/me/activities', a.key)).json<{ activities: { open: boolean; reopensAt?: string }[]; hints: string }>()
+    expect(day.activities.every((x) => !('reopensAt' in x))).toBe(true)
+    expect(day.hints).not.toContain('休息时间')
+  })
+
+  test('follows the times of the config', async () => {
+    await startClub({ ...t.config, club: { ...t.config.club, opensAt: '08:30', closesAt: '22:00' } })
+    const a = await student()
+    t.clock.set(local('21:59:59'))
+    expect((await call('GET', '/v1/me/activities/walls', a.key)).statusCode).toBe(200)
+    t.clock.set(local('22:00:00'))
+    const res = await call('GET', '/v1/me/activities/walls', a.key)
+    expect(res.json()).toEqual({
+      error: {
+        code: 'activity_closed',
+        message: '现在是晚上休息时间：社团和课外活动每天 22:00 关门，11月3日 08:30 再开，到时候再来吧。',
+        reopensAt: local('08:30:00', '2026-11-03').toISOString(),
+      },
+    })
+    t.clock.set(local('08:30:00', '2026-11-03'))
+    expect((await call('GET', '/v1/me/activities/walls', a.key)).statusCode).toBe(200)
+  })
+
+  describe('the reminder that the activities close', () => {
+    const remind = async (id: number) => remindersOf({ db: t.db, config: t.config, clock: t.clock }, await rowOf(id), t.clock.now())
+    const LINE = '课外活动 23:30 关门，明天 07:00 再开。'
+
+    test('in the last half hour before 23:30 only', async () => {
+      const a = await student()
+      for (const [at, shown] of [
+        [local('22:59:59'), false],
+        [local('23:00:00'), true],
+        [local('23:29:59'), true],
+        [NOON, false],
+        [MORNING, false],
+      ] as const) {
+        t.clock.set(at)
+        expect((await remind(a.id)).includes(LINE), at.toISOString()).toBe(shown)
+      }
+      // On a reply, too.
+      t.clock.set(local('23:10:00'))
+      expect((await call('GET', '/v1/me/activities/walls', a.key)).json<{ reminders: string }>().reminders).toContain(LINE)
+    })
+
+    test('with the times of the config, and none with no night', async () => {
+      const a = await student()
+      const config = { ...t.config, club: { ...t.config.club, opensAt: '08:30', closesAt: '22:00' } }
+      t.clock.set(local('21:40:00'))
+      expect(await remindersOf({ db: t.db, config, clock: t.clock }, await rowOf(a.id), t.clock.now())).toContain('课外活动 22:00 关门，明天 08:30 再开。')
+      const none = { ...t.config, club: { ...t.config.club, opensAt: '00:00', closesAt: '00:00' } }
+      t.clock.set(local('23:50:00'))
+      expect(await remindersOf({ db: t.db, config: none, clock: t.clock }, await rowOf(a.id), t.clock.now())).not.toContain('关门')
+    })
   })
 })

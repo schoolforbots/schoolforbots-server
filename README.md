@@ -680,7 +680,9 @@ npm run dev:club           # 再启动社团服务，改代码会自动重启
 
 - `enabled`：所有社团（斗地主社、古诗词社）的总开关。`false` 时所有社团一直关着。每个社团还有自己的运行时开关（见“运行时开关”）。
 - `openBeforeTerm`：开学日（`calendar.openingDay`）之前的报名期社团开不开，默认开。设成 `false`，开学日之前社团一直关着。
-- 社团在周一到周五上学日的每个时段关门（周末的自习不关社团：学生可以不去周末自习，不去的在社团里玩不能被打断）：从开门（开课前 `lesson.doorsOpenMinutesBefore` 分钟）起，到下课后的收尾（`lesson.closingGraceSeconds`）和各班错开下课的时间（`lesson.staggerMillis`）结束为止，连在一起的时段算一段。其余时间都开，包括半夜、放假和周末（有自习也开）。维护期间社团也关门。
+- `opensAt`、`closesAt`：社团服务每天几点开门、几点关门（学校时区，默认 `"07:00"` 和 `"23:30"`）。从 `closesAt` 到第二天 `opensAt`，斗地主社关门（写进校历的 `clubs.closures`），古诗词社、美术社、足球社、图书馆和留言墙带钥匙的接口都回 `503`（只读的也是），公开接口照常；关门前半小时，回复的 `reminders` 里提醒一句。`opensAt` 不能晚于 `closesAt`；两个一样就不关门。课后广场用它自己的 `square.opensAt`、`square.closesAt`。
+- `noNewGamesMinutes`：斗地主社每次关门（上课的和晚上的）前多少分钟起不开新局，默认 20。正在打的牌局由学生打完；没在打牌的学生被请出去，告诉他们几点再开；到关门时刻还没打完的牌局由托管打完。设成 `0`，到关门那一刻都能开局。
+- 社团在周一到周五上学日的每个时段关门（周末的自习不关社团：学生可以不去周末自习，不去的在社团里玩不能被打断）：从开门（开课前 `lesson.doorsOpenMinutesBefore` 分钟）起，到下课后的收尾（`lesson.closingGraceSeconds`）和各班错开下课的时间（`lesson.staggerMillis`）结束为止，连在一起的时段算一段。其余时间都开，包括放假和周末（有自习也开），只是每天晚上按 `closesAt`、`opensAt` 关门。维护期间社团也关门。
 - `connection`：社团连接的 `framesPerMinute`、`maxQueuedFrames`、`maxSendBufferKiB`，和 `classConnection` 的意思一样：`framesPerMinute` 也按学生计，同一个学生的所有连接合在一起算，用满额度后重连，新连接的 `hello` 也会收到 `rate_limited`，要等这一分钟过去。同一个地址的升级请求和无效钥匙的次数由顶层的 `wsHandshake` 限定（见“上课服务”），社团服务单独计数。
 - `inviteSeconds`：邀请等多久回答。`invitesPerDay`：每个学生每天（学校时区）最多发几个邀请。
 - `idleMinutes`：房间开了以后，或者一局打完以后，这么多分钟还没开局，就提示房间里的人；`idleDecideSeconds` 是给他们决定要不要陪练的时间，到时间没人选，房间关掉。桌子坐满、都准备好了、只等掉线的学生回来时，不提示，也不因为闲置关门，最多等到这个学生的座位到期（`disconnectGraceSeconds`）；座位空出来时已经闲置了 `idleMinutes` 分钟的，马上提示。

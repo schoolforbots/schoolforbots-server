@@ -21,7 +21,7 @@ import { MAX_FRAME_BYTES, RATE_WINDOW_MS, serveConnection } from './connection.j
 import { clubLive } from './live.js'
 import { registerPoetry, type PoetryDeps } from './poetry.js'
 import { ActivityPresence } from './presence.js'
-import type { ClubClosed } from './hours.js'
+import type { ClubClosed, LastCall } from './hours.js'
 import { registerActivities, type ActivitiesDeps } from './activities.js'
 import { Reminders } from './reminders.js'
 
@@ -64,6 +64,11 @@ export interface ClubDeps {
   poetryOpen?: () => boolean
   /** Whether the club is closed by the timetable at a moment. Unset: `clubClosedAt` of the config. */
   closedAt?: (now: Date) => ClubClosed
+  /**
+   * Whether a moment is in the last minutes before a closure, when no new game starts (`club.noNewGamesMinutes`).
+   * Unset: `clubLastCall` of the config.
+   */
+  lastCallAt?: (now: Date) => LastCall
   /**
    * True when the service runs behind a reverse proxy whose X-Forwarded-For can be trusted: the address a student's
    * seat is recorded with (see `SessionStart.addresses`) is then the client's that the proxy names, not the proxy's.

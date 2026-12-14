@@ -12,15 +12,17 @@ import {
 import type { ClubDeps } from './app.js'
 import {
   type ClubAction,
+  type DoorClosing,
   type Rejoin,
   clubClosedClosing,
+  lastCallClosing,
   HELLO_TIMEOUT,
   maintenanceClosing,
   REPLACED,
   SERVICE_STOPPING,
   studentRefusal,
 } from './club.js'
-import { clubClosedAt } from './hours.js'
+import { clubClosedAt, clubLastCall } from './hours.js'
 import type { ClubClosing, HubConnection } from './hub.js'
 import type { AckResult } from './game.js'
 import type { InviteTargets } from './invites.js'
@@ -110,6 +112,26 @@ export function clubDoor(deps: ClubDeps, now: Date): ClubClosing | null {
   const m = deps.maintenance?.() ?? null
   return m === null ? null : maintenanceClosing(m)
 }
+
+/**
+ * When the club closes soon and no new game starts (`club.noNewGamesMinutes`): the `closing` a student who plays in no
+ * game is sent away with (`club_closed`, with when the club opens again); null at any other time. Only when the door
+ * itself is open (`clubDoor`).
+ */
+export function clubLastCallClosing(deps: ClubDeps, now: Date): DoorClosing | null {
+  const last = (deps.lastCallAt ?? ((at: Date) => clubLastCall(deps.config, at)))(now)
+  return last.lastCall ? lastCallClosing(last.closesAt, last.reopensAt, deps.config) : null
+}
+
+/** What starts something new in the club, refused while no new game starts: a room, a seat, an invitation, watching. */
+const STARTS_SOMETHING: ReadonlySet<ClubAction['type']> = new Set([
+  'room.create',
+  'room.join',
+  'room.quick',
+  'room.invite',
+  'room.accept',
+  'watch',
+])
 
 /**
  * Serves one connection whose key belongs to the student `studentId` (the upgrade checked it), from `ip` (null when
@@ -207,8 +229,12 @@ export function serveConnection(
 
   // ---- hello ----
 
+  /** The `closing` of the last minutes before the club closes, unless the student plays in a game being played. */
+  const lastCallFor = (now: Date): DoorClosing | null =>
+    club.rooms.playingIn(studentId) ? null : clubLastCallClosing(deps, now)
+
   async function onHello(hello: Hello): Promise<void> {
-    const door = clubDoor(deps, clock.now())
+    const door = clubDoor(deps, clock.now()) ?? lastCallFor(clock.now())
     if (door !== null) return refuse(door)
 
     // Whether the student may come in is judged as the service's rounds judge it (`standingsAmong`). The key was the
@@ -237,7 +263,7 @@ export function serveConnection(
     // hub, and a connection registered now would stay behind it. From here to the end nothing is awaited, so a close
     // that comes later finds this connection in the hub.
     const now = clock.now()
-    const late = clubDoor(deps, now)
+    const late = clubDoor(deps, now) ?? lastCallFor(now)
     if (late !== null) return refuse(late)
 
     // From the moment the connection is in the hub until the welcome and what follows it are out, whatever the club
@@ -326,6 +352,10 @@ export function serveConnection(
     msg: ClubAction,
   ): Promise<{ ack: AckResult; held: ServerMessage[] } | null> {
     if (closedNow(clock.now())) return { ack: fail('club_closed'), held: [] }
+    // No new room, seat or watching in the last minutes before the club closes; a game being played goes on.
+    if (STARTS_SOMETHING.has(msg.type) && clubLastCallClosing(deps, clock.now()) !== null) {
+      return { ack: fail('club_closed'), held: [] }
+    }
     const ids = club.targetsOf(msg)
     if (ids.length > 0) {
       const found = await memberEmails(db, ids, club.game.club)

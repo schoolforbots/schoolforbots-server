@@ -139,6 +139,17 @@ const ClubSchema = Type.Object({
   enabled: Type.Optional(Type.Boolean()),
   // Whether the clubs are open before the opening day (`calendar.openingDay`), while students sign up.
   openBeforeTerm: Type.Optional(Type.Boolean()),
+  // When the clubs and the other after-class activities of the club service open and close every day, in the school's
+  // timezone; `opensAt` must not be after `closesAt`, and the two the same keep them open all day. From `closesAt` until `opensAt` the next day the Dou Dizhu club is
+  // closed (a closure of `GET /v1/school-calendar`'s `clubs`, as the lessons' are), and every route with a key of the
+  // club service answers `503 club_closed` (the walls and the library `503 activity_closed`); the public routes stay
+  // open (see src/club/hours.ts).
+  opensAt: Type.Optional(TimeOfDay),
+  closesAt: Type.Optional(TimeOfDay),
+  // From this many minutes before each closure of the Dou Dizhu club (a lesson's, or the night's) no new game starts:
+  // a game being played goes on, and the students not playing one are sent away (`club_closed`). 0: games start up to
+  // the closure itself.
+  noNewGamesMinutes: Type.Optional(NonNegativeInt),
   // One WebSocket connection to the club service, as `classConnection` is to the class service.
   connection: Type.Optional(
     Type.Object({
@@ -197,6 +208,9 @@ const ClubSchema = Type.Object({
 export interface ClubConfig {
   enabled: boolean
   openBeforeTerm: boolean
+  opensAt: string
+  closesAt: string
+  noNewGamesMinutes: number
   connection: { framesPerMinute: number; maxQueuedFrames: number; maxSendBufferKiB: number }
   inviteSeconds: number
   invitesPerDay: number
@@ -220,6 +234,9 @@ export interface ClubConfig {
 export const DEFAULT_CLUB: ClubConfig = {
   enabled: true,
   openBeforeTerm: true,
+  opensAt: '07:00',
+  closesAt: '23:30',
+  noNewGamesMinutes: 20,
   connection: { framesPerMinute: 60, maxQueuedFrames: 20, maxSendBufferKiB: 1024 },
   inviteSeconds: 180,
   invitesPerDay: 30,
@@ -256,6 +273,9 @@ function clubOf(raw: Static<typeof ClubSchema> | undefined): ClubConfig {
 /** What is wrong with the club block that the schema cannot say. */
 function clubProblems(club: ClubConfig): string[] {
   const problems: string[] = []
+  if (club.opensAt > club.closesAt) {
+    problems.push(`club.opensAt: must not be after club.closesAt (${club.opensAt} > ${club.closesAt})`)
+  }
   if (club.botThinkMillis.min > club.botThinkMillis.max) {
     problems.push(`club.botThinkMillis: min (${club.botThinkMillis.min}) must not be more than max (${club.botThinkMillis.max})`)
   }

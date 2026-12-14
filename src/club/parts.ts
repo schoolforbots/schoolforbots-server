@@ -18,6 +18,7 @@ export interface ClubPartsOptions {
   readonly randomInt?: RoomsOptions['randomInt']
   readonly onError?: RoomsOptions['onError']
   readonly nextClose?: RoomsOptions['nextClose']
+  readonly noNewGames?: RoomsOptions['noNewGames']
   /** Hooks of the caller's own, called after the parts' own. */
   readonly listeners?: RoomListeners
 }
@@ -67,6 +68,7 @@ export function clubParts(options: ClubPartsOptions): ClubParts {
     ...(options.randomInt === undefined ? {} : { randomInt: options.randomInt }),
     ...(options.onError === undefined ? {} : { onError: options.onError }),
     ...(options.nextClose === undefined ? {} : { nextClose: options.nextClose }),
+    ...(options.noNewGames === undefined ? {} : { noNewGames: options.noNewGames }),
   })
   return { rooms, invites, reactions, watchers }
 }

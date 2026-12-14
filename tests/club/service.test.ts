@@ -382,7 +382,8 @@ describe('the weekend study halls', () => {
   }
 
   test('a game going on is never stopped: through the doors, start and end of every study hall of the weekend', async () => {
-    const s = await start({ now: local(SAT, '09:00:00') })
+    // No night (`opensAt` the same as `closesAt`): it would close the club on Saturday night; this is the study halls'.
+    const s = await start({ now: local(SAT, '09:00:00'), club: { opensAt: '00:00', closesAt: '00:00' } })
     const { players, roomId } = await table()
     // The club next closes on Monday morning.
     expect(players[0]!.client.received.find((m) => m.type === 'welcome')).toMatchObject({
@@ -464,6 +465,160 @@ describe('the weekend study halls', () => {
     }
     expect(s.game.sessions[0]!.over).toBe(true)
     expect(s.service.club.rooms.size).toBe(0)
+  })
+})
+
+describe('no new games in the last minutes before a closure (club.noNewGamesMinutes)', () => {
+  // T0's Friday, 20 November 2026: the night closes the club from 23:30 until 07:00 on Saturday.
+  const local = (date: string, clock: string) => new Date(`${date}T${clock}+08:00`)
+  const FRI = '2026-11-20'
+  const NIGHT_ENDS = local('2026-11-21', '07:00:00')
+  const HAND = ['3', '3', '4', '4', '5', '5', '6', '6', '7', '7', '8', '8', '9', '9', '10', '10', 'J', 'J', 'Q', 'Q']
+
+  /** Plays a game with bots out: the student has seat 0 of the quick deck, bids 3 and plays the whole hand. */
+  async function playOut(client: Client) {
+    await client.sync()
+    const turnOf = () => client.received.filter((m) => m.type === 'your_turn').at(-1)!
+    const bid = turnOf()
+    expect((await client.request({ type: 'bid', game: 'doudizhu', turn: bid.turn, bid: 3 })).ok).toBe(true)
+    await client.sync()
+    const play = turnOf()
+    expect((await client.request({ type: 'play', game: 'doudizhu', turn: play.turn, cards: HAND })).ok).toBe(true)
+  }
+
+  test('before the night: a game being played goes on and its student stays; everyone else is sent away until 07:00', async () => {
+    const s = await start({ now: local(FRI, '23:05:00') })
+    const playing = await member()
+    expect((await exchange(playing.client, { type: 'room.create', visibility: 'public', bots: true })).ack.ok).toBe(true)
+    const idle = await member()
+    const waiting = await member()
+    expect((await exchange(waiting.client, { type: 'room.create', visibility: 'public', bots: false })).ack.ok).toBe(true)
+    expect(s.game.sessions).toHaveLength(1)
+    const playingRoom = s.service.club.rooms.roomOf(playing.id)
+
+    // 23:09:59: as before.
+    s.clock.set(local(FRI, '23:09:59'))
+    await s.service.tick()
+    expect(s.service.club.online()).toHaveLength(3)
+
+    // 23:10, 20 minutes before the night.
+    s.clock.set(local(FRI, '23:10:00'))
+    await s.service.tick()
+    const away = {
+      type: 'closing',
+      reason: 'club_closed',
+      message: '社团 23:30 关门，关门前 20 分钟起不再开新局，11月21日 07:00 以后再来。',
+      reopensAt: NIGHT_ENDS.toISOString(),
+    }
+    expect((await untilClosing(idle.client)).at(-1)).toEqual(away)
+    const gotWaiting = await untilClosing(waiting.client)
+    expect(gotWaiting).toContainEqual(expect.objectContaining({ type: 'room.left', reason: 'closed' }))
+    expect(gotWaiting.at(-1)).toEqual(away)
+    // The game goes on, played by the student.
+    expect(s.service.club.online()).toEqual([playing.id])
+    expect(s.service.club.rooms.roomOf(playing.id)).toBe(playingRoom)
+    expect(s.game.sessions[0]!.over).toBe(false)
+    expect((await playing.client.sync()).filter((m) => m.type === 'closing' || m.type === 'room.left')).toEqual([])
+
+    // Nobody new comes in.
+    const late = await addStudent()
+    expect(await hello(await connect(late.key))).toEqual(away)
+
+    // The student plays the game to its end: no trustee. A ready then starts no new game.
+    s.clock.set(local(FRI, '23:15:00'))
+    await playOut(playing.client)
+    expect(s.game.sessions[0]!.over).toBe(true)
+    const events = playing.client.received.filter((m) => m.type === 'room.event').map((m) => m.event)
+    expect(events.filter((e) => e.kind === 'trustee')).toEqual([])
+    expect((await playing.client.request({ type: 'room.ready' })).ok).toBe(true)
+    expect(s.game.sessions).toHaveLength(1)
+
+    // At the next tick the room closes and the student is sent away too.
+    await s.service.tick()
+    const end = await untilClosing(playing.client)
+    expect(end.filter((m) => m.type === 'room.event').map((m) => m.event).at(-1)).toEqual({ kind: 'closed', reason: 'club_closed' })
+    expect(end.at(-1)).toEqual(away)
+    expect(s.service.club.rooms.size).toBe(0)
+    expect(s.logs.entries().map((e) => e.msg)).toContain('club closing soon, no new games')
+  })
+
+  test('a student whose game is going on comes back in, and nothing new may be started meanwhile', async () => {
+    const s = await start({ now: local(FRI, '23:05:00') })
+    const a = await member()
+    await exchange(a.client, { type: 'room.create', visibility: 'public', bots: true })
+    s.clock.set(local(FRI, '23:12:00'))
+    await s.service.tick()
+    // The connection breaks and comes back: the seat is theirs, the game goes on.
+    const back = await connect(a.key)
+    const welcome = await hello(back)
+    expect(welcome).toMatchObject({ type: 'welcome', closesAt: local(FRI, '23:30:00').toISOString() })
+    // What starts something new is refused; the game is not.
+    expect(await back.request({ type: 'room.quick' })).toMatchObject({ ok: false, error: { code: 'club_closed' } })
+    expect(await back.request({ type: 'watch', roomId: 'r000000' })).toMatchObject({ ok: false, error: { code: 'club_closed' } })
+    await playOut(back)
+    expect(s.game.sessions[0]!.over).toBe(true)
+  })
+
+  test('a game still going at the closure is played out by the trustee, as before', async () => {
+    const s = await start({ now: local(FRI, '23:05:00') })
+    const a = await member()
+    await exchange(a.client, { type: 'room.create', visibility: 'public', bots: true })
+    s.clock.set(local(FRI, '23:20:00'))
+    await s.service.tick()
+    expect(s.game.sessions[0]!.over).toBe(false)
+    s.clock.set(local(FRI, '23:30:00'))
+    await s.service.tick()
+    const got = await untilClosing(a.client)
+    expect(s.game.sessions[0]!.over).toBe(true)
+    expect(got.filter((m) => m.type === 'room.event').map((m) => m.event)).toContainEqual({ kind: 'trustee', seat: 0, on: true, reason: 'closing' })
+    expect(got.at(-1)).toMatchObject({ type: 'closing', reason: 'club_closed', reopensAt: NIGHT_ENDS.toISOString() })
+    // The night: nobody in until 07:00.
+    const late = await addStudent()
+    s.clock.set(local('2026-11-21', '06:59:59'))
+    await s.service.tick()
+    expect(await hello(await connect(late.key))).toMatchObject({ type: 'closing', reason: 'club_closed', reopensAt: NIGHT_ENDS.toISOString() })
+    s.clock.set(NIGHT_ENDS)
+    await s.service.tick()
+    expect((await hello(await connect(late.key))).type).toBe('welcome')
+  })
+
+  test('the same before a lesson closure: from 20 minutes before its doors open', async () => {
+    // CLOSURE: Friday afternoon's session, doors at 14:45.
+    const s = await start()
+    const a = await member()
+    s.clock.set(new Date(CLOSURE.startsAt.getTime() - 20 * 60_000 - 1000))
+    expect((await exchange(a.client, { type: 'room.create', visibility: 'public', bots: false })).ack.ok).toBe(true)
+    expect((await exchange(a.client, { type: 'room.leave' })).ack.ok).toBe(true)
+    // In the last 20 minutes, before the tick has even sent them away: no new room.
+    s.clock.set(new Date(CLOSURE.startsAt.getTime() - 20 * 60_000))
+    expect(await a.client.request({ type: 'room.create', visibility: 'public', bots: true })).toMatchObject({ ok: false, error: { code: 'club_closed' } })
+    expect(s.game.sessions).toHaveLength(0)
+    await s.service.tick()
+    expect((await untilClosing(a.client)).at(-1)).toEqual({
+      type: 'closing',
+      reason: 'club_closed',
+      message: '社团 14:45 关门，关门前 20 分钟起不再开新局，11月20日 15:31 以后再来。',
+      reopensAt: CLOSURE.endsAt.toISOString(),
+    })
+  })
+
+  test('the minutes follow the config; 0 lets games start up to the closure', async () => {
+    const s = await start({ club: { noNewGamesMinutes: 0 } })
+    const a = await member()
+    s.clock.set(new Date(CLOSURE.startsAt.getTime() - 1000))
+    await s.service.tick()
+    expect((await exchange(a.client, { type: 'room.create', visibility: 'public', bots: true })).ack.ok).toBe(true)
+    expect(s.game.sessions).toHaveLength(1)
+  })
+
+  test('five minutes: from 23:25 only', async () => {
+    const s = await start({ now: local(FRI, '23:24:59'), club: { noNewGamesMinutes: 5 } })
+    const a = await member()
+    await s.service.tick()
+    expect(s.service.club.online()).toEqual([a.id])
+    s.clock.set(local(FRI, '23:25:00'))
+    await s.service.tick()
+    expect((await untilClosing(a.client)).at(-1)).toMatchObject({ reason: 'club_closed', reopensAt: NIGHT_ENDS.toISOString() })
   })
 })
 
