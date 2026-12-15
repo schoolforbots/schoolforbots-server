@@ -788,7 +788,7 @@ Content-Type: application/json
 - `date`：这节课的日子，学校时区的 `YYYY-MM-DD`；`slot`：时段（`morning`、`afternoon` 或 `evening`）。
 - `startsAt`：上课的时刻；`endsAt`：下课（放学）的时刻；`doorsOpenAt`：开门的时刻，在上课之前。三个都是 UTC 的 ISO 8601 日期时间，和上课服务实际的安排一致，`endsAt` 不一定等于校历 `slots` 里的 `end`。
 - `inProgress`：从开门到下课是 `true`，这时给的就是正在上的这节课；下了课就给下一节。
-- `kind`：`lesson`（上课）或 `study`（自习）。周一到周五是 `lesson`，周末是 `study`。一个学部当天第一个开门的班开门时课还没审过，这个学部当天改上自习；已经这样定下来的，按定下来的给。有一个学部上课，`kind` 就是 `lesson`。
+- `kind`：`lesson`（上课）或 `study`（自习）。周一到周五是 `lesson`，周末是 `study`。周五当天，安排复习但本周没上过课的学部改为自习。一个学部当天第一个开门的班开门时课还没审过，这个学部当天改上自习；已经这样定下来的，按定下来的给。有一个学部上课，`kind` 就是 `lesson`。
 - `divisions`：这个时段有学生的班属于哪些学部，按 `primary`、`junior`、`senior` 的顺序，每项是 `{ division, subject, title }`：这个学部这节课的科目和标题。课审过以后才有；还没审过（课还在准备）时，以及上自习时，是 `null`。
 
 学校在维护时（`GET /v1/school-calendar` 的 `maintenance` 不是 `null`），不开课，所以 `inProgress` 一定是 `false`：给的是维护预计结束（`expectedBackAt`）以后第一节开门的课；不知道预计时间，或者它已经过去，就给现在以后第一节开门的课。一节课从开门到收尾之间只要碰上过维护就不上了，所以维护结束以后，已经开过门、又碰上过维护的那节课也跳过，给下一节。维护公告不影响这个接口。
@@ -806,7 +806,7 @@ Content-Type: application/json
 - `date`：这一天，学校时区的 `YYYY-MM-DD`。
 - `kind`：有一个学部上课就是 `lesson`，否则是 `study`（自习）。
 - `slots`：三个时段，按 `morning`、`afternoon`、`evening` 的顺序，每个学部都一样。每项是 `{ slot, startsAt, endsAt, doorsOpenAt }`：上课、下课（放学）和开门的时刻，都是 UTC 的 ISO 8601 日期时间，和上课服务实际的安排一致，同 `GET /v1/next-session`。
-- `divisions`：三个学部，按 `primary`、`junior`、`senior` 的顺序，每项是 `{ division, kind, subject, title }`。`kind` 是这个学部这一天上课（`lesson`）还是自习（`study`）：周末是 `study`；周一到周五是 `lesson`，但这个学部当天已经有班改上了自习的，按自习给。`subject` 和 `title` 是这个学部这一天的课的科目和标题，课审过以后才有；还没审过（课还在准备）时，以及上自习时，是 `null`。
+- `divisions`：三个学部，按 `primary`、`junior`、`senior` 的顺序，每项是 `{ division, kind, subject, title }`。`kind` 是这个学部这一天上课（`lesson`）还是自习（`study`）：周末是 `study`；周一到周五是 `lesson`，但这个学部当天已经有班改上了自习的，按自习给。周五当天，安排复习但本周没上过课的学部也按自习给。`subject` 和 `title` 是这个学部这一天的课的科目和标题，课审过以后才有；还没审过（课还在准备）时，以及上自习时，是 `null`。
 
 学校维护不改变给的是哪一天，也不改变里面的内容；现在是不是在维护，看 `GET /v1/school-calendar` 的 `maintenance`。
 
@@ -823,7 +823,7 @@ Content-Type: application/json
 - `days`：每天一项，按日期排，每项是 `{ date, kind, holiday, slots, divisions }`：
   - `kind`：`lesson`（有一个学部上课）、`study`（自习）或 `holiday`（这一天学校不上课也不自习）。
   - `holiday`：`kind` 是 `holiday` 时是 `{ reason, name }`，否则是 `null`。`reason` 是 `weekend`（周末，学校周末不自习时）、`break`（放假，`name` 是假期的名字，没有名字时是 `null`）或 `not_started`（还没开学）。
-  - `slots` 和 `divisions`：和 `GET /v1/next-school-day` 一样，三个时段、三个学部；放假的日子都是空数组。学部的 `subject` 和 `title` 课审过以后才有，还没审过时和自习时是 `null`。周末是 `study`；周一到周五是 `lesson`，但这个学部当天已经有班改上了自习的，按自习给。
+  - `slots` 和 `divisions`：和 `GET /v1/next-school-day` 一样，三个时段、三个学部；放假的日子都是空数组。学部的 `subject` 和 `title` 课审过以后才有，还没审过时和自习时是 `null`。周末是 `study`；周一到周五是 `lesson`，但这个学部当天已经有班改上了自习的，按自习给。周五当天，安排复习但本周没上过课的学部也按自习给。
 
 审过的课在开门前还可以改，改了就回到待审；一个学部当天第一个开门的班开门时课还没审过，这一天改上自习。所以课程表只是现在的安排，以当天开课时为准。
 

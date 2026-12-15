@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { Kysely, KyselyPlugin } from 'kysely'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { reviewQueue } from '../../src/admin/lessons.js'
-import { restoreVersion } from '../../src/lessons/store.js'
+import { restoreVersion, setDaySubject } from '../../src/lessons/store.js'
 import { planSession } from '../../src/class/planning.js'
 import { openingLesson } from '../../src/class/teacher.js'
 import {
@@ -1171,6 +1171,8 @@ describe('Friday review', () => {
     const prompt = await buildLessonPrompt(deps, 'generate', target)
     expect(prompt.user).toContain('本周光学')
     expect(prompt.reviewSources).toBeTruthy()
+    await expect(acceptPasted(deps, { ...target, kind: 'generate' }, lessonReply())).rejects.toThrow('先在本页复制')
+    await acceptPasted(deps, { ...target, kind: 'generate', reviewSources: prompt.reviewSources }, lessonReply())
     for (const { gist } of segments(5, '光学')) expect(prompt.user).toContain(gist)
     expect(prompt.user).not.toMatch(/其他学部|上周课程|光学第1段讲稿/)
     await generateMissing(deps)
@@ -1192,6 +1194,15 @@ describe('Friday review', () => {
     expect((await slot()).status).toBe('pending')
     await restoreVersion(deps, review.id, 2, 1)
     expect((await slot()).reviewState).toBe('changed')
+  })
+
+  test('a subject change while writing cannot turn a review into an ordinary lesson', async () => {
+    const deps = setup()
+    await setDaySubject(deps, FRI, 'junior', '科学')
+    await expect(saveDraft(deps, { date: FRI, division: 'junior' }, content({ subject: '复习' }), {
+      source: 'api', change: 'generate', reviewSources: '1:1', expectVersion: null,
+    })).rejects.toBeInstanceOf(StaleLessonVersion)
+    expect(await lessonOf(FRI, 'junior')).toBeUndefined()
   })
 
   test('no taught lessons means study even with an approved draft; one taught lesson suffices', async () => {

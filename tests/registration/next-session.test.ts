@@ -251,6 +251,15 @@ describe('GET /v1/next-session', () => {
     })
   })
 
+  test('an approved Friday review with no lessons taught this week is announced as study', async () => {
+    await school('2026-11-27T12:00:00+08:00', { lesson: { weekdaySubjects: ['甲', '乙', '丙', '丁', '复习'] } })
+    await addClass('junior', 'evening')
+    await insertLesson(t.db, { date: '2026-11-27', division: 'junior', subject: '复习', title: '旧稿' })
+    expect((await nextSession()).session).toMatchObject({
+      kind: 'study', divisions: [{ division: 'junior', subject: null, title: null }],
+    })
+  })
+
   test('a day the class service has already made a study hall stays one, though a lesson is approved since', async () => {
     await school('2026-11-23T12:00:00+08:00')
     const morning = await addClass('junior', 'morning')
