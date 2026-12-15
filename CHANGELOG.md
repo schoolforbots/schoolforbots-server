@@ -5,7 +5,11 @@
 
 ### 新功能
 
-* **calendar:** give the closures of the whole day for the clubs, the other activities and the square ([30a5865](https://github.com/schoolforbots/schoolforbots-server/commit/30a5865f2899c019537dea79bdb26890151fbfa8))
+* **校历能查到全天的关门时段了**。在 `GET /v1/school-calendar` 里，`clubs.closures` 从学校当天零点列到当前时刻往后 24 小时，今天已经过去的时段也会列出。新增的 `activities.closures` 和 `square.closures` 分别列出其他课外活动和课后广场的关门时段。广场只列全校关门的时间，不包括学生自己上课的时间。
+
+### 修复
+
+* 修复了课后广场夜里关门后，校园实况仍显示开放的问题。`GET /v1/club/live` 的 `square.open` 现在同时考虑开关和开放时间。 ([#202](https://github.com/schoolforbots/schoolforbots-server/pull/202))
 
 ## [1.15.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.14.0...v1.15.0) (2026-12-15)
 
