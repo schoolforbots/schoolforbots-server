@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.17.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.16.0...v1.17.0) (2026-12-15)
+
+
+### 新功能
+
+* **lessons:** prepare Friday reviews from lessons of the same week and division ([6683f54](https://github.com/schoolforbots/schoolforbots-server/commit/6683f5431261cdae7cb394a76a63faae9022ad82))
+
+
+### 修复
+
+* **lessons:** align Friday study plans and reject outdated review drafts ([43b3a87](https://github.com/schoolforbots/schoolforbots-server/commit/43b3a8787dcc97bbca6c5de48b8edae91aa07b82))
+
 ## [1.16.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.15.0...v1.16.0) (2026-12-15)
 
 
