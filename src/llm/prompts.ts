@@ -3,6 +3,7 @@ import { join } from 'node:path'
 
 export type PromptName =
   | 'lesson-generate'
+  | 'lesson-review'
   | 'lesson-rewrite-segment'
   | 'lesson-rewrite'
   | 'lesson-rewrite-call-on'
@@ -45,6 +46,7 @@ const LESSON = [
  */
 export const PROMPT_PLACEHOLDERS: Record<PromptName, readonly string[]> = {
   'lesson-generate': LESSON,
+  'lesson-review': [...LESSON, 'weekLessons'],
   'lesson-rewrite': [...LESSON, 'currentLesson', 'reason'],
   'lesson-rewrite-segment': [
     'division',
@@ -102,6 +104,7 @@ function parseFile(name: PromptName, file: string, text: string): PromptTemplate
   for (const p of used) {
     if (!allowed.includes(p)) throw new Error(`提示词 ${name}（${file}）用了未知的占位符 {{${p}}}，可用的有：${allowed.join('、')}`)
   }
+  if (name === 'lesson-review' && !used.has('weekLessons')) throw new Error('复习课提示词必须包含 {{weekLessons}}')
   if (allowed.includes('format') && !used.has('format')) {
     throw new Error(`提示词 ${name}（${file}）必须包含 {{format}}，程序在这里填入回复格式`)
   }

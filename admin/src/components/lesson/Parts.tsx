@@ -220,6 +220,9 @@ export function Head({ slot, focused }: { slot: QueueSlot; focused: boolean }) {
         <Badge tone={slotTone(slot)}>{slotStatus(slot)}</Badge>
       </p>
       <Notices slot={slot} />
+      {slot.reviewState === 'changed' && <p className={NOTICE}>本周课程有变。重新生成会使用最新的课题和要点，新稿需要重新审核。</p>}
+      {slot.reviewState === 'study' && <p className={NOTICE}>本周没有上过课，今天自习。</p>}
+      {slot.reviewState === 'waiting' && <p className={NOTICE}>本周暂无可复习的课。</p>}
       <LessonSubject suggestions={subjects} />
       <PartView part={{ part: 'title' }} label="标题" text={content.title} title focused={focused} />
       {editable && (
@@ -230,7 +233,7 @@ export function Head({ slot, focused }: { slot: QueueSlot; focused: boolean }) {
             disabled={writing}
             onClick={() => open({ what: 'rewrite', target: LESSON_TARGET })}
           >
-            整节课重写
+            {slot.reviewState === 'changed' ? '重新生成' : '整节课重写'}
           </Button>
           {rewroteLast(lesson, 'rewrite_lesson') && <Restore what="整节课" target={LESSON_TARGET} />}
           {/* Which question was rewritten is not kept: the way back lives here, by the rewrite of the lesson. */}

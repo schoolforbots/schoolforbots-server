@@ -1,3 +1,5 @@
+import { isReview, reviewInputs } from './review.js'
+import type { Clock } from '../shared/clock.js'
 import type { Kysely, Selectable } from 'kysely'
 import { fillPrompt, type PromptName, type PromptTemplate } from '../llm/prompts.js'
 import { isLessonDay } from '../shared/calendar.js'
@@ -27,6 +29,7 @@ import { subjectOfDay } from './subjects.js'
 export type PromptKind = 'generate' | 'rewrite_segment' | 'rewrite_lesson' | 'rewrite_call_on'
 
 export interface LessonPromptDeps {
+  clock: Clock
   db: Kysely<Database>
   config: SchoolConfig
   prompts: Record<PromptName, PromptTemplate>
@@ -229,9 +232,13 @@ export async function newLessonPrompt(
   deps: LessonPromptDeps,
   date: string,
   division: Division,
-): Promise<{ prompt: { system: string; user: string }; subject: string; topic: string | null }> {
+): Promise<{ prompt: { system: string; user: string }; subject: string; topic: string | null; reviewSources?: string }> {
   const slot = await lessonSlot(deps, date, division)
   const vars = await wholeLessonVars(deps, { date, division, ...slot })
+  if (isReview(date, slot.subject)) {
+    const { weekLessons, key } = await reviewInputs(deps, date, division)
+    return { prompt: fillPrompt(deps.prompts['lesson-review'], { ...vars, weekLessons }), reviewSources: key, ...slot }
+  }
   return { prompt: fillPrompt(deps.prompts['lesson-generate'], vars), ...slot }
 }
 
@@ -277,7 +284,7 @@ export async function rewritePrompt(
   kind: Exclude<PromptKind, 'generate'>,
   lesson: LessonRow,
   target: Pick<LessonPromptTarget, 'segmentIndex' | 'callOn' | 'reason'>,
-): Promise<{ system: string; user: string }> {
+): Promise<{ system: string; user: string; reviewSources?: string }> {
   const { config, prompts } = deps
   const content = contentOf(lesson)
   const reason = rewriteReason(target.reason)
@@ -292,6 +299,13 @@ export async function rewritePrompt(
   switch (kind) {
     case 'rewrite_lesson': {
       const vars = await wholeLessonVars(deps, lesson)
+      if (isReview(lesson.date, lesson.subject)) {
+        const { weekLessons, key } = await reviewInputs(deps, lesson.date, lesson.division)
+        const prompt = fillPrompt(prompts['lesson-review'], { ...vars, weekLessons })
+        // Avoid reintroducing material removed from this week.
+        const original = key === lesson.reviewSources ? '原稿：' + shared.currentLesson + '\n' : ''
+        return { ...prompt, reviewSources: key, user: '重写要求：' + reason + '\n' + original + prompt.user }
+      }
       return fillPrompt(prompts['lesson-rewrite'], { ...vars, ...shared })
     }
     case 'rewrite_segment': {
@@ -327,8 +341,11 @@ export async function buildLessonPrompt(
   deps: LessonPromptDeps,
   kind: PromptKind,
   target: LessonPromptTarget,
-): Promise<{ system: string; user: string }> {
-  if (kind === 'generate') return (await newLessonPrompt(deps, target.date, target.division)).prompt
+): Promise<{ system: string; user: string; reviewSources?: string }> {
+  if (kind === 'generate') {
+    const { prompt, reviewSources } = await newLessonPrompt(deps, target.date, target.division)
+    return reviewSources ? { ...prompt, reviewSources } : prompt
+  }
   if (target.lessonId === undefined) throw new LessonFormatError('重写要说明是哪节课')
   return rewritePrompt(deps, kind, await lessonById(deps.db, target.lessonId), target)
 }

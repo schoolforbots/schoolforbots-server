@@ -109,6 +109,7 @@ describe('saveDraft', () => {
 
     expect(await lessonRow(saved.lessonId)).toEqual({
       id: saved.lessonId,
+      reviewSources: null,
       date: WED,
       division: 'junior',
       ...content(),
@@ -126,6 +127,7 @@ describe('saveDraft', () => {
       {
         id: expect.any(Number),
         lessonId: saved.lessonId,
+        reviewSources: null,
         version: 1,
         content: content(),
         change: 'generate',

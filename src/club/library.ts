@@ -56,6 +56,10 @@ function nextMonth(month: string): string {
 function shelved(db: Db, config: SchoolConfig, now: Date, filter: Omit<LibraryFilter, 'month'>) {
   let q = db
     .selectFrom('lessons as l')
+    .where('l.subject', '!=', '复习')
+    .where('l.reviewSources', 'is', null)
+    .where('l.title', 'not like', '温故：%')
+    .where('l.title', 'not like', '温故:%')
     .where('l.approvedAt', 'is not', null)
     .where('l.date', '<=', libraryUpTo(config, now))
     .where(({ exists, selectFrom }) => exists(selectFrom('classSessions as s').select('s.id').whereRef('s.lessonId', '=', 'l.id')))

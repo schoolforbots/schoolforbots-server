@@ -58,7 +58,9 @@ export function EditBox({ part, text, labelId }: { part: LessonPart; text: strin
  */
 export function ReasonBox({ target, what }: { target: RewriteTarget; what: string }) {
   const { lesson, mode, writing, open, onChanged } = useEditing()
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useState(
+    target.kind === 'rewrite_lesson' && lesson.content.subject === '复习' ? '按本周最新的课题和要点重新生成，不沿用已移除的内容。' : '',
+  )
   const [unsaid, setUnsaid] = useState(false)
   const [pasting, setPasting] = useState(false)
   const action = useAction()

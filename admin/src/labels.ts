@@ -96,6 +96,8 @@ export const NOTICE_STATUS_NAMES: Record<NoticeStatus, string> = {
  * model makes lessons for, so a lesson missing there is not made yet by design (还没到自动生成).
  */
 export function slotStatus(slot: QueueSlot, ahead = false): string {
+  if (slot.reviewState === 'study') return '自习'
+  if (slot.reviewState === 'waiting') return '等本周课程'
   if (slot.locked) return slot.status === 'approved' ? '已开课' : '当天已定'
   const failed = slot.generationFailed !== null
   switch (slot.status) {

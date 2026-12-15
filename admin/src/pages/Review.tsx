@@ -167,8 +167,9 @@ function MissingLesson({
       {/* HyperUI's empty state: what is not there, why, and what comes next. */}
       <div className="space-y-3 px-6 py-10 text-sm text-gray-700">
         <div className="flex items-center gap-2">
-          <p className="text-base font-medium text-gray-900">这节课还没有生成。</p>
-          {aside !== undefined && <Tip about="这节课">{aside}</Tip>}
+          <p className="text-base font-medium text-gray-900">{slot.reviewState === 'study' ? '本周没有上过课，今天自习。' :
+            slot.reviewState === 'waiting' ? '等本周有课后再备复习课。' : '这节课还没有生成。'}</p>
+          {!slot.reviewState && aside !== undefined && <Tip about="这节课">{aside}</Tip>}
         </div>
         {slot.topic !== null && <p>这一天的题目：《{slot.topic}》，生成时会用上。</p>}
         <DaySubject date={date} slot={slot} suggestions={queue.subjects} onDone={onSubjectSet} />
@@ -184,7 +185,7 @@ function MissingLesson({
 
 /** Nothing is waiting to be read: says so, and how many lessons are still to be made. */
 function AllReviewed({ queue, focused }: { queue: Queue; focused: boolean }) {
-  const missing = queueSlots(queue).filter(({ slot }) => slot.status === 'missing' && !slot.locked)
+  const missing = queueSlots(queue).filter(({ slot }) => slot.status === 'missing' && !slot.locked && !slot.reviewState)
   // The ones on days ahead of the model's, which may be pasted in but need not be (in api mode); the ones to paste in
   // by hand; and the ones the model is still to make.
   const early = queue.mode === 'api' ? missing.filter(({ date }) => aheadOfGeneration(queue, date)).length : 0

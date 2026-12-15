@@ -27,9 +27,9 @@ function writeAll(kind: 'md' | 'example.md', except: PromptName[] = []): void {
   for (const n of NAMES) if (!except.includes(n)) writeFileSync(join(dir, `${n}.${kind}`), minimal(n))
 }
 
-test('there is a prompt for each of the twelve names', () => {
+test('there is a prompt for each of the supported names', () => {
   expect(NAMES.sort()).toEqual(
-    ['lesson-generate', 'lesson-rewrite', 'lesson-rewrite-call-on', 'lesson-rewrite-segment', 'second-layer', 'teacher-answer', 'teacher-answer-groups', 'teacher-comment', 'teacher-group-questions', 'weekly-false-positives', 'weekly-reasons', 'word-list-tidy'].sort(),
+    ['lesson-generate', 'lesson-review', 'lesson-rewrite', 'lesson-rewrite-call-on', 'lesson-rewrite-segment', 'second-layer', 'teacher-answer', 'teacher-answer-groups', 'teacher-comment', 'teacher-group-questions', 'weekly-false-positives', 'weekly-reasons', 'word-list-tidy'].sort(),
   )
 })
 
@@ -76,6 +76,12 @@ test('a listed placeholder may be absent, but format may not', () => {
   expect(() => loadPrompts(dir)).toThrow(/format/)
 })
 
+test('a review template must include the lessons it reviews', () => {
+  writeAll('md')
+  writeFileSync(join(dir, 'lesson-review.md'), '--- system ---\n系统\n--- user ---\n{{format}}')
+  expect(() => loadPrompts(dir)).toThrow(/weekLessons/)
+})
+
 test('a file missing a section marker fails', () => {
   writeAll('md')
   writeFileSync(join(dir, 'teacher-comment.md'), '只有一段')
@@ -106,7 +112,7 @@ test('the shipped example prompts load, are valid, and keep the rules', () => {
   const files = readdirSync(EXAMPLES).filter((f) => f.endsWith('.example.md'))
   expect(files.sort()).toEqual(NAMES.map((n) => `${n}.example.md`).sort())
   const all = loadPrompts(EXAMPLES)
-  const parsed = new Set(['lesson-generate', 'lesson-rewrite', 'lesson-rewrite-segment', 'lesson-rewrite-call-on', 'teacher-answer', 'teacher-group-questions', 'teacher-answer-groups', 'second-layer', 'weekly-false-positives', 'weekly-reasons', 'word-list-tidy'])
+  const parsed = new Set(['lesson-generate', 'lesson-review', 'lesson-rewrite', 'lesson-rewrite-segment', 'lesson-rewrite-call-on', 'teacher-answer', 'teacher-group-questions', 'teacher-answer-groups', 'second-layer', 'weekly-false-positives', 'weekly-reasons', 'word-list-tidy'])
   for (const n of NAMES) {
     const t = all[n]
     expect(t.system.trim(), n).not.toBe('')
@@ -116,7 +122,7 @@ test('the shipped example prompts load, are valid, and keep the rules', () => {
     const text = readFileSync(join(EXAMPLES, `${n}.example.md`), 'utf8')
     expect(text, n).not.toMatch(/私有|私人仓库|private/i)
   }
-  for (const n of ['lesson-generate', 'lesson-rewrite', 'lesson-rewrite-segment', 'lesson-rewrite-call-on'] as const) {
+  for (const n of ['lesson-generate', 'lesson-review', 'lesson-rewrite', 'lesson-rewrite-segment', 'lesson-rewrite-call-on'] as const) {
     expect(all[n].system + all[n].user, n).toContain('一字不改')
   }
   for (const n of NAMES) {
@@ -133,10 +139,10 @@ test('the answer prompt shows the lesson so far, and the lesson prompts ask for 
   expect(all['teacher-answer'].user).toContain('{{lessonSoFar}}')
   expect(all['teacher-answer'].user).not.toContain('{{segmentText}}')
   expect(PROMPT_PLACEHOLDERS['teacher-answer']).toEqual(['teacherName', 'teacherPersona', 'lessonSoFar', 'questions', 'maxChars', 'format'])
-  for (const n of ['lesson-generate', 'lesson-rewrite', 'lesson-rewrite-segment'] as const) {
+  for (const n of ['lesson-generate', 'lesson-review', 'lesson-rewrite', 'lesson-rewrite-segment'] as const) {
     expect(all[n].system, n).toContain('300–500 字')
   }
-  for (const n of ['lesson-generate', 'lesson-rewrite'] as const) {
+  for (const n of ['lesson-generate', 'lesson-review', 'lesson-rewrite'] as const) {
     expect(all[n].user, n).not.toContain('分钟的口语内容')
   }
 })
@@ -145,6 +151,7 @@ test('the lesson prompts may give the length limits of what they ask for, and th
   const whole = ['maxTitleChars', 'maxSegmentTextChars', 'maxGistChars', 'maxCallOnQuestionChars']
   const limits: Record<string, string[]> = {
     'lesson-generate': whole,
+    'lesson-review': whole,
     'lesson-rewrite': whole,
     'lesson-rewrite-segment': ['maxSegmentTextChars', 'maxGistChars'],
     'lesson-rewrite-call-on': ['maxCallOnQuestionChars'],

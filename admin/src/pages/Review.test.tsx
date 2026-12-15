@@ -424,6 +424,22 @@ describe('the review page', () => {
     ])
   })
 
+  it('shows a changed week on an approved review and offers regeneration without a new reason', async () => {
+    const lesson = lessonDetail()
+    lesson.content.subject = '复习'
+    const server = fakeServer({
+      [QUEUE]: ok(oneLesson({ status: 'approved', reviewState: 'changed' })),
+      'GET api/lessons/1': ok(lesson),
+      'POST api/lessons/1/rewrite': { pending: true },
+    })
+    const user = userEvent.setup()
+    show(<ReviewPage />)
+    await user.click(await screen.findByRole('button', { name: '重新生成' }))
+    expect(screen.getByText('本周课程有变')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '请大模型重写' }))
+    expect(lessonCalls(server, 'api/lessons/1/rewrite')[0]?.body).toMatchObject({ kind: 'rewrite_lesson', baseVersion: 1 })
+  })
+
   it('says a rewrite may take a while, and sends it once', async () => {
     const server = fakeServer({
       [QUEUE]: ok(oneLesson()),

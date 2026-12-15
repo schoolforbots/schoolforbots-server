@@ -1,3 +1,4 @@
+import { EmptyReviewWeek, isReview, reviewInputs } from './review.js'
 import type { FastifyBaseLogger } from 'fastify'
 import { sql, type Kysely } from 'kysely'
 import type { Llm } from '../llm/client.js'
@@ -70,6 +71,7 @@ export interface RewriteTarget {
  * names the version of the lesson it replaces, and none when the day had no lesson.
  */
 export interface PastedTarget extends LessonPromptTarget {
+  reviewSources?: string
   kind: PromptKind
   baseVersion?: number
 }
@@ -243,7 +245,7 @@ async function generateSlot(
 ): Promise<'generated' | 'failed' | 'dropped'> {
   const { db, config, log } = deps
   try {
-    const { prompt, subject, topic } = await newLessonPrompt(deps, date, division)
+    const { prompt, subject, topic, reviewSources } = await newLessonPrompt(deps, date, division)
     const content = await lessonFromModel(deps, prompt, true, (reply) => parseLessonContent(config, reply, { subject }))
     const now = await slotState(db, date, division)
     if (now.topic !== topic || !needsLesson(now)) {
@@ -253,7 +255,7 @@ async function generateSlot(
     const change = now.lesson === undefined ? 'generate' : 'topic'
     const expectVersion = now.lesson?.version ?? null
     try {
-      await saveDraft(deps, { date, division }, content, { source: 'api', change, topic, expectVersion })
+      await saveDraft(deps, { date, division }, content, { source: 'api', change, topic, expectVersion, reviewSources })
     } catch (err) {
       if (!(err instanceof StaleLessonVersion)) throw err
       log?.info({ date, division, outcome: 'dropped' }, 'lesson generation')
@@ -263,6 +265,10 @@ async function generateSlot(
     log?.info({ date, division, outcome: 'generated' }, 'lesson generation')
     return 'generated'
   } catch (err) {
+    if (err instanceof EmptyReviewWeek) {
+      await clearFailure(db, date, division)
+      return 'dropped'
+    }
     await recordFailure(deps, date, division, failureReason(err))
     const fields = { date, division, outcome: 'failed', err: errorName(err) }
     if (isExpectedFailure(err)) log?.warn(fields, 'lesson generation')
@@ -360,10 +366,11 @@ export async function regenerate(
   const lesson = await lessonById(deps.db, target.lessonId)
   if (lesson.version !== target.baseVersion) throw new StaleLessonVersion(lesson.id)
   await assertUnlocked(deps.db, lesson)
-  const prompt = await rewritePrompt(deps, kind, lesson, target)
+  const { reviewSources, ...prompt } = await rewritePrompt(deps, kind, lesson, target)
   const content = await rewriteByModel(deps, kind, prompt, contentOf(lesson), target)
   const saved = await replaceContent(deps, lesson.id, target.baseVersion, content, {
     change: kind,
+    reviewSources,
     reason: rewriteReason(target.reason),
     segmentIndex: kind === 'rewrite_segment' ? target.segmentIndex : undefined,
     flagCallOns: callOnsFlagged(deps.config, kind, target),
@@ -387,13 +394,23 @@ export async function acceptPasted(deps: GeneratorDeps, target: PastedTarget, pa
     throw err
   }
 
+  async function pastedSources(date: string, division: Division, subject: string) {
+    if (!isReview(date, subject)) return undefined
+    const current = await reviewInputs(deps, date, division)
+    if (target.reviewSources !== undefined && target.reviewSources !== current.key) {
+      throw new LessonFormatError('本周课程已变，请重新复制复习课提示词。')
+    }
+    return current.key
+  }
+
   let version: number
   if (target.kind === 'generate') {
     const { date, division } = target
     const { subject, topic } = await lessonSlot(deps, date, division)
     const content = parseLessonContent(deps.config, reply, { subject })
+    const reviewSources = await pastedSources(date, division, subject)
     const expectVersion = target.baseVersion ?? null
-    ;({ version } = await saveDraft(deps, { date, division }, content, { source: 'manual', change: 'generate', topic, expectVersion }))
+    ;({ version } = await saveDraft(deps, { date, division }, content, { source: 'manual', change: 'generate', topic, expectVersion, reviewSources }))
     await clearFailure(deps.db, date, division)
   } else {
     if (target.lessonId === undefined) throw new LessonFormatError('重写要说明是哪节课')
@@ -404,6 +421,8 @@ export async function acceptPasted(deps: GeneratorDeps, target: PastedTarget, pa
     const content = applyReply(deps.config, target.kind, contentOf(lesson), reply, target)
     ;({ version } = await replaceContent(deps, lesson.id, target.baseVersion, content, {
       change: target.kind,
+      reviewSources: target.kind === 'rewrite_lesson'
+        ? await pastedSources(lesson.date, lesson.division, lesson.subject) : undefined,
       reason,
       segmentIndex: target.kind === 'rewrite_segment' ? target.segmentIndex : undefined,
       flagCallOns: callOnsFlagged(deps.config, target.kind, target),

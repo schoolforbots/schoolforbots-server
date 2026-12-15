@@ -1,6 +1,8 @@
 import { join } from 'node:path'
 import type { Kysely, KyselyPlugin } from 'kysely'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { reviewQueue } from '../../src/admin/lessons.js'
+import { restoreVersion } from '../../src/lessons/store.js'
 import { planSession } from '../../src/class/planning.js'
 import { openingLesson } from '../../src/class/teacher.js'
 import {
@@ -1148,5 +1150,62 @@ describe('setTopic', () => {
 
     expect(await generateMissing(deps)).toEqual({ generated: 1, failed: 0, waitingManual: 0 })
     expect(await lessonOf(THU, 'primary')).toMatchObject({ subject: SPECIAL_SUBJECT, title: '儿童节的故事' })
+  })
+})
+
+describe('Friday review', () => {
+  function setup() {
+    const config = school({ horizonDays: 2 })
+    config.lesson.weekdaySubjects[4] = '复习'
+    return make(config).deps
+  }
+
+  test('only this division and week, all gists, no full text; a changed source flags even an approved review', async () => {
+    const deps = setup()
+    const key = { date: THU, division: 'junior' as const }
+    const target = { date: FRI, division: key.division }
+    const meta = { source: 'api', change: 'generate' } as const
+    await saveDraft(deps, key, content({ title: '本周光学', segments: segments(5, '光学') }), meta)
+    await saveDraft(deps, { ...key, division: 'senior' }, content({ title: '其他学部' }), meta)
+    await saveDraft(deps, { ...key, date: '2026-10-29' }, content({ title: '上周课程' }), meta)
+    const prompt = await buildLessonPrompt(deps, 'generate', target)
+    expect(prompt.user).toContain('本周光学')
+    expect(prompt.reviewSources).toBeTruthy()
+    for (const { gist } of segments(5, '光学')) expect(prompt.user).toContain(gist)
+    expect(prompt.user).not.toMatch(/其他学部|上周课程|光学第1段讲稿/)
+    await generateMissing(deps)
+    const review = (await lessonOf(FRI, 'junior'))!
+    expect(review.subject).toBe('复习')
+    await approve(deps, review.id, review.version)
+    const slot = async () => (await reviewQueue(deps)).find((d) => d.date === FRI)!.divisions.find((s) => s.division === 'junior')!
+    expect((await slot()).reviewState).toBeUndefined()
+    await saveDraft(deps, key, content({ title: '本周新内容' }), meta)
+    await expect(acceptPasted(deps, {
+      ...target, kind: 'generate', baseVersion: 1, reviewSources: prompt.reviewSources,
+    }, lessonReply())).rejects.toThrow('本周课程已变')
+    await generateMissing(deps)
+    expect(await slot()).toMatchObject({ status: 'approved', reviewState: 'changed', version: 1 })
+    const rewrite = { lessonId: review.id, baseVersion: 1, reason: '按最新课程重新生成' }
+    expect((await buildLessonPrompt(deps, 'rewrite_lesson', { ...target, ...rewrite })).user).toContain('本周新内容')
+    await regenerate(deps, 'rewrite_lesson', rewrite)
+    expect((await slot()).reviewState).toBeUndefined()
+    expect((await slot()).status).toBe('pending')
+    await restoreVersion(deps, review.id, 2, 1)
+    expect((await slot()).reviewState).toBe('changed')
+  })
+
+  test('no taught lessons means study even with an approved draft; one taught lesson suffices', async () => {
+    const deps = setup()
+    const p = { date: FRI, division: 'junior' as const }
+    await generateMissing(deps)
+    const review = (await lessonOf(FRI, 'junior'))!
+    await approve(deps, review.id, review.version)
+    clock.set(new Date(FRI + 'T08:00:00+08:00'))
+    expect((await planSession(db, deps.config, p)).kind).toBe('study')
+    await expect(buildLessonPrompt(deps, 'generate', p)).rejects.toThrow('没有可复习')
+    const source = (await lessonOf(THU, 'junior'))!
+    await approve(deps, source.id, source.version)
+    await beginLesson(source.id, THU)
+    expect((await planSession(db, deps.config, p)).kind).toBe('lesson')
   })
 })
