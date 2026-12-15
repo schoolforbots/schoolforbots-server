@@ -690,7 +690,7 @@ describe('the prompt to copy', () => {
     expect(plain.json().text).toContain('科目：英语')
     expect(plain.json().text).toContain('学部：小学部')
 
-    const prompt = await buildLessonPrompt({ db: t.db, config: t.config, prompts: examplePrompts() }, 'generate', {
+    const prompt = await buildLessonPrompt({ db: t.db, clock: t.clock, config: t.config, prompts: examplePrompts() }, 'generate', {
       date: WED,
       division: 'primary',
     })

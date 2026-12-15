@@ -82,6 +82,7 @@ function DayList({
                 <span>{slot.label}</span>{' '}
                 <Badge tone={slotTone(slot)}>{slotStatus(slot, aheadOfGeneration(queue, date))}</Badge>
               </button>
+              {slot.reviewState === 'changed' && <p className="px-3 pb-1 text-xs text-amber-800">本周课程有变</p>}
               {slot.topic !== null && <p className="px-3 pt-0.5 pb-1 text-xs text-gray-500">题目：《{slot.topic}》</p>}
               {pastable(queue, date, slot) && (
                 <div className="flex flex-wrap items-center gap-2 px-3 pt-1 pb-2">

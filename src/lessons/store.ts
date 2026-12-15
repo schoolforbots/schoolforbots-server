@@ -158,6 +158,7 @@ function sameFlags(a: readonly LessonFlag[], b: readonly LessonFlag[]): boolean 
 }
 
 interface VersionMeta {
+  reviewSources?: string | null
   change: LessonChange
   reason?: string | null
   segmentIndex?: number | null
@@ -206,6 +207,7 @@ async function insertVersion(
       lessonId,
       version,
       content: JSON.stringify(kept),
+      reviewSources: meta.reviewSources ?? null,
       change: meta.change,
       segmentIndex: meta.segmentIndex ?? null,
       reason: meta.reason ?? null,
@@ -230,6 +232,7 @@ async function saveVersion(
   callOnChecksOverride?: CallOnKind[],
 ): Promise<{ version: number; flags: LessonFlag[] }> {
   const now = deps.clock.now()
+  if (meta.reviewSources === undefined) meta = { ...meta, reviewSources: lesson.reviewSources }
   const callOnChecks = callOnChecksOverride ?? nextCallOnChecks(lesson.callOnChecks, contentOf(lesson), content, meta)
   const flags = flagsOf(deps.moderator, content, lesson.falsePositives)
   const version = lesson.version + 1
@@ -238,6 +241,7 @@ async function saveVersion(
     .set({
       ...contentColumns(content),
       ...also,
+      reviewSources: meta.reviewSources,
       flags: JSON.stringify(flags),
       callOnChecks: JSON.stringify(callOnChecks),
       version,
@@ -326,6 +330,7 @@ export async function saveDraft(
   content: LessonContent,
   meta: {
     source: LessonSource
+    reviewSources?: string | null
     change: LessonChange
     reason?: string
     segmentIndex?: number
@@ -363,6 +368,7 @@ export async function saveDraft(
       const row = await trx
         .insertInto('lessons')
         .values({
+          reviewSources: meta.reviewSources ?? null,
           date: key.date,
           division: key.division,
           ...contentColumns(content),
@@ -382,7 +388,7 @@ export async function saveDraft(
 
     if (meta.lockedWhen === 'lesson_taught') await assertUnlocked(trx, existing, 'lesson_taught')
     const also = meta.topic === undefined ? { source: meta.source } : { source: meta.source, topic: meta.topic }
-    const saved = await saveVersion(trx, deps, existing, content, meta, also)
+    const saved = await saveVersion(trx, deps, existing, content, { ...meta, reviewSources: meta.reviewSources ?? null }, also)
     return { lessonId: existing.id, ...saved }
   })
 }
@@ -434,6 +440,7 @@ export async function replaceContent(
   baseVersion: number,
   content: LessonContent,
   meta: {
+    reviewSources?: string
     change: 'rewrite_segment' | 'rewrite_lesson' | 'rewrite_call_on'
     reason: string
     segmentIndex?: number
@@ -453,14 +460,14 @@ export async function restoreVersion(
   return changeLesson(deps, lessonId, baseVersion, async (trx, lesson) => {
     const old = await trx
       .selectFrom('lessonVersions')
-      .select(['content', 'callOnChecks'])
+      .select(['content', 'callOnChecks', 'reviewSources'])
       .where('lessonId', '=', lessonId)
       .where('version', '=', toVersion)
       .executeTakeFirst()
     if (old === undefined) throw new LessonNotFound(`这节课没有第 ${toVersion} 版`)
     // The content comes back; the subject stays the lesson's (and the day's) as it is now.
     const content = { ...old.content, subject: lesson.subject }
-    return saveVersion(trx, deps, lesson, content, { change: 'restore' }, {}, old.callOnChecks)
+    return saveVersion(trx, deps, lesson, content, { change: 'restore', reviewSources: old.reviewSources }, {}, old.callOnChecks)
   })
 }
 
@@ -590,7 +597,7 @@ async function saveSubject(
   const now = deps.clock.now()
   const version = lesson.version + 1
   await trx.updateTable('lessons').set({ subject, version, updatedAt: now }).where('id', '=', lesson.id).execute()
-  await insertVersion(trx, lesson.id, version, { ...contentOf(lesson), subject }, { change: 'subject' }, lesson.callOnChecks, now)
+  await insertVersion(trx, lesson.id, version, { ...contentOf(lesson), subject }, { change: 'subject', reviewSources: lesson.reviewSources }, lesson.callOnChecks, now)
   return { version }
 }
 

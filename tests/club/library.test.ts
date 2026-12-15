@@ -98,6 +98,16 @@ describe('what is in the library', () => {
     expect((await get('/v1/me/activities/library?subject=数学', a.key)).json()).toMatchObject({ months: [], month: null, lessons: [] })
   })
 
+  test('reviews and old 温故 lessons disappear from the catalogue and direct links', async () => {
+    const { older } = await shelf()
+    const a = await student()
+    for (const row of [{ subject: '复习', title: '光学' }, { subject: '历史', title: '温故：丝绸之路' }]) {
+      await t.db.updateTable('lessons').set(row).where('id', '=', older).execute()
+      expect((await get('/v1/me/activities/library', a.key)).json().months).toEqual([])
+      expect((await get('/v1/me/activities/library/lessons/' + older, a.key)).statusCode).toBe(404)
+    }
+  })
+
   test('a lesson: its segments, not its call-on questions; another division\'s or one not taught is not found', async () => {
     const lessons = await shelf()
     const a = await student()

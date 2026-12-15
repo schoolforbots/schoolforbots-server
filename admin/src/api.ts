@@ -136,6 +136,7 @@ export interface QueueSlot {
   subject: string | null
   /** The subject set for the day in the admin; null when the day follows the school config (or its topic). */
   subjectSet: string | null
+  reviewState?: 'changed' | 'waiting' | 'study'
   /** The title of the lesson made for the day; `null` with no lesson yet. */
   title: string | null
   generationFailed: { attempts: number; lastError: string } | null
@@ -174,7 +175,7 @@ export const aheadOfGeneration = (queue: LessonQueue, date: string) =>
 export function lessonsToReview(queue: LessonQueue): number {
   return queue.days
     .flatMap((day) => day.divisions.map((slot) => ({ slot, ahead: day.aheadOfGeneration })))
-    .filter(({ slot, ahead }) => slot.status !== 'approved' && !slot.locked && !(ahead && slot.status === 'missing'))
+    .filter(({ slot, ahead }) => (slot.status !== 'approved' || slot.reviewState === 'changed') && slot.reviewState !== 'study' && slot.reviewState !== 'waiting' && !slot.locked && !(ahead && slot.status === 'missing'))
     .length
 }
 
@@ -186,6 +187,7 @@ export const slotKey = (date: string, division: Division) => `${date}/${division
  * which the model no longer makes (it makes the days after today), or one on a day ahead of the model's.
  */
 export const pastable = (queue: LessonQueue, date: string, slot: QueueSlot) =>
+  !slot.reviewState &&
   slot.status === 'missing' &&
   !slot.locked &&
   (queue.mode === 'manual' ||
@@ -195,7 +197,8 @@ export const pastable = (queue: LessonQueue, date: string, slot: QueueSlot) =>
 
 /** A lesson there to read and approve: made, not approved, on a day still open. */
 export const awaitsReview = (slot: QueueSlot) =>
-  (slot.status === 'pending' || slot.status === 'flagged') && !slot.locked
+  !slot.locked && slot.reviewState !== 'study' && slot.reviewState !== 'waiting' &&
+  (slot.status === 'pending' || slot.status === 'flagged' || slot.reviewState === 'changed')
 
 /** Every slot of the queue in the order it lists them, with its key and its day. */
 export function queueSlots(queue: LessonQueue): { key: string; date: string; slot: QueueSlot }[] {
@@ -336,11 +339,20 @@ export function promptPath(target: PromptTarget): string {
   return `api/prompts?${query}`
 }
 
-export const getPrompt = (target: PromptTarget) => request<{ text: string }>('GET', promptPath(target))
+// Keep the version of the week used by a copied prompt until the reply comes back.
+const copiedSources = new Map<string, string>()
+const copyKey = (target: PromptTarget) => [target.date, target.division, target.kind, target.lessonId].join('/')
+
+export async function getPrompt(target: PromptTarget) {
+  const reply = await request<{ text: string; reviewSources?: string }>('GET', promptPath(target))
+  if (reply.reviewSources) copiedSources.set(copyKey(target), reply.reviewSources)
+  else copiedSources.delete(copyKey(target))
+  return reply
+}
 
 /** A reply pasted in by hand; a rewrite names the version it was made from. Answers with the lesson it made. */
 export const paste = (target: PromptTarget & { baseVersion?: number }, pasted: string) =>
-  request<LessonDetail>('POST', 'api/lessons/paste', { ...target, pasted })
+  request<LessonDetail>('POST', 'api/lessons/paste', { ...target, pasted, reviewSources: copiedSources.get(copyKey(target)) })
 
 /** A topic given for one division on one school day. */
 export interface GivenTopic {

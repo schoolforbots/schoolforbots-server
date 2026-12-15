@@ -2,6 +2,7 @@ import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from '@fastify/typ
 import type { FastifyBaseLogger, FastifyPluginAsync } from 'fastify'
 import { sql, type Kysely } from 'kysely'
 import { Type } from 'typebox'
+import { isReview, sourceQuery, sourcesOf } from '../lessons/review.js'
 import { LessonFormatError } from '../lessons/format.js'
 import { acceptPasted, regenerate, setTopic, TopicRefused, type GeneratorDeps } from '../lessons/generator.js'
 import { buildLessonPrompt, lessonById, NotALessonDay } from '../lessons/prompts.js'
@@ -58,6 +59,7 @@ export interface QueueSlot {
   status: QueueStatus
   /** The red marks the lesson has (0 without a lesson). */
   flags: number
+  reviewState?: 'changed' | 'waiting' | 'study'
   lessonId: number | null
   version: number | null
   /** The topic given for the day, which the lesson is made about. */
@@ -114,7 +116,7 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
 
   const lessons = await db
     .selectFrom('lessons as l')
-    .select(['l.id', 'l.date', 'l.division', 'l.version', 'l.approvedAt', 'l.title', 'l.subject'])
+    .select(['l.id', 'l.date', 'l.division', 'l.version', 'l.approvedAt', 'l.title', 'l.subject', 'l.reviewSources'])
     .select(sql<number>`jsonb_array_length(l.flags)`.as('flagCount'))
     .where('l.date', 'in', dates)
     .execute()
@@ -143,6 +145,7 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
 
   const find = <T extends { date: string; division: Division }>(rows: T[], date: string, division: Division) =>
     rows.find((r) => r.date === date && r.division === division)
+  const sources = await sourceQuery(deps, addDaysToDate(today, -4), dates[dates.length - 1]!).execute()
   return dates.map((date) => ({
     date,
     aheadOfGeneration: date > lastGenerated,
@@ -151,6 +154,13 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
       const failure = find(failures, date, division)
       const topic = find(topics, date, division)?.topic ?? null
       const subjectSet = find(subjects, date, division)?.subject ?? null
+      const subject = lesson?.subject ?? decideSubject(config, { date, set: subjectSet, topic })
+      let reviewState: QueueSlot['reviewState']
+      if (isReview(date, subject)) {
+        const { key } = sourcesOf(config, sources, date, division)
+        if (!key) reviewState = date === today ? 'study' : 'waiting'
+        else if (lesson && key !== lesson.reviewSources) reviewState = 'changed'
+      }
       let status: QueueStatus = 'missing'
       if (lesson !== undefined) {
         status = lesson.approvedAt !== null ? 'approved' : lesson.flagCount > 0 ? 'flagged' : 'pending'
@@ -163,7 +173,8 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
         lessonId: lesson?.id ?? null,
         version: lesson?.version ?? null,
         topic,
-        subject: lesson?.subject ?? decideSubject(config, { date, set: subjectSet, topic }),
+        subject,
+        ...(reviewState && { reviewState }),
         subjectSet,
         title: lesson?.title ?? null,
         generationFailed: failure === undefined ? null : { attempts: failure.attempts, lastError: failure.lastError },
@@ -318,6 +329,7 @@ const PasteBody = Type.Object(
     callOn: Type.Optional(CallOn),
     reason: Type.Optional(Reason),
     baseVersion: Type.Optional(Version),
+    reviewSources: Type.Optional(Type.String({ maxLength: 128 })),
     pasted: Type.String({ maxLength: MAX_PASTED_CHARS }),
   },
   noMore,
@@ -455,7 +467,7 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       checkDate(rest.date)
       const target = { ...rest, lessonId: countOf(lessonId), segmentIndex: countOf(segmentIndex) }
       const prompt = await answering(() => buildLessonPrompt(generator, kind, target))
-      return { text: `${prompt.system}\n\n${prompt.user}` }
+      return { text: `${prompt.system}\n\n${prompt.user}`, reviewSources: prompt.reviewSources }
     })
 
     // The topics given for today and the days after it, any number of days ahead: the queue shows only its own days.

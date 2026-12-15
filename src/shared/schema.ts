@@ -176,6 +176,7 @@ export interface LessonSegment {
 }
 
 export interface LessonsTable {
+  reviewSources: Generated<string | null>
   id: Generated<number>
   /** The school day this lesson is for; one lesson per day and division. */
   date: DateText
@@ -222,6 +223,7 @@ export interface LessonContent {
 
 /** One saved version of a lesson. It has no foreign key to lessons: it outlives a deleted draft. */
 export interface LessonVersionsTable {
+  reviewSources: Generated<string | null>
   id: Generated<number>
   lessonId: number
   version: number

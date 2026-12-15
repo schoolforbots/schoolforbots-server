@@ -69,6 +69,8 @@ The classes push a little apart: each class's opening, segments, call-ons, answe
 
 The subject of each lesson comes from the school config and the admin, not from the code. `lesson.weekdaySubjects` is the subject of each day from Monday to Friday: exactly 5 items of 1 to 10 characters each, none blank; when left out it is 语文 (Chinese), 数学 (maths), 英语 (English), 科学 (science) and 人文 (humanities). In the 审课 tab a day can be given another subject for one division (人文 this Monday, 自然 the next, say), and the subject of a lesson already made can be changed. The subject a day's lesson is written for: the one set for the day in the admin, if any (a day that also has a topic is still written on its topic); else 专题 (a topic lesson) when the day has a topic; else the day's subject in `lesson.weekdaySubjects`.
 
+Set Friday’s subject to 复习 to use `lesson-review.md`. The required `{{weekLessons}}` placeholder supplies the titles and segment gists for that division from Monday to Thursday. Drafts count until the day is decided. Past days count only if taught. The review queue flags changed inputs even after approval. Regeneration is manual. A week without lessons ends in a study hall. Reviews stay out of the library.
+
 ## Importing lessons
 
 Each division has one lesson a day. The model writes the lessons, or the operator pastes them into the admin (see "Model and admin"); for testing, a lesson can also be written in a JSON file and imported with `lesson:import`:

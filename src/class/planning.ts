@@ -1,3 +1,4 @@
+import { isReview } from '../lessons/review.js'
 import type { Kysely } from 'kysely'
 import type { Division, SchoolConfig } from '../shared/config.js'
 import { addDaysToDate, isoWeekday } from '../shared/local-time.js'
@@ -100,6 +101,9 @@ export async function planSession(
       .where('division', '=', p.division)
       .where('approvedAt', 'is not', null)
       .executeTakeFirst()
+    if (lesson && isReview(p.date, lesson.subject) && (await weekTitles(db, p)).length === 0) {
+      return studyPlan(db, config, p)
+    }
     if (lesson !== undefined) return { kind: 'lesson', lessonId: lesson.id, subject: lesson.subject, title: lesson.title }
   }
   return studyPlan(db, config, p)
