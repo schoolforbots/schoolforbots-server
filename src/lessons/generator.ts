@@ -395,9 +395,13 @@ export async function acceptPasted(deps: GeneratorDeps, target: PastedTarget, pa
   }
 
   async function pastedSources(date: string, division: Division, subject: string) {
-    if (!isReview(date, subject)) return undefined
+    if (!isReview(date, subject)) {
+      if (target.reviewSources) throw new LessonFormatError('科目已变，请重新复制提示词。')
+      return undefined
+    }
     const current = await reviewInputs(deps, date, division)
-    if (target.reviewSources !== undefined && target.reviewSources !== current.key) {
+    if (!target.reviewSources) throw new LessonFormatError('请先在本页复制复习课提示词，再粘贴回复。')
+    if (target.reviewSources !== current.key) {
       throw new LessonFormatError('本周课程已变，请重新复制复习课提示词。')
     }
     return current.key

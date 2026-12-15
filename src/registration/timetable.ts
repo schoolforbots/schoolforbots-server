@@ -55,7 +55,7 @@ async function timetable(deps: RegistrationDeps, today: string, count: number): 
   const { config } = deps
   const dates = Array.from({ length: count }, (_, ahead) => addDaysToDate(today, ahead))
   const schoolDays = dates.filter((date) => isSchoolDay(date, config))
-  const plans = await plansOfDays(deps.db, config, schoolDays, DIVISIONS)
+  const plans = await plansOfDays(deps.db, config, schoolDays, DIVISIONS, today)
 
   return dates.map((date): Day => {
     const divisions = plans.get(date)

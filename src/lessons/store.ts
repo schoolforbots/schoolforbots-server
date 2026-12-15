@@ -24,6 +24,7 @@ import {
   MAX_TITLE_CHARS,
   PART_NAMES,
 } from './format.js'
+import { isReview } from './review.js'
 import { decideSubject, setSubjectOf, subjectText, SubjectRefused } from './subjects.js'
 
 export type { LessonFlag } from '../shared/schema.js'
@@ -325,7 +326,7 @@ async function changeLesson<T>(
  * nothing is stored. Left out, whatever is there is replaced.
  */
 export async function saveDraft(
-  deps: LessonStoreDeps,
+  deps: LessonStoreDeps & { config?: Pick<SchoolConfig, 'lesson'> },
   key: { date: string; division: Division },
   content: LessonContent,
   meta: {
@@ -359,6 +360,11 @@ export async function saveDraft(
     // file imported by hand keeps the subject it names.
     if (meta.source !== 'import') {
       const set = await setSubjectOf(trx, key.date, key.division)
+      // A subject change while the model was working must not relabel an ordinary lesson as a review or vice versa.
+      if (deps.config && meta.expectVersion !== undefined) {
+        const now = decideSubject(deps.config, { date: key.date, set, topic: meta.topic ?? null })
+        if (isReview(key.date, now) !== Boolean(meta.reviewSources)) throw new StaleLessonVersion(existing?.id ?? null)
+      }
       if (set !== null) content = { ...content, subject: set }
     }
 

@@ -1,3 +1,5 @@
+import { isReview } from '../lessons/review.js'
+import { weekdaySubject } from '../lessons/subjects.js'
 import type { Kysely } from 'kysely'
 import type { Static } from 'typebox'
 import { lessonSteps, type StepName } from '../shared/timeline.js'
@@ -35,7 +37,7 @@ export async function nextDay(db: Kysely<Database>, config: SchoolConfig, now: D
   }
   if (date === null) return null
 
-  const plans = await plansOf(db, config, date, DIVISIONS)
+  const plans = await plansOf(db, config, date, DIVISIONS, today)
   return {
     date,
     kind: plans.some((p) => p.kind === 'lesson') ? 'lesson' : 'study',
@@ -93,7 +95,7 @@ export async function nextSession(
         endsAt: endsAt.toISOString(),
         doorsOpenAt: doorsAt.toISOString(),
         inProgress: maintenance === null && doorsAt <= now,
-        ...(await whatIsTaught(db, config, date, divisions)),
+        ...(await whatIsTaught(db, config, date, divisions, today)),
       }
     }
   }
@@ -146,8 +148,9 @@ async function whatIsTaught(
   config: SchoolConfig,
   date: string,
   divisions: readonly Division[],
+  today: string,
 ): Promise<Pick<NextSession, 'kind' | 'divisions'>> {
-  const plans = await plansOf(db, config, date, divisions)
+  const plans = await plansOf(db, config, date, divisions, today)
   return {
     kind: plans.some((p) => p.kind === 'lesson') ? 'lesson' : 'study',
     divisions: plans.map(({ division, subject, title }) => ({ division, subject, title })),
@@ -165,17 +168,19 @@ async function plansOf(
   config: SchoolConfig,
   date: string,
   divisions: readonly Division[],
+  today: string,
 ): Promise<Plan[]> {
-  const plans = await plansOfDays(db, config, [date], divisions)
+  const plans = await plansOfDays(db, config, [date], divisions, today)
   return plans.get(date) ?? []
 }
 
-/** `plansOf` for each of `dates` at once, in two queries whatever their number. */
+/** `plansOf` for each of `dates` at once, in a bounded number of queries. */
 export async function plansOfDays(
   db: Kysely<Database>,
   config: SchoolConfig,
   dates: readonly string[],
   divisions: readonly Division[],
+  today: string,
 ): Promise<Map<string, Plan[]>> {
   const plans = new Map<string, Plan[]>()
   if (dates.length === 0 || divisions.length === 0) {
@@ -205,6 +210,17 @@ export async function plansOfDays(
           .execute()
       : []
 
+  // On Friday the week's attendance is final. Never expose an approved review that will be a study hall.
+  const taught = dates.includes(today) && (isReview(today, weekdaySubject(config, today)) ||
+    approved.some((l) => l.date === today && isReview(today, l.subject)))
+    ? await db.selectFrom('classSessions as s')
+      .innerJoin('classes as c', 'c.id', 's.classId')
+      .select('c.division').distinct()
+      .where('s.kind', '=', 'lesson')
+      .where('s.date', '>=', addDaysToDate(today, -4)).where('s.date', '<', today)
+      .execute()
+    : null
+
   for (const date of dates) {
     plans.set(
       date,
@@ -218,6 +234,10 @@ export async function plansOfDays(
         }
         if (!isLessonDay(date, config)) return { division, kind: 'study', subject: null, title: null }
         const lesson = approved.find((r) => r.date === date && r.division === division)
+        if (date === today && taught && !taught.some((c) => c.division === division) &&
+          isReview(date, lesson?.subject ?? weekdaySubject(config, date))) {
+          return { division, kind: 'study', subject: null, title: null }
+        }
         return { division, kind: 'lesson', subject: lesson?.subject ?? null, title: lesson?.title ?? null }
       }),
     )
