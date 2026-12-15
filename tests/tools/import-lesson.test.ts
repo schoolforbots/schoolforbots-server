@@ -82,6 +82,7 @@ describe('importLesson', () => {
         // What the columns of a lesson that was imported start with.
         callOnQuestions: null,
         topic: null,
+        reviewSources: null,
         source: 'import',
         flags: [],
         falsePositives: [],
