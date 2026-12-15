@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.15.0...v1.16.0) (2026-12-15)
+
+
+### 新功能
+
+* **calendar:** give the closures of the whole day for the clubs, the other activities and the square ([30a5865](https://github.com/schoolforbots/schoolforbots-server/commit/30a5865f2899c019537dea79bdb26890151fbfa8))
+
 ## [1.15.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.14.0...v1.15.0) (2026-12-15)
 
 
