@@ -5,12 +5,13 @@
 
 ### 新功能
 
-* **lessons:** prepare Friday reviews from lessons of the same week and division ([6683f54](https://github.com/schoolforbots/schoolforbots-server/commit/6683f5431261cdae7cb394a76a63faae9022ad82))
+* **周五可以上复习课了**。把 `lesson.weekdaySubjects` 的第 5 项设为“复习”，各学部就会用本周一到周四的课题和每段要点备课。只上过一节就复习这一节，一节也没上过就自习。复习课和过去以“温故：”开头的课不进图书馆。
+* **审课页会提醒本周课程有变**。前几天的课改过、重写或换过版本，已通过的复习课也会提示。点“重新生成”可以按最新内容备课，新稿需要重新审核，旧稿可以恢复。([#206](https://github.com/schoolforbots/schoolforbots-server/pull/206))
 
+### 部署说明
 
-### 修复
-
-* **lessons:** align Friday study plans and reject outdated review drafts ([43b3a87](https://github.com/schoolforbots/schoolforbots-server/commit/43b3a8787dcc97bbca6c5de48b8edae91aa07b82))
+* 启动前在提示词目录放入 `lesson-review.md`，保留 `{{weekLessons}}` 和 `{{format}}`，并去掉普通备课提示词中自行安排复习的规则。已生成的旧课需要单独换课。
+* 迁移 0044 给课程和历史版本各加一个可空字段。先启动报名服务完成迁移，再启动上课和社团服务。插件无需更新。
 
 ## [1.16.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.15.0...v1.16.0) (2026-12-15)
 
