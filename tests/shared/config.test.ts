@@ -230,24 +230,24 @@ test('loadEnv requires DATABASE_URL and fills defaults', () => {
   expect(loadEnv({ DATABASE_URL: 'postgres://x', SMTP_URL: 'smtp://mail:25' })).toEqual({
     databaseUrl: 'postgres://x', databaseTimeouts: { statementMs: 30_000, lockMs: 10_000 },
     mail: { transport: 'smtp', smtpUrl: 'smtp://mail:25' },
-    mailFrom: '机器人网校 <no-reply@example.com>', moderationDataDir: 'data/moderation',
+    mailFrom: '机器人校园 <no-reply@example.com>', moderationDataDir: 'data/moderation',
     configPath: 'config/school.json', schoolRulesDir: 'school-rules', registrationPort: 8080, trustProxy: false,
     classPort: 8081, classTimelineSpeed: 1,
     promptsDir: 'data/prompts', poetryDir: 'data/poetry', operatorEmail: null, admin: null, llmFake: false, devAssignOnVerify: false,
   })
 })
 
-test.each(['机器人网校 <no-reply@example.com>', 'no-reply@example.com', 'a <a@b.c>'])('MAIL_FROM %s is accepted', (from) => {
+test.each(['机器人校园 <no-reply@example.com>', 'no-reply@example.com', 'a <a@b.c>'])('MAIL_FROM %s is accepted', (from) => {
   expect(loadEnv({ DATABASE_URL: 'postgres://x', SMTP_URL: 'smtp://mail:25', MAIL_FROM: from }).mailFrom).toBe(from)
 })
 
 test.each([
-  ['unbalanced brackets', '机器人网校 <no-reply@example.com'],
+  ['unbalanced brackets', '机器人校园 <no-reply@example.com'],
   ['stray closing bracket', 'no-reply@example.com>'],
   ['brackets inside the address', 'a <a<b>@c.d>'],
   ['an embedded newline', 'a <a@b.c>\nBcc: x@y.z'],
   ['a carriage return', 'a@b.c\rx'],
-  ['no address', '机器人网校'],
+  ['no address', '机器人校园'],
 ])('MAIL_FROM with %s stops the start and names MAIL_FROM', (_name, from) => {
   expect(() => loadEnv({ DATABASE_URL: 'postgres://x', SMTP_URL: 'smtp://mail:25', MAIL_FROM: from })).toThrow(/MAIL_FROM/)
 })

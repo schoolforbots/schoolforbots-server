@@ -133,7 +133,7 @@ describe('callTencentSes', () => {
 
 describe('createTencentSesMailer', () => {
   const SETTINGS: TencentSesSettings = { ...API, codeTemplateId: 101, alertTemplateId: 102, budgetTemplateId: 103 }
-  const FROM = '机器人网校 <no-reply@mail.example.com>'
+  const FROM = '机器人校园 <no-reply@mail.example.com>'
   const sentBody = (fetchMock: ReturnType<typeof fakeFetch>, call = 0) =>
     JSON.parse(String(fetchMock.mock.calls[call]![1]!.body)) as Record<string, unknown>
   const sentAction = (fetchMock: ReturnType<typeof fakeFetch>, call = 0) =>
@@ -145,9 +145,9 @@ describe('createTencentSesMailer', () => {
     await createTencentSesMailer(SETTINGS, FROM, 15, { fetch: fetchMock }).sendCode('a@example.com', 'key_reset', '123456')
     expect(sentAction(fetchMock)).toBe('SendEmail')
     expect(sentBody(fetchMock)).toEqual({
-      FromEmailAddress: '机器人网校 <no-reply@mail.example.com>',
+      FromEmailAddress: '机器人校园 <no-reply@mail.example.com>',
       Destination: ['a@example.com'],
-      Subject: '机器人网校 · 更换钥匙验证码',
+      Subject: '机器人校园 · 更换钥匙验证码',
       Template: { TemplateID: 101, TemplateData: '{"code":"123456","minutes":"15"}' },
       TriggerType: 1,
     })
@@ -156,20 +156,20 @@ describe('createTencentSesMailer', () => {
   test('a registration code has the registration subject', async () => {
     const fetchMock = sent()
     await createTencentSesMailer(SETTINGS, FROM, 10, { fetch: fetchMock }).sendCode('a@example.com', 'register', '654321')
-    expect(sentBody(fetchMock)).toMatchObject({ Subject: '机器人网校 · 报名验证码' })
+    expect(sentBody(fetchMock)).toMatchObject({ Subject: '机器人校园 · 报名验证码' })
   })
 
   test('an alert goes out with the alert template, the given subject, its kind and its time, and no text', async () => {
     const fetchMock = sent()
-    await createTencentSesMailer(SETTINGS, FROM, 10, { fetch: fetchMock }).sendNotice('o@example.com', '【机器人网校】磁盘快满了，已用 85%', '服务器的磁盘已经用了 85%。', {
+    await createTencentSesMailer(SETTINGS, FROM, 10, { fetch: fetchMock }).sendNotice('o@example.com', '【机器人校园】磁盘快满了，已用 85%', '服务器的磁盘已经用了 85%。', {
       template: 'alert',
       kind: '磁盘快满了',
       time: '2026-11-12 21:30',
     })
     expect(sentBody(fetchMock)).toEqual({
-      FromEmailAddress: '机器人网校 <no-reply@mail.example.com>',
+      FromEmailAddress: '机器人校园 <no-reply@mail.example.com>',
       Destination: ['o@example.com'],
-      Subject: '【机器人网校】磁盘快满了，已用 85%',
+      Subject: '【机器人校园】磁盘快满了，已用 85%',
       Template: { TemplateID: 102, TemplateData: '{"kind":"磁盘快满了","time":"2026-11-12 21:30"}' },
       TriggerType: 1,
     })
@@ -203,7 +203,7 @@ describe('createTencentSesMailer', () => {
   })
 
   test.each([
-    ['a quoted name with extra spaces', '"机器人网校"   <no-reply@mail.example.com>', '机器人网校 <no-reply@mail.example.com>'],
+    ['a quoted name with extra spaces', '"机器人校园"   <no-reply@mail.example.com>', '机器人校园 <no-reply@mail.example.com>'],
     ['a bare address', 'no-reply@mail.example.com', 'no-reply@mail.example.com'],
     ['an empty name', ' <no-reply@mail.example.com>', 'no-reply@mail.example.com'],
   ])('the sender is written as Tencent Cloud wants it: %s', async (_name, from, expected) => {

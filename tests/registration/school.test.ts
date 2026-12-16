@@ -312,7 +312,7 @@ describe('the clubs in the school calendar', () => {
   })
 })
 
-const header = (version: string, changes: string) => `# 机器人网校报名协议和校规\n版本：${version}\n本次修改：${changes}\n\n`
+const header = (version: string, changes: string) => `# 机器人校园报名协议和校规\n版本：${version}\n本次修改：${changes}\n\n`
 const V1 = {
   version: '2026-11-03',
   changes: '第一版。',

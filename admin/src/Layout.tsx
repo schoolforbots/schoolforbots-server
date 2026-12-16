@@ -28,7 +28,7 @@ export function Brand({ onNavy = false }: { onNavy?: boolean }) {
         校
       </span>
       <span className="flex flex-col leading-tight">
-        <span className={'text-sm font-semibold ' + (onNavy ? 'text-white' : 'text-gray-900')}>机器人网校</span>
+        <span className={'text-sm font-semibold ' + (onNavy ? 'text-white' : 'text-gray-900')}>机器人校园</span>
         <span className={'text-xs ' + (onNavy ? 'text-gray-300' : 'text-gray-600')}>运营后台</span>
       </span>
     </p>
@@ -136,7 +136,7 @@ export function Layout({ onLoggedOut, account = ADMIN }: { onLoggedOut: () => vo
   }, [page, shown, pages, route.page])
 
   useEffect(() => {
-    if (shown !== undefined) document.title = `${shown.name} · 机器人网校后台`
+    if (shown !== undefined) document.title = `${shown.name} · 机器人校园后台`
   }, [shown])
 
   // The menu closes once the window is wide enough for the sidebar.
@@ -221,7 +221,7 @@ export function Layout({ onLoggedOut, account = ADMIN }: { onLoggedOut: () => vo
               <Button size="small" aria-expanded={menuOpen} aria-controls="menu" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}>
                 菜单
               </Button>
-              <span className="text-sm font-semibold text-white">机器人网校 · 后台</span>
+              <span className="text-sm font-semibold text-white">机器人校园 · 后台</span>
             </div>
           )}
           <header className="flex min-h-15 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-4 py-3 md:px-6">

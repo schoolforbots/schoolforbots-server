@@ -40,7 +40,7 @@ describe('the layout', () => {
     serve()
     show(<Layout onLoggedOut={vi.fn()} />)
 
-    expect(screen.getByText('机器人网校')).toBeInTheDocument()
+    expect(screen.getByText('机器人校园')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '退出登录' })).toBeInTheDocument()
     expect(sidebar()).toEqual([
       ['里程', ['学校里程']],

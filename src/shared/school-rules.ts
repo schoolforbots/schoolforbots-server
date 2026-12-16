@@ -27,7 +27,7 @@ export interface SchoolRules {
 const MARKDOWN_FILE = /\.md$/i
 const VERSION_FILE = /^(\d{4}-\d{2}-\d{2})\.md$/
 const NOT_A_VERSION = 'README.md'
-const TITLE_LINE = '# 机器人网校报名协议和校规'
+const TITLE_LINE = '# 机器人校园报名协议和校规'
 const VERSION_LINE = '版本：'
 const CHANGES_LINE = '本次修改：'
 
@@ -61,7 +61,8 @@ export function loadSchoolRules(dir: string): SchoolRules {
     .map(({ name, version }): SchoolRulesVersion => {
       const text = readFileSync(join(dir, name), 'utf8')
       const [title, versionLine, changesLine] = text.split('\n')
-      if (title?.trimEnd() !== TITLE_LINE) {
+      // Published versions keep their original title and text.
+      if (title?.trimEnd() !== TITLE_LINE && title?.trimEnd() !== '# 机器人网校报名协议和校规') {
         throw new Error(`Invalid school rules ${join(dir, name)}: the first line must be the title, "${TITLE_LINE}"`)
       }
       const stated = headerValue(versionLine, VERSION_LINE)

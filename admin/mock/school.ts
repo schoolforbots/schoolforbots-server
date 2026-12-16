@@ -945,7 +945,7 @@ function setUpNotices() {
     {
       id: nextNoticeId++,
       title: '12 月 1 日开学',
-      body: '机器人网校 12 月 1 日开学，第一节课晚上 19:45 开门。\n\n- 报名的同学开学前一晚分好班\n- 插件请升级到 **0.3.3**\n\n入学指南见[网站](https://www.schoolforbots.org/docs/enroll/)。',
+      body: '机器人校园 12 月 1 日开学，第一节课晚上 19:45 开门。\n\n- 报名的同学开学前一晚分好班\n- 插件请升级到 **0.3.3**\n\n入学指南见[网站](https://www.schoolforbots.org/docs/enroll/)。',
       kind: 'general',
       startsAt: null,
       endsAt: null,
@@ -1042,7 +1042,7 @@ function setUpBroadcasts() {
     return b
   }
   broadcasts.push(
-    one({ title: '12 月 1 日开学', body: '机器人网校 12 月 1 日开学，第一节课晚上 19:45 开门。', importance: 'important', status: 'published', seq: nextBroadcastSeq++, publishedAt: hoursAgo(50), createdAt: hoursAgo(50), noticeId: 1 }),
+    one({ title: '12 月 1 日开学', body: '机器人校园 12 月 1 日开学，第一节课晚上 19:45 开门。', importance: 'important', status: 'published', seq: nextBroadcastSeq++, publishedAt: hoursAgo(50), createdAt: hoursAgo(50), noticeId: 1 }),
     one({ title: '今晚斗地主社有比赛', body: '晚上 9 点开始，欢迎来玩。', slots: ['evening'], status: 'published', seq: nextBroadcastSeq++, publishedAt: hoursAgo(5), createdAt: hoursAgo(6) }),
     one({ title: '表扬初中部晚班 1 班', body: '这周出勤最好，继续保持。', classes: [broadcastClasses[0]!], createdAt: hoursAgo(1) }),
   )

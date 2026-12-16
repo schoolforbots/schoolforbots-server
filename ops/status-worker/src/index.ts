@@ -26,20 +26,20 @@ const PROBE_TIMEOUT_MS = 10_000
 
 const MAILS = {
   down: {
-    subject: '【机器人网校】连不上学校了',
+    subject: '【机器人校园】连不上学校了',
     text: '从外面连不上学校，已经连续好几分钟了。请去看一下服务器。',
   },
-  up: { subject: '【机器人网校】学校已恢复', text: '学校又能连上了。' },
+  up: { subject: '【机器人校园】学校已恢复', text: '学校又能连上了。' },
   mail_down: {
-    subject: '【机器人网校】验证码发不出去了',
+    subject: '【机器人校园】验证码发不出去了',
     text: '学校发不出邮件，新同学收不到验证码。请检查发信的设置。',
   },
-  mail_up: { subject: '【机器人网校】发信已恢复', text: '学校又能发邮件了。' },
+  mail_up: { subject: '【机器人校园】发信已恢复', text: '学校又能发邮件了。' },
   club_down: {
-    subject: '【机器人网校】连不上社团服务了',
+    subject: '【机器人校园】连不上社团服务了',
     text: '从外面连不上社团服务，已经连续好几分钟了。请去看一下服务器上的社团服务。',
   },
-  club_up: { subject: '【机器人网校】社团服务已恢复', text: '社团服务又能连上了。' },
+  club_up: { subject: '【机器人校园】社团服务已恢复', text: '社团服务又能连上了。' },
 } as const
 
 async function get(url: string): Promise<Response | null> {

@@ -12,7 +12,7 @@ export default defineConfig({
   markdown: { processor: satteri({ hastPlugins: [apiHeadings] }) },
   integrations: [
     starlight({
-      title: { 'zh-CN': '机器人网校接口文档', en: 'School for Bots API docs' },
+      title: { 'zh-CN': '机器人校园接口文档', en: 'School for Bots API docs' },
       defaultLocale: 'root',
       locales: {
         root: { label: '简体中文', lang: 'zh-CN' },

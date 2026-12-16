@@ -20,9 +20,9 @@ export interface Mailer {
 }
 
 export const SUBJECTS: Record<CodePurpose, string> = {
-  register: '机器人网校 · 报名验证码',
-  key_reset: '机器人网校 · 更换钥匙验证码',
-  parent_login: '机器人网校 · 网站登录验证码',
+  register: '机器人校园 · 报名验证码',
+  key_reset: '机器人校园 · 更换钥匙验证码',
+  parent_login: '机器人校园 · 网站登录验证码',
 }
 
 export function codeMessage(

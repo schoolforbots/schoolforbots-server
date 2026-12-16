@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { base32Encode, hashPassword } from '../admin/auth.js'
 import { isEntryPoint } from './entry-point.js'
 
-const ISSUER = '机器人网校'
+const ISSUER = '机器人校园'
 
 /** The lines to put into `.env`, and the link an authenticator app takes. The path of the admin pages is not part of it. */
 export function adminCredentials(password: string): { hash: string; secret: string; uri: string } {
