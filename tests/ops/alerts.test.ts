@@ -73,7 +73,7 @@ const scenarios: Record<AlertKind, { alerts?: Partial<SchoolConfig['alerts']>; f
       await events('internal_error', Array.from({ length: 19 }, () => minutesAgo(1)))
       await events('internal_error', [minutesAgo(6)]) // outside the 5 minutes
     },
-    subject: /^【机器人网校】.*出错/,
+    subject: /^【机器人校园】.*出错/,
     name: '服务器意外错误',
   },
   llm_down: {
@@ -82,7 +82,7 @@ const scenarios: Record<AlertKind, { alerts?: Partial<SchoolConfig['alerts']>; f
       // Two failures inside the window, a third outside it, and no ok.
       await llmCalls('failed', [minutesAgo(1), minutesAgo(9), minutesAgo(30)])
     },
-    subject: /^【机器人网校】大模型连不上：最近 10 分钟失败 3 次$/,
+    subject: /^【机器人校园】大模型连不上：最近 10 分钟失败 3 次$/,
     name: '大模型连不上',
   },
   llm_400: {
@@ -92,19 +92,19 @@ const scenarios: Record<AlertKind, { alerts?: Partial<SchoolConfig['alerts']>; f
       await llmCalls('failed', Array.from({ length: 5 }, () => minutesAgo(15)), 500)
       await llmCalls('failed', [minutesAgo(61)], 400)
     },
-    subject: /^【机器人网校】.*400/,
+    subject: /^【机器人校园】.*400/,
     name: '大模型返回 400 错误',
   },
   mail_failed: {
     fire: () => events('mail_failed', [minutesAgo(1), minutesAgo(5), minutesAgo(10)]),
     almost: () => events('mail_failed', [minutesAgo(1), minutesAgo(5), minutesAgo(11)]),
-    subject: /^【机器人网校】.*邮件/,
+    subject: /^【机器人校园】.*邮件/,
     name: '验证码邮件发送失败',
   },
   job_failed: {
     fire: () => events('job_failed', [hoursAgo(2)]),
     almost: () => events('job_failed', [hoursAgo(25)]),
-    subject: /^【机器人网校】.*任务/,
+    subject: /^【机器人校园】.*任务/,
     name: '定时任务失败',
   },
   restarts: {
@@ -114,7 +114,7 @@ const scenarios: Record<AlertKind, { alerts?: Partial<SchoolConfig['alerts']>; f
       await starts('registration', [minutesAgo(2)])
       await starts('registration', [minutesAgo(3)])
     },
-    subject: /^【机器人网校】上课服务.*重启/,
+    subject: /^【机器人校园】上课服务.*重启/,
     name: '服务反复重启',
   },
   backup: {
@@ -125,13 +125,13 @@ const scenarios: Record<AlertKind, { alerts?: Partial<SchoolConfig['alerts']>; f
     almost: async () => {
       await backup(true, hoursAgo(25))
     },
-    subject: /^【机器人网校】备份/,
+    subject: /^【机器人校园】备份/,
     name: '备份太久没成功',
   },
   disk: {
     fire: async () => undefined,
     almost: async () => undefined,
-    subject: /^【机器人网校】磁盘/,
+    subject: /^【机器人校园】磁盘/,
     name: '磁盘快满',
     disk: [80, 79],
   },
@@ -157,7 +157,7 @@ describe.each(Object.entries(scenarios) as [AlertKind, (typeof scenarios)[AlertK
     const notice = loud.mailer.notices[0]!
     expect(notice.to).toBe('ops@example.com')
     expect(notice.subject).toMatch(s.subject)
-    expect(notice.subject.startsWith('【机器人网校】')).toBe(true)
+    expect(notice.subject.startsWith('【机器人校园】')).toBe(true)
     // What a transport that only sends templates (Tencent Cloud's API) fills its alert template with: the kind, by a
     // fixed name, and the time of the check in the school's time zone (NOW is 12:00 in Shanghai).
     expect(notice.fields).toEqual({ template: 'alert', kind: s.name, time: '2026-11-10 12:00' })
@@ -259,7 +259,7 @@ describe('the club service', () => {
     await starts('club', [minutesAgo(1), minutesAgo(5), minutesAgo(10)])
     const t = setup()
     expect((await t.check()).sort()).toEqual(['internal_errors', 'restarts'])
-    expect(t.mailer.notices.map((n) => n.subject)).toContainEqual(expect.stringMatching(/^【机器人网校】社团服务一直在重启/))
+    expect(t.mailer.notices.map((n) => n.subject)).toContainEqual(expect.stringMatching(/^【机器人校园】社团服务一直在重启/))
   })
 })
 

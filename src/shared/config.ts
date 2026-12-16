@@ -1258,7 +1258,7 @@ export function loadEnv(env: NodeJS.ProcessEnv, warn: (message: string) => void 
   const databaseUrl = requireDatabaseUrl(get)
   const databaseTimeouts = databaseTimeoutsOf(get)
 
-  const mailFrom = parseMailFrom(get('MAIL_FROM') ?? '机器人网校 <no-reply@example.com>')
+  const mailFrom = parseMailFrom(get('MAIL_FROM') ?? '机器人校园 <no-reply@example.com>')
 
   // Codes are printed instead of mailed only when MAIL_TRANSPORT=console says so: a missing SMTP_URL must not
   // quietly turn a deployment into one that mails nobody and writes the codes to its log.

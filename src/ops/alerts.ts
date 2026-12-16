@@ -65,7 +65,7 @@ export interface AlertDeps {
   log?: { info(obj: unknown, msg?: string): void }
 }
 
-const SUBJECT_PREFIX = '【机器人网校】'
+const SUBJECT_PREFIX = '【机器人校园】'
 
 /**
  * Checks what the operator should be told about and mails one message for each kind that is due. A kind is mailed at

@@ -99,7 +99,7 @@ describe('runOnce', () => {
     expect(ctl.puts.length).toBe(putsBefore)
     ctl.failSend = false
     await runOnce(env, at(11))
-    expect(ctl.sent).toEqual(['【机器人网校】连不上学校了'])
+    expect(ctl.sent).toEqual(['【机器人校园】连不上学校了'])
     expect(JSON.parse(kv.get('pending')!)).toEqual([])
     await runOnce(env, at(12))
     expect(ctl.sent.length).toBe(1)
@@ -142,7 +142,7 @@ describe('runOnce', () => {
     }) as typeof env.STATE.put
     await runOnce(env, at(0))
     expect(kv.has('mail')).toBe(true)
-    expect(ctl.sent).toEqual(['【机器人网校】验证码发不出去了'])
+    expect(ctl.sent).toEqual(['【机器人校园】验证码发不出去了'])
     expect(kv.has('state')).toBe(false)
   })
 
@@ -151,7 +151,7 @@ describe('runOnce', () => {
     school.cls = 503
     school.mailOk = false
     await runOnce(env, at(0))
-    expect(ctl.sent).toEqual(['【机器人网校】验证码发不出去了'])
+    expect(ctl.sent).toEqual(['【机器人校园】验证码发不出去了'])
   })
 
   it('does not read mail health when the registration service cannot be reached', async () => {
@@ -169,13 +169,13 @@ describe('runOnce', () => {
     for (let m = 1; m <= 5; m++) await runOnce(env, at(m))
     expect(ctl.sent).toEqual([])
     await runOnce(env, at(6))
-    expect(ctl.sent).toEqual(['【机器人网校】连不上社团服务了'])
+    expect(ctl.sent).toEqual(['【机器人校园】连不上社团服务了'])
     expect(status(kv)).toBe('ok')
     for (let m = 7; m <= 20; m++) await runOnce(env, at(m))
     expect(ctl.sent.length).toBe(1)
     school.club = 200
     await runOnce(env, at(21))
-    expect(ctl.sent).toEqual(['【机器人网校】连不上社团服务了', '【机器人网校】社团服务已恢复'])
+    expect(ctl.sent).toEqual(['【机器人校园】连不上社团服务了', '【机器人校园】社团服务已恢复'])
     expect(status(kv)).toBe('ok')
   })
 
@@ -183,7 +183,7 @@ describe('runOnce', () => {
     const { school, ctl, env } = setup()
     school.club = 0
     for (let m = 0; m <= 5; m++) await runOnce(env, at(m))
-    expect(ctl.sent).toEqual(['【机器人网校】连不上社团服务了'])
+    expect(ctl.sent).toEqual(['【机器人校园】连不上社团服务了'])
   })
 
   it('mails that the school is down when it is past its expected time in maintenance and does not answer', async () => {
@@ -199,7 +199,7 @@ describe('runOnce', () => {
     expect(ctl.sent).toEqual([])
     await runOnce(env, at(95))
     expect(status(kv)).toBe('down')
-    expect(ctl.sent).toEqual(['【机器人网校】连不上学校了'])
+    expect(ctl.sent).toEqual(['【机器人校园】连不上学校了'])
   })
 
   it('mails nothing about the club service in maintenance', async () => {
@@ -217,11 +217,11 @@ describe('runOnce', () => {
     school.reg = 503
     school.club = 503
     for (let m = 1; m <= 30; m++) await runOnce(env, at(m))
-    expect(ctl.sent).toEqual(['【机器人网校】连不上学校了'])
+    expect(ctl.sent).toEqual(['【机器人校园】连不上学校了'])
     school.reg = 200
     school.club = 200
     for (let m = 31; m <= 40; m++) await runOnce(env, at(m))
-    expect(ctl.sent).toEqual(['【机器人网校】连不上学校了', '【机器人网校】学校已恢复'])
+    expect(ctl.sent).toEqual(['【机器人校园】连不上学校了', '【机器人校园】学校已恢复'])
   })
 
   it('does not count the time the school was down against a club service that starts a minute after it', async () => {
@@ -238,7 +238,7 @@ describe('runOnce', () => {
     school.club = 200
     for (let m = 22; m <= 40; m++) await runOnce(env, at(m))
     expect(status(kv)).toBe('ok')
-    expect(ctl.sent).toEqual(['【机器人网校】连不上学校了', '【机器人网校】学校已恢复'])
+    expect(ctl.sent).toEqual(['【机器人校园】连不上学校了', '【机器人校园】学校已恢复'])
   })
 })
 
@@ -319,7 +319,7 @@ describe('notices in status.json', () => {
     school.mailOk = false
     await runOnce(env, at(0))
     expect(status(kv)).toBe('ok')
-    expect(ctl.sent).toEqual(['【机器人网校】验证码发不出去了'])
+    expect(ctl.sent).toEqual(['【机器人校园】验证码发不出去了'])
   })
 
   it('a failing notices put still lets the other steps run', async () => {
@@ -333,7 +333,7 @@ describe('notices in status.json', () => {
     }) as typeof env.STATE.put
     await runOnce(env, at(0))
     expect(status(kv)).toBe('ok')
-    expect(ctl.sent).toEqual(['【机器人网校】验证码发不出去了'])
+    expect(ctl.sent).toEqual(['【机器人校园】验证码发不出去了'])
     expect((await statusJson(env)).notices).toBeNull()
   })
 })

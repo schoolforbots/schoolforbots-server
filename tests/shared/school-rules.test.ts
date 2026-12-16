@@ -19,7 +19,7 @@ afterEach(() => {
 
 /** A rules file as the school writes one: the title, the version, what changed, then one rule per line. */
 function rulesFile(version: string, changes: string, rules: string[]): string {
-  return ['# 机器人网校报名协议和校规', `版本：${version}`, `本次修改：${changes}`, '', ...rules, ''].join('\n')
+  return ['# 机器人校园报名协议和校规', `版本：${version}`, `本次修改：${changes}`, '', ...rules, ''].join('\n')
 }
 
 const RULES_V1 = [
@@ -98,9 +98,18 @@ describe('loadSchoolRules', () => {
     },
   )
 
+  test('keeps the old name on historical versions alongside the new title', () => {
+    const old = rulesFile('2026-11-03', '第一版。', RULES_V1).replace('机器人校园', '机器人网校')
+    writeFileSync(join(dir, '2026-11-03.md'), old)
+    writeFileSync(join(dir, '2026-12-16.md'), rulesFile('2026-12-16', '更名。', RULES_V1))
+    const { versions, current } = loadSchoolRules(dir)
+    expect(versions[0]?.text).toBe(old)
+    expect(current.text).toMatch(/^# 机器人校园报名协议和校规/)
+  })
+
   test('a file that does not start with the title is refused, naming the file', () => {
-    writeFileSync(join(dir, '2026-11-03.md'), rulesFile('2026-11-03', '第一版。', RULES_V1).replace('# 机器人网校报名协议和校规', '# 校规'))
-    expect(() => loadSchoolRules(dir)).toThrow(/2026-11-03\.md.*# 机器人网校报名协议和校规/)
+    writeFileSync(join(dir, '2026-11-03.md'), rulesFile('2026-11-03', '第一版。', RULES_V1).replace('# 机器人校园报名协议和校规', '# 校规'))
+    expect(() => loadSchoolRules(dir)).toThrow(/2026-11-03\.md.*# 机器人校园报名协议和校规/)
 
     writeFileSync(join(dir, '2026-11-03.md'), `\n${rulesFile('2026-11-03', '第一版。', RULES_V1)}`)
     expect(() => loadSchoolRules(dir)).toThrow(/2026-11-03\.md/)
