@@ -1,6 +1,9 @@
+import { Type } from 'typebox'
+import { Value } from 'typebox/value'
 import { isSchoolDay } from '../shared/calendar.js'
 import { systemClock, type Clock } from '../shared/clock.js'
 import { loadSchoolConfig, type SchoolConfig } from '../shared/config.js'
+import { SquareCount } from '../shared/live-positions.js'
 import { addDaysToDate, atLocalTime, localDate, localMoment } from '../shared/local-time.js'
 import { isEntryPoint } from './entry-point.js'
 
@@ -8,11 +11,9 @@ import { isEntryPoint } from './entry-point.js'
 const MIN_LEAD_MINUTES = 15
 /** Exit code for "busy", so a script can tell it from a failure (1). */
 export const EXIT_BUSY = 3
-/** Where the class service answers inside the deployment, unless `CLASS_SERVICE_URL` says otherwise. */
-export const DEFAULT_CLASS_SERVICE_URL = 'http://class:8081'
 /** Where the club service answers inside the deployment, unless `CLUB_SERVICE_URL` says otherwise. */
 export const DEFAULT_CLUB_SERVICE_URL = 'http://club:8082'
-/** How long the live campus may take to answer before the square is taken for empty. */
+/** A failed or timed out request must stop the deployment. */
 const LIVE_TIMEOUT_MS = 5000
 
 export type Busy = { busy: false } | { busy: true; freeAt: Date }
@@ -58,20 +59,38 @@ export function classBusy(config: SchoolConfig, now: Date): Busy {
   return busy ? { busy: true, freeAt: new Date(freeAt) } : { busy: false }
 }
 
-/**
- * How many students are on the square now, from a service's live campus (`path`, its `square.students`); null when it
- * cannot be asked (the service is down or starting, or answers something else): then no one is cut off by a restart.
- */
-export async function squareCount(baseUrl: string, fetchFn: typeof fetch = fetch, path = '/v1/club/live'): Promise<number | null> {
+const ClubLiveCount = Type.Object({
+  generatedAt: Type.String({ format: 'date-time' }),
+  square: Type.Object({ students: Type.Array(Type.Unknown()) }),
+})
+
+/** Select the contract before fetching. Never retry a failed internal counter against the public list. */
+async function squareCount(probe: string, env: NodeJS.ProcessEnv, clock: Clock, fetchFn: typeof fetch): Promise<number | null> {
+  const init: RequestInit = { signal: AbortSignal.timeout(LIVE_TIMEOUT_MS), redirect: 'error', cache: 'no-store' }
   try {
-    const res = await fetchFn(new URL(path, baseUrl), { signal: AbortSignal.timeout(LIVE_TIMEOUT_MS) })
+    if (probe === 'club-live-v1') {
+      const url = new URL('/v1/club/live', env.CLUB_SERVICE_URL || DEFAULT_CLUB_SERVICE_URL)
+      const res = await fetchFn(url, init)
+      if (!res.ok) return null
+      const body: unknown = await res.json()
+      if (!Value.Check(ClubLiveCount, body) || !fresh(body.generatedAt, clock)) return null
+      return body.square.students.length
+    }
+    if (probe !== 'count-v1' || !env.SQUARE_COUNT_URL || !env.SQUARE_COUNT_TOKEN) return null
+    const url = new URL('/internal/v1/square-count', env.SQUARE_COUNT_URL)
+    const headers = { authorization: `Bearer ${env.SQUARE_COUNT_TOKEN}` }
+    const res = await fetchFn(url, { ...init, headers })
     if (!res.ok) return null
-    const body = (await res.json()) as { square?: { students?: unknown } }
-    const students = body.square?.students
-    return Array.isArray(students) ? students.length : null
+    const body: unknown = await res.json()
+    return Value.Check(SquareCount, body) && fresh(body.sampledAt, clock) ? body.count : null
   } catch {
     return null
   }
+}
+
+function fresh(sampledAt: string, clock: Clock) {
+  const age = clock.now().getTime() - Date.parse(sampledAt)
+  return age >= -1000 && age <= LIVE_TIMEOUT_MS
 }
 
 interface Out {
@@ -80,21 +99,10 @@ interface Out {
 }
 
 /**
- * The students on the square, whichever service has it: the club service since 1.10.0, the class service before (its
- * live campus still has the field, empty now). Null when neither can be asked.
- */
-async function onTheSquare(env: NodeJS.ProcessEnv, fetchFn: typeof fetch): Promise<number | null> {
-  const club = await squareCount(env.CLUB_SERVICE_URL || DEFAULT_CLUB_SERVICE_URL, fetchFn, '/v1/club/live')
-  const cls = await squareCount(env.CLASS_SERVICE_URL || DEFAULT_CLASS_SERVICE_URL, fetchFn, '/v1/class/live')
-  if (club === null && cls === null) return null
-  return (club ?? 0) + (cls ?? 0)
-}
-
-/**
  * 0 when the class service may be restarted, 3 when it is busy: a class is on or opens soon (with when it is next
  * free), or someone is on the square, whose conversations a restart would end (the square closes at `square.closesAt`
  * and sends everyone away, so the wait ends then at the latest). With `mode` `square`, for a restart of the club
- * service alone, only the square counts. 1 when the config cannot be read. Only the number of students on the square
+ * service alone, only the square counts. 1 on a configuration or probe failure. Only the number of students on the square
  * is printed, never who they are.
  */
 export async function runClassBusy(
@@ -103,6 +111,7 @@ export async function runClassBusy(
   out: Out,
   fetchFn: typeof fetch = fetch,
   mode: 'class' | 'square' = 'class',
+  probe = 'club-live-v1',
 ): Promise<number> {
   let config: SchoolConfig
   try {
@@ -118,10 +127,15 @@ export async function runClassBusy(
   }
   const what = mode === 'square' ? '课外服务' : '上课服务'
   const noClass = mode === 'square' ? '' : '现在没有课，'
-  const onSquare = await onTheSquare(env, fetchFn)
-  if (onSquare === null) {
-    out.log(`${noClass}问不到广场上有没有人（服务没在跑或还没起来），当成没人，可以重启${what}`)
+  // deploy.sh verifies both the empty database and the absence of the two service containers.
+  if (probe === 'fresh' && mode === 'class') {
+    out.log('首次安装，未发现既有上课或课外服务')
     return 0
+  }
+  const onSquare = await squareCount(probe, env, clock, fetchFn)
+  if (onSquare === null) {
+    out.error(`无法确认广场人数，停止重启${what}`)
+    return 1
   }
   if (onSquare > 0) {
     out.log(`${mode === 'square' ? '' : '现在没有课，但'}广场上还有 ${onSquare} 人，等广场空了再重启${what}`)
@@ -132,5 +146,5 @@ export async function runClassBusy(
 }
 
 if (isEntryPoint(import.meta.url)) {
-  process.exit(await runClassBusy(process.env, systemClock, console, fetch, process.argv[2] === 'square' ? 'square' : 'class'))
+  process.exit(await runClassBusy(process.env, systemClock, console, fetch, process.argv[2] === 'square' ? 'square' : 'class', process.argv[3]))
 }

@@ -8,7 +8,7 @@ import { expect, test } from 'vitest'
 // alone uses stays in its folder. The libraries every service uses (moderation, llm, protocol, ...) may be imported.
 
 const SRC = fileURLToPath(new URL('../../src', import.meta.url))
-const SERVICES = ['admin', 'class', 'club', 'lessons', 'ops', 'registration', 'square', 'tools', 'weekly']
+const SERVICES = ['admin', 'class', 'club', 'gateway', 'lessons', 'ops', 'registration', 'square', 'tools', 'weekly']
 
 function tsFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -34,6 +34,16 @@ test('nothing in src/shared imports from a service', () => {
     specsOf(readFileSync(file, 'utf8'))
       .filter((spec) => SERVICES.includes(folderOf(dirname(file), spec)))
       .map((spec) => `${relative(SRC, file).split(sep).join('/')} -> ${spec}`),
+  )
+  expect(wrong).toEqual([])
+})
+
+test('the gateway consumes contracts without importing services', () => {
+  const wrong = tsFiles(join(SRC, 'gateway')).flatMap((file) =>
+    specsOf(readFileSync(file, 'utf8')).filter((spec) => {
+      const folder = folderOf(dirname(file), spec)
+      return folder !== 'gateway' && SERVICES.includes(folder)
+    }),
   )
   expect(wrong).toEqual([])
 })
