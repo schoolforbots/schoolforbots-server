@@ -1,3 +1,4 @@
+import { createLiveListener } from '../shared/live-source.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { FastifyBaseLogger } from 'fastify'
 import { buildProviders, createLlm } from '../llm/client.js'
@@ -67,6 +68,7 @@ async function main(): Promise<void> {
   }
 
   const service = createClassService({
+    liveListener: createLiveListener('class', process.env),
     db,
     config,
     moderator,

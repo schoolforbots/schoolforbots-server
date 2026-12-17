@@ -13,13 +13,14 @@ import { exampleWordLists } from '../club/helpers/parts.js'
  * `switches` (unset: all on), and the square's second layer `secondLayer` (unset: none).
  */
 export async function buildTestSquare(
-  overrides: { config?: ConfigOverrides; now?: Date; switches?: ClubServiceDeps['switches']; secondLayer?: SecondLayer } = {},
+  overrides: { liveListener?: ClubServiceDeps['liveListener']; config?: ConfigOverrides; now?: Date; switches?: ClubServiceDeps['switches']; secondLayer?: SecondLayer } = {},
 ) {
   const { db, destroy: destroyDb } = await createTestDb()
   const config = exampleConfig(overrides.config)
   const clock = createTestClock(overrides.now ?? new Date('2026-11-02T19:00:00+08:00'))
   const maintenance = await startMaintenanceWatch({ db, config }, { refreshMs: 3_600_000 })
   const service = createClubService({
+    liveListener: overrides.liveListener,
     db,
     config,
     clock,

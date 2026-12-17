@@ -1,3 +1,4 @@
+import { createLiveListener } from '../shared/live-source.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { FastifyBaseLogger } from 'fastify'
 import { buildProviders, createLlm } from '../llm/client.js'
@@ -81,6 +82,7 @@ async function main(): Promise<void> {
   const firstGameId = await nextGameId(db)
 
   const service = createClubService({
+    liveListener: createLiveListener('club', process.env),
     db,
     config,
     clock: systemClock,

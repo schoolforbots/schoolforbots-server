@@ -117,6 +117,7 @@ export interface StudentOptions {
 }
 
 export interface ClubAppOptions {
+  readonly liveListener?: ClubDeps['liveListener']
   readonly club?: Partial<SchoolConfig['club']>
   readonly now?: Date
   readonly game?: FakeGame
@@ -149,6 +150,7 @@ export async function buildTestClubApp(options: ClubAppOptions = {}) {
   let stopping = false
   let enabled = config.club.enabled
   const deps: ClubDeps = {
+    liveListener: options.liveListener,
     db,
     config,
     clock,

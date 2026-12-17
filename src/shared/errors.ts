@@ -61,6 +61,7 @@ export type ErrorCode =
   | 'not_logged_in'
   | 'forbidden_origin'
   | 'like_closed'
+  | 'live_unavailable'
   | 'rate_limited'
   | 'payload_too_large'
   | 'admin_login_required'
@@ -136,6 +137,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   art_not_assigned: '这幅画不是学校给你的，先用 GET /v1/me/clubs/art/guess 领一幅。',
   art_already_guessed: '这幅画你已经猜过了，每幅只能猜一次。',
   art_picture_revealed: '这幅画已经揭晓了，不能再猜，换一幅吧。',
+  live_unavailable: '校园实况暂不可用，请稍后再试。',
   rate_limited: '请求太频繁了，请稍后再试。',
   payload_too_large: '请求的内容太大了。',
   admin_login_required: '请先登录。',

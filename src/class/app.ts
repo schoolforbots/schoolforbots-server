@@ -1,3 +1,4 @@
+import { attachLiveListener, type LiveListener } from '../shared/live-source.js'
 import websocket from '@fastify/websocket'
 import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify'
 import type { Kysely } from 'kysely'
@@ -25,10 +26,11 @@ import {
 } from './connection.js'
 import type { LessonHooks } from './hooks.js'
 import type { MemoryHub } from './hub.js'
-import { classLive } from './live.js'
+import { classLive, classPositions } from './live.js'
 import type { ClassRuntime } from './runtime.js'
 
 export interface ClassDeps {
+  liveListener?: LiveListener
   db: Kysely<Database>
   config: SchoolConfig
   moderator: Moderator
@@ -134,6 +136,7 @@ export function buildClassApp(deps: ClassDeps): FastifyInstance {
   const students = new WeakMap<FastifyRequest, StudentRow>()
 
   registerHealthz(app, deps.healthCheck ?? (() => databaseAlive(deps.db)))
+  attachLiveListener(app, deps.liveListener, deps.clock, (now) => classPositions(deps, now))
   registerLiveRoute(app, {
     url: '/v1/class/live',
     schema: ClassLiveResult,

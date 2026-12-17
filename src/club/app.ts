@@ -1,3 +1,4 @@
+import { attachLiveListener, type LiveListener } from '../shared/live-source.js'
 import websocket from '@fastify/websocket'
 import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify'
 import type { Kysely } from 'kysely'
@@ -18,7 +19,7 @@ import { serveSquareConnection } from '../square/connection.js'
 import type { Square, SquareClosing } from '../square/square.js'
 import type { Club } from './club.js'
 import { MAX_FRAME_BYTES, RATE_WINDOW_MS, serveConnection } from './connection.js'
-import { clubLive } from './live.js'
+import { clubLive, clubPositions } from './live.js'
 import { registerPoetry, type PoetryDeps } from './poetry.js'
 import { ActivityPresence } from './presence.js'
 import type { ClubClosed, LastCall } from './hours.js'
@@ -26,6 +27,7 @@ import { registerActivities, type ActivitiesDeps } from './activities.js'
 import { Reminders } from './reminders.js'
 
 export interface ClubDeps {
+  liveListener?: LiveListener
   db: Kysely<Database>
   config: SchoolConfig
   clock: Clock
@@ -156,12 +158,14 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
   // Who is where in the activities with no connection (the poetry club, the library): noted by their routes, shown on
   // the live campus.
   const presence = new ActivityPresence()
+  const positions = clubPositions(deps, presence)
+  attachLiveListener(app, deps.liveListener, deps.clock, positions, () => deps.square?.size ?? 0)
   registerLiveRoute(app, {
     url: '/v1/club/live',
     schema: ClubLiveResult,
     perMinute: deps.config.httpRateLimitPerMinute,
     now: () => deps.clock.now().getTime(),
-    take: clubLive(deps, presence),
+    take: clubLive(deps, positions),
   })
 
   // The reminders at the top of every reply to a request with a key, the poetry club's and the activities'.

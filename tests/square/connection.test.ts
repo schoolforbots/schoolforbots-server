@@ -1,3 +1,4 @@
+import { createLiveListener } from '../../src/shared/live-source.js'
 import { Value } from 'typebox/value'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { WebSocket } from 'ws'
@@ -392,7 +393,11 @@ describe('the Dou Dizhu club comes first', () => {
   })
 
   test('the live campus shows a student on the square there, and one at a table at the table only', async () => {
-    s = await buildTestSquare({ now: at('21:00:00') })
+    const token = 'c'.repeat(40)
+    const listener = createLiveListener('club', {
+      CLUB_LIVE_PORT: '8092', LIVE_POSITIONS_TOKEN: 'p'.repeat(40), SQUARE_COUNT_TOKEN: token,
+    })!
+    s = await buildTestSquare({ now: at('21:00:00'), liveListener: { ...listener, port: 0 } })
     const a = await student(s)
     const b = await student(s)
     await hello(await connect(a.key))
@@ -400,6 +405,10 @@ describe('the Dou Dizhu club comes first', () => {
     seat(s, [b.id])
     const live = (await s.app.inject({ method: 'GET', url: '/v1/club/live' })).json()
     expect(live.square.students.map((p: { studentId: number }) => p.studentId)).toEqual([a.id])
+    const actual = await listener.app.inject({
+      url: '/internal/v1/square-count', headers: { authorization: 'Bearer ' + token },
+    })
+    expect(actual.json()).toEqual({ version: 1, sampledAt: at('21:00:00').toISOString(), count: 2 })
   })
 })
 

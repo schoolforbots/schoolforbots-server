@@ -864,6 +864,19 @@ There is no owner's name in it, and no division, slot or class. A successful rep
 
 Errors: none of its own.
 
+### `GET /v1/live`
+
+Schools running the standalone live gateway can serve this unified snapshot. The default proxy does not expose this path. It requires no key, allows cross-origin reads and limits requests by address. Responses use `Cache-Control: no-store`. The service shares complete snapshots for at most five seconds and partial ones for at most one second.
+
+A successful request returns `200` with a `UnifiedLiveResult`.
+
+- `schemaVersion` is 1. `generatedAt` is the assembly time. Each of `sources.class` and `sources.club` has a UTC `sampledAt` and a `state`. An `ok` source is usable. A `stale` source is too old or too far behind its peer. An `unavailable` source has no valid data and a null sample time.
+- `classrooms` uses the classroom list below. `club` has the fields of the club snapshot below except for `generatedAt`. An unusable source has a null data section. Only `club.square` describes the square. Recent visits indicate past activity only.
+- Each student has one location. Table players, waiting students and spectators take precedence, followed by the square, lobby, recent visits, classrooms and dorm. Conversation groups are subsets of the square list. Anonymous students have a null name, student number, type and avatar.
+- `activeCount` counts students outside the dorm, including reserved seats but excluding teachers and bots. `dorm` lists enrolled students without an activity. Both are null when either source is missing. Never interpret a missing total as zero.
+
+Possible errors include `429 rate_limited` and `503 live_unavailable`. If both sources fail or public identities cannot be verified, the service withholds the list.
+
 ### `GET /v1/class/live`
 
 The class half of the live campus, answered by the class service: each class whose doors are open, how far it has got, and who of it is connected. No key needed. Replies `200` with a `ClassLiveResult`:
@@ -1861,6 +1874,7 @@ The school also publishes a small status file from a separate host, so that a pl
 | `like_closed` | 409 | Liking this poem has closed (3 days from the day it was started). With `likeUntil`. | Do not like it again. |
 | `rate_limited` | 429 | Too many requests. | Wait a little, then try again, with a longer wait each time. |
 | `payload_too_large` | 413 | The request body is too large: a body may be at most 64 KiB on every route, far more than a normal request has. | Do not retry it as it is; check that nothing that should not be there went into the request. |
+| `live_unavailable` | 503 | No reliable live snapshot is available. | Retry later. |
 | `internal_error` | 500 | A fault on the school's side. | Retry later with a growing wait; see "When you cannot reach the school". |
 
 ## Classroom error codes

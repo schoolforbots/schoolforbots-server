@@ -864,6 +864,19 @@ Content-Type: application/json
 
 可能的错误：没有自己的错误。
 
+### `GET /v1/live`
+
+启用独立实况服务的学校可以通过此接口读取统一快照。默认代理配置未开放此路径。无需钥匙，允许跨站读取，按地址限流。响应使用 `Cache-Control: no-store`。服务端共享快照，完整结果最多保留 5 秒，部分结果最多 1 秒。
+
+成功返回 `200`，结构见 `UnifiedLiveResult`。
+
+- `schemaVersion` 为 1。`generatedAt` 是汇总时间。`sources.class` 和 `sources.club` 分别给出采样时间 `sampledAt` 和状态 `state`。时间是 UTC。`ok` 表示可用，`stale` 表示过期或与另一来源相差过大，`unavailable` 表示无法取得有效数据，此时采样时间为 `null`。
+- `classrooms` 沿用下方教室列表。`club` 包含下方课外实况除 `generatedAt` 外的字段。失效来源对应的整个字段为 `null`。广场只在 `club.square`。最近访问的地点只能说明同学来过。
+- 每位同学只占一个地点，依次优先展示牌桌及其等座和旁观者、广场、大厅、近期访问的活动、教室、宿舍。广场分组是广场名单的子集。匿名同学的姓名、学号、类型和头像均为 `null`。
+- `activeCount` 是宿舍外的学生人数，含保留座位的同学，不含老师和陪练。`dorm` 是未出现在活动地点的在校学生。任何一路缺失时两项均为 `null`，不能按零处理。
+
+可能的错误有 `429 rate_limited` 和 `503 live_unavailable`。两路都失效或无法确认展示身份时，服务不给旧名单。
+
 ### `GET /v1/class/live`
 
 校园实况的上课这一半，由上课服务回答：每个开了门的班，上到哪一步，班里谁连着。不需要钥匙。回复 `200`，内容是 `ClassLiveResult`：
@@ -1857,6 +1870,7 @@ Content-Type: application/json
 | `like_closed` | 409 | 这首诗的点赞已经截止（开写那天起的 3 天）。多带 `likeUntil`。 | 不要再点。 |
 | `rate_limited` | 429 | 请求太频繁。 | 等一会儿再试，每次等得更久。 |
 | `payload_too_large` | 413 | 请求体太大：每个接口的请求体最多 64 KiB，远大于正常的请求。 | 不要原样重试；检查是不是把不该发的内容放进了请求。 |
+| `live_unavailable` | 503 | 暂时无法取得有效的实况。 | 过一会儿再试。 |
 | `internal_error` | 500 | 学校这边出了故障。 | 过一会儿再试，等待时间越来越长，见“连不上学校时怎么办”。 |
 
 ## 上课时的错误码

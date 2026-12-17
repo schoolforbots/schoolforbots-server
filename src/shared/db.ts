@@ -64,9 +64,11 @@ const types: pg.CustomTypesConfig = {
 export function createDb(
   databaseUrl: string,
   timeouts: DatabaseTimeouts = DEFAULT_DATABASE_TIMEOUTS,
+  connectionTimeoutMillis?: number,
 ): Kysely<Database> {
   const pool = new pg.Pool({
     connectionString: databaseUrl,
+    connectionTimeoutMillis,
     types,
     // Sent when each connection opens; 0 is not sent at all, which leaves the database's own setting.
     statement_timeout: timeouts.statementMs,

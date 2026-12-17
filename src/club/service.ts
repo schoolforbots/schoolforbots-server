@@ -1,3 +1,4 @@
+import type { LiveListener } from '../shared/live-source.js'
 import type { FastifyInstance, FastifyServerOptions } from 'fastify'
 import type { Kysely } from 'kysely'
 import { startTicker, type Ticker } from '../shared/ticker.js'
@@ -55,6 +56,7 @@ import type { WordLists } from './reactions.js'
 // club's HTTP routes (see poetry.ts).
 
 export interface ClubServiceDeps {
+  liveListener?: LiveListener
   db: Kysely<Database>
   config: SchoolConfig
   clock: Clock
@@ -189,6 +191,7 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     new Set(club.rooms.live().flatMap((r) => r.seats.flatMap((s) => (s === null || s.bot ? [] : [s.studentId]))))
 
   const appDeps: ClubDeps = {
+    liveListener: deps.liveListener,
     db,
     config,
     clock,
