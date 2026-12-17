@@ -149,7 +149,7 @@ function httpPage(path) {
   if (/^\/v1\/(me\/)?clubs(\/|$)/.test(path)) return 'http/clubs'
   if (/^\/v1\/(me\/)?activities(\/|$)/.test(path)) return 'http/activities'
   if (/^\/v1\/me(\/|$)/.test(path)) return 'http/me'
-  if (/^\/v1\/(school-calendar|school-rules|notices|next-session|next-school-day|timetable|school\/stats|school\/residents|class\/live|club\/live)(\/|$)/.test(path)) return 'http/public'
+  if (/^\/v1\/(school-calendar|school-rules|notices|next-session|next-school-day|timetable|school\/stats|school\/residents|live|class\/live|club\/live)(\/|$)/.test(path)) return 'http/public'
   return null
 }
 

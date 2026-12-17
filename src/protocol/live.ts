@@ -21,7 +21,6 @@ const reader = Type.Union([
 const { classrooms, club } = livePlaces(person, person, reader)
 
 // A missing source makes both the population away from the dorm and the dorm itself unknown.
-// Keep this contract out of the published protocol until the unified route is served.
 const timestamp = Type.String({ format: 'date-time' })
 const ok = Type.Object({ state: Type.Literal('ok'), sampledAt: timestamp }, closed)
 const missing = Type.Union([

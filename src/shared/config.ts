@@ -1030,7 +1030,7 @@ function getter(env: NodeJS.ProcessEnv): Get {
   return (name) => env[name] || undefined
 }
 
-function parsePort(name: string, raw: string | undefined, fallback: number): number {
+export function parsePort(name: string, raw: string | undefined, fallback: number): number {
   const port = raw === undefined ? fallback : Number(raw)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`Invalid ${name}: ${raw}`)
   return port

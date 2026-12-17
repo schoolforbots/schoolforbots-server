@@ -1,6 +1,8 @@
 import type { Kysely } from 'kysely'
 import type { Static } from 'typebox'
 import type { ClassLiveResult, LiveStep } from '../protocol/http.js'
+import type { ClassPositions } from '../shared/live-positions.js'
+import { showClassrooms } from '../shared/live-presentation.js'
 import type { Clock } from '../shared/clock.js'
 import { MEMBER_STATUSES } from '../shared/db.js'
 import { AnonIds, byShownOrder, livePeople } from '../shared/live.js'
@@ -42,6 +44,41 @@ export function liveStep(stepsRun: readonly StepName[], segments: number): Step 
   return step
 }
 
+interface ClassSource {
+  db: Kysely<Database>
+  runtime: Pick<ClassRuntime, 'openSessions'>
+  hub: Pick<Hub, 'online'>
+}
+
+/** Freeze the classroom and presence lists before the first metadata lookup can yield. */
+export async function classPositions(deps: ClassSource, now: number): Promise<Static<typeof ClassPositions>> {
+  const open = deps.runtime.openSessions().map(({ session, teacher, lessonId, stepsRun, segments }) => ({
+    classId: session.classId, lessonId,
+    room: {
+      division: session.division, slot: session.slot, kind: session.kind,
+      startsAt: session.startsAt.toISOString(), endsAt: session.endsAt.toISOString(),
+      teacher: { name: teacher }, step: liveStep(stepsRun, segments),
+      students: deps.hub.online(session.classId).map((studentId) => ({ studentId })),
+    },
+  }))
+  const lessonIds = open.flatMap((o) => o.lessonId === null ? [] : [o.lessonId])
+  const [classes, lessons] = await Promise.all([
+    open.length ? deps.db.selectFrom('classes').select(['id', 'classNo']).where('id', 'in', open.map((o) => o.classId)).execute() : [],
+    lessonIds.length ? deps.db.selectFrom('lessons').select(['id', 'title']).where('id', 'in', lessonIds).execute() : [],
+  ])
+  const numbers = new Map(classes.map((c) => [c.id, c.classNo]))
+  const titles = new Map(lessons.map((l) => [l.id, l.title]))
+  const classrooms = open.map(({ classId, lessonId, room }) => ({
+    ...room, classNo: numbers.get(classId) ?? 0,
+    title: room.kind === 'lesson' && lessonId !== null ? titles.get(lessonId) ?? null : null,
+  })).sort((a, b) =>
+    SLOT_ORDER[a.slot] - SLOT_ORDER[b.slot] ||
+    DIVISION_ORDER[a.division] - DIVISION_ORDER[b.division] ||
+    a.classNo - b.classNo,
+  )
+  return { version: 1, source: 'class', sampledAt: new Date(now).toISOString(), payload: { classrooms } }
+}
+
 /**
  * Takes the class service's snapshots; one `AnonIds` for all of them. The dorm is every student in school (as
  * `GET /v1/school/residents` counts them) who is in no classroom and not on the square here, read at most every
@@ -53,11 +90,8 @@ export function liveStep(stepsRun: readonly StepName[], segments: number): Step 
  * draws there; one with none is shown with a one-off id, a new one each time the dorm is read again. So an anonymous
  * student who stays in the dorm cannot be followed by their id.
  */
-export function classLive(deps: {
-  db: Kysely<Database>
+export function classLive(deps: ClassSource & {
   clock: Clock
-  runtime: Pick<ClassRuntime, 'openSessions'>
-  hub: Pick<Hub, 'online'>
   /** For the square: whether it is switched on, unless `squareOn` says. */
   config: SchoolConfig
   /** Whether the square is switched on (see `ClassDeps.squareOn`). Unset: `square.enabled` of the config. */
@@ -79,47 +113,15 @@ export function classLive(deps: {
     return dorm.people
   }
   return async (now) => {
-    const open = deps.runtime.openSessions()
-    const classIds = open.map((o) => o.session.classId)
-    const lessonIds = open.flatMap((o) => (o.lessonId === null ? [] : [o.lessonId]))
-    const classes =
-      classIds.length === 0
-        ? []
-        : await deps.db.selectFrom('classes').select(['id', 'classNo']).where('id', 'in', classIds).execute()
-    const lessons =
-      lessonIds.length === 0
-        ? []
-        : await deps.db.selectFrom('lessons').select(['id', 'title']).where('id', 'in', lessonIds).execute()
-    const online = new Map(open.map((o) => [o.session.classId, deps.hub.online(o.session.classId)]))
+    const { payload } = await classPositions(deps, now)
     const onSquare = deps.square?.presentIds() ?? []
-    const people = await livePeople(deps.db, [...online.values()].flat().concat(onSquare), anonIds, now)
-
-    const classrooms = open.map((o) => {
-      const { session } = o
-      return {
-        division: session.division,
-        slot: session.slot,
-        classNo: classes.find((c) => c.id === session.classId)?.classNo ?? 0,
-        startsAt: session.startsAt.toISOString(),
-        endsAt: session.endsAt.toISOString(),
-        teacher: { name: o.teacher },
-        kind: session.kind,
-        title: session.kind === 'lesson' ? (lessons.find((l) => l.id === o.lessonId)?.title ?? null) : null,
-        step: liveStep(o.stepsRun, o.segments),
-        students: (online.get(session.classId) ?? []).flatMap((id) => people.get(id) ?? []).sort(byShownOrder),
-      }
-    })
-    classrooms.sort(
-      (a, b) =>
-        SLOT_ORDER[a.slot] - SLOT_ORDER[b.slot] ||
-        DIVISION_ORDER[a.division] - DIVISION_ORDER[b.division] ||
-        a.classNo - b.classNo,
-    )
+    const here = new Set(payload.classrooms.flatMap((r) => r.students.map((s) => s.studentId)).concat(onSquare))
+    const people = await livePeople(deps.db, here, anonIds, now)
+    const classrooms = showClassrooms(payload.classrooms, people)
     const square = {
       open: deps.squareOn?.() ?? squareConfig(deps.config).enabled,
       students: onSquare.flatMap((id) => people.get(id) ?? []).sort(byShownOrder),
     }
-    const here = new Set([...online.values()].flat().concat(onSquare))
     const dormers = (await dormOf(now)).filter((d) => !here.has(d.id))
     const inUse = await anonIds.peek(
       dormers.filter((d) => d.person.anonymous).map((d) => d.id),

@@ -4,8 +4,9 @@ import type { FastifyInstance } from 'fastify'
 import { type Kysely, sql } from 'kysely'
 import type { Static } from 'typebox'
 import type { LivePerson } from '../protocol/http.js'
+import { ERROR_MESSAGES } from './errors.js'
 import { LOOKS_COLUMNS, looksOf } from './avatar.js'
-import type { Database } from './schema.js'
+import { MEMBER_STATUSES, type Database } from './schema.js'
 
 // What the class and the club services share for the live campus (`GET /v1/class/live`, `GET /v1/club/live`): the
 // snapshot taken at most every `LIVE_SNAPSHOT_MS` and shared by everyone who asks, and how a student is shown in it.
@@ -105,6 +106,8 @@ export function byShownOrder(a: Person, b: Person): number {
 /**
  * How each of `studentIds` is shown: by name, with the robot type and avatar colors, or anonymously, with none of them
  * (`students.live_anonymous`), read at each snapshot so a change shows at the next one. A student number not found is left out.
+ * With members set, require every active ID to be enrolled. With 'all', include other enrolled students
+ * for the dorm in the same read, without renewing their anonymous IDs.
  * An anonymous student is always shown anonymously: with their shared id (`AnonIds`, given and kept alive here unless
  * `renew` is false), or else with a one-off id.
  */
@@ -113,18 +116,30 @@ export async function livePeople(
   studentIds: Iterable<number>,
   anonIds: AnonIds,
   now: number,
-  opts: { renew?: boolean } = {},
+  opts: { renew?: boolean; members?: 'active' | 'all' } = {},
 ): Promise<Map<number, Person>> {
-  const ids = [...new Set(studentIds)]
+  const active = new Set(studentIds)
   const people = new Map<number, Person>()
-  if (ids.length > 0) {
-    const rows = await db
-      .selectFrom('students')
-      .select(['id', 'aiName', 'liveAnonymous', ...LOOKS_COLUMNS])
-      .where('id', 'in', ids)
-      .execute()
+  if (active.size || opts.members === 'all') {
+    let query = db.selectFrom('students').select(['id', 'aiName', 'liveAnonymous', ...LOOKS_COLUMNS])
+    if (opts.members) query = query.where('status', 'in', [...MEMBER_STATUSES])
+    if (opts.members !== 'all') query = query.where('id', 'in', [...active])
+    let rows = await query.execute()
+    // A registration change can race the sample. Read again before rejecting the whole round.
+    if (opts.members) {
+      const complete = () => {
+        const found = new Set(rows.map((row) => row.id))
+        return [...active].every((id) => found.has(id))
+      }
+      if (!complete()) rows = await query.execute()
+      if (!complete()) throw new Error('Unknown live member')
+    }
     const anonymous = rows.filter((r) => r.liveAnonymous).map((r) => r.id)
-    const anon = opts.renew === false ? new Map<number, string>() : await anonIds.idsOf(anonymous, now)
+    const anon = opts.renew === false ? new Map<number, string>() : await anonIds.idsOf(anonymous.filter((id) => active.has(id)), now)
+    if (opts.members === 'all') {
+      const recent = await anonIds.peek(anonymous.filter((id) => !active.has(id)), now)
+      for (const [id, token] of recent) anon.set(id, token)
+    }
     for (const r of rows) {
       people.set(
         r.id,
@@ -143,19 +158,24 @@ class RateLimited extends Error {
   readonly statusCode = 429
 }
 
-/**
- * Serves `url` to anyone, from any site: the snapshot `take` makes, taken again once it is `LIVE_SNAPSHOT_MS` old (by
- * `now`); everyone asking in between shares it. A snapshot that failed is not kept. Each address may ask
- * `perMinute` times a minute (in real time); past that it is answered `429 rate_limited`, readable from any site too.
- */
-export function registerLiveRoute<T>(
-  app: FastifyInstance,
-  opts: { url: string; schema: object; perMinute: number; now: () => number; take: (now: number) => Promise<T> },
-): void {
-  let cached: { until: number; snapshot: Promise<T> } | null = null
+type LiveRoute<T> = {
+  url: string
+  schema: object
+  perMinute: number
+  now: () => number
+} & (
+  | { policy?: 'public'; take: (now: number) => Promise<T> }
+  | { policy: 'gateway'; take: (now: number) => Promise<{ snapshot: T; until: number }> }
+)
+
+/** Coalesce concurrent reads, including the first read after an expiry or a failed source. */
+export function registerLiveRoute<T>(app: FastifyInstance, opts: LiveRoute<T>): void {
+  let cached: { until: number; snapshot: Promise<T> } | undefined
+  let retryAt = -Infinity
   app.register(async (scope) => {
     scope.addHook('onRequest', async (_request, reply) => {
       reply.header('access-control-allow-origin', '*')
+      if (opts.policy === 'gateway') reply.header('cache-control', 'no-store')
     })
     await scope.register(rateLimit, {
       max: opts.perMinute,
@@ -164,23 +184,35 @@ export function registerLiveRoute<T>(
     })
     scope.setErrorHandler((error, request, reply) => {
       if (error instanceof RateLimited) {
-        return reply.status(429).send({ error: { code: 'rate_limited', message: '请求太频繁了，请稍后再试。' } })
+        return reply.status(429).send({ error: { code: 'rate_limited', message: ERROR_MESSAGES.rate_limited } })
+      }
+      if (opts.policy === 'gateway') {
+        request.log.warn('live snapshot unavailable')
+        return reply.status(503).send({ error: { code: 'live_unavailable', message: ERROR_MESSAGES.live_unavailable } })
       }
       request.log.error(error)
       return reply.status(500).send({ error: { code: 'internal_error', message: '服务器出了点问题，请稍后再试。' } })
     })
     scope.get(opts.url, { schema: { response: { 200: opts.schema } } }, async (_request, reply) => {
       const at = opts.now()
-      if (cached === null || at >= cached.until) {
-        const snapshot = opts.take(at)
-        const entry = { until: at + LIVE_SNAPSHOT_MS, snapshot }
+      if (at < retryAt) throw new Error('Live source retry pending')
+      if (!cached || at >= cached.until) {
+        const snapshot = opts.policy === 'gateway'
+          ? opts.take(at).then((result) => {
+              entry.until = result.until
+              return result.snapshot
+            })
+          : opts.take(at)
+        const entry = { until: opts.policy === 'gateway' ? Infinity : at + LIVE_SNAPSHOT_MS, snapshot }
         cached = entry
-        snapshot.catch(() => {
-          if (cached === entry) cached = null
+        void snapshot.catch(() => {
+          if (cached !== entry) return
+          cached = undefined
+          if (opts.policy === 'gateway') retryAt = opts.now() + 500
         })
       }
       const snapshot = await cached.snapshot
-      reply.header('cache-control', `public, max-age=${LIVE_SNAPSHOT_MS / 1000}`)
+      if (opts.policy !== 'gateway') reply.header('cache-control', `public, max-age=${LIVE_SNAPSHOT_MS / 1000}`)
       return snapshot
     })
   })

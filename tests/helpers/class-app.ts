@@ -39,6 +39,7 @@ import { createTestDb } from './db.js'
  */
 export async function buildTestClassApp(
   overrides: {
+    liveListener?: ClassServiceDeps['liveListener']
     config?: ConfigOverrides
     hooks?: Partial<LessonHooks>
     handlers?: Partial<MessageHandlers>
@@ -64,6 +65,7 @@ export async function buildTestClassApp(
   // Read when asked (`refresh`), never on a timer.
   const maintenance = await startMaintenanceWatch({ db, config }, { refreshMs: 3_600_000 })
   const service = createClassService({
+    liveListener: overrides.liveListener,
     db,
     config,
     moderator: exampleModerator(),

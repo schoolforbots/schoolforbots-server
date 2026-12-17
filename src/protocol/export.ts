@@ -1,5 +1,6 @@
 import * as activities from './activities.js'
 import * as club from './club.js'
+import { UnifiedLiveResult } from './live.js'
 import * as sharedHttp from './http.js'
 import * as poetry from './poetry.js'
 import * as clubHttp from './registration/club-http.js'
@@ -10,7 +11,7 @@ import * as ws from './ws.js'
 
 // The HTTP API's definitions: those the class or the club service uses too (http.ts), and those only the registration
 // service answers (registration/http.ts). Published as one list, in the same order whichever file a schema is in.
-const http = { ...sharedHttp, ...registrationHttp }
+const http = { ...sharedHttp, ...registrationHttp, UnifiedLiveResult }
 
 // The schemas that make up the published protocol, listed by name on purpose: only what is named here
 // becomes part of the contract, whatever else http.ts, registration/http.ts and registration/club-http.ts export. A
@@ -69,6 +70,7 @@ const PUBLISHED_HTTP = [
   'SquareResult',
   'SummariesResult',
   'TimetableResult',
+  'UnifiedLiveResult',
   'Summary',
   'VerifyRequest',
   'VerifyResult',

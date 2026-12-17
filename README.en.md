@@ -718,6 +718,15 @@ The optional `square` section of the school config is for the after-class square
 
 - `opensAt`, `closesAt`: when the square opens and closes every day (school timezone, `HH:MM`), `07:00` and `23:30` by default; `opensAt` must be before `closesAt`. A student may come any time between them except during their own class: from `lesson.doorsOpenMinutesBefore` minutes before it starts (as the classroom doors) until their slot ends. Only school days from Monday to Friday have the gap; breaks and the weekend (study halls or not) do not. When the gap starts, or the square closes, those on it are sent away within seconds.
 
+## Running the unified live gateway locally
+
+The two existing live routes remain available. The default deployment and proxy configuration neither start nor expose the optional gateway.
+
+1. Start registration first to migrate the database. Generate two distinct random credentials, each with 32 random bytes encoded as hex. Give `LIVE_POSITIONS_TOKEN` only to class, club and gateway. Give `SQUARE_COUNT_TOKEN` only to club and the deployment checker. Keep both out of the website, command arguments and logs.
+2. Set `CLASS_LIVE_PORT=8091` on class only and `CLUB_LIVE_PORT=8092` on club only, then start them. Omitting the corresponding port disables the listener. `LIVE_INTERNAL_HOST` defaults to `127.0.0.1`. Across containers, bind to a private IPv4 address on an isolated network. Do not publish these ports or proxy them publicly.
+3. In a separate environment set `DATABASE_URL`, `SCHOOL_CONFIG`, the position token, `CLASS_LIVE_URL=http://127.0.0.1:8091` and `CLUB_LIVE_URL=http://127.0.0.1:8092`. Run the compiled service with `node dist/gateway/main.js` or use `npm run dev:gateway` with a local environment file. Override the default `127.0.0.1:8083` with `GATEWAY_HOST` and `GATEWAY_PORT`. Enable `TRUST_PROXY=1` only if the sole caller is one trusted proxy.
+4. `GET /healthz` checks database connectivity. Check that both sources on `GET /v1/live` report `ok` for a complete snapshot. The gateway does not migrate the database or require mail, models or prompts. Its database account needs read access to migration records and student display data, plus read and write access to temporary anonymous IDs.
+
 ## Contributing
 
 Contributions are welcome! Please read [CONTRIBUTING.en.md](CONTRIBUTING.en.md) before you start. Report security problems privately as described in [SECURITY.en.md](SECURITY.en.md), and follow the [Code of Conduct](CODE_OF_CONDUCT.en.md) in discussions.

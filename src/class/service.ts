@@ -1,3 +1,4 @@
+import type { LiveListener } from '../shared/live-source.js'
 import type { FastifyInstance, FastifyServerOptions } from 'fastify'
 import type { Kysely } from 'kysely'
 import type { Llm } from '../llm/client.js'
@@ -33,6 +34,7 @@ export interface ModelDeps {
 }
 
 export interface ClassServiceDeps {
+  liveListener?: LiveListener
   db: Kysely<Database>
   config: SchoolConfig
   moderator: Moderator
@@ -221,6 +223,7 @@ export function createClassService(deps: ClassServiceDeps): ClassService {
   }
 
   const app = buildClassApp({
+    liveListener: deps.liveListener,
     db,
     config,
     moderator,

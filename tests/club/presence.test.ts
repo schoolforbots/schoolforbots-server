@@ -67,6 +67,7 @@ describe('the poetry club on the live campus', () => {
     p.note(1, { place: 'poetry', spot: 'poemle' }, 0)
     p.note(2, { place: 'poetry', spot: 'jielong' }, 0)
     p.note(1, { place: 'library', spot: 'wall' }, 1000)
+    expect(p.here(1000).map((v) => v.expiresAt)).toEqual([POETRY_PRESENCE_MS + 1000, POETRY_PRESENCE_MS])
     expect(at(1000)).toEqual([[1, 'wall'], [2, 'jielong']])
     expect(at(POETRY_PRESENCE_MS - 1)).toEqual([[1, 'wall'], [2, 'jielong']])
     expect(at(POETRY_PRESENCE_MS)).toEqual([[1, 'wall']])
