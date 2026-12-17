@@ -57,6 +57,7 @@ if [ "$1" = compose ]; then
     exec)
       case "$*" in
         "-T registration node dist/tools/class-busy.js square "*) exit "$(cat "$STUB_DIR/square-exit")" ;;
+        "-T registration node -p "*) cat "$STUB_DIR/checker" ;;
         "-T club node -p "*) cat "$STUB_DIR/probe" ;;
         "-T postgres psql "*) cat "$STUB_DIR/migrated" ;;
       esac ;;
@@ -104,6 +105,7 @@ setup() {
   : > "$work/d/Caddyfile"
   : > "$work/log"
   echo club-live-v1 > "$work/probe"
+  echo club-live-v1 > "$work/checker"
   echo t > "$work/migrated"
   echo 0 > "$work/square-exit"
 }
@@ -296,4 +298,18 @@ echo f > "$work/migrated"
 run v5
 [ "$code" -eq 0 ] || { echo "$out"; fail "fresh installation failed"; }
 grep -q 'class-busy.js class fresh' "$work/log" || fail "a fresh school must still check the class window"
+echo "test-deploy-one: rollback must not delegate to a registration tool that ignores the probe"
+setup 'IMAGE_TAG=v1\n'
+echo count-v1 > "$work/probe"
+: > "$work/checker"
+run v5
+[ "$code" -eq 0 ] || { echo "$out"; fail "rollback with a capable club failed"; }
+grep -q 'exec -T club node dist/tools/class-busy.js class count-v1' "$work/log" || fail "rollback checked with the old tool"
+grep -q 'exec -T club node dist/tools/class-busy.js square count-v1' "$work/log" || fail "second check used the old tool"
+setup 'IMAGE_TAG=v1\n'
+echo 1.17.0 > "$work/probe"
+: > "$work/checker"
+run v5
+[ "$code" -ne 0 ] || fail "rollback without a capable checker was allowed"
+grep -q '^up class ' "$work/log" && fail "class was restarted without a capable checker"
 echo "test-deploy-one: all passed"
