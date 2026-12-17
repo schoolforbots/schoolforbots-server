@@ -2,6 +2,7 @@
   "name": "@schoolforbots/server",
   "version": "1.17.0",
   "private": true,
+  "squareProbe": "club-live-v1",
   "type": "module",
   "license": "AGPL-3.0-or-later",
   "engines": {

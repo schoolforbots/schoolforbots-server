@@ -6,8 +6,8 @@
 # backed up), recreates the registration service (it upgrades the database when it starts) and waits until it is
 # healthy, waits for the class service to be free (no class on, none opening within 15 minutes, nobody on the square,
 # which the club service serves and restarts with it; --now skips the wait),
-# recreates it and waits until it is healthy, recreates the club service and waits until it is healthy (with no wait
-# before: a game being played when it stops is played out and stored first), brings up the rest, and makes the proxy use
+# recreates it and waits until it is healthy, checks the square again before recreating the club service, waits
+# until it is healthy, brings up the rest, and makes the proxy use
 # this folder's Caddyfile (nothing changes when it is the same). Then IMAGE_TAG in .env is the tag, and the tags of
 # single services (below) are taken out of it. Stops with a non-zero exit code at the first step that fails.
 #
@@ -82,7 +82,7 @@ wait_timeout=240
 registration_wait_timeout=720
 
 step_no=0
-if [ -z "$only" ]; then steps=9; else steps=5; [ "$only" != class ] || steps=6; fi
+if [ -z "$only" ]; then steps=9; else steps=5; [ "$only" = registration ] || steps=6; fi
 step() {
   step_no=$((step_no + 1))
   echo "deploy: step ${step_no}/${steps}: $*"
@@ -211,8 +211,10 @@ compose up -d --wait --wait-timeout "$wait_timeout" postgres
 
 step "backing up the database before it is migrated"
 # Asked apart, so that a failure to ask stops the script (`set -e`) rather than reading as a new database.
-migrated=f
-[ "${SKIP_BACKUP:-0}" = 1 ] || migrated="$(compose exec -T postgres psql -U school -d school -tAc "select to_regclass('public.kysely_migration') is not null")"
+migrated=unknown
+if [ "${SKIP_BACKUP:-0}" != 1 ] || { [ "$now" != 1 ] && [ -z "$only" ]; }; then
+  migrated="$(compose exec -T postgres psql -U school -d school -tAc "select to_regclass('public.kysely_migration') is not null")"
+fi
 if [ "${SKIP_BACKUP:-0}" = 1 ]; then
   echo "deploy: SKIP_BACKUP is set, not backing up"
 elif [ "$migrated" != t ]; then
@@ -223,6 +225,31 @@ else
     echo "deploy: the backup failed; nothing was changed, the version before is still running" >&2
     exit 1
   }
+fi
+
+# The new registration container checks the OLD club. Discover its contract before replacing anything.
+# An unreachable container is not evidence of an empty square.
+probe=""
+if [ "$now" != 1 ] && [ "$only" != registration ]; then
+  clubs="$(compose ps -a -q club)"
+  if [ -z "$clubs" ]; then
+    classes="$(compose ps -a -q class)"
+    if [ -n "$only" ] || [ -n "$classes" ] || [ "$migrated" != f ]; then
+      echo "deploy: cannot verify the square without the club container" >&2
+      exit 1
+    fi
+    probe=fresh
+  else
+    [ "$(grep -c . <<<"$clubs")" -eq 1 ] || { echo "deploy: expected one club container" >&2; exit 1; }
+    contract="$(compose exec -T club node -p 'require("./package.json").squareProbe ?? require("./package.json").version')"
+    case "$contract" in
+      club-live-v1|count-v1) probe="$contract" ;;
+      *)
+        # Releases from the square move through the last unmarked club.
+        [[ "$contract" =~ ^1\.(1[0-7]\.[0-9]+|18\.0)$ ]] || { echo "deploy: unknown square probe" >&2; exit 1; }
+        probe=club-live-v1 ;;
+    esac
+  fi
 fi
 
 # From here on the database may be migrated: a failure says how to go back. On exit, as `set -e` stops the script from
@@ -238,7 +265,7 @@ wait_for_class() {
     # 0 free, 3 busy (a class, or someone on the square); anything else is a failure and `set -e` stops here.
     # With "square", for the club service alone, only the square counts.
     code=0
-    compose exec -T registration node dist/tools/class-busy.js "$@" || code=$?
+    compose exec -T registration node dist/tools/class-busy.js "${1:-class}" "$probe" || code=$?
     [ "$code" -eq 0 ] && break
     [ "$code" -eq 3 ] || { echo "deploy: the busy check failed (exit code ${code})" >&2; exit 1; }
     echo "deploy: checking again in a minute"
@@ -274,6 +301,10 @@ wait_for_class
 step "recreating class and waiting until it is healthy"
 compose up -d --no-deps --force-recreate --wait --wait-timeout "$wait_timeout" class
 
+# Class startup can take minutes. Do not use the count from before it to stop the club.
+if [ "$probe" != fresh ] && [ "$now" != 1 ]; then
+  wait_for_class square
+fi
 step "recreating club and waiting until it is healthy"
 compose up -d --no-deps --force-recreate --wait --wait-timeout "$wait_timeout" club
 

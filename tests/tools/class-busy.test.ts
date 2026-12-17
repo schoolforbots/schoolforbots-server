@@ -54,23 +54,21 @@ describe('classBusy', () => {
 })
 
 describe('runClassBusy', () => {
-  /**
-   * The live campuses with `n` students on the square: the club service's (since 1.10.0), and the class service's,
-   * with `old` there (before 1.10.0, when the class service had the square) and none on the club's.
-   */
-  const live = (n: number, old = 0): typeof fetch => async (input) => {
-    const people = (k: number) => Array.from({ length: k }, (_, i) => ({ name: `学生${i}` }))
-    const club = String(input).endsWith('/v1/club/live')
-    return new Response(JSON.stringify({ square: { open: true, students: people(club ? n : old) } }), { status: 200 })
+  const live = (n: number, hhmm = '21:30'): typeof fetch => async () => {
+    const students = Array.from({ length: n }, (_, i) => ({ name: `学生${i}` }))
+    return Response.json({ generatedAt: at(hhmm).toISOString(), square: { open: true, students } })
   }
   const asked: string[] = []
-  const run = async (hhmm: string, fetchFn: typeof fetch = live(0), env: Record<string, string> = {}) => {
+  const run = async (hhmm: string, fetchFn: typeof fetch = live(0, hhmm), env: Record<string, string> = {}, probe = 'club-live-v1') => {
     const lines: string[] = []
     const spy: typeof fetch = async (input, init) => {
       asked.push(String(input))
       return fetchFn(input, init)
     }
-    const code = await runClassBusy({ SCHOOL_CONFIG: 'config/school.example.json', ...env }, { now: () => at(hhmm) }, { log: (m) => lines.push(m), error: (m) => lines.push(m) }, spy)
+    const out = { log: (m: string) => lines.push(m), error: (m: string) => lines.push(m) }
+    const code = await runClassBusy(
+      { SCHOOL_CONFIG: 'config/school.example.json', ...env }, { now: () => at(hhmm) }, out, spy, 'class', probe,
+    )
     return { code, lines }
   }
   test('exits 0 when free and 3 with the earliest free time when busy', async () => {
@@ -85,16 +83,14 @@ describe('runClassBusy', () => {
     expect(r.code).toBe(3)
     expect(r.lines).toEqual(['现在没有课，但广场上还有 2 人，等广场空了再重启上课服务'])
     expect(r.lines.join('\n')).not.toContain('学生')
-    expect(asked).toEqual(['http://club:8082/v1/club/live', 'http://class:8081/v1/class/live'])
-    // The class service still had the square before 1.10.0: those on it count too.
-    expect((await run('21:30', live(0, 1))).lines).toEqual(['现在没有课，但广场上还有 1 人，等广场空了再重启上课服务'])
+    expect(asked).toEqual(['http://club:8082/v1/club/live'])
   })
   test('for the club service alone, only the square counts, even during a class', async () => {
     const lines: string[] = []
     const out = { log: (m: string) => lines.push(m), error: (m: string) => lines.push(m) }
     const env = { SCHOOL_CONFIG: 'config/school.example.json' }
-    expect(await runClassBusy(env, { now: () => at('10:05') }, out, live(0), 'square')).toBe(0)
-    expect(await runClassBusy(env, { now: () => at('10:05') }, out, live(3), 'square')).toBe(3)
+    expect(await runClassBusy(env, { now: () => at('10:05') }, out, live(0, '10:05'), 'square')).toBe(0)
+    expect(await runClassBusy(env, { now: () => at('10:05') }, out, live(3, '10:05'), 'square')).toBe(3)
     expect(lines).toEqual(['广场上没人，可以重启课外服务', '广场上还有 3 人，等广场空了再重启课外服务'])
   })
   test('with no class and nobody on the square, exits 0', async () => {
@@ -102,25 +98,54 @@ describe('runClassBusy', () => {
     expect(r.code).toBe(0)
     expect(r.lines).toEqual(['现在没有课，广场上也没人，可以重启上课服务'])
   })
-  test('takes the square for empty when the class service cannot be asked, or answers something else', async () => {
+  test('stops on an unreadable square, including when the old class stub still reports zero', async () => {
     const down: typeof fetch = async () => {
       throw new TypeError('fetch failed')
     }
     const failing: typeof fetch = async () => new Response('{}', { status: 503 })
     const odd: typeof fetch = async () => new Response('{"square":{}}', { status: 200 })
-    for (const f of [down, failing, odd]) {
+    const stub: typeof fetch = async (url) => String(url).endsWith('/v1/class/live') ? live(0)(url) : down(url)
+    for (const f of [down, failing, odd, stub]) {
       const r = await run('21:30', f)
-      expect(r.code).toBe(0)
-      expect(r.lines.join('\n')).toContain('当成没人')
+      expect(r.code).toBe(1)
     }
   })
-  test('asks the addresses CLUB_SERVICE_URL and CLASS_SERVICE_URL give, and does not ask during a class', async () => {
+  test('uses only the selected source on a mixed deployment', async () => {
+    const versions = { CLUB_SERVICE_URL: 'http://127.0.0.1:9998' }
     asked.length = 0
-    await run('21:30', live(0), { CLASS_SERVICE_URL: 'http://127.0.0.1:9999', CLUB_SERVICE_URL: 'http://127.0.0.1:9998' })
-    expect(asked).toEqual(['http://127.0.0.1:9998/v1/club/live', 'http://127.0.0.1:9999/v1/class/live'])
+    expect((await run('21:30', live(0), versions)).code).toBe(0)
+    expect(asked).toEqual(['http://127.0.0.1:9998/v1/club/live'])
     asked.length = 0
     expect((await run('10:05', live(5))).code).toBe(3)
     expect(asked).toEqual([])
+  })
+  test('ignores the public list when the running club has a dedicated counter', async () => {
+    const env = { SQUARE_COUNT_URL: 'http://club:8092', SQUARE_COUNT_TOKEN: 'test-only' }
+    const count = (n: number, age = 0, version = 1): typeof fetch => async (_url, init) => {
+      if (new Headers(init?.headers).get('authorization') !== 'Bearer test-only') return new Response(null, { status: 401 })
+      return Response.json({ version, sampledAt: later(at('21:30'), -age).toISOString(), count: n })
+    }
+    asked.length = 0
+    expect((await run('21:30', count(0), env, 'count-v1')).code).toBe(0)
+    expect((await run('21:30', count(2), env, 'count-v1')).code).toBe(3)
+    for (const f of [count(0, 5001), count(0, -1001), count(-1), count(0.5), count(0, 0, 2), live(0)]) {
+      expect((await run('21:30', f, env, 'count-v1')).code).toBe(1)
+    }
+    expect(new Set(asked)).toEqual(new Set(['http://club:8092/internal/v1/square-count']))
+    asked.length = 0
+    expect((await run('21:30', count(0), {}, 'count-v1')).code).toBe(1)
+    expect((await run('21:30', live(0), env, 'unknown')).code).toBe(1)
+    expect(asked).toEqual([])
+  })
+  test('a verified fresh install still waits for a class window and never needs a club endpoint', async () => {
+    asked.length = 0
+    expect((await run('10:05', live(0), {}, 'fresh')).code).toBe(3)
+    expect((await run('21:30', live(0), {}, 'fresh')).code).toBe(0)
+    expect(asked).toEqual([])
+  })
+  test('a stale cached club response cannot clear a restart', async () => {
+    const stale = async () => Response.json({ generatedAt: at('21:29').toISOString(), square: { students: [] } })
+    expect((await run('21:30', stale)).code).toBe(1)
   })
   test('exits 1 when the config cannot be read', async () => {
     const lines: string[] = []

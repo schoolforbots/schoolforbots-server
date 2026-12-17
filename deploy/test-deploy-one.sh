@@ -54,6 +54,12 @@ if [ "$1" = compose ]; then
       echo "  pgdata:"
       echo "    name: deploy_pgdata"
       ;;
+    exec)
+      case "$*" in
+        "-T registration node dist/tools/class-busy.js square "*) exit "$(cat "$STUB_DIR/square-exit")" ;;
+        "-T club node -p "*) cat "$STUB_DIR/probe" ;;
+        "-T postgres psql "*) cat "$STUB_DIR/migrated" ;;
+      esac ;;
     ps) s="${*: -1}"; [ -f "$STUB_DIR/gone-$s" ] || echo "container-$s" ;;
     up) echo "up ${*: -1} REGISTRATION_TAG=${REGISTRATION_TAG:-} CLASS_TAG=${CLASS_TAG:-} CLUB_TAG=${CLUB_TAG:-} IMAGE_TAG=${IMAGE_TAG:-}" >> "$log" ;;
     *) ;;
@@ -97,6 +103,9 @@ setup() {
   : > "$work/d/backup.env"
   : > "$work/d/Caddyfile"
   : > "$work/log"
+  echo club-live-v1 > "$work/probe"
+  echo t > "$work/migrated"
+  echo 0 > "$work/square-exit"
 }
 # run <args>: deploy.sh with the stand-in, its output in $out and its exit code in $code.
 run() {
@@ -251,4 +260,40 @@ for s in registration class club; do
 done
 grep -q 'run --rm --network none' "$work/log" && fail "the full deploy read fingerprints"
 [ "$(cat "$work/d/.env")" = "$(printf 'A=1\nIMAGE_TAG=v5')" ] || fail "wrong .env after the full deploy: $(cat "$work/d/.env")"
+echo "test-deploy-one: detect the running club before changing registration"
+setup 'IMAGE_TAG=v1\n'
+echo count-v1 > "$work/probe"
+run v5
+[ "$code" -eq 0 ] || { echo "$out"; fail "counter probe was refused"; }
+grep -q 'class-busy.js class count-v1' "$work/log" || fail "wrong probe used for the running club"
+setup 'IMAGE_TAG=v1\n'
+echo 1.18.0 > "$work/probe"
+echo 1 > "$work/square-exit"
+run v5
+[ "$code" -ne 0 ] || fail "a failed second check was ignored"
+grep -q '^up class ' "$work/log" || fail "the unmarked club was not recognized"
+grep -q 'class-busy.js square club-live-v1' "$work/log" || fail "no new check after the class restart"
+grep -q '^up club ' "$work/log" && fail "club was restarted after a failed check"
+for unknown in unsupported 9.0.0 1.9.0 1.18.1; do
+  setup 'IMAGE_TAG=v1\n'
+  echo "$unknown" > "$work/probe"
+  run v5
+  [ "$code" -ne 0 ] || fail "unrecognized running club was accepted"
+  grep -q '^up registration ' "$work/log" && fail "registration changed before detecting the probe"
+done
+setup 'IMAGE_TAG=v1\n'
+echo 1.17.0 > "$work/probe"
+run v5
+grep -q 'class-busy.js class club-live-v1' "$work/log" || fail "the current club was not recognized"
+setup 'IMAGE_TAG=v1\n'
+: > "$work/gone-club"
+run v5
+[ "$code" -ne 0 ] || fail "missing club was assumed empty"
+: > "$work/gone-class"
+run v5
+[ "$code" -ne 0 ] || fail "a migrated database with both services missing was taken for a new install"
+echo f > "$work/migrated"
+run v5
+[ "$code" -eq 0 ] || { echo "$out"; fail "fresh installation failed"; }
+grep -q 'class-busy.js class fresh' "$work/log" || fail "a fresh school must still check the class window"
 echo "test-deploy-one: all passed"
