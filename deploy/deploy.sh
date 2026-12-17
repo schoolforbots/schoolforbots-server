@@ -230,6 +230,7 @@ fi
 # The new registration container checks the OLD club. Discover its contract before replacing anything.
 # An unreachable container is not evidence of an empty square.
 probe=""
+contract=""
 if [ "$now" != 1 ] && [ "$only" != registration ]; then
   clubs="$(compose ps -a -q club)"
   if [ -z "$clubs" ]; then
@@ -261,11 +262,25 @@ wait_for_class() {
     echo "deploy: --now, not waiting"
     return
   fi
+  # During a rollback registration may already be too old to understand the selected probe.
+  # A marked club runs the same multi-service image, including the probe-aware check tool.
+  local checker=registration capability
+  capability="$(compose exec -T registration node -p 'require("./package.json").squareProbe ?? ""')"
+  case "$capability" in
+    club-live-v1|count-v1) ;;
+    "")
+      if [ -z "$contract" ] || [ "$contract" != "$probe" ]; then
+        echo "deploy: no service has a compatible busy check" >&2
+        exit 1
+      fi
+      checker=club ;;
+    *) echo "deploy: unknown busy check" >&2; exit 1 ;;
+  esac
   while true; do
     # 0 free, 3 busy (a class, or someone on the square); anything else is a failure and `set -e` stops here.
     # With "square", for the club service alone, only the square counts.
     code=0
-    compose exec -T registration node dist/tools/class-busy.js "${1:-class}" "$probe" || code=$?
+    compose exec -T "$checker" node dist/tools/class-busy.js "${1:-class}" "$probe" || code=$?
     [ "$code" -eq 0 ] && break
     [ "$code" -eq 3 ] || { echo "deploy: the busy check failed (exit code ${code})" >&2; exit 1; }
     echo "deploy: checking again in a minute"
