@@ -40,6 +40,14 @@ services:
     environment:
       <<: *local-environment
       CLUB_PORT: '8082'
+  gateway:
+    image: schoolforbots-server:local
+    volumes: !reset []
+    logging:
+      driver: json-file
+    environment:
+      NODE_ENV: development
+      SCHOOL_CONFIG: config/school.example.json
   caddy:
     logging:
       driver: json-file

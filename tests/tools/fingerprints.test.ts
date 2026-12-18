@@ -249,7 +249,7 @@ describe('LAYOUT', () => {
     expect(readFileSync(join(repo, 'Dockerfile'), 'utf8')).toMatch(/^COPY deploy\/ deploy\/\nRUN node dist\/tools\/fingerprints\.js$/m)
   })
 
-  test('npm run lint:deps starts from the entry points of the class and the club services', () => {
+  test('npm run lint:deps starts from the entry points of class, club and gateway', () => {
     const config = createRequire(import.meta.url)(join(repo, '.dependency-cruiser.cjs')) as {
       forbidden: { name: string; from: { path: string }; to: { path: string; reachable?: boolean } }[]
     }
@@ -257,9 +257,9 @@ describe('LAYOUT', () => {
     expect(rule?.to).toEqual({ path: '^dist/protocol/registration/', reachable: true })
     const from = new RegExp(rule?.from.path ?? '$^')
     const entries = (service: string) => (LAYOUT.services[service]?.('dist') ?? []).map((e) => `dist/${e}`)
-    const classAndClub = [...new Set([...entries('class'), ...entries('club')])]
-    expect(classAndClub.length).toBeGreaterThan(0)
-    for (const entry of classAndClub) expect(entry).toMatch(from)
+    const otherServices = [...new Set([...entries('class'), ...entries('club'), ...entries('gateway')])]
+    expect(otherServices.length).toBeGreaterThan(0)
+    for (const entry of otherServices) expect(entry).toMatch(from)
     expect('dist/registration/main.js').not.toMatch(from)
   })
 

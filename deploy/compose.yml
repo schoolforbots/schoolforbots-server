@@ -1,4 +1,4 @@
-# The school in production: one image run as three services, a database, a proxy that holds the certificate, a watchdog
+# The school in production: one image run as four services, a database, a proxy that holds the certificate, a watchdog
 # and the nightly backup. Start and update it with deploy.sh. The variables below come from the .env next to this file
 # (see env.example); the backup's settings come from backup.env (see backup.env.example).
 
@@ -7,7 +7,7 @@ x-logging: &logging
   driver: journald
 
 # The image: IMAGE_TAG in .env, the version of the school. A service deployed on its own (deploy.sh <tag> --only
-# <service>) runs the tag in its own REGISTRATION_TAG, CLASS_TAG or CLUB_TAG instead, until the next full deploy takes
+# <service>) runs the tag in its own REGISTRATION_TAG, CLASS_TAG, CLUB_TAG or GATEWAY_TAG instead, until the next full deploy takes
 # them out of .env again.
 #
 # Memory limits: one service that leaks is stopped (and restarted) on its own, before the machine runs out and the
@@ -82,11 +82,18 @@ services:
   # Waits for the migrations of the registration service before it starts.
   class:
     <<: *service
+    env_file: [.env, .env.positions]
+    networks:
+      default: {}
+      positions:
+        ipv4_address: ${LIVE_PREFIX:-172.30.239}.2
     image: ghcr.io/schoolforbots/server:${CLASS_TAG:-${IMAGE_TAG:?set IMAGE_TAG in .env}}
     command: ['node', 'dist/class/main.js']
     environment:
       <<: *service-environment
       CLASS_PORT: '8081'
+      CLASS_LIVE_PORT: '8091'
+      LIVE_INTERNAL_HOST: ${LIVE_PREFIX:-172.30.239}.2
     healthcheck:
       test: ['CMD', 'node', 'dist/tools/healthcheck.js', '8081']
       interval: 30s
@@ -104,11 +111,19 @@ services:
   # every service has to stop, so it gets longer than Docker's default 10 seconds before it is killed.
   club:
     <<: *service
+    env_file: [.env, .env.positions, .env.count]
+    networks:
+      default: {}
+      positions:
+        ipv4_address: ${LIVE_PREFIX:-172.30.239}.3
     image: ghcr.io/schoolforbots/server:${CLUB_TAG:-${IMAGE_TAG:?set IMAGE_TAG in .env}}
     command: ['node', 'dist/club/main.js']
     environment:
       <<: *service-environment
       CLUB_PORT: '8082'
+      CLUB_LIVE_PORT: '8092'
+      LIVE_INTERNAL_HOST: ${LIVE_PREFIX:-172.30.239}.3
+      SQUARE_COUNT_URL: http://${LIVE_PREFIX:-172.30.239}.3:8092
     healthcheck:
       test: ['CMD', 'node', 'dist/tools/healthcheck.js', '8082']
       interval: 30s
@@ -119,6 +134,59 @@ services:
     depends_on:
       registration:
         condition: service_healthy
+
+  # Reconcile grants after migrations, before the gateway starts. Never give the gateway the owner password.
+  live-grants:
+    image: postgres:17-alpine
+    env_file: .env.gateway
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./live-grants.sql:/live-grants.sql:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export LIVE_PASSWORD="$$PGPASSWORD"
+        export PGPASSWORD="$$POSTGRES_PASSWORD"
+        exec psql -X -q -v ON_ERROR_STOP=1 -h postgres -U school -d school -f /live-grants.sql
+    depends_on:
+      registration:
+        condition: service_healthy
+
+  gateway:
+    image: ghcr.io/schoolforbots/server:${GATEWAY_TAG:-${IMAGE_TAG:?set IMAGE_TAG in .env}}
+    command: ['node', 'dist/gateway/main.js']
+    init: true
+    env_file: [.env.positions, .env.gateway]
+    environment:
+      NODE_ENV: production
+      TRUST_PROXY: '1'
+      DATABASE_URL: postgres://school_live@postgres:5432/school
+      SCHOOL_CONFIG: /app/config/live.json
+      GATEWAY_HOST: 0.0.0.0
+      CLASS_LIVE_URL: http://${LIVE_PREFIX:-172.30.239}.2:8091
+      CLUB_LIVE_URL: http://${LIVE_PREFIX:-172.30.239}.3:8092
+    volumes:
+      - ${SCHOOL_PRIVATE_DIR:?set SCHOOL_PRIVATE_DIR in .env}/school.json:/app/config/live.json:ro
+    networks:
+      default: {}
+      positions:
+        ipv4_address: ${LIVE_PREFIX:-172.30.239}.4
+    mem_limit: 256m
+    memswap_limit: 256m
+    restart: unless-stopped
+    logging: *logging
+    labels:
+      school.watchdog: 'true'
+    healthcheck:
+      test: ['CMD', 'node', 'dist/tools/healthcheck.js', '8083']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      live-grants:
+        condition: service_completed_successfully
 
   caddy:
     image: caddy:2
@@ -132,6 +200,7 @@ services:
       - '${HTTP_PORT:-80}:80'
       - '${HTTPS_PORT:-443}:443'
     volumes:
+      - ./.env.live-state:/etc/live-state:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
@@ -140,6 +209,7 @@ services:
       - registration
       - class
       - club
+      - gateway
     restart: unless-stopped
     logging: *logging
 
@@ -184,3 +254,10 @@ volumes:
   caddy_data:
   caddy_config:
   caddy_logs:
+
+networks:
+  positions:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${LIVE_PREFIX:-172.30.239}.0/28

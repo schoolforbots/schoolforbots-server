@@ -49,5 +49,5 @@ COPY --from=build /build/data data/
 COPY --from=build /build/config config/
 # The `node` user of the base image, not root.
 USER node
-EXPOSE 8080 8081 8082
+EXPOSE 8080 8081 8082 8083
 CMD ["node", "dist/registration/main.js"]

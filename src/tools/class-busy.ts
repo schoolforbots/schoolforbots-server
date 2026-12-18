@@ -146,5 +146,5 @@ export async function runClassBusy(
 }
 
 if (isEntryPoint(import.meta.url)) {
-  process.exit(await runClassBusy(process.env, systemClock, console, fetch, process.argv[2] === 'square' ? 'square' : 'class', process.argv[3]))
+  process.exit(await runClassBusy(process.env, systemClock, console, fetch, process.argv[2] === 'square' ? 'square' : 'class', process.argv[3] ?? 'count-v1'))
 }

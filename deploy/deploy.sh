@@ -11,7 +11,7 @@
 # this folder's Caddyfile (nothing changes when it is the same). Then IMAGE_TAG in .env is the tag, and the tags of
 # single services (below) are taken out of it. Stops with a non-zero exit code at the first step that fails.
 #
-# One service on its own (registration, class or club):
+# One service on its own (registration, class, club or gateway):
 #   deploy/deploy.sh <image-tag> --only <service> [--now]
 # Pulls the image, and checks that the new image changes that service only: every other service's fingerprint (a hash
 # of all the code and files it runs, dist/fingerprints.json in the image, see src/tools/fingerprints.ts) must be the
@@ -21,24 +21,25 @@
 # read (an image from before fingerprints, say), it refuses and changes nothing: deploy all with the command above.
 # Then it starts postgres and backs up as above, waits for the class service to be free when that is
 # the one deployed, recreates the service and waits until it is healthy, and writes its own tag to .env
-# (REGISTRATION_TAG, CLASS_TAG or CLUB_TAG; compose.yml runs it instead of IMAGE_TAG). Nothing else is touched.
+# (REGISTRATION_TAG, CLASS_TAG, CLUB_TAG or GATEWAY_TAG; compose.yml runs it instead of IMAGE_TAG). Nothing else is touched.
 #
 # For a trial on one machine, with no backup storage:
 #   COMPOSE_FILES="compose.yml compose.local.yml" SKIP_PULL=1 SKIP_BACKUP=1 deploy/deploy.sh <tag> --now
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <image-tag> [--only registration|class|club] [--now]" >&2
+  echo "usage: $0 <image-tag> [--only registration|class|club|gateway] [--now]" >&2
   exit 2
 }
 
 # The services of the image, and the variable in .env that holds the tag of each when it is deployed on its own.
-services=(registration class club)
+services=(registration class club gateway)
 tag_var() {
   case "$1" in
     registration) echo REGISTRATION_TAG ;;
     class) echo CLASS_TAG ;;
     club) echo CLUB_TAG ;;
+    gateway) echo GATEWAY_TAG ;;
     *) return 1 ;;
   esac
 }
@@ -56,7 +57,7 @@ while [ $# -gt 0 ]; do
     --only)
       [ -z "$only" ] && [ $# -ge 2 ] || usage
       only="$2"
-      tag_var "$only" >/dev/null || { echo "deploy: --only takes registration, class or club, not ${only}" >&2; exit 2; }
+      tag_var "$only" >/dev/null || { echo "deploy: --only takes registration, class, club or gateway, not ${only}" >&2; exit 2; }
       shift
       ;;
     *) usage ;;
@@ -82,7 +83,7 @@ wait_timeout=240
 registration_wait_timeout=720
 
 step_no=0
-if [ -z "$only" ]; then steps=9; else steps=5; [ "$only" = registration ] || steps=6; fi
+if [ -z "$only" ]; then steps=9; else steps=5; case "$only" in class|club) steps=6 ;; esac; fi
 step() {
   step_no=$((step_no + 1))
   echo "deploy: step ${step_no}/${steps}: $*"
@@ -92,7 +93,7 @@ if [ -z "$only" ]; then
   # Every service runs the tag, whatever single tags .env still holds; they are taken out of it at the end.
   export IMAGE_TAG="$tag"
   for s in "${services[@]}"; do export "$(tag_var "$s")=$tag"; done
-  back="deploy/deploy.sh ${previous:-<previous tag>} --now"
+  back="restore the matching Compose, proxy and website for ${previous:-<previous tag>}; see the rollback instructions"
   singles=""
   for s in "${services[@]}"; do
     v="$(read_env .env "$(tag_var "$s")")"
@@ -104,7 +105,7 @@ else
   only_previous="$(read_env .env "$only_var")"
   [ -n "$only_previous" ] || only_previous="$previous"
   export "$only_var=$tag"
-  back="deploy/deploy.sh ${only_previous:-<previous tag>} --only ${only} --now"
+  back="deploy/deploy.sh ${only_previous:-<previous tag>} --only ${only}"
 fi
 
 if [ -z "$only" ]; then
@@ -115,7 +116,7 @@ fi
 if [ "${SKIP_PULL:-0}" = 1 ]; then
   echo "deploy: SKIP_PULL is set, not pulling"
 elif [ -z "$only" ]; then
-  compose pull registration class club
+  compose pull "${services[@]}"
 else
   compose pull "$only"
 fi
@@ -212,7 +213,7 @@ compose up -d --wait --wait-timeout "$wait_timeout" postgres
 step "backing up the database before it is migrated"
 # Asked apart, so that a failure to ask stops the script (`set -e`) rather than reading as a new database.
 migrated=unknown
-if [ "${SKIP_BACKUP:-0}" != 1 ] || { [ "$now" != 1 ] && [ -z "$only" ]; }; then
+if [ "${SKIP_BACKUP:-0}" != 1 ] || [ -z "$only" ]; then
   migrated="$(compose exec -T postgres psql -U school -d school -tAc "select to_regclass('public.kysely_migration') is not null")"
 fi
 if [ "${SKIP_BACKUP:-0}" = 1 ]; then
@@ -231,11 +232,12 @@ fi
 # An unreachable container is not evidence of an empty square.
 probe=""
 contract=""
-if [ "$now" != 1 ] && [ "$only" != registration ]; then
+if [ "$only" != gateway ] && [ "$only" != registration ]; then
   clubs="$(compose ps -a -q club)"
   if [ -z "$clubs" ]; then
     classes="$(compose ps -a -q class)"
-    if [ -n "$only" ] || [ -n "$classes" ] || [ "$migrated" != f ]; then
+    gateways="$(compose ps -a -q gateway)"
+    if [ -n "$only" ] || [ -n "$classes" ] || [ -n "$gateways" ] || [ "$migrated" != f ]; then
       echo "deploy: cannot verify the square without the club container" >&2
       exit 1
     fi
@@ -255,6 +257,26 @@ fi
 
 # From here on the database may be migrated: a failure says how to go back. On exit, as `set -e` stops the script from
 # inside the compose function too, where an ERR trap would not run.
+# A legacy roster hides students who also hold table seats. Require the proxy to be
+# draining new square connections and independently verify the old club's TCP sockets.
+legacy_empty() {
+  [ "$probe" = club-live-v1 ] || return 0
+  [ -z "$only" ] && [ "$now" = 0 ] && [ "${LEGACY_SQUARE_DRAINED:-0}" = 1 ] &&
+    compose exec -T caddy test -f /etc/live-state/draining &&
+    compose exec -T caddy test ! -e /etc/live-state/enabled ||
+    { echo "deploy: block new square connections and verify the legacy drain before a full deploy" >&2; exit 1; }
+  compose exec -T club node -e '
+    const fs = require("node:fs")
+    const port = Number(process.env.CLUB_PORT || 8082)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) process.exit(1)
+    const sockets = ["/proc/net/tcp", "/proc/net/tcp6"].flatMap(file =>
+      fs.readFileSync(file, "utf8").trim().split("\n").slice(1).map(line => line.trim().split(/\s+/)))
+    const states = sockets.filter(row => parseInt(row[1].split(":")[1], 16) === port).map(row => row[3])
+    process.exit(states.includes("0A") && !states.includes("01") ? 0 : 1)
+  ' || { echo "deploy: could not confirm that the old club has no established connections" >&2; exit 1; }
+}
+legacy_empty
+
 trap 'code=$?; [ "$code" -eq 0 ] || echo "deploy: failed; to go back to the version before: ${back} (the backup of this deploy is in the storage)" >&2' EXIT
 
 wait_for_class() {
@@ -265,17 +287,22 @@ wait_for_class() {
   # During a rollback registration may already be too old to understand the selected probe.
   # A marked club runs the same multi-service image, including the probe-aware check tool.
   local checker=registration capability
-  capability="$(compose exec -T registration node -p 'require("./package.json").squareProbe ?? ""')"
-  case "$capability" in
-    club-live-v1|count-v1) ;;
-    "")
-      if [ -z "$contract" ] || [ "$contract" != "$probe" ]; then
-        echo "deploy: no service has a compatible busy check" >&2
-        exit 1
-      fi
-      checker=club ;;
-    *) echo "deploy: unknown busy check" >&2; exit 1 ;;
-  esac
+  # Only the club holds the counter credential. Never fall back to a public roster.
+  if [ "$probe" = count-v1 ]; then
+    checker=club
+  else
+    capability="$(compose exec -T registration node -p 'require("./package.json").squareProbe ?? ""')"
+    case "$capability" in
+      club-live-v1|count-v1) ;;
+      "")
+        if [ -z "$contract" ] || [ "$contract" != "$probe" ]; then
+          echo "deploy: no service has a compatible busy check" >&2
+          exit 1
+        fi
+        checker=club ;;
+      *) echo "deploy: unknown busy check" >&2; exit 1 ;;
+    esac
+  fi
   while true; do
     # 0 free, 3 busy (a class, or someone on the square); anything else is a failure and `set -e` stops here.
     # With "square", for the club service alone, only the square counts.
@@ -286,6 +313,18 @@ wait_for_class() {
     echo "deploy: checking again in a minute"
     sleep 60
   done
+}
+
+check_gateway() {
+  compose exec -T gateway node -e '
+    fetch("http://127.0.0.1:8083/v1/live", {signal: AbortSignal.timeout(5000), redirect: "error"})
+      .then(async r => {
+        if (!r.ok) throw Error()
+        const body = await r.json()
+        if (body.schemaVersion !== 1 || body.sources.class.state !== "ok" || body.sources.club.state !== "ok" ||
+            !Number.isSafeInteger(body.activeCount) || !Array.isArray(body.dorm)) throw Error()
+      }).catch(() => { console.error("deploy: incomplete live snapshot"); process.exitCode = 1 })
+  '
 }
 
 if [ -n "$only" ]; then
@@ -302,6 +341,7 @@ if [ -n "$only" ]; then
   step "recreating ${only} and waiting until it is healthy"
   compose up -d --no-deps --force-recreate --wait --wait-timeout "$timeout" "$only"
   # Remembered, so that a later `docker compose up` does not go back to the old tag. A failure here stops the script.
+  if [ "$only" = gateway ]; then check_gateway; fi
   update_env .env "${only_var}=${tag}" || { echo "deploy: could not write ${only_var} to .env" >&2; exit 1; }
   echo "deploy: done, ${only} runs ${tag}"
   exit 0
@@ -312,6 +352,10 @@ compose up -d --no-deps --force-recreate --wait --wait-timeout "$registration_wa
 
 step "waiting for the class service to be free"
 wait_for_class
+if [ "$probe" = club-live-v1 ]; then
+  sleep 6
+  legacy_empty
+fi
 
 step "recreating class and waiting until it is healthy"
 compose up -d --no-deps --force-recreate --wait --wait-timeout "$wait_timeout" class
@@ -319,12 +363,15 @@ compose up -d --no-deps --force-recreate --wait --wait-timeout "$wait_timeout" c
 # Class startup can take minutes. Do not use the count from before it to stop the club.
 if [ "$probe" != fresh ] && [ "$now" != 1 ]; then
   wait_for_class square
+  legacy_empty
 fi
 step "recreating club and waiting until it is healthy"
 compose up -d --no-deps --force-recreate --wait --wait-timeout "$wait_timeout" club
 
-step "bringing up the other services"
+# gateway depends on the one-shot live-grants job. Compose waits for its successful exit.
+step "granting limited database access and starting the gateway and other services"
 compose up -d --build --wait --wait-timeout "$wait_timeout"
+check_gateway
 
 step "having the proxy use this folder's Caddyfile"
 # The Caddyfile is mounted as a single file. A new copy put in its place (tar, git, an editor that writes a new file)
@@ -340,6 +387,8 @@ fi
 
 # Remembered, so that a later `docker compose up` does not go back to the old tag, and every service runs it from now
 # on: the tags of single services go. A failure here stops the script.
-update_env .env "IMAGE_TAG=${tag}" -REGISTRATION_TAG -CLASS_TAG -CLUB_TAG ||
+[ "$(compose exec -T caddy cat /etc/caddy/Caddyfile | cksum)" = "$(cksum < Caddyfile)" ] ||
+  { echo "deploy: proxy mount still differs from Caddyfile" >&2; exit 1; }
+update_env .env "IMAGE_TAG=${tag}" -REGISTRATION_TAG -CLASS_TAG -CLUB_TAG -GATEWAY_TAG ||
   { echo "deploy: could not write IMAGE_TAG to .env" >&2; exit 1; }
 echo "deploy: done, running ${tag}"

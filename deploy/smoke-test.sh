@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test of the packaged school, on this machine or in CI: builds the image, starts everything with
 # compose.yml + compose.local.yml, checks the health checks, that only the backup service sees backup.env, and the
-# proxy, runs deploy.sh (in full, and for the registration service alone), checks the watchdog, and removes everything
+# proxy, runs deploy.sh (in full, and for registration and gateway alone), checks the watchdog, and removes everything
 # it made. Needs Docker and curl; no sudo. Ports 80 and 443 must be free, or set HTTP_PORT and HTTPS_PORT.
 #   deploy/smoke-test.sh
 set -euo pipefail
@@ -38,6 +38,9 @@ trap cleanup EXIT
 # A working copy of deploy/, so that the .env and the private folder made here never touch the checkout.
 step "preparing a working copy of deploy/ in $work"
 cp "$here"/compose.yml "$here"/compose.local.yml "$here"/Caddyfile "$here"/watchdog.sh "$here"/deploy.sh "$here"/env-tag.sh "$work"/
+cp "$here"/init-live.sh "$here"/live-grants.sql "$work"/
+bash "$work/init-live.sh"
+bash "$work/init-live.sh"
 cp -R "$here"/backup "$work"/backup
 mkdir -p "$work/private"
 cat > "$work/.env" <<ENV
@@ -78,7 +81,7 @@ step "1/5 building the image and starting everything"
 compose build
 compose up -d
 
-step "2/5 waiting for the three services to be healthy"
+step "2/5 waiting for the four services to be healthy"
 wait_healthy() {
   local service="$1" id state
   for _ in $(seq 1 60); do
@@ -93,6 +96,7 @@ wait_healthy() {
 wait_healthy registration
 wait_healthy class
 wait_healthy club
+wait_healthy gateway
 
 step "a long migration has time: the registration service's start period, and how long deploy.sh waits for it"
 # In nanoseconds (json); the plain format would print 10m0s.
@@ -107,10 +111,36 @@ step "the backup settings reach the backup service, and not the services that fa
 env_in() { compose exec -T "$1" sh -c "printf %s \"\${$2:-}\""; }
 [ "$(env_in backup BACKUP_S3_SECRET_ACCESS_KEY)" = smoke-test-canary ] || fail "the backup service did not get backup.env"
 [ -n "$(env_in backup DATABASE_URL)" ] || fail "the backup service has no DATABASE_URL"
-for service in registration class club; do
+for service in registration class club gateway; do
   [ -z "$(env_in "$service" BACKUP_S3_SECRET_ACCESS_KEY)" ] || fail "$service can see the backup storage key"
 done
 echo "smoke: only the backup service sees backup.env"
+
+step "checking live service isolation"
+for key in POSTGRES_PASSWORD MAIL_FROM SQUARE_COUNT_TOKEN PROMPTS_DIR; do
+  [ -z "$(env_in gateway "$key")" ] || fail "gateway received $key"
+done
+for service in registration class; do
+  [ -z "$(env_in "$service" SQUARE_COUNT_TOKEN)" ] || fail "$service received the counter key"
+done
+[ -z "$(env_in registration LIVE_POSITIONS_TOKEN)" ] || fail "registration received the positions key"
+compose exec -T gateway node --input-type=module -e '
+  import pg from "pg"
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL })
+  await client.connect()
+  for (const sql of ["SELECT * FROM students", "DELETE FROM students WHERE false"]) {
+    try { await client.query(sql); throw Error("excessive live privileges") }
+    catch (err) { if (err.code !== "42501") throw err }
+  }
+  await client.end()
+  const url = process.env.CLUB_LIVE_URL + "/internal/v1/square-count"
+  const headers = { authorization: "Bearer " + process.env.LIVE_POSITIONS_TOKEN }
+  if ((await fetch(url, {headers})).status !== 401) throw Error("counter accepted positions credential")
+'
+compose exec -T club node dist/tools/class-busy.js square count-v1
+if compose exec -T -e SQUARE_COUNT_TOKEN=wrong club node dist/tools/class-busy.js square count-v1; then
+  fail "an invalid count credential allowed a restart"
+fi
 
 step "3/5 asking through the proxy"
 expect_status() {
@@ -127,6 +157,21 @@ expect_status 200 /healthz
 expect_status 200 /healthz/class
 expect_status 200 /healthz/club
 expect_status 200 /healthz/mail
+expect_status 200 /healthz/gateway
+expect_status 404 /internal/v1/positions
+expect_status 404 /internal/v1/square-count
+expect_status 410 /v1/class/live
+expect_status 410 /v1/club/live
+expect_status 503 /v1/live
+touch "$work/.env.live-state/enabled"
+expect_status 200 /v1/live
+for path in /v1/live /v1/class/live /v1/club/live; do
+  headers="$(curl -ksS -D - -o /dev/null "$base$path")"
+  grep -iq '^cache-control: no-store' <<<"$headers" || fail "$path may be cached"
+done
+touch "$work/.env.live-state/draining"
+expect_status 503 /v1/square
+rm "$work/.env.live-state/draining"
 expect_status 200 /v1/school-calendar
 # The poetry club's public routes reach the club service; the registration service has no such path (404).
 expect_status 200 /v1/clubs/poetry/chain
@@ -146,6 +191,7 @@ expect_refused_upgrade() {
 }
 expect_refused_upgrade /v1/class class
 expect_refused_upgrade /v1/club club
+expect_refused_upgrade /v1/square club
 
 step "deploy.sh backs the database up before migrating it, and stops there when the backup fails"
 # backup.env here has no storage, so the backup fails: the registration service must not be recreated.
@@ -188,6 +234,18 @@ before_club="$(compose ps -q club)"
 grep -qx 'REGISTRATION_TAG=local' "$work/.env" || fail "REGISTRATION_TAG was not written to .env"
 expect_status 200 /healthz
 expect_status 200 /healthz/class
+
+step "updating the gateway alone keeps the producers running"
+before_registration="$(compose ps -q registration)"
+before_gateway="$(compose ps -q gateway)"
+(cd "$work" && COMPOSE_FILES="compose.yml compose.local.yml" SKIP_PULL=1 SKIP_BACKUP=1 COMPOSE_PROJECT_NAME="$project" ./deploy.sh local --only gateway)
+[ "$(compose ps -q gateway)" != "$before_gateway" ] || fail "gateway was not recreated"
+for service in registration class club; do
+  before_var="before_$service"
+  [ "$(compose ps -q "$service")" = "${!before_var}" ] || fail "$service was recreated"
+done
+grep -qx 'GATEWAY_TAG=local' "$work/.env" || fail "missing gateway tag"
+expect_status 200 /v1/live
 
 step "4/5 the watchdog restarts an unhealthy container, and leaves a stopped one alone"
 started_at() { docker inspect --format '{{.State.StartedAt}}' "$1"; }

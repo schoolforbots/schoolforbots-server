@@ -1,4 +1,4 @@
-# The proxy in front of the three services. SCHOOL_DOMAIN is the school's domain; Caddy gets and renews its certificate.
+# The proxy in front of the four services. SCHOOL_DOMAIN is the school's domain; Caddy gets and renews its certificate.
 # CADDY_TLS_LINE is empty in production (the line stays blank); the local override sets it to `tls internal`.
 
 {$SCHOOL_DOMAIN} {
@@ -20,13 +20,45 @@
 		reverse_proxy class:8081
 	}
 
-	# The class service's half of the live campus, to anyone.
-	handle /v1/class/live {
-		reverse_proxy class:8081
+	# The live page stays in maintenance until the operator verifies the new stack.
+	@retired path /v1/class/live /v1/club/live
+	handle @retired {
+		header Cache-Control "no-store"
+		respond 410
+	}
+
+	handle /internal/* {
+		header Cache-Control "no-store"
+		respond 404
+	}
+
+	handle /v1/live {
+		header >Cache-Control "no-store"
+		@enabled file {
+			root /etc/live-state
+			try_files /enabled
+		}
+		handle @enabled {
+			reverse_proxy gateway:8083
+		}
+		handle {
+			header Access-Control-Allow-Origin "*"
+			respond 503
+		}
+	}
+
+	handle /healthz/gateway {
+		rewrite * /healthz
+		reverse_proxy gateway:8083
 	}
 
 	# The after-class square (WebSocket), served by the club service.
 	handle /v1/square {
+		@draining file {
+			root /etc/live-state
+			try_files /draining
+		}
+		respond @draining 503
 		reverse_proxy club:8082
 	}
 
@@ -38,11 +70,6 @@
 
 	# The club connection (WebSocket).
 	handle /v1/club {
-		reverse_proxy club:8082
-	}
-
-	# The club service's half of the live campus, to anyone.
-	handle /v1/club/live {
 		reverse_proxy club:8082
 	}
 
