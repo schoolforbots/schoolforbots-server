@@ -60,7 +60,8 @@ export const LAYOUT: Layout = {
     // The tools run in the registration container: deploy.sh runs class-busy there, and the operator the others.
     registration: (dist) => ['registration/main.js', 'registration/run-daily-job.js', ...tools(dist)],
     class: () => ['class/main.js', 'tools/healthcheck.js'],
-    club: () => ['club/main.js', 'tools/healthcheck.js'],
+    club: () => ['club/main.js', 'tools/healthcheck.js', 'tools/class-busy.js'],
+    gateway: () => ['gateway/main.js', 'tools/healthcheck.js'],
   },
   readers: {
     'admin/app.js': ['admin/dist'],

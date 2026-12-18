@@ -56,7 +56,8 @@ sh -n "$here/entrypoint.sh"
 bash -n "$here/drill.sh"
 
 step "preparing a working copy of deploy/ in $work"
-cp "$deploy"/compose.yml "$deploy"/compose.local.yml "$work"/
+cp "$deploy"/compose.yml "$deploy"/compose.local.yml "$deploy"/init-live.sh "$work"/
+bash "$work/init-live.sh"
 mkdir -p "$work/private"
 cat > "$work/.env" <<ENV
 IMAGE_TAG=local

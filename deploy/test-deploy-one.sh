@@ -42,7 +42,7 @@ if [ "$1" = compose ]; then
     config)
       echo "name: deploy"
       echo "services:"
-      for s in class club registration; do
+      for s in class club registration gateway; do
         echo "  $s:"
         echo "    command:"
         echo "      - node"
@@ -56,7 +56,9 @@ if [ "$1" = compose ]; then
       ;;
     exec)
       case "$*" in
-        "-T registration node dist/tools/class-busy.js square "*) exit "$(cat "$STUB_DIR/square-exit")" ;;
+        "-T "*"/class-busy.js square "*) exit "$(cat "$STUB_DIR/square-exit")" ;;
+        "-T gateway node -e "*) exit "$(cat "$STUB_DIR/snapshot-exit")" ;;
+        "-T club node -e "*) exit "$(cat "$STUB_DIR/connections-exit")" ;;
         "-T registration node -p "*) cat "$STUB_DIR/checker" ;;
         "-T club node -p "*) cat "$STUB_DIR/probe" ;;
         "-T postgres psql "*) cat "$STUB_DIR/migrated" ;;
@@ -90,8 +92,8 @@ chmod +x "$work/bin/docker"
 # repeated, the deployment files' 9 unless given.
 fp() {
   local h=() c
-  for c in "${5:-9}" "$2" "$3" "$4"; do h+=("$(printf "%064d" 0 | tr 0 "$c")"); done
-  printf '{\n  "format": 1,\n  "node": "24",\n  "deploy": "%s",\n  "services": {\n    "registration": "%s",\n    "class": "%s",\n    "club": "%s"\n  }\n}\n' \
+  for c in "${5:-9}" "$2" "$3" "$4" "${6:-8}"; do h+=("$(printf "%064d" 0 | tr 0 "$c")"); done
+  printf '{\n  "format": 1,\n  "node": "24",\n  "deploy": "%s",\n  "services": {\n    "registration": "%s",\n    "class": "%s",\n    "club": "%s",\n    "gateway": "%s"\n  }\n}\n' \
     "${h[@]}" > "$work/fp/ghcr.io_schoolforbots_server_$1.json"
 }
 
@@ -104,10 +106,12 @@ setup() {
   : > "$work/d/backup.env"
   : > "$work/d/Caddyfile"
   : > "$work/log"
-  echo club-live-v1 > "$work/probe"
-  echo club-live-v1 > "$work/checker"
+  echo count-v1 > "$work/probe"
+  echo count-v1 > "$work/checker"
   echo t > "$work/migrated"
   echo 0 > "$work/square-exit"
+  echo 0 > "$work/snapshot-exit"
+  echo 0 > "$work/connections-exit"
 }
 # run <args>: deploy.sh with the stand-in, its output in $out and its exit code in $code.
 run() {
@@ -154,7 +158,7 @@ run --now v4 --only club 2>/dev/null || true
 [ "$code" -eq 2 ] || fail "a tag after an option was taken"
 run v4 --only club
 [ "$code" -eq 0 ] || { echo "$out"; fail "the club deploy failed"; }
-grep -q 'exec -T registration node dist/tools/class-busy.js square' "$work/log" || fail "the club deploy did not wait for the square"
+grep -q 'exec -T club node dist/tools/class-busy.js square' "$work/log" || fail "the club deploy did not wait for the square"
 [ "$(cat "$work/d/.env")" = "$(printf 'IMAGE_TAG=v1\nREGISTRATION_TAG=v2\nCLUB_TAG=v4')" ] || fail "wrong .env after the club deploy"
 
 echo "test-deploy-one: --only class waits for the class service unless --now"
@@ -162,7 +166,27 @@ setup 'IMAGE_TAG=v1\n'
 fp v5 a g c
 run v5 --only class
 [ "$code" -eq 0 ] || { echo "$out"; fail "the class deploy failed"; }
-grep -q 'exec -T registration node dist/tools/class-busy.js' "$work/log" || fail "the class deploy did not wait"
+grep -q 'exec -T club node dist/tools/class-busy.js' "$work/log" || fail "the class deploy did not wait"
+
+echo "test-deploy-one: a gateway-only upgrade never restarts producers or waits for the square"
+setup 'IMAGE_TAG=v1\n'
+fp vgw a b c 9 7
+run vgw --only gateway
+[ "$code" -eq 0 ] || { echo "$out"; fail "the gateway deploy failed"; }
+grep -q '^up gateway ' "$work/log" || fail "gateway not recreated"
+grep -Eq '^up (class|club|registration) |class-busy.js' "$work/log" && fail "unrelated service touched"
+grep -qx 'GATEWAY_TAG=vgw' "$work/d/.env" || fail "wrong gateway tag"
+setup 'IMAGE_TAG=v1\n'
+cp "$work/d/.env" "$work/env-before"
+run vgw --only registration
+expect_refused 'gateway fingerprint changed'
+echo 1 > "$work/snapshot-exit"
+run vgw --only gateway
+[ "$code" -ne 0 ] && cmp -s "$work/d/.env" "$work/env-before" || fail "incomplete snapshot recorded as deployed"
+: > "$work/log"
+: > "$work/gone-gateway"
+run vgw --only gateway
+expect_refused 'first install cannot be a single service deploy'
 
 echo "test-deploy-one: refused when another service's fingerprint changed"
 setup 'IMAGE_TAG=v1\n'
@@ -254,7 +278,7 @@ done
 [ ! -s "$work/log" ] || fail "wrong arguments reached docker"
 
 echo "test-deploy-one: a full deploy runs every service at the tag and takes the single tags out of .env"
-setup 'A=1\nIMAGE_TAG=v1\nREGISTRATION_TAG=v2\nCLUB_TAG=v4\n'
+setup 'A=1\nIMAGE_TAG=v1\nREGISTRATION_TAG=v2\nCLUB_TAG=v4\nGATEWAY_TAG=v1\n'
 run v5 --now
 [ "$code" -eq 0 ] || { echo "$out"; fail "the full deploy failed"; }
 for s in registration class club; do
@@ -271,7 +295,7 @@ grep -q 'class-busy.js class count-v1' "$work/log" || fail "wrong probe used for
 setup 'IMAGE_TAG=v1\n'
 echo 1.18.0 > "$work/probe"
 echo 1 > "$work/square-exit"
-run v5
+LEGACY_SQUARE_DRAINED=1 run v5
 [ "$code" -ne 0 ] || fail "a failed second check was ignored"
 grep -q '^up class ' "$work/log" || fail "the unmarked club was not recognized"
 grep -q 'class-busy.js square club-live-v1' "$work/log" || fail "no new check after the class restart"
@@ -286,6 +310,14 @@ done
 setup 'IMAGE_TAG=v1\n'
 echo 1.17.0 > "$work/probe"
 run v5
+[ "$code" -ne 0 ] && ! grep -q '^up registration ' "$work/log" || fail "legacy upgrade without independent drain confirmation"
+run v5 --now
+[ "$code" -ne 0 ] || fail "--now bypassed the first cutover check"
+echo 1 > "$work/connections-exit"
+LEGACY_SQUARE_DRAINED=1 run v5
+[ "$code" -ne 0 ] && ! grep -q '^up registration ' "$work/log" || fail "old connections still open"
+echo 0 > "$work/connections-exit"
+LEGACY_SQUARE_DRAINED=1 run v5
 grep -q 'class-busy.js class club-live-v1' "$work/log" || fail "the current club was not recognized"
 setup 'IMAGE_TAG=v1\n'
 : > "$work/gone-club"
@@ -295,6 +327,9 @@ run v5
 run v5
 [ "$code" -ne 0 ] || fail "a migrated database with both services missing was taken for a new install"
 echo f > "$work/migrated"
+run v5
+[ "$code" -ne 0 ] || fail "an existing gateway was ignored on a fresh install"
+: > "$work/gone-gateway"
 run v5
 [ "$code" -eq 0 ] || { echo "$out"; fail "fresh installation failed"; }
 grep -q 'class-busy.js class fresh' "$work/log" || fail "a fresh school must still check the class window"
@@ -309,7 +344,7 @@ grep -q 'exec -T club node dist/tools/class-busy.js square count-v1' "$work/log"
 setup 'IMAGE_TAG=v1\n'
 echo 1.17.0 > "$work/probe"
 : > "$work/checker"
-run v5
+LEGACY_SQUARE_DRAINED=1 run v5
 [ "$code" -ne 0 ] || fail "rollback without a capable checker was allowed"
 grep -q '^up class ' "$work/log" && fail "class was restarted without a capable checker"
 echo "test-deploy-one: all passed"

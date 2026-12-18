@@ -497,7 +497,7 @@ describe('the proxy', () => {
     for (const path of ['/v1/me/activities', '/v1/me/activities/walls/school/notes', '/v1/activities/walls/school']) expect(pattern.test(path)).toBe(true)
     for (const path of ['/v1/me/activitiesx', '/v1/me', '/v1/activity']) expect(pattern.test(path)).toBe(false)
     expect(caddyfile).toMatch(/handle @activitiesApi \{\s*reverse_proxy club:8082\s*\}/)
-    expect(caddyfile.indexOf('handle @activitiesApi')).toBeLessThan(caddyfile.indexOf('\thandle {'))
+    expect(caddyfile.indexOf('handle @activitiesApi')).toBeLessThan(caddyfile.search(/^\thandle \{\s*reverse_proxy registration:8080/m))
   })
 })
 
