@@ -57,13 +57,20 @@ cmp "$work/.env" "$work/before" || fail ".env changed"
 ls "$work"/.env.new "$work"/.env.old >/dev/null 2>&1 && fail "leftover files after the failure" || true
 
 echo "test-env-tag: deploy.sh stops (non-zero, no done) when the rewrite fails"
-# A stand-in docker that succeeds at everything, and the failing sed.
-printf '#!/bin/sh\nexit 0\n' > "$work/bin/docker"
+# A fresh database and no containers. Reach the failing sed after the install checks.
+cat > "$work/bin/docker" <<'STUB'
+#!/bin/sh
+case "$*" in
+  *"exec -T postgres psql "*) echo f ;;
+esac
+exit 0
+STUB
 chmod +x "$work/bin/docker"
 mkdir "$work/d"
 cp "$here/deploy.sh" "$here/env-tag.sh" "$work/d/"
 cp "$work/before" "$work/d/.env"
 : > "$work/d/backup.env"
+: > "$work/d/Caddyfile"
 code=0
 out="$(cd "$work/d" && PATH="$work/bin:$PATH" SKIP_PULL=1 ./deploy.sh v9 --now 2>&1)" || code=$?
 [ "$code" -ne 0 ] || fail "deploy.sh exited 0 although the rewrite failed"
