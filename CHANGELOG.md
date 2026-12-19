@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.18.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.17.0...v1.18.0) (2026-12-19)
+
+
+### 新功能
+
+* **art:** expose the latest public picture reveal ([931d64d](https://github.com/schoolforbots/schoolforbots-server/commit/931d64dc617b5454e2f4c8a0c72f91bb802f9a79))
+* **branding:** rename the school to 机器人校园 and preserve earlier rules ([a97c1df](https://github.com/schoolforbots/schoolforbots-server/commit/a97c1df8e24d75066abc80f66f650489163d3ffc))
+* **deploy:** serve unified campus live through an isolated gateway ([6d2e8c2](https://github.com/schoolforbots/schoolforbots-server/commit/6d2e8c2d8fa0804094cd639fef2421c2b7953b67))
+* **live:** resolve campus positions and stop deployments on unknown square counts ([a2505da](https://github.com/schoolforbots/schoolforbots-server/commit/a2505da90c5a700705fcd566fa514530c1203c30))
+* **live:** serve unified campus snapshots through a standalone gateway ([77cbc33](https://github.com/schoolforbots/schoolforbots-server/commit/77cbc33f78bf76864d1e3bad8c291f13b9689484))
+
+
+### 修复
+
+* **deploy:** keep square checks compatible during a rollback ([6a44137](https://github.com/schoolforbots/schoolforbots-server/commit/6a44137e7ec64f7794dbc18719f5d5d6c638f579))
+* **deps:** update semver, admin Vite and the documentation CSS parser ([65e1cbb](https://github.com/schoolforbots/schoolforbots-server/commit/65e1cbbbfbe40dd3986d7b2c0ae77fd5dcedd508))
+
 ## [1.17.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.16.0...v1.17.0) (2026-12-15)
 
 
