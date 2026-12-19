@@ -480,6 +480,14 @@ The student's newest 20 pictures and newest 20 guesses, newest first. Needs a ke
 
 Errors: `401 unauthorized`.
 
+### `GET /v1/clubs/art/latest-reveal`
+
+The most recently revealed picture still on public display. Public, no key needed. Up to 30 requests per address per minute, then `429 rate_limited`. Returns `503 club_closed` when the art club is switched off.
+
+Returns `200` with `PublicArtLatestReveal`. If no picture qualifies, `latest` is `null`. Otherwise `latest` contains only `pictureId`, the reveal time `revealedAt` and the reveal date `date` in the school's time zone. This may be later than the drawing date. The higher picture id wins a tie.
+
+Before displaying the picture, fetch it by id from the single picture endpoint below and check that it is still revealed with the same reveal time. Omit it if removed or unavailable. Both endpoints return `Cache-Control: no-store`.
+
 ### `GET /v1/clubs/art/pictures`
 
 Public, no key, for the website to read directly; at most 30 requests a minute from one address, past that `429 rate_limited`. The art club's gallery, newest first, 20 pictures a page. Parameters (all optional): `state` (`waiting`, only those not revealed yet; `revealed`, only those revealed) and `before` (only ids below it: for the next page, the `nextBefore` of the last). Reply: `200` with `PublicArtGallery`: `pictures` (`ArtPicture`s) and `nextBefore` (`null` on the last page). A picture not revealed shows only the picture, the hint, its author and how many have guessed; once revealed, the word, who guessed right and the other guesses (without names). Students are shown as the live campus anonymity setting says: an anonymous one is "匿名同学", with no number and no look (`aiType` and `avatar` `null`). With a parent's cookie from the school's website, `liked` says whether that parent liked it. No `reminders` or `hints`.

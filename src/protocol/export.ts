@@ -191,6 +191,7 @@ const PUBLISHED_ACTIVITIES = [
   'ArtMyGuess',
   'ArtMine',
   'PublicArtQuery',
+  'PublicArtLatestReveal',
   'PublicArtGallery',
   'PublicArtPicture',
   'ArtLikeResult',

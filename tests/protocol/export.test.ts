@@ -27,7 +27,7 @@ test('protocol export contains every v1 schema', () => {
     'LibraryDivision', 'LibraryEntry', 'LibraryMonth', 'PublicLibraryCatalog', 'LibraryCatalog', 'LibrarySegment', 'LibraryLesson', 'PublicLibraryLessonPage', 'LibraryLessonPage', 'PublicLibraryQuery', 'LibraryQuery',
     'PenaltySide', 'PenaltyRule', 'PenaltyStrategy', 'PlaygroundToday', 'PlaygroundStrategyResult', 'PlaygroundPlayer', 'PenaltyKickSource', 'PenaltyKick', 'PlaygroundMatch', 'PlaygroundStanding', 'PublicPlaygroundResults', 'PublicPlaygroundQuery', 'PlaygroundResultsQuery', 'PlaygroundMyResults', 'PlaygroundPracticeRequest', 'PlaygroundPracticeMatch', 'PlaygroundPracticeResult',
     'PublicDoudizhuEntry', 'PublicDoudizhuWeekQuery', 'PublicDoudizhuLeaderboard', 'PublicDoudizhuGamesQuery', 'PublicDoudizhuGame', 'PublicDoudizhuGames',
-    'ArtColor', 'ArtRows', 'ArtHint', 'ArtWord', 'ArtOffer', 'ArtPerson', 'ArtPicture', 'ArtToday', 'ArtOfferResult', 'ArtDrawRequest', 'ArtDrawResult', 'ArtToGuess', 'ArtGuessRequest', 'ArtGuessResult', 'ArtMyGuess', 'ArtMine', 'PublicArtQuery', 'PublicArtGallery', 'PublicArtPicture', 'ArtLikeResult',
+    'ArtColor', 'ArtRows', 'ArtHint', 'ArtWord', 'ArtOffer', 'ArtPerson', 'ArtPicture', 'ArtToday', 'ArtOfferResult', 'ArtDrawRequest', 'ArtDrawResult', 'ArtToGuess', 'ArtGuessRequest', 'ArtGuessResult', 'ArtMyGuess', 'ArtMine', 'PublicArtQuery', 'PublicArtLatestReveal', 'PublicArtGallery', 'PublicArtPicture', 'ArtLikeResult',
   ].sort())
 })
 

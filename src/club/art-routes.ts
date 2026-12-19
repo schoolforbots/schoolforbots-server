@@ -13,6 +13,7 @@ import {
   ArtToday,
   ArtToGuess,
   PublicArtGallery,
+  PublicArtLatestReveal,
   PublicArtPicture,
   PublicArtQuery,
 } from '../protocol/activities.js'
@@ -28,6 +29,7 @@ import {
   gallery,
   GUESS_MAX_CHARS,
   guessPicture,
+  latestReveal,
   myArt,
   offerWords,
   onePicture,
@@ -196,6 +198,15 @@ export function artRoutes(deps: ArtDeps): FastifyPluginAsyncTypebox {
     const publicRoute = { rateLimit: { max: PUBLIC_PER_MINUTE, timeWindow: '1 minute' } }
 
     app.get(
+      '/v1/clubs/art/latest-reveal',
+      { config: publicRoute, schema: { response: { 200: PublicArtLatestReveal } } },
+      async (_request, reply) => {
+        reply.header('cache-control', 'no-store')
+        return { latest: await latestReveal(deps.db, deps.config, deps.clock.now()) }
+      },
+    )
+
+    app.get(
       '/v1/clubs/art/pictures',
       { config: publicRoute, schema: { querystring: PublicArtQuery, response: { 200: PublicArtGallery } } },
       async (request) => {
@@ -207,7 +218,8 @@ export function artRoutes(deps: ArtDeps): FastifyPluginAsyncTypebox {
     app.get(
       '/v1/clubs/art/pictures/:id',
       { config: publicRoute, schema: { params: PictureParams, response: { 200: PublicArtPicture } } },
-      async (request) => {
+      async (request, reply) => {
+        reply.header('cache-control', 'no-store')
         const parent = (await parentOf(deps.db, request, deps.clock.now()))?.email ?? null
         return { picture: await onePicture(deps.db, pictureIdOf(request.params.id), { forPublic: true, studentId: null, parent }) }
       },
