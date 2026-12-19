@@ -596,6 +596,11 @@ export const PublicArtQuery = Type.Object({
   before: Type.Optional(Type.String({ pattern: '^[0-9]{1,10}$' })),
 })
 
+/** `GET /v1/clubs/art/latest-reveal`: the school date is that of the reveal, not of the drawing. */
+export const PublicArtLatestReveal = Type.Object({
+  latest: Type.Union([Type.Object({ pictureId: PositiveInteger, revealedAt: DateTime, date: DateText }), Type.Null()]),
+})
+
 /** `GET /v1/clubs/art/pictures`, public: 20 pictures, newest first; `nextBefore` is the `before` of the next page. */
 export const PublicArtGallery = Type.Object({
   pictures: Type.Array(ArtPicture),

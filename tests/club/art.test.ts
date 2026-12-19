@@ -12,6 +12,7 @@ import {
   ArtToday,
   ArtToGuess,
   PublicArtGallery,
+  PublicArtLatestReveal,
   PublicArtPicture,
 } from '../../src/protocol/activities.js'
 import { ClubLiveResult } from '../../src/protocol/http.js'
@@ -400,6 +401,49 @@ describe('the public pages', () => {
     return { author, named, anon, wrong, id }
   }
 
+  test('the latest reveal can be off the first page and still be read after midnight, until taken down', async () => {
+    const latest = () => call('GET', '/v1/clubs/art/latest-reveal')
+    const { id, anon, author } = await revealedPicture()
+    expect((await latest()).json()).toEqual({ latest: null })
+
+    const other = await student()
+    let last = 0
+    for (let day = 1; day <= 20; day++) {
+      last = await picture(other.id, { date: `2026-10-${String(day).padStart(2, '0')}`, revealed: true, guessCount: 3 })
+    }
+    const reveal = new Date('2026-11-03T07:30:00+08:00')
+    t.clock.set(reveal)
+    expect((await guess(anon, id, '猫咪')).statusCode).toBe(201)
+    t.clock.set(new Date('2026-11-04T00:20:00+08:00'))
+    const page = await call('GET', '/v1/clubs/art/pictures?state=revealed')
+    expect(page.json().pictures).toHaveLength(20)
+    expect(page.json().pictures).not.toContainEqual(expect.objectContaining({ id }))
+    const res = await latest()
+    expect(res.statusCode).toBe(200)
+    expect(Value.Check(PublicArtLatestReveal, res.json())).toBe(true)
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect(res.json()).toEqual({ latest: { pictureId: id, revealedAt: reveal.toISOString(), date: '2026-11-03' } })
+
+    const detail = () => call('GET', `/v1/clubs/art/pictures/${id}`)
+    const original = await detail()
+    expect(original.headers['cache-control']).toBe('no-store')
+    expect(original.json().picture).toMatchObject({ id, revealed: true, revealedAt: reveal.toISOString(), author: { anonymous: true } })
+    await t.db.updateTable('students').set({ liveAnonymous: false }).where('id', '=', author.id).execute()
+    expect((await detail()).json().picture.author.studentId).toBe(author.id)
+    expect((await latest()).json()).toEqual(res.json())
+    await t.db.updateTable('artPictures').set({ removedAt: t.clock.now(), removedBy: 'ops1', removedReason: '测试' }).where('id', '=', id).execute()
+    expect((await detail()).statusCode).toBe(404)
+    // All the earlier reveals tied. Break the tie by id.
+    expect((await latest()).json()).toEqual({ latest: { pictureId: last, revealedAt: NOON.toISOString(), date: TODAY } })
+  })
+
+  test('no latest reveal when every picture is hidden or its reveal is still in the future', async () => {
+    const a = await student()
+    await picture(a.id, { revealed: true, guessCount: 3, removed: true })
+    await picture(a.id, { revealed: true, guessCount: 3, minutesAgo: -1 })
+    expect((await call('GET', '/v1/clubs/art/latest-reveal')).json()).toEqual({ latest: null })
+  })
+
   test('before the reveal: the picture, the hint, the author and how many guessed; no word and no guesses', async () => {
     const { id, anon } = await revealedPicture()
     const res = await call('GET', `/v1/clubs/art/pictures/${id}`)
@@ -548,6 +592,7 @@ describe('the switch, the reminders and the live campus', () => {
       await call('GET', '/v1/me/clubs/art/guess', a.key),
       await postGuess(a.key, 1, '电脑'),
       await call('GET', '/v1/me/clubs/art/mine', a.key),
+      await call('GET', '/v1/clubs/art/latest-reveal'),
       await call('GET', '/v1/clubs/art/pictures'),
       await call('GET', '/v1/clubs/art/pictures/1'),
       await call('PUT', '/v1/clubs/art/pictures/1/like', undefined, undefined, { origin: SITE }),

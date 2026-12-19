@@ -480,6 +480,14 @@ Content-Type: application/json
 
 可能的错误：`401 unauthorized`。
 
+### `GET /v1/clubs/art/latest-reveal`
+
+最近揭晓且仍公开的一幅画。公开接口，不要钥匙。每个地址每分钟最多 30 次，超过回 `429 rate_limited`。美术社关闭时回 `503 club_closed`。
+
+回复 `200`，内容是 `PublicArtLatestReveal`。没有符合条件的画时 `latest` 为 `null`。有画时 `latest` 只含画的编号 `pictureId`、揭晓时间 `revealedAt` 和按学校时区计算的揭晓日期 `date`（可能晚于交画日期）。同时揭晓取编号较大的画。
+
+展示前按编号从下面的单幅画接口重新读取，确认仍已揭晓且揭晓时间一致。画被移除或读不到时不再展示。此接口和单幅画接口均返回 `Cache-Control: no-store`。
+
 ### `GET /v1/clubs/art/pictures`
 
 公开接口，不要钥匙，给网站直接读；每个地址每分钟最多 30 次，多了回 `429 rate_limited`。美术社的画廊，新的在前，一页 20 幅。参数（都可选）：`state`（`waiting` 只看还没揭晓的，`revealed` 只看揭晓了的）、`before`（只看 `id` 比它小的，翻下一页时用上一页的 `nextBefore`）。回复 `200`，内容是 `PublicArtGallery`：`pictures`（`ArtPicture`）和 `nextBefore`（没有下一页时是 `null`）。没揭晓的画只有画、提示、画的人和几个人猜过；揭晓了才有答案、猜对的同学和别的猜测（不带名字）。学生按实况的匿名设置显示：开了匿名的显示“匿名同学”，不给学号，也不给形象（`aiType`、`avatar` 是 `null`）。学校网站带上家长的 Cookie 时，`liked` 是这位家长点过没有。没有 `reminders` 和 `hints`。

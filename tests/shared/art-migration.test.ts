@@ -26,6 +26,19 @@ const tableNames = async () => (await t.db.introspection.getTables()).map((x) =>
 const ART = ['art_offers', 'art_pictures', 'art_assignments', 'art_guesses', 'art_likes']
 const PIXELS = 'a1'.repeat(768)
 
+test('0045 indexes public reveals and can be rolled back without changing existing pictures', async () => {
+  await migrateOk(migrator.migrateTo('0044_review_sources'))
+  const s = await insertStudent(t.db)
+  await sql`insert into art_pictures (student_id, date, word, category, pixels, created_at, guess_count, revealed_at)
+    values (${s.id}, '2026-11-02', '电脑', '一种工具', ${PIXELS}, now(), 3, now())`.execute(t.db)
+  const index = async () => (await sql`select to_regclass('art_pictures_latest_reveal_idx')::text as name`.execute(t.db)).rows[0]
+  for (const target of ['0045_art_reveals', '0044_review_sources', '0045_art_reveals']) {
+    await migrateOk(migrator.migrateTo(target))
+    expect(await index()).toEqual({ name: target === '0045_art_reveals' ? 'art_pictures_latest_reveal_idx' : null })
+    expect(await t.db.selectFrom('artPictures').select('pixels').execute()).toEqual([{ pixels: PIXELS }])
+  }
+})
+
 test('0039 adds the art club\'s offers, pictures, assignments, guesses and likes, five new tables, and can be undone and applied again', async () => {
   await migrateOk(migrator.migrateTo('0038_playground'))
   for (const name of ART) expect(await tableNames()).not.toContain(name)

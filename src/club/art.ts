@@ -381,6 +381,21 @@ export async function pictureViews(db: Db, ids: readonly number[], viewer: ArtVi
   })
 }
 
+/** A picture drawn days ago may have been the last one revealed. Read its contents from the public picture page. */
+export async function latestReveal(db: Db, config: Pick<SchoolConfig, 'timezone'>, now: Date) {
+  const row = await db
+    .selectFrom('artPictures')
+    .select(['id', 'revealedAt'])
+    .where('removedAt', 'is', null)
+    .where('revealedAt', '<=', now)
+    .orderBy('revealedAt', 'desc')
+    .orderBy('id', 'desc')
+    .limit(1)
+    .executeTakeFirst()
+  if (!row?.revealedAt) return null
+  return { pictureId: row.id, revealedAt: row.revealedAt.toISOString(), date: localDate(row.revealedAt, config.timezone) }
+}
+
 /** A page of the gallery, newest first: `state` narrows it, `before` is the id the page starts below. */
 export async function gallery(
   db: Db,
