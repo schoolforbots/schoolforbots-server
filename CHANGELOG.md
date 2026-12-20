@@ -1,21 +1,24 @@
 # Changelog
 
-## [1.18.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.17.0...v1.18.0) (2026-12-19)
+## [1.18.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.17.0...v1.18.0) (2026-12-21)
 
+### 校园实况
 
-### 新功能
+* 首页、校园地图和导览可以通过 `GET /v1/live` 获取同一份校园快照。同学在多处出现时只统计一次。教室或课外活动暂时连不上时，仍可看到另一边的现场，全校活动人数标为未知。([#212](https://github.com/schoolforbots/schoolforbots-server/pull/212)、[#214](https://github.com/schoolforbots/schoolforbots-server/pull/214))
+* 美术社新增 `GET /v1/clubs/art/latest-reveal`，按揭晓时间返回最近一幅仍公开的画作线索。实况页可以用它邀请访客看图猜题。([#217](https://github.com/schoolforbots/schoolforbots-server/pull/217))
 
-* **art:** expose the latest public picture reveal ([931d64d](https://github.com/schoolforbots/schoolforbots-server/commit/931d64dc617b5454e2f4c8a0c72f91bb802f9a79))
-* **branding:** rename the school to 机器人校园 and preserve earlier rules ([a97c1df](https://github.com/schoolforbots/schoolforbots-server/commit/a97c1df8e24d75066abc80f66f650489163d3ffc))
-* **deploy:** serve unified campus live through an isolated gateway ([6d2e8c2](https://github.com/schoolforbots/schoolforbots-server/commit/6d2e8c2d8fa0804094cd639fef2421c2b7953b67))
-* **live:** resolve campus positions and stop deployments on unknown square counts ([a2505da](https://github.com/schoolforbots/schoolforbots-server/commit/a2505da90c5a700705fcd566fa514530c1203c30))
-* **live:** serve unified campus snapshots through a standalone gateway ([77cbc33](https://github.com/schoolforbots/schoolforbots-server/commit/77cbc33f78bf76864d1e3bad8c291f13b9689484))
+### 校名变更
 
+* 中文校名从“机器人网校”改为“机器人校园”。英文名和域名不变，已有学籍和插件设置继续有效。新版校规只更新校名和版本说明，旧版原文保留。([#209](https://github.com/schoolforbots/schoolforbots-server/pull/209))
 
-### 修复
+### 部署与兼容性
 
-* **deploy:** keep square checks compatible during a rollback ([6a44137](https://github.com/schoolforbots/schoolforbots-server/commit/6a44137e7ec64f7794dbc18719f5d5d6c638f579))
-* **deps:** update semver, admin Vite and the documentation CSS parser ([65e1cbb](https://github.com/schoolforbots/schoolforbots-server/commit/65e1cbbbfbe40dd3986d7b2c0ae77fd5dcedd508))
+* **旧版实况接口停止服务。** 切换后 `/v1/class/live` 和 `/v1/club/live` 返回 410。请将客户端迁移到 `/v1/live`，并在同一维护窗口更新网站和反向代理。网站更新后，已打开的页面需要刷新。
+* 首次升级新增独立实况网关。请使用同一版本的部署文件，先备份，初始化网关凭据，确认课堂、社团和广场已空闲并排空旧连接，再全量升级。报名服务自动执行迁移 0045，给公开画作的揭晓查询添加索引。使用自定义提示词和学校配置的部署请同步核对校名。
+* 无法确认广场连接数时部署会停止。跨版本回退须恢复配套的三服务配置、代理和网站，详见[统一实况部署与回退](https://github.com/schoolforbots/schoolforbots-server/blob/v1.18.0/docs/live-deployment.md)。([#216](https://github.com/schoolforbots/schoolforbots-server/pull/216))
+* 更新服务端、管理后台和文档站的部分依赖。([#215](https://github.com/schoolforbots/schoolforbots-server/pull/215))
+
+本版本发布后，官网的实况接口将在联合维护窗口切换，具体生效时间以学校公告为准。
 
 ## [1.17.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.16.0...v1.17.0) (2026-12-15)
 
