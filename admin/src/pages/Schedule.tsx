@@ -104,6 +104,7 @@ export function Schedule({ queue }: { queue: Loaded<LessonQueue> }) {
           queue={queue.data}
           initial={giving.initial}
           onClose={() => setGiving(undefined)}
+          onStale={queue.reload}
           onDone={(text) => {
             setGiving(undefined)
             setNotice(text)

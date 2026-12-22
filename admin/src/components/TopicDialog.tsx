@@ -108,12 +108,15 @@ export function TopicDialog({
   queue,
   initial,
   onClose,
+  onStale,
   onDone,
 }: {
   queue: LessonQueue
   /** The day and division to start from, when it is one that can be given a topic. */
   initial?: { date: string; division: Division }
   onClose: () => void
+  /** The save was refused because the day changed elsewhere: the queue is to be read again. */
+  onStale: () => void
   /** `notice` says what was done, in a sentence. */
   onDone: (notice: string, date: string, division: Division) => void
 }) {
@@ -133,7 +136,7 @@ export function TopicDialog({
   const topic = draft ?? now ?? ''
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
-  const [refusal, setRefusal] = useState<{ reason: string; n: number }>()
+  const [refusal, setRefusal] = useState<{ reason: string; n: number; stale?: boolean }>()
   const ids = { date: useId(), topic: useId(), now: useId() }
 
   // Capture one snapshot per selection, even when the same out-of-window entry is picked twice.
@@ -178,9 +181,12 @@ export function TopicDialog({
             (result === 'regenerating' ? '这节课已经回到待审，正在按新题目重新生成，新稿出来以后再审。' : '')
       onDone(notice, date, division)
     } catch (error) {
-      setRefusal((last) => ({ reason: (error as ApiError).message, n: (last?.n ?? 0) + 1 }))
+      const { code, message } = error as ApiError
+      const stale = code === 'stale_version'
+      setRefusal((last) => ({ reason: message, n: (last?.n ?? 0) + 1, stale }))
       setSending(false)
       setConfirming(false)
+      if (stale) onStale()
     }
   }
 
@@ -288,9 +294,11 @@ export function TopicDialog({
             {manual && '现在是手动粘贴：它会撤掉，要重新复制提示词、粘贴结果。'}
           </Said>
         )}
-        {refusal !== undefined && (
+        {/* Once the queue has been read again, the notice above says the day changed, and offers its topic. */}
+        {refusal !== undefined && !(refusal.stale && outdated) && (
           <Said key={refusal.n} className={REFUSAL}>
             {refusal.reason}
+            {refusal.stale && !latest && <Button size="small" onClick={() => choose(date, division)}>读取新题目</Button>}
           </Said>
         )}
         <GivenTopics given={given} today={queue.today} chosen={{ date, division }} onPick={(t) => choose(t.date, t.division)} />
