@@ -1,17 +1,19 @@
 # Changelog
 
-## [1.19.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.18.0...v1.19.0) (2026-12-22)
+## [1.19.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.18.0...v1.19.0) (2026-12-23)
 
 
 ### 新功能
 
-* **admin:** plan ten school days ahead and guard lesson writes by revision ([42327e5](https://github.com/schoolforbots/schoolforbots-server/commit/42327e5e8d2d5ecd116d041aab596d27e21e04ff))
+* **后台可以提前安排十个上课日的课了**。排课页和审课页都从学校的明天起列出十个上课日，跳过周末、假期和未开学日，今天上课时另列今天。这些日子的课可以手动备课、修改和审核，更远的日期仍能先指定题目。只指定题目不增加待审数。系统自动备课的范围和公开课程表不变。([#221](https://github.com/schoolforbots/schoolforbots-server/pull/221))
+* **几个人同时改课不会互相覆盖**。课程在别处改过时，后台会拒绝过期的保存，并给出最新内容。审核结果确认存好后，才会跳到下一课。([#221](https://github.com/schoolforbots/schoolforbots-server/pull/221))
 
+### 部署说明
 
-### 修复
-
-* **admin:** bind topics to slot revisions and confirm lesson status before advancing ([cc2e755](https://github.com/schoolforbots/schoolforbots-server/commit/cc2e755d2de6d27664d367ac9195698539a21e0c))
-* **admin:** offer the new topic in place after a stale topic save is refused ([122d61c](https://github.com/schoolforbots/schoolforbots-server/commit/122d61c9d94339b18cdec1f52fce41226a67bddd))
+* 迁移 0046 新增 `lesson_revisions` 一张表，不改已有的表。报名服务启动时自动执行，学校配置和插件无需更新。
+* 升级后，已经打开的后台页面要刷新一次才能保存课程。
+* 可选配置 `lessonGeneration.reviewDays` 现在只决定数据页提醒今后多少天的课，不再决定审课页列出哪些日子。
+* 需要回退时换回 1.18.0，保留现有数据库和新表。
 
 ## [1.18.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.17.0...v1.18.0) (2026-12-21)
 
