@@ -874,7 +874,7 @@ Content-Type: application/json
 
 ### `GET /v1/observer/environment`
 
-校园观察员的三个接口只给学校配置的官网来源（`siteOrigins`）跨域读取。请求用 `credentials: 'omit'`、`cache: 'no-store'`、`redirect: 'error'`，不带 Cookie 和 `Authorization`。所有响应都带 `Cache-Control: private, no-store` 和 `Vary: Origin`。时刻是 UTC Unix 毫秒，节目里的位置是本期内的毫秒，区间左闭右开。字段见[观察员协议](../protocol/observer.schema.json)，各种回复的完整样例见[样例文件](../protocol/observer.examples.json)。多出、缺少或不认识的字段和值，都按不可用处理，不要猜。
+校园观察员的三个接口只给学校配置的官网来源（`siteOrigins`）跨域读取。请求用 `credentials: 'omit'`、`redirect: 'error'`，不带 Cookie 和 `Authorization`。`environment` 和首次进入的 `current` 另用 `cache: 'no-store'`。恢复和 `frame` 不要设 `cache`，用浏览器的默认值：设了 `no-store`，Chrome 就不用预检缓存，每次续期都会多发一次预检。所有响应都带 `Cache-Control: private, no-store` 和 `Vary: Origin`，所以旧画不会留在浏览器的缓存里。时刻是 UTC Unix 毫秒，节目里的位置是本期内的毫秒，区间左闭右开。字段见[观察员协议](../protocol/observer.schema.json)，各种回复的完整样例见[样例文件](../protocol/observer.examples.json)。多出、缺少或不认识的字段和值，都按不可用处理，不要猜。
 
 这个接口说校园此刻有谁在、在做什么。不带参数和访问标识，不需要预检。回复 `ObserverEnvironment`：
 
