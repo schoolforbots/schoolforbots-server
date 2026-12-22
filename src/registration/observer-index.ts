@@ -215,7 +215,8 @@ async function prepare(db: Db, config: SchoolConfig, input: Extract<ApprovedProg
  * Internal producer boundary. Automatic refreshes compare the pointer read before collecting facts
  * so a late producer (including a failed one) cannot replace a newer edition.
  */
-export async function publish(db: Db, config: SchoolConfig, clock: Clock, input: ApprovedProgram, previous?: string | null) {
+export async function publish(db: Db, config: SchoolConfig, clock: Clock, input: ApprovedProgram,
+  previous?: string | null, confirmSource?: () => void) {
   requireFact(Value.Check(Input, input))
   const now = clock.now().getTime()
   requireFact(input.startsAt <= now && now < input.windowEndsAt && input.windowEndsAt <= input.retainUntil)
@@ -238,6 +239,8 @@ export async function publish(db: Db, config: SchoolConfig, clock: Clock, input:
         revision, sourceRef: g.sourceRef, state: 'approved' as const, approvedUntil: new Date(g.approvedUntil),
       }))).execute()
     }
+    // If the source expired during eligibility checks or writes, roll back the entire replacement.
+    confirmSource?.()
   })
   return { episodeId, revision }
 }

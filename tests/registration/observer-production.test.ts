@@ -2,6 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { buildGatewayApp } from '../../src/gateway/app.js'
 import { buildRegistrationApp } from '../../src/registration/app.js'
+import { publish } from '../../src/registration/observer-index.js'
+import { runProduction } from '../../src/registration/observer-production.js'
 import { buildTestApp, exampleModerator } from '../helpers/app.js'
 import { insertStudent } from '../helpers/factories.js'
 import { classSource, clubSource, campus, room, time } from '../gateway/samples.js'
@@ -15,6 +17,9 @@ let active: boolean, down: boolean, visitors: boolean
 let students: Awaited<ReturnType<typeof insertStudent>>[]
 let calls: number
 let hold: Promise<void> | undefined
+let visitEnds: number | undefined
+let clubSampleAt: number | undefined
+let afterSample: ((validUntil: number) => Promise<void>) | undefined
 
 // Starting registration runs the same job as a scheduled tick, before the first visitor.
 async function start() {
@@ -43,6 +48,7 @@ beforeEach(async () => {
   t.clock.set(new Date(campus))
   offset = calls = 0
   hold = undefined
+  visitEnds = clubSampleAt = afterSample = undefined
   active = down = visitors = false
   students = []
   for (const aiName of ['one', 'two', 'three']) {
@@ -53,9 +59,10 @@ beforeEach(async () => {
     fetch: async input => {
       calls++
       await hold
+      offset = t.clock.now().getTime() - campus
       const url = new URL(String(input))
       if (url.hostname === 'class') return down ? new Response(null, { status: 503 }) : Response.json(classSource(offset,
-        active ? [{ ...room, step: { ...room.step, name: 'opening' },
+        active && visitEnds === undefined ? [{ ...room, step: { ...room.step, name: 'opening' },
           startsAt: time(offset - 1000), endsAt: time(offset + 60000) }] : []))
       if (url.pathname !== '/internal/v1/environment') throw Error('unexpected write-capable path')
       const members = [2, 3].map(studentId => ({ studentId }))
@@ -63,10 +70,16 @@ beforeEach(async () => {
         square: { open: true, students: members, conversations: [] },
         art: { students: [{ studentId: 1, expiresAt: time(offset + 5000) }] },
       }, offset))
-      return Response.json(clubSource(active ? { square: {
+      const playground = { students: visitEnds === undefined ? [] : [{ studentId: 1, expiresAt: time(visitEnds) }] }
+      return Response.json(clubSource(active ? { playground, square: {
         open: true, students: members, conversations: [{ conversationId: 'private', members }],
-      } } : {}, offset))
+      } } : {}, clubSampleAt ?? offset))
     },
+  })
+  // Delay the already serialized gateway result, without changing its observation or deadline.
+  gateway.addHook('onSend', async (_, reply, payload) => {
+    if (afterSample && reply.statusCode === 200) await afterSample(JSON.parse(String(payload)).validUntil)
+    return payload
   })
   observerGateway = await gateway.listen({ host: '127.0.0.1', port: 0 })
 })
@@ -91,6 +104,182 @@ const jump = (ms: number) => {
   offset += ms
   t.clock.advance(ms)
 }
+
+test.each(['visit', 'minute', 'window'])('first entry gets a new conversation when the %s deadline passes in transit', async edge => {
+  active = true
+  visitEnds = 0
+  await start()
+  const old = await view()
+  const sent: number[] = []
+  const move = edge === 'window' ? 600001 : 2
+  afterSample = async until => {
+    sent.push(until - campus - offset)
+    if (sent.length === 1) jump(move)
+  }
+  jump(edge === 'minute' ? 659999 : 600001)
+  if (edge === 'visit') visitEnds = offset + 1
+  const first = await Promise.all(Array.from({ length: edge === 'minute' ? 1 : 2 }, () => server.inject(entry)))
+  expect(sent[0]).toBe(edge === 'window' ? 5000 : 1)
+  expect(first.map(r => r.json().error?.code ?? r.statusCode)).toEqual(first.map(() => 200))
+  expect(sent).toEqual([edge === 'window' ? 5000 : 1, 5000])
+  const fresh = await view()
+  expect(fresh.index.revision).not.toBe(old.index.revision)
+  for (const r of first) expect(r.json()).toMatchObject({ kind: 'day', revision: fresh.index.revision })
+  const frame = (await fresh.frame(0)).json()
+  expect(frame.eventAt).toBe(campus + offset)
+  expect(frame.scene.participants).toHaveLength(2)
+  expect((await old.frame(0)).statusCode).toBe(409)
+  expect(calls).toBe(6)
+  expect(await t.db.selectFrom('messages').selectAll().execute()).toEqual([])
+  expect(await t.db.selectFrom('liveAnonIds').selectAll().execute()).toEqual([])
+})
+
+test('expiry while staging a publication rolls back its grants before taking a new sample', async () => {
+  active = true
+  visitEnds = 1
+  let inserting = false
+  const db = t.db.withPlugin({
+    transformQuery({ node }) {
+      inserting = node.kind === 'InsertQueryNode'
+      return node
+    },
+    async transformResult({ result }) {
+      if (inserting && !offset) jump(2)
+      return result
+    },
+  })
+  await runProduction({ db, config: t.config, clock: t.clock }, observerGateway)
+  expect(offset).toBe(2)
+  const grants = await t.db.selectFrom('observerGrants').select('sourceRef').execute()
+  expect(grants).toEqual([{ sourceRef: 'conversation/' + (campus + 2) + '/0' }])
+  expect(calls).toBe(4)
+})
+
+test('a concurrent publication wins over a late replacement and its failure handler', async () => {
+  active = true
+  visitEnds = 1
+  let delivered = 0
+  let winner: string | undefined
+  afterSample = async () => {
+    if (++delivered === 1) jump(2)
+    else {
+      winner = (await publish(t.db, t.config, t.clock, {
+        startsAt: campus + offset, windowEndsAt: campus + 10000, retainUntil: campus + 10000, status: 'no_program',
+      })).revision
+    }
+  }
+  await expect(runProduction(t, observerGateway)).rejects.toThrow()
+  expect(delivered).toBe(2)
+  expect(await t.db.selectFrom('observerCurrent').select('revision').execute()).toEqual([{ revision: winner }])
+})
+
+test.each(['expired', 'down', 'withdrawn', 'replayed'])('a replacement source that is %s cannot publish the old activity', async reason => {
+  active = true
+  await start()
+  let sent = 0
+  afterSample = async () => {
+    sent++
+    jump(2)
+    if (sent !== 1) return
+    if (reason === 'expired') visitEnds = offset + 1
+    if (reason === 'down') down = true
+    if (reason === 'replayed') clubSampleAt = offset - 2
+    if (reason === 'withdrawn') {
+      await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', 2).execute()
+    }
+  }
+  jump(600001)
+  visitEnds = offset + 1
+  const first = await server.inject(entry)
+  expect(calls).toBe(6)
+  if (reason === 'withdrawn') {
+    expect(first.statusCode).toBe(200)
+    expect(first.json().status).toBe('no_program')
+  } else {
+    expect(first.statusCode).toBe(503)
+    expect(first.json().error.code).toBe('PROGRAM_BUILD_FAILED')
+  }
+  expect(await t.db.selectFrom('observerGrants').select('revision').execute()).toEqual([])
+  expect((await server.inject(entry)).statusCode).toBe(first.statusCode)
+  expect(calls).toBe(6)
+})
+
+test('staggered visitors share one replacement when a short lease expires on the wire', async () => {
+  active = true
+  t.config.httpRateLimitPerMinute = 2
+  await start()
+  let sent = 0
+  let sending!: () => void
+  const inTransit = new Promise<void>(resolve => { sending = resolve })
+  afterSample = async () => {
+    if (++sent === 1) {
+      sending()
+      await delay(100)
+      jump(100)
+    }
+  }
+  jump(600001)
+  visitEnds = offset + 40
+  const first = server.inject(entry).then(r => r)
+  await inTransit
+  const later = server.inject(entry).then(r => r)
+  const results = await Promise.all([first, later])
+  expect(results.map(r => r.statusCode)).toEqual([200, 200])
+  expect(results[0]!.json().revision).toBe(results[1]!.json().revision)
+  expect((await server.inject(entry)).statusCode).toBe(429)
+  expect(calls).toBe(6)
+})
+
+test('a continuously advancing clock outlives a short visit during a delayed transfer', async () => {
+  const start = performance.now()
+  const live = vi.spyOn(t.clock, 'now').mockImplementation(() => new Date(campus + Math.floor(performance.now() - start)))
+  try {
+    active = true
+    visitEnds = 300
+    const deadlines: number[] = []
+    afterSample = async until => {
+      deadlines.push(until - campus)
+      if (deadlines.length === 1) await delay(350)
+    }
+    await runProduction(t, observerGateway)
+    expect(deadlines[0]).toBe(300)
+    expect(deadlines).toHaveLength(2)
+    const row = await t.db.selectFrom('observerCurrent').select('program').executeTakeFirstOrThrow()
+    expect(row.program).toMatchObject({ kind: 'day', groups: [{ eventAt: expect.any(Number) }] })
+    const { groups } = row.program as { groups: [{ eventAt: number }] }
+    expect(groups[0].eventAt).toBeGreaterThan(campus + 300)
+    expect(calls).toBe(4)
+  } finally {
+    live.mockRestore()
+  }
+})
+
+test('an empty result spanning another full window is published once for the new time', async () => {
+  await start()
+  let sent = 0
+  afterSample = async () => { if (++sent === 1) jump(600001) }
+  jump(5001)
+  await vi.waitFor(() => expect(sent).toBeGreaterThan(0), { timeout: 1500 })
+  expect((await current()).status).toBe('no_program')
+  expect(sent).toBe(2)
+  expect(calls).toBe(6)
+})
+
+test('one timeout budget covers both reads and a late result cannot replace failure', async () => {
+  active = true
+  visitEnds = 1
+  let sent = 0
+  afterSample = async () => {
+    if (++sent === 1) jump(2)
+    await delay(1400)
+  }
+  await runProduction(t, observerGateway)
+  expect(sent).toBe(2)
+  await delay(500)
+  const row = await t.db.selectFrom('observerCurrent').select('program').executeTakeFirstOrThrow()
+  expect(row.program).toEqual({ status: 'failed' })
+  expect(calls).toBe(4)
+})
 
 test.each([0, 1])('the first two entries at window end +%i ms join one production without renewing the old window', async extra => {
   active = true
