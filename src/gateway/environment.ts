@@ -1,7 +1,7 @@
 import rateLimit from '@fastify/rate-limit'
 import type { FastifyPluginAsync } from 'fastify'
 import type { Static } from 'typebox'
-import { ObserverEnvironment, ObserverError } from '../protocol/observer.js'
+import { ObserverEnvironment, ObserverError } from '../protocol/observer-legacy.js'
 import { ApiError } from '../shared/errors.js'
 import { siteOriginsOf } from '../shared/parent-site.js'
 import { MEMBER_STATUSES } from '../shared/schema.js'
