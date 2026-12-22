@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { createModerator } from '../../src/moderation/moderator.js'
 import { buildRegistrationApp } from '../../src/registration/app.js'
 import { expireProgram, publish, setPolicy } from '../../src/registration/observer-index.js'
@@ -10,6 +10,11 @@ import { loadSchoolRules } from '../../src/shared/school-rules.js'
 import { startMaintenanceWatch } from '../../src/shared/maintenance.js'
 
 import { createChatEngine } from '../../src/class/chat.js'
+import { markAttendance } from '../../src/class/attendance.js'
+import { createClubService } from '../../src/club/service.js'
+import { join } from '../../src/club/members.js'
+import { fakeGame } from '../club/helpers/fake-game.js'
+import { exampleWordLists } from '../club/helpers/parts.js'
 import { createHub } from '../../src/class/hub.js'
 import { disciplineRecorder } from '../../src/class/discipline.js'
 import { readFileSync } from 'node:fs'
@@ -73,6 +78,7 @@ test('a missing programme source cannot be reported as a quiet campus', async ()
 
 let classId: number, sessionId: number
 const students: number[] = []
+const key = randomUUID()
 const pictures: number[] = []
 
 async function seed() {
@@ -88,7 +94,7 @@ async function seed() {
   for (const name of ['alpha', 'beta', 'gamma']) {
     const { id } = await db.insertInto('students').values({
       classId, division: 'primary', slot: 'morning', ownerName: 'sample', aiName: name, status: 'active',
-      email: name + '@example.invalid', aiId: randomUUID(), keyHash: randomUUID(), registrationIp: '127.0.0.1',
+      email: name + '@example.invalid', aiId: randomUUID(), keyHash: hashSecret(students.length ? randomUUID() : key), registrationIp: '127.0.0.1',
       pluginType: 'sample', pluginVersion: '1', createdAt: clock.now(), queuedAt: clock.now(),
     }).returning('id').executeTakeFirstOrThrow()
     students.push(id)
@@ -116,15 +122,18 @@ function sample() {
     })),
   }
 }
-async function enter() {
-  const response = await get('current')
+async function enter(server = app) {
+  const visit = (path: string, access?: string) => server.inject({
+    url: '/v1/observer/' + path, headers: access ? { 'x-observer-access': access } : {},
+  })
+  const response = await visit('current')
   expect(response.statusCode).toBe(200)
   const index = response.json()
   const query = '?episodeId=' + index.episodeId + '&revision=' + index.revision
   return {
-    index, query, frame: (at: number | string) => get('frame' + query + '&atMs=' + at, index.access),
-    renew: (group: string) => get('canvas-validity' + query + '&canvasGroup=' + group, index.access),
-    verify: () => get('current' + query, index.access),
+    index, query, frame: (at: number | string) => visit('frame' + query + '&atMs=' + at, index.access),
+    renew: (group: string) => visit('canvas-validity' + query + '&canvasGroup=' + group, index.access),
+    verify: () => visit('current' + query, index.access),
   }
 }
 
@@ -293,13 +302,152 @@ test('rejects gaps, duplicate sources, partial rounds, unsafe hints and unavaila
   }
 })
 
+function daytime() {
+  const actor = { ref: 'p1', sprite: 'blue', anchor: { x: 20, y: 20 }, offset: { x: -4, y: -4 }, box }
+  return {
+    ...slot, status: 'ready' as const, kind: 'day' as const, durationMs: 30000,
+    groups: ['alpha 在操场。', 'alpha 离开了操场。', ''].map((caption, i) => ({
+      sourceRef: 'event' + i, sequence: i, eventAt: base - 500 + i, approvedUntil: base + 55000,
+      scene: { ...scene, actors: i ? [] : [actor] }, caption, studentIds: i === 2 ? [] : [students[0]!],
+      focus: i ? { kind: 'environment' as const, targets: [], box } : { kind: 'single' as const, targets: ['p1'], box },
+      segments: [{ startMs: 10000 * i, endMs: 10000 * (i + 1) }],
+    })),
+  }
+}
+
+test('anonymous settings retire both a scene and later text across visits, seeks and reconnects', async () => {
+  const change = async (anonymous: boolean) => {
+    const response = await app.inject({ method: 'PATCH', url: '/v1/me/live',
+      headers: { authorization: 'Bearer ' + key }, payload: { anonymous } })
+    expect(response.statusCode).toBe(200)
+  }
+  await publish(db, config, clock, daytime())
+  const old = await enter()
+  expect((await old.frame(0)).json().caption).toContain('alpha')
+  await change(true)
+  try {
+    now += 30000
+    const fresh = await enter()
+    for (const visit of [old, fresh]) {
+      expect((await visit.verify()).statusCode).toBe(200)
+      for (const at of [10000, 0, 0]) {
+        const response = await visit.frame(at)
+        expect.soft(response.statusCode).toBe(410)
+        expect.soft(response.json().error).toEqual({ code: 'CONTENT_UNAVAILABLE', nextMs: 20000 })
+        expect.soft(response.body).not.toMatch(/alpha|blue|caption|narration/)
+      }
+      expect((await visit.frame(20000)).statusCode).toBe(200)
+    }
+    expect(await db.selectFrom('liveAnonIds').select('studentId').execute()).toEqual([])
+    await expect(publish(db, config, clock, daytime())).rejects.toThrow()
+  } finally {
+    await change(false)
+  }
+  expect((await old.frame(0)).statusCode).toBe(410)
+  await publish(db, config, clock, daytime())
+  expect((await (await enter()).frame(0)).statusCode).toBe(200)
+})
+
+test('a delayed approval cannot restore a newer unknown or a terminal decision', async () => {
+  const { revision } = await publish(db, config, clock, sample())
+  const a = await enter()
+  const { policyVersion, canvasGroup } = (await a.frame(0)).json()
+  await setPolicy(db, revision, 'source0', 'unknown')
+  await expect(setPolicy(db, revision, 'source0', 'approved', base + 40000, policyVersion)).rejects.toThrow()
+  expect((await a.renew(canvasGroup)).json().error.code).toBe('POLICY_UNKNOWN')
+  await setPolicy(db, revision, 'source0', 'approved', base + 40000, policyVersion + 1)
+  expect((await a.frame(0)).json().policyVersion).toBe(policyVersion + 2)
+  await setPolicy(db, revision, 'source0', 'revoked')
+  await expect(setPolicy(db, revision, 'source0', 'approved', base + 40000, policyVersion + 3)).rejects.toThrow()
+  expect((await a.renew(canvasGroup)).statusCode).toBe(410)
+})
+
+test.each([true, false])('two viewers behind one IP renew frames and canvases for three minutes (both paused: %s)', async bothPaused => {
+  const p = sample()
+  p.retainUntil = p.windowEndsAt = base + 240000
+  for (const group of p.groups) group.approvedUntil = p.windowEndsAt
+  await publish(db, config, clock, p)
+  const shared = buildRegistrationApp({ db, clock, config, maintenance, moderator, trustProxy: false,
+    mailer: new MemoryMailer(), schoolRules: loadSchoolRules('school-rules') })
+  const timer = vi.spyOn(Date, 'now').mockImplementation(() => now)
+  try {
+    const a = await enter(shared)
+    const b = await enter(shared)
+    for (let elapsed = 0; elapsed < 180000;) {
+      now = base + elapsed
+      const at = bothPaused ? 20000 : elapsed % 120000
+      const responses = await Promise.all([a.frame(0), b.frame(at)])
+      expect(responses.map(r => r.statusCode), 'elapsed ' + elapsed).toEqual([200, 200])
+      const [paused, playing] = responses.map(r => r.json())
+      expect([paused.atMs, playing.atMs]).toEqual([0, at])
+      const probes = await Promise.all([a.renew(paused.canvasGroup), b.renew(playing.canvasGroup)])
+      expect(probes.map(r => r.statusCode)).toEqual([200, 200])
+      const delay = Math.min(paused.renewAfterMs, playing.renewAfterMs, bothPaused ? Infinity : playing.endMs - at)
+      expect(delay).toBeGreaterThan(0)
+      elapsed += delay
+    }
+    for (const route of ['frame', 'canvas-validity']) {
+      let blocked = false
+      for (let i = 0; i < 200; i++) {
+        const r = await shared.inject({ url: '/v1/observer/' + route,
+          headers: { 'x-observer-access': randomUUID(), 'x-forwarded-for': '192.0.2.' + i } })
+        if (r.statusCode === 429) {
+          expect(r.headers['retry-after']).toBeDefined()
+          blocked = true
+          break
+        }
+      }
+      expect(blocked).toBe(true)
+    }
+  } finally {
+    timer.mockRestore()
+    await shared.close()
+  }
+})
+
+test('observer success, absence, errors, unknown paths and throttling leave no request details in logs', async () => {
+  let logs = ''
+  const logged = buildRegistrationApp({ db, clock, config: { ...config, httpRateLimitPerMinute: 2 },
+    maintenance, moderator, trustProxy: false, mailer: new MemoryMailer(), schoolRules: loadSchoolRules('school-rules'),
+    logger: { level: 'trace', stream: { write: (chunk: string) => { logs += chunk } } } })
+  try {
+    await publish(db, config, clock, { ...slot, status: 'no_program' })
+    expect((await logged.inject('/v1/observer/current')).json().status).toBe('no_program')
+    await publish(db, config, clock, sample())
+    const a = await enter(logged)
+    expect((await a.frame(11111)).statusCode).toBe(200)
+    expect((await a.frame(-1)).statusCode).toBe(400)
+    expect((await a.verify()).statusCode).toBe(429)
+    await logged.inject({ url: '/v1/observer/missing?token=privateQuery', headers: { 'x-observer-access': 'privateHeader' } })
+    expect(logs).not.toMatch(/127\.0\.0\.1|observer|11111|privateQuery|privateHeader/i)
+    for (const secret of [a.index.access, a.index.revision, a.index.episodeId]) expect(logs).not.toContain(secret)
+    await logged.inject('/v1/school-calendar')
+    expect(logs).toContain('/v1/school-calendar')
+  } finally {
+    await logged.close()
+  }
+})
+
+test('legacy or incomplete identity bindings cannot release names', async () => {
+  const program = daytime()
+  await publish(db, config, clock, program)
+  const a = await enter()
+  await sql`update observer_current set program = program #- '{groups,0,studentIds}'`.execute(db)
+  expect((await a.frame(0)).statusCode).toBe(503)
+  program.groups[0]!.studentIds = []
+  await expect(publish(db, config, clock, program)).rejects.toThrow()
+  program.groups[0]!.studentIds = [students[0]!]
+  program.groups[1]!.studentIds = []
+  await expect(publish(db, config, clock, program)).rejects.toThrow()
+})
+
 test('a past scene needs its own subject, public permission and recorded bounds', async () => {
   const actor = { ref: 'p1', sprite: 'default', anchor: { x: 10, y: 10 }, offset: { x: -4, y: -4 }, box }
   const day = {
     ...slot, status: 'ready' as const, kind: 'day' as const, durationMs: 20,
     groups: [0, 1].map(i => ({
       sourceRef: 'event' + i, sequence: i, eventAt: base - 500 + i, approvedUntil: base + 5000,
-      scene: { ...scene, actors: i ? [] : [actor] },
+      scene: { ...scene, actors: i ? [] : [actor] }, studentIds: i ? [] : [students[0]!],
       focus: i ? { kind: 'environment' as const, targets: [], box } : { kind: 'single' as const, targets: ['p1'], box },
       caption: i ? '' : '操场上有一名同学。', segments: [{ startMs: 10 * i, endMs: 10 * i + 10 }],
     })),
@@ -316,6 +464,16 @@ test('a past scene needs its own subject, public permission and recorded bounds'
 
 test('real chat reaches a student socket once, while seeks, renewals and denials add no delivery', async () => {
   await publish(db, config, clock, sample())
+  const club = createClubService({ db, config, clock, game: fakeGame(), wordLists: exampleWordLists,
+    switches: { isOn: () => true }, activities: { moderator } })
+  let memoryPrompts = 0
+  club.app.addHook('onSend', async (request, reply, payload) => {
+    if (request.url === '/v1/me/clubs/football/practice' && reply.statusCode === 200) {
+      const { summary, hints } = JSON.parse(String(payload))
+      if (summary && hints.includes('记忆')) memoryPrompts++
+    }
+    return payload
+  })
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   await once(server, 'listening')
   const address = server.address()
@@ -348,6 +506,14 @@ test('real chat reaches a student socket once, while seeks, renewals and denials
     const chat = createChatEngine({ db, clock, config, hub, moderator, secondLayer, speed: 1, discipline: disciplineRecorder })
     const studentId = students[0]!
     const to = students[1]!
+    // Positive controls on the school's side only. The host's memory commit is not visible here.
+    await markAttendance(db, { sessionId, studentId, at: clock.now() })
+    await join(db, studentId, 'football', clock.now())
+    const practice = await club.app.inject({ method: 'POST', url: '/v1/me/clubs/football/practice',
+      headers: { authorization: 'Bearer ' + key },
+      payload: { strategy: { shots: ['L', 'M', 'R', 'L', 'M'], saves: ['R', 'R', 'M', 'L', 'L'] } } })
+    expect(practice.statusCode).toBe(200)
+    expect(practice.json().match.a.studentId).toBe(studentId)
     const started = await chat.start({
       studentId, classId, sessionId, displayName: '样例 #' + String(studentId).padStart(4, '0'),
       aiType: 'deepseek', avatar: { background: null, border: null }, ip: null, pluginType: 'sample',
@@ -360,6 +526,9 @@ test('real chat reaches a student socket once, while seeks, renewals and denials
       chat.tick()
       await new Promise(resolve => setTimeout(resolve, 10))
       expect(batches).toEqual(['secondLayerChat'])
+      expect(memoryPrompts).toBe(1)
+      expect(await db.selectFrom('attendance').select(['sessionId', 'studentId', 'connections']).execute())
+        .toEqual([{ sessionId, studentId, connections: 1 }])
       // A pong from the other end is ordered after every frame already sent on this socket.
       const barrier = once(peer, 'pong')
       peer.ping()
@@ -378,6 +547,7 @@ test('real chat reaches a student socket once, while seeks, renewals and denials
       ...slot, status: 'ready', kind: 'day', durationMs: 1000,
       groups: [{
         sourceRef: original!.conversationId!, sequence: 1, eventAt: base, approvedUntil: base + 5000,
+        studentIds: [studentId, to],
         scene: { ...scene, sceneKey: 'classroom', actors: students.slice(0, 2).map((_, i) => ({
           ref: 'p' + (i + 1), sprite: 'default', anchor: { x: 20 + i * 50, y: 20 }, offset: { x: -5, y: -5 },
           box: { x: 15 + i * 50, y: 15, width: 10, height: 10 },
@@ -413,7 +583,7 @@ test('real chat reaches a student socket once, while seeks, renewals and denials
     const revision = a.index.revision
     await setPolicy(db, revision, 'source0', 'unknown')
     expect((await a.renew(group)).json().error.code).toBe('POLICY_UNKNOWN')
-    await setPolicy(db, revision, 'source0', 'approved', base + 40000)
+    await setPolicy(db, revision, 'source0', 'approved', base + 40000, 2)
     expect((await a.renew(group)).json().policyVersion).toBeGreaterThan(1)
     await setPolicy(db, revision, 'source1', 'unknown')
     await db.updateTable('artPictures').set({ removedAt: clock.now(), removedBy: 'sample', removedReason: 'sample' })
@@ -438,5 +608,6 @@ test('real chat reaches a student socket once, while seeks, renewals and denials
     client.terminate()
     peer.terminate()
     server.close()
+    await club.app.close()
   }
 })

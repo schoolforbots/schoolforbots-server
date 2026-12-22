@@ -35,13 +35,18 @@ function status({ state, sampledAt }: Sample['sources']['class']) {
 }
 
 // Never call the public live reader. Its identity projection maintains anonymous IDs.
-async function environment(deps: GatewayDeps): Promise<Environment> {
-  const { clock, db, sources } = deps
+export function readCampus(deps: GatewayDeps) {
+  const { sources } = deps
   const signal = AbortSignal.timeout(SOURCE_MS)
-  const [rooms, activities] = await Promise.all([
+  return Promise.all([
     read(sources.classUrl, deps, signal),
     read(sources.clubUrl, deps, signal, '/internal/v1/environment'),
   ])
+}
+
+async function environment(deps: GatewayDeps, pending: ReturnType<typeof readCampus>): Promise<Environment> {
+  const { clock, db } = deps
+  const [rooms, activities] = await pending
   const start = clock.now().getTime()
   const initial = inspectPositions(start, rooms, activities, true)
   const boundary = validUntil(initial, start)
@@ -86,8 +91,10 @@ export function environmentRoutes(deps: GatewayDeps & { siteOrigins?: string[]; 
       }
       return body
     })
+    // A partial observation lasts one second. Keep the original burst cap, with room
+    // for two visitors behind the same proxy to refresh plus a margin for retries.
     await app.register(rateLimit, {
-      max: deps.perMinute, timeWindow: '1 minute', errorResponseBuilder: () => new ApiError(429, 'rate_limited'),
+      max: deps.perMinute, timeWindow: '20 seconds', errorResponseBuilder: () => new ApiError(429, 'rate_limited'),
     })
     app.setErrorHandler((err, _request, reply) => {
       const limited = err instanceof ApiError && err.status === 429
@@ -95,13 +102,16 @@ export function environmentRoutes(deps: GatewayDeps & { siteOrigins?: string[]; 
     })
     app.options(url, async (_request, reply) => reply.code(204).send())
     const response = { 200: ObserverEnvironment, '4xx': ObserverError, '5xx': ObserverError }
+    let pending: ReturnType<typeof readCampus> | undefined
     app.get(url, { schema: { response }, exposeHeadRoute: false }, async (request, reply) => {
       const { headers } = request
       if (headers.authorization !== undefined || headers.cookie !== undefined ||
           headers['x-observer-access'] !== undefined || Object.keys(request.query as object).length) {
         return reply.code(400).send({ error: { code: 'INVALID_POSITION' } })
       }
-      return environment(deps)
+      // Never cache a completed response, membership verdict or lease.
+      pending ??= readCampus(deps).finally(() => { pending = undefined })
+      return environment(deps, pending)
     })
   }
 }

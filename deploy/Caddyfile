@@ -1,3 +1,10 @@
+# log_skip covers access logs only. A failed upstream also emits a request-bearing error.
+{
+	log default {
+		exclude http.log.error.observer
+	}
+}
+
 # The proxy in front of the four services. SCHOOL_DOMAIN is the school's domain; Caddy gets and renews its certificate.
 # CADDY_TLS_LINE is empty in production (the line stays blank); the local override sets it to `tls internal`.
 
@@ -16,7 +23,11 @@
 	}
 
 	# Never put the temporary observer header in the access log.
-	@observer path /v1/observer/*
+	@observer path /v1/observer /v1/observer/*
+	@observerHeader header X-Observer-Access *
+	log_name @observerHeader observer
+	log_skip @observerHeader
+	log_name @observer observer
 	log_skip @observer
 	handle /v1/observer/environment {
 		header >Cache-Control "private, no-store"
@@ -28,6 +39,12 @@
 			reverse_proxy gateway:8083
 		}
 		handle {
+			@observerSite {
+				header Origin {$OBSERVER_SITE_ORIGIN:https://www.schoolforbots.org}
+				header Origin {$OBSERVER_SITE_ALIAS:https://schoolforbots.org}
+			}
+			header @observerSite Access-Control-Allow-Origin "{http.request.header.Origin}"
+			header Vary Origin
 			header Content-Type application/json
 			respond `{"error":{"code":"SOURCE_DOWN"}}` 503
 		}

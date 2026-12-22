@@ -3,6 +3,7 @@ import { publish } from '../../src/registration/observer-index.js'
 import { exampleConfig } from '../helpers/app.js'
 import { createTestDb } from '../helpers/db.js'
 import { createTestClock } from '../helpers/clock.js'
+import { insertStudent } from '../helpers/factories.js'
 import { sampleProgram } from '../../scripts/observer-program.example.js'
 
 test('synthetic day keeps the departure cut and the empty recorded playground', async () => {
@@ -15,7 +16,9 @@ test('synthetic day keeps the departure cut and the empty recorded playground', 
   ])
   const { db, destroy } = await createTestDb()
   try {
-    await publish(db, exampleConfig(), createTestClock(now), input)
+    const ids = []
+    for (let i = 0; i < 2; i++) ids.push((await insertStudent(db, { status: 'active' })).id)
+    await publish(db, exampleConfig(), createTestClock(now), sampleProgram('day', now.getTime(), [], ids))
   } finally {
     await destroy()
   }

@@ -1,0 +1,196 @@
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import { buildGatewayApp } from '../../src/gateway/app.js'
+import { buildRegistrationApp } from '../../src/registration/app.js'
+import { buildTestApp, exampleModerator } from '../helpers/app.js'
+import { insertStudent } from '../helpers/factories.js'
+import { classSource, clubSource, campus, room, time } from '../gateway/samples.js'
+
+let t: Awaited<ReturnType<typeof buildTestApp>>
+let server: ReturnType<typeof buildRegistrationApp>
+let gateway: ReturnType<typeof buildGatewayApp>
+let observerGateway: string
+let offset: number
+let active: boolean, down: boolean, visitors: boolean
+let students: Awaited<ReturnType<typeof insertStudent>>[]
+let calls: number
+
+// Starting registration runs the same job as a scheduled tick, before the first visitor.
+async function start() {
+  await server?.close()
+  server = buildRegistrationApp({
+    db: t.db, config: t.config, moderator: exampleModerator(), mailer: t.mailer, clock: t.clock,
+    maintenance: t.maintenance, schoolRules: t.schoolRules, trustProxy: false, observerGateway,
+  })
+  await server.ready()
+}
+const current = async () => (await server.inject('/v1/observer/current?supportsLegend=1')).json()
+async function view() {
+  const index = await current()
+  expect(index.status).toBe('ready')
+  const request = (path: string, params: string) => server.inject({
+    url: '/v1/observer/' + path + '?episodeId=' + index.episodeId + '&revision=' + index.revision + '&' + params +
+      (path === 'frame' ? '&supportsLegend=1' : ''),
+    headers: { 'x-observer-access': index.access },
+  })
+  return { index, frame: (at: number) => request('frame', 'atMs=' + at),
+    renew: (group: string) => request('canvas-validity', 'canvasGroup=' + group) }
+}
+
+beforeEach(async () => {
+  t = await buildTestApp()
+  t.clock.set(new Date(campus))
+  offset = calls = 0
+  active = down = visitors = false
+  students = []
+  for (const aiName of ['one', 'two', 'three']) {
+    students.push(await insertStudent(t.db, { status: 'active', aiName, createdAt: new Date(campus - 864000000) }))
+  }
+  gateway = buildGatewayApp({
+    db: t.db, clock: t.clock, perMinute: 60, sources: { classUrl: 'http://class', clubUrl: 'http://club', token: 'test' },
+    fetch: async input => {
+      calls++
+      const url = new URL(String(input))
+      if (url.hostname === 'class') return down ? new Response(null, { status: 503 }) : Response.json(classSource(offset,
+        active ? [{ ...room, step: { ...room.step, name: 'opening' },
+          startsAt: time(offset - 1000), endsAt: time(offset + 60000) }] : []))
+      if (url.pathname !== '/internal/v1/environment') throw Error('unexpected write-capable path')
+      const members = [2, 3].map(studentId => ({ studentId }))
+      if (visitors) return Response.json(clubSource({
+        square: { open: true, students: members, conversations: [] },
+        art: { students: [{ studentId: 1, expiresAt: time(5000) }] },
+      }))
+      return Response.json(clubSource(active ? { square: {
+        open: true, students: members, conversations: [{ conversationId: 'private', members }],
+      } } : {}, offset))
+    },
+  })
+  observerGateway = await gateway.listen({ host: '127.0.0.1', port: 0 })
+})
+afterEach(async () => {
+  await server?.close()
+  await gateway.close()
+  await t.destroy()
+})
+
+async function draw() {
+  for (const [i, { id }] of students.entries()) {
+    await t.db.insertInto('artPictures').values({
+      studentId: id, word: ['茶杯', '水壶', 'pending'][i]!, category: '用品', pixels: '123456'.repeat(256),
+      date: '2026-12-10', createdAt: new Date('2026-12-10T04:00:00Z'),
+      revealedAt: i === 2 ? null : new Date(Date.parse('2026-12-11T02:00:00Z') + i),
+    }).execute()
+  }
+}
+
+test('quiet, failed and recovered sources stay distinct without a seeded index', async () => {
+  down = true
+  await start()
+  expect((await current()).error.code).toBe('PROGRAM_BUILD_FAILED')
+  down = false
+  await start()
+  expect((await current()).status).toBe('no_program')
+  const absent = await t.db.selectFrom('observerCurrent').select('revision').executeTakeFirstOrThrow()
+  await start()
+  expect(await t.db.selectFrom('observerCurrent').select('revision').executeTakeFirst()).toEqual(absent)
+  await draw()
+  await start()
+  expect((await current()).kind).toBe('guess')
+})
+
+test('an unsafe clue cannot block a different eligible drawing', async () => {
+  await draw()
+  await t.db.updateTable('artPictures').set({ word: '个字' }).where('studentId', '=', students[0]!.id).execute()
+  await start()
+  const { index, frame } = await view()
+  expect(index.segments).toHaveLength(4)
+  expect((await frame(index.segments[2].startMs)).json().art.answer).toBe('水壶')
+})
+
+test('closing the square hides the entire recorded discussion, leaving classroom attendance available', async () => {
+  active = true
+  await start()
+  const { index, frame } = await view()
+  await t.db.insertInto('switches').values({ name: 'square', on: false, updatedAt: t.clock.now() }).execute()
+  expect((await frame(index.durationMs - 1)).statusCode).toBe(410)
+  expect((await frame(0)).statusCode).toBe(200)
+})
+
+test('presence and visits without participation cannot be presented as a group activity', async () => {
+  active = true
+  const before = await gateway.inject('/internal/v1/observer')
+  expect(before.json().places).toHaveLength(2)
+  active = false
+  visitors = true
+  expect((await gateway.inject('/internal/v1/observer')).json().places).toEqual([])
+})
+
+test('older public drawings alone form complete rounds, with rewind, removal and no visitor-triggered production', async () => {
+  await draw()
+  await start()
+  const { index, frame, renew } = await view()
+  expect(index.kind).toBe('guess')
+  expect(index.segments).toHaveLength(8)
+  const before = calls
+  const reveal = (await frame(index.segments[6].startMs)).json()
+  expect(reveal.art).toMatchObject({ phase: 'reveal', createdOn: '2026-12-10', answer: '水壶' })
+  expect(reveal.scene).toMatchObject({ manifestVersion: '1', sceneKey: 'artRoom-morning', actors: [] })
+  expect((await frame(index.segments[5].startMs)).body).not.toContain('水壶')
+  expect((await frame(0)).json().art.phase).toBe('question')
+  expect(calls).toBe(before)
+  await t.db.updateTable('artPictures').set({ removedAt: t.clock.now(), removedBy: 'sample', removedReason: 'sample' })
+    .where('studentId', '=', students[1]!.id).execute()
+  expect((await renew(reveal.canvasGroup)).statusCode).toBe(410)
+  expect((await (await view()).frame(index.segments[6].startMs)).json().error.nextMs).toBeNull()
+  await start()
+  expect((await current()).revision).toBe(index.revision)
+})
+
+test.each([
+  ['05:59', 'evening'], ['06:00', 'morning'], ['11:59', 'morning'],
+  ['12:00', 'afternoon'], ['17:59', 'afternoon'], ['18:00', 'evening'],
+])('active public locations win over art at %s and use the recorded %s assets', async (hhmm, suffix) => {
+  await draw()
+  active = true
+  offset = Date.parse('2026-12-17T' + hhmm + ':00+08:00') - campus
+  t.clock.advance(offset)
+  await start()
+  const { index, frame } = await view()
+  expect(index.kind).toBe('day')
+  const last = (await frame(index.durationMs - 1)).json()
+  expect(last.scene).toMatchObject({ sceneKey: 'plaza-' + suffix, manifestVersion: '1', layout: 'legend',
+    actors: [], placeLabel: '课后广场', activityLabel: '广场对话',
+    width: 1664, height: 1040, usable: { x: 0, y: 0, width: 1664, height: 1040 } })
+  expect(last.focus).toMatchObject({ kind: 'group', targets: ['p1', 'p2'] })
+  expect(last.eventAt).toBe(campus + offset)
+  expect(last.caption).toContain('广场')
+  expect(last.scene.participants).toHaveLength(2)
+  const first = (await frame(0)).json()
+  expect(first.scene.sceneKey).toBe('classroom-' + suffix)
+  expect(first.scene.actors).toEqual([])
+  expect(first.scene.participants).toEqual([{ ref: 'p1', sprite: 'deepseek', label: '同学 1' }])
+  expect(first.scene.activityLabel).toBe('自习出席')
+  expect(first.focus).toEqual({ kind: 'single', targets: ['p1'], box: first.scene.usable })
+  const query = '?episodeId=' + index.episodeId + '&revision=' + index.revision
+  const headers = { 'x-observer-access': index.access }
+  for (const result of [
+    await server.inject('/v1/observer/current'),
+    await server.inject({ url: '/v1/observer/current' + query, headers }),
+    await server.inject({ url: '/v1/observer/frame' + query + '&atMs=0', headers }),
+  ]) {
+    expect(result.statusCode).toBe(406)
+    expect(result.json()).toEqual({ error: { code: 'UNSUPPORTED_LAYOUT' } })
+  }
+  expect((await server.inject({ url: '/v1/observer/current' + query + '&supportsLegend=1', headers })).json())
+    .toMatchObject({ status: 'ready', revision: index.revision, windowEndsAt: index.windowEndsAt })
+  expect(JSON.stringify(first)).not.toMatch(/studentIds|sourceRef|sample-v1/)
+  expect((await server.inject({ method: 'PATCH', url: '/v1/me/live', payload: { anonymous: true },
+    headers: { authorization: 'Bearer ' + students[1]!.key } })).statusCode).toBe(200)
+  expect((await frame(index.durationMs - 1)).statusCode).toBe(410)
+  expect((await frame(0)).statusCode).toBe(200)
+  const projection = await gateway.inject('/internal/v1/observer')
+  expect(projection.body).not.toMatch(/two|aiName|anonId/)
+  expect(projection.json().places.map((p: { studentIds: number[] }) => p.studentIds)).toEqual([[1]])
+  expect(await t.db.selectFrom('liveAnonIds').selectAll().execute()).toEqual([])
+  await start()
+  expect((await current()).revision).toBe(index.revision)
+})

@@ -876,13 +876,19 @@ Content-Type: application/json
 
 校园观察员只读当前已获准的整期记录。访客各自从 0 开始，进度只在本地保存。四个观察员接口都用 `credentials: 'omit'`，不带 Cookie 或 Authorization。仅允许学校配置的官网来源（`siteOrigins`）跨域 GET 和 `X-Observer-Access` 预检。成功和失败都带 `Cache-Control: private, no-store`，不得离线保存或记录访问标识。时刻为 UTC Unix 毫秒，位置为本期相对毫秒。 见[观察员协议](../protocol/observer.schema.json)。
 
-初次进入不带参数和访问标识。回复见 `ObserverCurrent`。有节目时返回 `schemaVersion: 1`、`status: "ready"`、`serverNow`、学校时区 `schoolTimeZone`、`kind`（白天 `day` 或猜画 `guess`）、`episodeId`、`revision`、`access`、`windowEndsAt`、`durationMs` 和 `segments`。每段只有 `segmentId, startMs, endMs`。不透明标识只在本期版使用。确认没有合适素材时返回 `status: "no_program"`、`reason: "no_eligible_material"`、协议版本、服务器时间和学校时区，无进度条。缺少可信来源时返回 503。
+初次进入不带期版和访问标识，支持图例时带 `?supportsLegend=1`。回复见 `ObserverCurrent`。有节目时返回 `schemaVersion: 1`、`status: "ready"`、`serverNow`、学校时区 `schoolTimeZone`、`kind`（白天 `day` 或猜画 `guess`）、`episodeId`、`revision`、`access`、`windowEndsAt`、`durationMs` 和 `segments`。每段只有 `segmentId, startMs, endMs`。不透明标识只在本期版使用。确认没有合适素材时返回 `status: "no_program"`、`reason: "no_eligible_material"`、协议版本、服务器时间和学校时区，无进度条。缺少可信来源时返回 503。
 
 恢复时请求 `?episodeId=…&revision=…`，用 `X-Observer-Access` 传入原 `access`，帧与画布接口也须带原标识和这两个参数。复核成功只回 `status: "ready"`、原期版、`serverNow` 和原 `windowEndsAt`。不续窗或自动换期。恢复显示前还要重新取帧。
 
-运营者接入时，由可信来源调用 `src/registration/observer-index.ts` 的 `publish` 原子替换当前记录。按照学校时区确定档期，传入绝对起止时间和获准留存期限，仅提交已核实的公开快照、事件引用和顺序。每组的 `approvedUntil` 须覆盖场景、成员、文案及作品的全部回看许可。来源须确认画面和提示不会泄题。资格变化时用期版和来源引用调用 `setPolicy`，无法确认报 `unknown`，撤回报 `revoked`，本版不可恢复。过期未续验即遮蔽。作品还要通过美术社开关、公开揭晓和原记录版本检查。没有接入来源时不从现场推算历史。
+报名服务独立制作节目，网关从上课和社团两个来源读取同一轮的有效记录。只采用能核实参与关系的公开活动，如上课或自习出席、广场对话。仅有到访记录时不推断参与或离开。没有合适活动时可使用已公开揭晓、未撤下的画作。来源故障不代表校园安静。有效期内轮询不换版。访客请求不会启动制作、分配匿名编号、更新家长会话或触发学生活动。每次取帧都要重新检查当前资格。开启匿名会让相关人物和文字在原版中一起失效，关闭匿名也不会恢复原版展示。
+
+支持独立参与者图例的播放器在首次进入、原窗口复核和取帧时均追加查询参数 `supportsLegend=1`。画布续验和环境请求不加。未声明支持时，如果有任一段需要图例，则拒绝整期，返回 `406 UNSUPPORTED_LAYOUT`。遇到不兼容的服务端或布局须停用播放器，不得去掉参数重试以绕过检查。原有坐标场景和猜画的读取方式不变。
+
+报名服务通过 `OBSERVER_GATEWAY_URL` 指向网关内网地址，本机默认 `http://127.0.0.1:8083`。无需手动发布。代理维护期的环境错误响应按 `OBSERVER_SITE_ORIGIN` 和 `OBSERVER_SITE_ALIAS` 允许官网跨域读取，使用自定义域名时须与 `siteOrigins` 一致。
 
 ### `GET /v1/observer/frame`
+
+当 `scene.layout="legend"` 时，`actors` 为空。分区显示场所底图和“本次活动参与者”图例，注明“人物为示意排列”、记录时间、`placeLabel` 和 `activityLabel`。同屏列全 `scene.participants`，每项仅含段内 `ref`、形象 `sprite` 和称呼 `label`，没有人物坐标。`focus.kind` 为 `single` 或 `group`，`targets` 指向参与者，`box` 只描述底图取景。读屏、暂停、跳转和清除图例须与当前帧同步。
 
 追加 `&atMs=…`。允许直跳任意整数位置，范围为 `0 ≤ atMs < durationMs`，切点属于新段，末端停止取帧。回复 `ObserverFrame` 含期版、段及其起止、`atMs`、`sourceKind: "recorded"`、记录时刻 `eventAt`、`scene`、`focus`、`caption`、`narration` 和下述许可字段。解说为文字。场景的 `manifestVersion`、`sceneKey` 指向公共资源。原图宽高、可用区 `usable`、角色 `actors` 的段内引用、锚点、偏移与外框均按左上原点向右向下的像素坐标使用。按 `focus.kind`、`targets` 和 `box` 取景。
 
@@ -897,6 +903,8 @@ Content-Type: application/json
 ### `GET /v1/observer/environment`
 
 无节目或到达本期末端时单独读取现场。无参数，不带访问标识和凭据。沿用观察员的来源限制和禁止缓存规则。不得用现场补历史、覆盖回拖后的帧或延长作品许可。
+
+课堂和社团在读取开始时分别采样。未来样本不可用，满 5 秒即过期。两路相差超过 2 秒时较早一路过期。部分可用时有效期最多 1 秒，活动到期或课表边界可能进一步缩短有效期。历史帧的 `eventAt` 不受现场时限约束。
 
 回复 `ObserverEnvironment` 的 `schemaVersion` 为 1。`sources.class` 和 `sources.club` 各含 `state`（有效 `ok`、过期或时间偏差过大 `stale`、无法核实 `unavailable`）和 `sampledAt`。顶层 `sampledAt` 取有效来源最早的采样时间，无有效来源时取最早的过期时间，无样本为 `null`。时间均为 UTC Unix 毫秒。按 `validUntil - serverNow` 扣除请求往返耗时，到期清空现场并重取。
 

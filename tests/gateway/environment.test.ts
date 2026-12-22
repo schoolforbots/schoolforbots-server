@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { sql } from 'kysely'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { buildGatewayApp } from '../../src/gateway/app.js'
 import { createTestClock } from '../helpers/clock.js'
 import { createTestDb } from '../helpers/db.js'
@@ -63,6 +63,47 @@ async function school(perMinute = 100) {
   return { db, clock, app, data, read, sources }
 }
 
+test('two visitors renew one-second partial snapshots for several minutes without evading burst limits', async () => {
+  const { data, read, clock } = await school(60)
+  data.club = null
+  const timer = vi.spyOn(Date, 'now').mockImplementation(() => clock.now().getTime())
+  try {
+    for (let i = 0; i < 180; i++) {
+      data.class = classSource(i * 1000, [])
+      const responses = await Promise.all([read(), read()])
+      expect(responses.map(r => r.statusCode), 'second ' + i).toEqual([200, 200])
+      for (const r of responses) expect(r.json()).toMatchObject({ state: 'partial', validUntil: campus + (i + 1) * 1000 })
+      clock.advance(1000)
+    }
+    for (let i = 0; i < 60; i++) await read()
+    expect((await read()).statusCode).toBe(429)
+  } finally {
+    timer.mockRestore()
+  }
+})
+
+test('a concurrent burst shares only the pending source pair, never a previous authorization', async () => {
+  const { db, clock, sources } = await school()
+  const member = await insertStudent(db, { status: 'active' })
+  let calls = 0
+  const app = buildGatewayApp({
+    db, clock, sources, perMinute: 60, fetch: async input => {
+      calls++
+      await new Promise(resolve => setTimeout(resolve, 20))
+      return Response.json(String(input).startsWith('http://class/') ? classSource() : clubSource())
+    },
+  })
+  dispose.push(() => app.close())
+  const burst = await Promise.all(Array.from({ length: 10 }, () => app.inject(url)))
+  expect(burst.every(r => r.json().state === 'active')).toBe(true)
+  expect(calls).toBe(2)
+  await db.updateTable('students').set({ status: 'dropped' }).where('id', '=', member.id).execute()
+  expect((await app.inject(url)).statusCode).toBe(503)
+  clock.advance(5100)
+  expect((await app.inject(url)).json().state).toBe('stale')
+  expect(calls).toBe(6)
+})
+
 test('only current enrolled occupants count once, without allocating or refreshing anonymous identities', async () => {
   const { db, clock, data, read } = await school()
   const { id } = await insertStudent(db, { status: 'active', aiName: 'private' })
@@ -109,6 +150,31 @@ test('quiet requires both sources, partial expires and stale or down cannot repl
   expect((await read()).json()).toMatchObject({ state: 'partial', places: [] })
   data.class = classSource(5000, [])
   expect((await read()).json()).toMatchObject({ state: 'quiet', sampledAt: campus + 5000 })
+})
+
+test('observer freshness uses original sample times, never a future or refreshed timestamp', async () => {
+  const { clock, data, read } = await school()
+  const state = async () => (await read()).json()
+  data.club = clubSource({}, 1)
+  expect(await state()).toMatchObject({ state: 'partial', sampledAt: campus, validUntil: campus + 1000,
+    sources: { club: { state: 'unavailable', sampledAt: null } } })
+  data.class = classSource(1000, [])
+  expect(await state()).toMatchObject({ state: 'down', sampledAt: null, validUntil: campus })
+  data.class = classSource(-2000, [])
+  data.club = clubSource()
+  expect(await state()).toMatchObject({ state: 'quiet', sampledAt: campus - 2000, validUntil: campus + 3000 })
+  data.class = classSource(-2001, [])
+  expect(await state()).toMatchObject({ state: 'partial', sampledAt: campus })
+  data.class = classSource(0, [])
+  clock.advance(4999)
+  expect(await state()).toMatchObject({ state: 'quiet', sampledAt: campus, validUntil: campus + 5000 })
+  for (const delta of [1, 24999, 1, 1]) {
+    clock.advance(delta)
+    expect(await state()).toMatchObject({ state: 'stale', places: [], sampledAt: campus, validUntil: clock.now().getTime() })
+  }
+  data.class = classSource(30001, [])
+  data.club = clubSource({}, 30001)
+  expect(await state()).toMatchObject({ state: 'quiet', sampledAt: campus + 30001, validUntil: campus + 35001 })
 })
 
 test('environment is independent of programme tokens, credentials, the public live cache and untrusted origins', async () => {
