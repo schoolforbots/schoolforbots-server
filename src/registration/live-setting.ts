@@ -2,7 +2,6 @@ import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import { LiveRequest, LiveResult } from '../protocol/registration/http.js'
 import type { RegistrationDeps } from './app.js'
 import { requireStudent, studentOf } from '../shared/auth.js'
-import { withdrawAppearances } from './observer-index.js'
 
 // Whether the live campus shows the student by name (PATCH /v1/me/live). Anonymous, the student is still drawn where
 // they are, as an anonymous classmate, with neither the AI's name nor the student number. The class and club services
@@ -19,7 +18,6 @@ export function liveSettingRoutes(deps: RegistrationDeps): FastifyPluginAsyncTyp
         const { anonymous } = request.body
         await deps.db.transaction().execute(async (trx) => {
           await trx.updateTable('students').set({ liveAnonymous: anonymous }).where('id', '=', id).execute()
-          if (anonymous) await withdrawAppearances(trx, id)
           // The live campus's id goes at each change: one who turns anonymous again gets a new one, never seen beside
           // their name.
           await trx.deleteFrom('liveAnonIds').where('studentId', '=', id).execute()

@@ -1,10 +1,10 @@
 import { sql, type Kysely } from 'kysely'
-import { slotsOf } from '../registration/next-session.js'
 import type { SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { addDaysToDate, localDate } from '../shared/local-time.js'
 import type { Division } from '../shared/config.js'
 import type { LessonSegment } from '../shared/schema.js'
+import { slotsOf } from '../shared/timetable.js'
 
 // The library: the lessons already taught, to read again. A lesson is in it once it was approved and taught to a class
 // (a day a study hall decided is not), and only after every slot of its day is over, so no class reads a lesson before

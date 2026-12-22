@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { sql } from 'kysely'
 import { afterEach, expect, test, vi } from 'vitest'
 import { buildGatewayApp } from '../../src/gateway/app.js'
+import { type ConfigOverrides, exampleConfig } from '../helpers/app.js'
 import { createTestClock } from '../helpers/clock.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertStudent } from '../helpers/factories.js'
@@ -23,7 +24,7 @@ test('only id and enrollment status are needed, never a user profile or write pe
     await sql`grant select (id, status) on students to ${role}`.execute(db)
     await db.connection().execute(async connection => {
       const app = buildGatewayApp({
-        db: connection, clock, sources, perMinute: 10,
+        db: connection, clock, sources, config: exampleConfig(),
         fetch: async input => Response.json(String(input).startsWith('http://class/') ? classSource() : clubSource()),
       })
       await sql`set role ${role}`.execute(connection)
@@ -41,14 +42,14 @@ test('only id and enrollment status are needed, never a user profile or write pe
   }
 })
 
-async function school(perMinute = 100) {
+async function school(perMinute = 100, over: ConfigOverrides = {}) {
   const { db, destroy } = await createTestDb()
   dispose.push(destroy)
   const clock = createTestClock(new Date(campus))
   const sources = { classUrl: 'http://class', clubUrl: 'http://club', token: 'x'.repeat(40) }
   const data: Record<string, unknown> = { class: classSource(0, []), club: clubSource() }
   const app = buildGatewayApp({
-    db, clock, sources, perMinute, siteOrigins: [origin],
+    db, clock, sources, config: exampleConfig({ httpRateLimitPerMinute: perMinute, siteOrigins: [origin], ...over }),
     fetch: async (input, options) => {
       const { hostname, pathname } = new URL(String(input))
       if (pathname !== (hostname === 'club' ? '/internal/v1/environment' : '/internal/v1/positions') ||
@@ -220,7 +221,7 @@ test('a concurrent burst shares only the pending source pair, never a previous a
   const member = await insertStudent(db, { status: 'active' })
   let calls = 0
   const app = buildGatewayApp({
-    db, clock, sources, perMinute: 60, fetch: async input => {
+    db, clock, sources, config: exampleConfig(), fetch: async input => {
       calls++
       await new Promise(resolve => setTimeout(resolve, 20))
       return Response.json(String(input).startsWith('http://class/') ? classSource() : clubSource())
@@ -247,8 +248,9 @@ test('only current enrolled occupants count once, without allocating or refreshi
   const response = await read()
   expect(response.statusCode).toBe(200)
   expect(response.json()).toEqual({
-    schemaVersion: 1, state: 'active', serverNow: campus, sampledAt: campus, validUntil: campus + 100,
-    places: [{ place: 'art', count: 1 }], sources: { class: ok, club: ok },
+    schemaVersion: 2, state: 'active', serverNow: campus, sampledAt: campus, validUntil: campus + 100,
+    places: [{ place: 'art', count: 1 }], sources: { class: ok, club: ok }, activities: [],
+    calendar: { phase: 'day', reason: 'in_session', nextSchoolDay: '2026-12-17' },
   })
   clock.advance(100)
   expect((await read()).json().places).toEqual([{ place: 'classroom', count: 1 }])
@@ -274,7 +276,7 @@ test('quiet requires both sources, partial expires and stale or down cannot repl
   })
   clock.advance(5000)
   expect((await read()).json()).toMatchObject({
-    state: 'stale', validUntil: campus + 5000, places: [], sources: { class: { state: 'stale' } },
+    state: 'stale', sampledAt: campus - 2001, validUntil: campus + 2999, places: [], sources: { class: { state: 'stale' } },
   })
   data.class = null
   data.club = { version: 2 }
@@ -303,7 +305,7 @@ test('observer freshness uses original sample times, never a future or refreshed
   expect(await state()).toMatchObject({ state: 'quiet', sampledAt: campus, validUntil: campus + 5000 })
   for (const delta of [1, 24999, 1, 1]) {
     clock.advance(delta)
-    expect(await state()).toMatchObject({ state: 'stale', places: [], sampledAt: campus, validUntil: clock.now().getTime() })
+    expect(await state()).toMatchObject({ state: 'stale', places: [], sampledAt: campus, validUntil: campus + 5000 })
   }
   data.class = classSource(30001, [])
   data.club = clubSource({}, 30001)
@@ -339,7 +341,7 @@ test('an expiring visit cannot hide a classroom occupant during the membership c
   await insertStudent(db, { status: 'active' })
   const instants = [campus, campus + 100]
   const app = buildGatewayApp({
-    db, sources, perMinute: 10, clock: { now: () => new Date(instants.shift() ?? campus + 100) },
+    db, sources, config: exampleConfig(), clock: { now: () => new Date(instants.shift() ?? campus + 100) },
     fetch: async input => Response.json(String(input).startsWith('http://class/')
       ? classSource() : clubSource({ playground: { students: [visit(100)] } })),
   })
@@ -347,4 +349,125 @@ test('an expiring visit cannot hide a classroom occupant during the membership c
   expect((await app.inject(url)).json()).toMatchObject({
     serverNow: campus + 100, validUntil: campus + 5000, places: [{ place: 'classroom', count: 1 }],
   })
+})
+
+// One student is in at most one place, so each is in a list of its own.
+async function crowd(db: Awaited<ReturnType<typeof school>>['db'], count: number) {
+  const ids: number[] = []
+  for (let i = 0; i < count; i++) ids.push((await insertStudent(db, { status: 'active' })).id)
+  return (n: number) => ids.splice(0, n).map((studentId) => ({ studentId }))
+}
+const step = (name: string) => ({ name, segment: name === 'segment' ? 1 : null, segments: 5 })
+// The samples are typed by the one room they have.
+const rooms = (list: object[]) => classSource(0, list as (typeof room)[])
+const taught = { ...room, startsAt: time(-60_000), endsAt: time(900_000), step: step('segment') }
+
+test('only students taking part are an activity: not at the doors, at the end, seated, looking on or alone', async () => {
+  const { db, data, read } = await school()
+  const some = await crowd(db, 40)
+  data.class = rooms([
+    { ...taught, kind: 'lesson', classNo: 1, students: some(3) },
+    { ...taught, kind: 'lesson', classNo: 2, students: some(5) },
+    { ...taught, kind: 'lesson', classNo: 3, students: some(2), step: step('doors') },
+    { ...taught, kind: 'lesson', classNo: 4, students: some(2), step: step('dismissal') },
+    { ...taught, kind: 'lesson', classNo: 5, students: some(2), startsAt: time(1) },
+    { ...taught, division: 'junior', students: some(1), step: step('opening') },
+    { ...taught, division: 'senior', kind: 'lesson', students: [] },
+  ])
+  const talking = [some(2), some(3), some(1)]
+  data.club = clubSource({
+    lobby: some(2), tables: [{ ...table, seats: table.seats.slice(1, 1), waiting: some(1), spectators: some(1) }],
+    square: { open: true, students: [...talking.flat(), ...some(4)],
+      conversations: talking.map((members, i) => ({ conversationId: 'c' + i, members })) },
+    library: { reading: [], wall: some(1).map((s) => ({ ...s, expiresAt: time(60_000) })) },
+  })
+  const { state, places, activities } = (await read()).json()
+  expect(state).toBe('active')
+  expect(activities).toEqual([
+    { place: 'classroom', division: 'primary', kind: 'lesson', count: 8 },
+    { place: 'square', division: null, kind: 'conversation', count: 5 },
+    { place: 'classroom', division: 'junior', kind: 'study', count: 1 },
+  ])
+  expect(places).toEqual([
+    { place: 'classroom', count: 15 }, { place: 'doudizhu', count: 4 }, { place: 'square', count: 10 }, { place: 'library', count: 1 },
+  ])
+})
+
+test('someone is there but nothing is going on', async () => {
+  const { db, data, read } = await school()
+  const some = await crowd(db, 6)
+  data.class = rooms([{ ...taught, students: some(2), step: step('doors') }])
+  const [one, ...others] = [some(2), some(2)]
+  data.club = clubSource({ square: { open: true, students: [...one!, ...others.flat()], conversations: [] } })
+  expect((await read()).json()).toMatchObject({ state: 'active', activities: [],
+    places: [{ place: 'classroom', count: 2 }, { place: 'square', count: 4 }] })
+})
+
+test('at most four activities: lessons, then conversations, then study halls', async () => {
+  const { db, data, read } = await school()
+  const some = await crowd(db, 20)
+  const divisions = ['senior', 'junior', 'primary']
+  const each = (kind: string, classNo: number) => divisions.map((division) => ({ ...taught, division, kind, classNo, students: some(1) }))
+  const members = some(2)
+  data.club = clubSource({ square: { open: true, students: members, conversations: [{ conversationId: 'c', members }] } })
+  const lessons = each('lesson', 1)
+  const studies = each('study', 2)
+  const kinds = async () => (await read()).json().activities.map((a: { division: string | null; kind: string }) => [a.division, a.kind])
+  data.class = rooms([...studies, ...lessons])
+  expect(await kinds()).toEqual([['primary', 'lesson'], ['junior', 'lesson'], ['senior', 'lesson'], [null, 'conversation']])
+  data.class = rooms([...studies, ...lessons.slice(0, 1)])
+  expect(await kinds()).toEqual([['senior', 'lesson'], [null, 'conversation'], ['primary', 'study'], ['junior', 'study']])
+  // A source that cannot be read, or is old, has no activity, and the other keeps its own.
+  data.class = null
+  expect((await read()).json()).toMatchObject({ state: 'partial', activities: [{ place: 'square', division: null, kind: 'conversation', count: 2 }] })
+  data.class = rooms(studies)
+  data.club = clubSource({ square: { open: true, students: members, conversations: [{ conversationId: 'c', members }] } }, -2001)
+  expect((await read()).json()).toMatchObject({ state: 'partial', sources: { club: { state: 'stale' } } })
+  expect(await kinds()).toEqual([['primary', 'study'], ['junior', 'study'], ['senior', 'study']])
+  data.club = clubSource({ square: { open: false, students: members, conversations: [{ conversationId: 'c', members }] } })
+  expect(await kinds()).toEqual([['primary', 'study'], ['junior', 'study'], ['senior', 'study']])
+})
+
+const club = exampleConfig().club
+const breaks = [{ from: '2026-12-19', reopensOn: '2027-01-01' }, { from: '2027-01-02', reopensOn: null }]
+// The clubs and the square are open from 07:00 to 23:30, and classes meet at 10:00, 15:00 and 20:00 for half an hour.
+test.each([
+  ['before midnight on a school day', '2026-12-17T23:59:59.999', 'night', 'after_hours', '2026-12-18'],
+  ['at midnight', '2026-12-18T00:00:00', 'night', 'after_hours', '2026-12-18'],
+  ['just before the day begins', '2026-12-18T05:59:59.999', 'night', 'after_hours', '2026-12-18'],
+  ['when the day begins', '2026-12-18T06:00:00', 'day', 'after_hours', '2026-12-18'],
+  ['when the clubs open', '2026-12-18T07:00:00', 'day', 'in_session', '2026-12-18'],
+  ['when the night begins', '2026-12-18T18:00:00', 'night', 'in_session', '2026-12-18'],
+  ['once the last class is dismissed', '2026-12-18T20:30:00', 'night', 'in_session', '2027-01-01'],
+  ['when the clubs close', '2026-12-18T23:30:00', 'night', 'after_hours', '2027-01-01'],
+  ['at the first midnight of a break', '2026-12-19T00:00:00', 'night', 'no_school', '2027-01-01'],
+  ['at noon in a break, with the clubs open', '2026-12-20T12:00:00', 'day', 'in_session', '2027-01-01'],
+  ['at the last midnight of a break', '2027-01-01T00:00:00', 'night', 'after_hours', '2027-01-01'],
+  ['in a break with no end yet', '2027-01-02T00:00:00', 'night', 'no_school', null],
+])('the calendar %s', async (_when, at, phase, reason, day) => {
+  const { read, clock } = await school(100, { calendar: { breaks } } as ConfigOverrides)
+  clock.set(new Date(at + '+08:00'))
+  expect((await read()).json()).toMatchObject({ state: 'stale', activities: [], places: [], calendar: { phase, reason, nextSchoolDay: day } })
+})
+
+test.each([
+  ['2026-12-17T09:44:59', 'after_hours'], ['2026-12-17T09:45:00', 'in_session'], ['2026-12-17T10:29:59', 'in_session'],
+  ['2026-12-17T10:30:00', 'after_hours'], ['2026-12-19T10:00:00', 'no_school'],
+])('with the clubs and the square off, only classes keep the school open (%s)', async (at, reason) => {
+  const { read, clock, data } = await school(100, { calendar: { breaks }, club: { ...club, enabled: false },
+    square: { opensAt: '12:00', closesAt: '13:00' } } as ConfigOverrides)
+  data.class = data.club = null
+  clock.set(new Date(at + '+08:00'))
+  expect((await read()).json()).toMatchObject({ state: 'down', sampledAt: null, validUntil: clock.now().getTime(), calendar: { reason } })
+})
+
+test('a sample is over five seconds after it was taken, however it is read', async () => {
+  const { read, clock, data } = await school()
+  for (const [age, club] of [[0, 0], [1999, 0], [4999, 4999], [5000, 5000], [9000, 9000]] as const) {
+    data.class = classSource(-age, [])
+    data.club = clubSource({}, -club)
+    const { sampledAt, validUntil } = (await read()).json()
+    expect(validUntil - sampledAt, String(age)).toBeLessThanOrEqual(5000)
+  }
+  expect(clock.now().getTime()).toBe(campus)
 })

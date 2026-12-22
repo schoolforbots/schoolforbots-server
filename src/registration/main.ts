@@ -21,6 +21,7 @@ import { runDailyJob, runHourlyAssignment } from './daily-job.js'
 import { reportSends, startMailHealth } from './mail-health.js'
 import { ConsoleMailer, createSmtpMailer, withMailFailures, type Mailer } from './mailer.js'
 import { isWeeklyReviewDay, startDailyJob, startHourlyJob, startPeriodicJob } from './scheduler.js'
+import { editionJob } from './observer-editions.js'
 import { createTencentSesMailer } from './tencent-ses.js'
 
 async function main(): Promise<void> {
@@ -101,7 +102,6 @@ async function main(): Promise<void> {
   const maintenance = await startMaintenanceWatch({ db, config, clock: systemClock, log })
 
   const app = buildRegistrationApp({
-    observerGateway: process.env.OBSERVER_GATEWAY_URL ?? 'http://127.0.0.1:8083',
     db,
     config,
     moderator,
@@ -111,6 +111,7 @@ async function main(): Promise<void> {
     schoolRules,
     trustProxy: env.trustProxy,
     assignOnVerify: env.devAssignOnVerify,
+    observerEditions: editionJob({ db, config, clock: systemClock }, () => log.error({}, 'observer edition failed')),
     onInternalError: () => noteEvent('internal_error'),
     mailHealth,
     logger: { level: process.env.LOG_LEVEL ?? 'info' },

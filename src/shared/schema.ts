@@ -895,6 +895,20 @@ export interface ArtWordEntry {
   aliases: string[]
 }
 
+/** The campus observer's guessing programme: see src/registration/observer-editions.ts. */
+export interface ObserverEditionsTable {
+  id: Generated<number>
+  episodeId: string
+  revision: string
+  access: string
+  startsAt: Date
+  endsAt: Date
+  /** The last change of the art club's switch it was made after; 0 when there was none. */
+  artChange: number
+  /** Which pictures, and until when each may be shown; never what they show. */
+  groups: Json<unknown>
+}
+
 /** The three words offered to a student to draw on a day (migration 0039). */
 export interface ArtOffersTable {
   date: string
@@ -948,23 +962,7 @@ export interface ArtLikesTable {
 }
 
 export interface Database {
-  observerCurrent: {
-    singleton: Generated<boolean>
-    episodeId: string
-    revision: string
-    access: string
-    startsAt: Date
-    windowEndsAt: Date
-    retainUntil: Date
-    program: Json<unknown>
-  }
-  observerGrants: {
-    revision: string
-    sourceRef: string
-    state: 'approved' | 'revoked' | 'unknown'
-    approvedUntil: Date | null
-    policyVersion: Generated<number>
-  }
+  observerEditions: ObserverEditionsTable
   artOffers: ArtOffersTable
   artPictures: ArtPicturesTable
   artAssignments: ArtAssignmentsTable

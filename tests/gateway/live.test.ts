@@ -5,6 +5,7 @@ import { Value } from 'typebox/value'
 import { AnonIds } from '../../src/shared/live.js'
 import { buildGatewayApp } from '../../src/gateway/app.js'
 import { UnifiedLiveResult } from '../../src/protocol/live.js'
+import { exampleConfig } from '../helpers/app.js'
 import { createTestClock } from '../helpers/clock.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertStudent } from '../helpers/factories.js'
@@ -23,7 +24,7 @@ async function school(perMinute = 200) {
   const calls: string[] = []
   const snapshots: { class: unknown; club: unknown } = { class: classSource(0, []), club: clubSource() }
   const app = buildGatewayApp({
-    db, clock, perMinute,
+    db, clock, config: exampleConfig({ httpRateLimitPerMinute: perMinute }),
     sources: { classUrl: 'http://class:8091', clubUrl: 'http://club:8092', token },
     fetch: async (input, options) => {
       const url = new URL(String(input))

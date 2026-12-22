@@ -1,12 +1,19 @@
 import rateLimit from '@fastify/rate-limit'
 import type { FastifyPluginAsync } from 'fastify'
 import type { Static } from 'typebox'
-import { ObserverEnvironment, ObserverError } from '../protocol/observer-legacy.js'
+import { ObserverEnvironment, ObserverError } from '../protocol/observer.js'
+import type { SchoolConfig } from '../shared/config.js'
 import { ApiError } from '../shared/errors.js'
+import { LIVE_SNAPSHOT_MS } from '../shared/live.js'
 import { siteOriginsOf } from '../shared/parent-site.js'
 import { MEMBER_STATUSES } from '../shared/schema.js'
+import { schoolMoment } from '../shared/timetable.js'
 import { inspectPositions } from './positions.js'
 import { dataDeadline, type GatewayDeps, PARTIAL_MS, read, ROUND_MS, SOURCE_MS, validUntil } from './snapshot.js'
+
+export interface EnvironmentDeps extends GatewayDeps {
+  config: SchoolConfig
+}
 
 type Environment = Static<typeof ObserverEnvironment>
 type Sample = ReturnType<typeof inspectPositions>
@@ -30,21 +37,34 @@ function occupancy({ classrooms, club }: Sample) {
   return places
 }
 
+const DIVISIONS = ['primary', 'junior', 'senior'] as const
+
+// Only students proven to take part, as totals: not one waiting at the doors, leaving at the end, or merely on the
+// square. Lessons come first, then conversations, then study halls, and the page shows them in this order.
+function activitiesOf({ classrooms, club }: Sample, now: number): Environment['activities'] {
+  const inClass = (kind: 'lesson' | 'study') => DIVISIONS.flatMap((division): Environment['activities'] => {
+    const count = (classrooms ?? [])
+      .filter((r) => r.division === division && r.kind === kind && r.step.name !== 'doors' && r.step.name !== 'dismissal' &&
+        Date.parse(r.startsAt) <= now && now < Date.parse(r.endsAt))
+      .reduce((sum, r) => sum + r.students.length, 0)
+    return count ? [{ place: 'classroom', division, kind, count }] : []
+  })
+  const talking = club?.square.open ? club.square.conversations.map((c) => c.members.length).filter((n) => n >= 2) : []
+  const count = talking.reduce((sum, n) => sum + n, 0)
+  return [
+    ...inClass('lesson'), ...(count ? [{ place: 'square' as const, division: null, kind: 'conversation' as const, count }] : []),
+    ...inClass('study'),
+  ].slice(0, 4)
+}
+
 function status({ state, sampledAt }: Sample['sources']['class']) {
   return { state, sampledAt: sampledAt === null ? null : Date.parse(sampledAt) }
 }
 
 // Never call the public live reader. Its identity projection maintains anonymous IDs.
-export function campusReads(deps: GatewayDeps, signal: AbortSignal) {
-  const { sources } = deps
-  return [
-    read(sources.classUrl, deps, signal),
-    read(sources.clubUrl, deps, signal, '/internal/v1/environment'),
-  ] as const
-}
-
-export function readCampus(deps: GatewayDeps, signal = AbortSignal.timeout(SOURCE_MS)) {
-  return Promise.all(campusReads(deps, signal))
+function readCampus(deps: GatewayDeps, signal: AbortSignal) {
+  const { classUrl, clubUrl } = deps.sources
+  return Promise.all([read(classUrl, deps, signal), read(clubUrl, deps, signal, '/internal/v1/environment')])
 }
 
 type Flight = { at: number; after: number; signal: AbortSignal; pair: ReturnType<typeof readCampus> }
@@ -67,7 +87,7 @@ function campusReader(deps: GatewayDeps) {
   }
 }
 
-async function environment(deps: GatewayDeps, take: ReturnType<typeof campusReader>): Promise<Environment> {
+async function environment(deps: EnvironmentDeps, take: ReturnType<typeof campusReader>): Promise<Environment> {
   const began = deps.clock.now().getTime()
   const deadline = performance.now() + ROUND_MS
   let last = began
@@ -98,7 +118,7 @@ async function environment(deps: GatewayDeps, take: ReturnType<typeof campusRead
 }
 
 // Only a forward timetable transition returns a boundary. All other failures are terminal.
-async function verify({ db }: GatewayDeps, flight: Flight, now: () => number): Promise<Environment | number> {
+async function verify({ db, config }: EnvironmentDeps, flight: Flight, now: () => number): Promise<Environment | number> {
   const [rooms, activities] = await flight.pair
   const timedOut = flight.signal.aborted
   const start = now()
@@ -133,15 +153,18 @@ async function verify({ db }: GatewayDeps, flight: Flight, now: () => number): P
     : fresh.length === 1 ? 'partial' : sampledAt === null ? 'down' : 'stale'
   const until = Math.min(boundary, dataDeadline(sample))
   return {
-    schemaVersion: 1, state, serverNow, sampledAt, places, sources: states,
-    validUntil: !fresh.length ? serverNow : fresh.length === 1 ? Math.min(until, serverNow + PARTIAL_MS) : until,
+    schemaVersion: 2, state, serverNow, sampledAt, places, sources: states,
+    // Never more than five seconds after the sample, so an old one is already over.
+    validUntil: !fresh.length ? Math.min(serverNow, (sampledAt ?? serverNow) + LIVE_SNAPSHOT_MS)
+      : fresh.length === 1 ? Math.min(until, serverNow + PARTIAL_MS) : until,
+    calendar: schoolMoment(config, new Date(serverNow)), activities: activitiesOf(sample, serverNow),
   }
 }
 
-export function environmentRoutes(deps: GatewayDeps & { siteOrigins?: string[]; perMinute: number }): FastifyPluginAsync {
+export function environmentRoutes(deps: EnvironmentDeps): FastifyPluginAsync {
   return async app => {
     const url = '/v1/observer/environment'
-    const origins = siteOriginsOf(deps)
+    const origins = siteOriginsOf(deps.config)
     app.addHook('onSend', async (request, reply, body) => {
       reply.header('cache-control', 'private, no-store').header('vary', 'Origin')
       const { origin } = request.headers
@@ -155,7 +178,7 @@ export function environmentRoutes(deps: GatewayDeps & { siteOrigins?: string[]; 
     // independent of the 250 ms poll interval. Two visitors need 40 starts per
     // five seconds, leaving 20 for jitter at the default IP cap (including OPTIONS).
     await app.register(rateLimit, {
-      max: deps.perMinute, timeWindow: '5 seconds', errorResponseBuilder: () => new ApiError(429, 'rate_limited'),
+      max: deps.config.httpRateLimitPerMinute, timeWindow: '5 seconds', errorResponseBuilder: () => new ApiError(429, 'rate_limited'),
     })
     app.setErrorHandler((err, _request, reply) => {
       const limited = err instanceof ApiError && err.status === 429

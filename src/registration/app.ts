@@ -24,7 +24,7 @@ import { meRoutes } from './me.js'
 import { nextSessionRoutes } from './next-session-routes.js'
 import { noticeRoutes } from './notices.js'
 import { observerRoutes } from './observer.js'
-import { productionJob } from './observer-production.js'
+import type { EditionJob } from './observer-editions.js'
 import { broadcastRoutes } from './broadcasts.js'
 import { recordsRoutes } from './records.js'
 import { registrationRoutes } from './registrations.js'
@@ -37,8 +37,6 @@ import { schoolStatsRoutes } from './school-stats.js'
 import { timetableRoutes } from './timetable.js'
 
 export interface RegistrationDeps {
-  /** Internal gateway origin for the background edition producer. Readers never call it. */
-  observerGateway?: string
   db: Kysely<Database>
   config: SchoolConfig
   moderator: Moderator
@@ -59,6 +57,8 @@ export interface RegistrationDeps {
   logger?: FastifyServerOptions['logger']
   /** Whether mail is going out, for `GET /healthz/mail`. Unset: always ok. */
   mailHealth?: Pick<MailHealth, 'ok'>
+  /** Keeps the campus observer's guessing programme going while the app is up. Unset: one is only read. */
+  observerEditions?: EditionJob
   /** Called for every 500 the service answers, to count it for the alert mails. */
   onInternalError?: () => void
   /** The admin pages. They are served only when `admin.env.admin` is set; without it every path under them is a 404. */
@@ -131,9 +131,8 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.register(parentReplayRoutes(deps))
   app.register(schoolRoutes(deps))
   app.register(noticeRoutes(deps))
-  const gateway = deps.observerGateway
-  const job = gateway ? productionJob(deps, gateway, () => app.log.error('observer production failed')) : undefined
-  app.register(observerRoutes({ db: deps.db, config: deps.config, clock: deps.clock, waitForChange: job?.waitForChange }))
+  const job = deps.observerEditions
+  app.register(observerRoutes({ db: deps.db, config: deps.config, clock: deps.clock, buildFailed: job?.failed }))
   if (job) {
     app.addHook('onReady', job.start)
     app.addHook('onClose', job.stop)

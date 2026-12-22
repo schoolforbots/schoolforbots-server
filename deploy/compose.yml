@@ -64,7 +64,6 @@ services:
     environment:
       <<: *service-environment
       REGISTRATION_PORT: '8080'
-      OBSERVER_GATEWAY_URL: http://gateway:8083
     healthcheck:
       test: ['CMD', 'node', 'dist/tools/healthcheck.js', '8080']
       interval: 30s

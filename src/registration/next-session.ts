@@ -2,25 +2,21 @@ import { isReview } from '../lessons/review.js'
 import { weekdaySubject } from '../lessons/subjects.js'
 import type { Kysely } from 'kysely'
 import type { Static } from 'typebox'
-import { lessonSteps, type StepName } from '../shared/timeline.js'
-// Only the types: the club service reaches this file (`slotsOf`), and must not reach the registration service's
-// definitions, which the routes in next-session-routes.ts use.
 import type { NextSchoolDayResult, NextSessionResult } from '../protocol/registration/http.js'
-import { isLessonDay, isSchoolDay, nextSchoolDay } from '../shared/calendar.js'
+import { isLessonDay, isSchoolDay } from '../shared/calendar.js'
 import type { Division, SchoolConfig, Slot } from '../shared/config.js'
 import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
 import { maintenanceBetween, type Maintenance } from '../shared/maintenance.js'
 import { MEMBER_STATUSES, type Database } from '../shared/schema.js'
+import { comingSchoolDay, SLOTS, slotsOf, timesOf } from '../shared/timetable.js'
 
 /** How many days, today first, are looked through for a session. */
 const DAYS_AHEAD = 30
 
-const SLOTS: readonly Slot[] = ['morning', 'afternoon', 'evening']
 export const DIVISIONS: readonly Division[] = ['primary', 'junior', 'senior']
 
 type NextSession = NonNullable<Static<typeof NextSessionResult>['session']>
 type NextDay = NonNullable<Static<typeof NextSchoolDayResult>['day']>
-export type DaySlots = NextDay['slots']
 export type Plan = NextDay['divisions'][number]
 
 /**
@@ -30,11 +26,7 @@ export type Plan = NextDay['divisions'][number]
  */
 export async function nextDay(db: Kysely<Database>, config: SchoolConfig, now: Date): Promise<NextDay | null> {
   const today = localDate(now, config.timezone)
-  let date = nextSchoolDay(today, config)
-  if (date === today) {
-    const dismissed = slotsOf(today, config).every((s) => Date.parse(s.endsAt) <= now.getTime())
-    if (dismissed) date = nextSchoolDay(addDaysToDate(today, 1), config)
-  }
+  const date = comingSchoolDay(config, now)
   if (date === null) return null
 
   const plans = await plansOf(db, config, date, DIVISIONS, today)
@@ -44,15 +36,6 @@ export async function nextDay(db: Kysely<Database>, config: SchoolConfig, now: D
     slots: slotsOf(date, config),
     divisions: plans,
   }
-}
-
-/** The three slots of `date`, morning, afternoon, evening: when each starts, is dismissed and opens its doors. */
-export function slotsOf(date: string, config: SchoolConfig): DaySlots {
-  return SLOTS.map((slot) => {
-    const startsAt = atLocalTime(date, config.slots[slot].start, config.timezone)
-    const { doorsAt, endsAt } = timesOf(startsAt, config)
-    return { slot, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), doorsOpenAt: doorsAt.toISOString() }
-  })
 }
 
 /**
@@ -100,20 +83,6 @@ export async function nextSession(
     }
   }
   return null
-}
-
-/**
- * When a session starting at `startsAt` opens its doors, is dismissed and closes, as the class service times it. These
- * do not depend on the kind of session.
- */
-function timesOf(startsAt: Date, config: SchoolConfig): { doorsAt: Date; endsAt: Date; closeAt: Date } {
-  const steps = lessonSteps(startsAt, 'lesson', config.lesson, 1, config.teacherAi.answerLeadSeconds)
-  const atOf = (name: StepName): Date => {
-    const found = steps.find((s) => s.step === name)
-    if (found === undefined) throw new Error(`The timeline has no ${name} step`)
-    return found.at
-  }
-  return { doorsAt: atOf('doors'), endsAt: atOf('dismissal'), closeAt: atOf('close') }
 }
 
 /** The divisions of each slot that have a class with a student in it, in the order primary, junior, senior. */
