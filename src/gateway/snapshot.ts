@@ -21,7 +21,7 @@ export interface GatewayDeps {
 }
 
 export const SOURCE_MS = 1200
-const ROUND_MS = 3000
+export const ROUND_MS = 3000
 export const PARTIAL_MS = 1000
 
 export async function read(url: string, deps: GatewayDeps, signal: AbortSignal, path = '/internal/v1/positions'): Promise<unknown> {
