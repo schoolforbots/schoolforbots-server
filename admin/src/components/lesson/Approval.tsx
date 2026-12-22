@@ -40,6 +40,7 @@ export function Approval({ slot, onNext }: { slot: QueueSlot; onNext: () => void
   }
   // Why it cannot be approved yet, if it cannot.
   const reasons: string[] = []
+  if (slot.reviewState) reasons.push('请按本周最新课程重新备好复习课，再审核。')
   if (marks > 0) reasons.push(`还有 ${marks} 处红笔标记：改掉，或者点“这是误伤”，才能通过。`)
   if (beingRemade(slot, lesson)) {
     reasons.push(

@@ -827,7 +827,7 @@ Content-Type: application/json
 全校的课程表：从今天起的 `days` 天，一天一项。不需要钥匙。查询参数 `days` 是 1 到 14 的整数，不给是 14。回复 `200`，内容是 `TimetableResult`：
 
 - `today`：今天，学校时区的 `YYYY-MM-DD`。今天总在第一项，最后一个时段下了课也一样。
-- `lessonsPlannedThrough`：课提前写到哪一天（今天加上 `lessonGeneration.horizonDays` 天）。这一天以后的上课日，课一般还没写，`subject` 和 `title` 是 `null`，插件可以说"还没排课"，和生成范围里"还在准备"的课分开。后台手动写好、审过的课在这一天以后也照样给。
+- `lessonsPlannedThrough`：课提前写到哪一天（今天加上 `lessonGeneration.horizonDays` 天）。这一天以后的上课日，课一般还没写，`subject` 和 `title` 是 `null`，插件可以说"还没排课"，和生成范围里"还在准备"的课分开。后台手动写好、审过的课在这一天以后也照样给。教务后台的十个未来上课日只用于排课和审课，不延长公开课表的日期范围，也不公开未审课文、指定题目或待审数。
 - `days`：每天一项，按日期排，每项是 `{ date, kind, holiday, slots, divisions }`：
   - `kind`：`lesson`（有一个学部上课）、`study`（自习）或 `holiday`（这一天学校不上课也不自习）。
   - `holiday`：`kind` 是 `holiday` 时是 `{ reason, name }`，否则是 `null`。`reason` 是 `weekend`（周末，学校周末不自习时）、`break`（放假，`name` 是假期的名字，没有名字时是 `null`）或 `not_started`（还没开学）。

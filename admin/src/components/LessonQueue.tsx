@@ -83,10 +83,11 @@ function DayList({
                 <Badge tone={slotTone(slot)}>{slotStatus(slot, aheadOfGeneration(queue, date))}</Badge>
               </button>
               {slot.reviewState === 'changed' && <p className="px-3 pb-1 text-xs text-amber-800">本周课程有变</p>}
-              {slot.topic !== null && <p className="px-3 pt-0.5 pb-1 text-xs text-gray-500">题目：《{slot.topic}》</p>}
+              {slot.title && <p className="wrap-anywhere px-3 py-1 text-sm text-gray-800">{slot.title}</p>}
+              {slot.topic !== null && <p className="wrap-anywhere px-3 pt-0.5 pb-1 text-xs text-gray-600">题目：《{slot.topic}》</p>}
               {pastable(queue, date, slot) && (
                 <div className="flex flex-wrap items-center gap-2 px-3 pt-1 pb-2">
-                  <CopyPrompt target={{ kind: 'generate', date, division: slot.division }} />
+                  <CopyPrompt key={`${slot.schoolToday}/${slot.slotRevision}`} target={{ kind: 'generate', stamp: slot, date, division: slot.division }} />
                   <Button size="small" onClick={(event) => onPaste(date, slot, event.currentTarget)}>
                     粘贴结果
                   </Button>
@@ -148,7 +149,7 @@ export function LessonQueue({
 
   return (
     <section
-      className={cn(cardSurface, 'sticky top-6 flex max-h-[calc(100vh-3rem)] flex-col')}
+      className={cn(cardSurface, 'flex max-h-96 min-w-0 flex-col lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)]')}
       aria-labelledby={titleId}
     >
       {/* The page's own action, in the header (the template's "New report"). */}
@@ -184,6 +185,12 @@ export function LessonQueue({
           />
         ))}
       </ol>
+      {queue.days.filter(day => day.date > queue.today).length < 10 && (
+        <div className="mx-3 flex items-center gap-2 text-sm text-gray-700">
+          校历中可确定的上课日不足十天。
+          <Button size="small" onClick={onRetry}>重读课表</Button>
+        </div>
+      )}
       {notice !== undefined && (
         <p className="border-t border-gray-200 px-5 py-3 text-sm text-gray-700" role="status">
           {notice}
@@ -192,7 +199,7 @@ export function LessonQueue({
       {pasting !== undefined && (
         <PasteDialog
           title={`粘贴结果：${dayName(pasting.date)}${pasting.slot.label}`}
-          target={{ kind: 'generate', date: pasting.date, division: pasting.slot.division }}
+          target={{ kind: 'generate', stamp: pasting.slot, date: pasting.date, division: pasting.slot.division }}
           onClose={() => {
             pasting.opener.focus()
             setPasting(undefined)

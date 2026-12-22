@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { isDateText, localDate } from '../../src/shared/local-time.js'
 import { reviewQueue } from '../../src/admin/lessons.js'
 import { buildLessonPrompt } from '../../src/lessons/prompts.js'
 import { approve, editPart, replaceContent, saveDraft, type LessonStoreDeps } from '../../src/lessons/store.js'
@@ -11,8 +12,7 @@ import { insertClass, insertSession } from '../helpers/factories.js'
 import { examplePrompts, scripted } from '../helpers/llm.js'
 import { captureLogs } from '../helpers/logs.js'
 
-// Today is Monday 2026-11-02, noon school time. With lessons made 7 days ahead, the review queue runs from today to
-// Monday 11-09: Monday to Friday, then Monday again; the weekend between has study halls, not lessons.
+// Monday 2026-11-02, noon school time. The generation horizon is independent of the ten lesson days.
 const MON = '2026-11-02'
 const TUE = '2026-11-03'
 const WED = '2026-11-04'
@@ -41,8 +41,20 @@ async function start(opts: Parameters<typeof buildAdminTestApp>[0] = {}): Promis
 
 const store = (): LessonStoreDeps => ({ db: t.db, clock: t.clock, moderator: t.moderator })
 
-function api(method: 'GET' | 'PUT' | 'POST', path: string, payload?: object) {
-  return t.app.inject({ method, url: t.url(`api/${path}`), headers: { cookie, ...CSRF }, payload })
+async function api(method: 'GET' | 'PUT' | 'POST', path: string, payload?: object, who = cookie) {
+  const headers: Record<string, string> = { cookie: who, ...CSRF }
+  if (method !== 'GET') {
+    const [kind, id, division] = path.split('/')
+    const key = kind !== 'lessons' ? { date: id, division } : id === 'paste'
+      ? payload as { date: string; division: string }
+      : await t.db.selectFrom('lessons').select(['date', 'division']).where('id', '=', Number(id) || 0).executeTakeFirst()
+    const row = key?.date && isDateText(key.date) && DIVISIONS.includes(key.division as Division)
+      ? await t.db.selectFrom('lessonRevisions').select('revision').where('date', '=', key.date)
+          .where('division', '=', key.division as Division).executeTakeFirst() : undefined
+    headers['x-admin-lesson-revision'] = row?.revision ?? '0'
+    headers['x-admin-school-date'] = localDate(t.clock.now(), t.config.timezone)
+  }
+  return t.app.inject({ method, url: t.url(`api/${path}`), headers, payload })
 }
 
 /** The address of the prompt with these parameters; one that is undefined is left out. */
@@ -118,8 +130,24 @@ const slotOf = (q: Queue, date: string, division: Division) =>
   q.days.find((d) => d.date === date)?.divisions.find((s) => s.division === division)
 
 describe('the review queue', () => {
+  test.each(['29', '30', '31'])('counts ten future lesson days from January %s, across weekends and breaks', async (day) => {
+    await start({ now: new Date(`2027-01-${day}T00:05:00+08:00`) })
+    const q = await queue()
+    const today = day === '29' ? ['2027-01-29'] : []
+    const feb = (first: number) => Array.from({ length: 5 }, (_, i) => `2027-02-${String(first + i).padStart(2, '0')}`)
+    expect(q.days.map(d => d.date)).toEqual([...today, ...feb(1), ...feb(8)])
+    const config = { ...exampleConfig(), calendar: { breaks: [{ from: '2027-02-01', reopensOn: '2027-02-08' }] } }
+    const days = await reviewQueue({ db: t.db, config, clock: t.clock })
+    expect(days.map(d => d.date)).toEqual([...today, ...feb(8), ...feb(15)])
+    for (const d of days) expect(d.divisions.map(s => s.division)).toEqual(DIVISIONS)
+  })
+
   const FAILED = '大模型暂时不可用（超时、网络出错或服务繁忙）'
+  const full = [MON, TUE, WED, THU, FRI, NEXT_MON, NEXT_TUE, '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-16']
   const empty = {
+    slotRevision: expect.stringMatching(/^\d+$/),
+    schoolToday: MON,
+    needsReview: expect.any(Boolean),
     flags: 0,
     lessonId: null,
     version: null,
@@ -140,7 +168,7 @@ describe('the review queue', () => {
     expect(q.days[0]?.date).toBe(TUE)
   })
 
-  test('lists every lesson day from today to the horizon, the weekend left out, each division with its state', async () => {
+  test('lists every lesson day from today through ten future lessons, the weekend left out, each division with its state', async () => {
     await start()
     const taught = await draft(MON, 'junior')
     await approve(store(), taught, 1)
@@ -158,9 +186,9 @@ describe('the review queue', () => {
     // A day gone by is not in the queue.
     await t.db.insertInto('lessonGeneration').values([failure(TUE, 2, FAILED), failure('2026-11-01', 1, '旧的失败')]).execute()
     await t.db.insertInto('lessonTopics').values({ date: WED, division: 'junior', topic: '儿童节', createdAt: now }).execute()
-    // Neither the weekend nor a day past the horizon is listed, whatever lessons they have.
+    // Weekend lessons are outside the window; the eleventh future lesson is also outside.
     await draft(SAT, 'junior')
-    await draft(NEXT_TUE, 'junior')
+    await draft('2026-11-17', 'junior')
 
     const q = await queue()
     expect(q.mode).toBe('api')
@@ -169,7 +197,7 @@ describe('the review queue', () => {
       { kind: 'extension', afterSegment: 4 },
     ])
     expect(q.subjects).toEqual(['语文', '数学', '英语', '科学', '人文', '专题'])
-    expect(q.days.map((d) => d.date)).toEqual([MON, TUE, WED, THU, FRI, NEXT_MON])
+    expect(q.days.map((d) => d.date)).toEqual(full)
     for (const day of q.days) {
       expect(day.divisions.map((s) => [s.division, s.label])).toEqual(DIVISIONS.map((d) => [d, LABELS[d]]))
     }
@@ -203,14 +231,16 @@ describe('the review queue', () => {
       const config = { ...example, calendar, lesson: { ...example.lesson, weekendStudy } }
       return (await reviewQueue({ db: t.db, config, clock: t.clock })).map((d) => d.date)
     }
-    expect(await days(undefined, false)).toEqual([MON, TUE, WED, THU, FRI, NEXT_MON])
-    expect(await days({ openingDay: TUE, breaks: [] })).toEqual([TUE, WED, THU, FRI, NEXT_MON])
-    expect(await days({ breaks: [{ from: THU, reopensOn: NEXT_MON }] })).toEqual([MON, TUE, WED, NEXT_MON])
+    expect(await days(undefined, false)).toEqual(full)
+    expect(await days({ openingDay: TUE, breaks: [] })).toEqual(full.slice(1))
+    expect(await days({ breaks: [{ from: THU, reopensOn: NEXT_MON }] })).toEqual([
+      MON, TUE, WED, ...full.slice(5), '2026-11-17', '2026-11-18',
+    ])
     expect(await days({ breaks: [{ from: WED, reopensOn: null }] })).toEqual([MON, TUE])
-    expect(await days({ openingDay: '2026-12-01', breaks: [] })).toEqual([])
+    expect((await days({ openingDay: '2026-12-01', breaks: [] }))[0]).toBe('2026-12-01')
   })
 
-  test('reaches reviewDays ahead, marking the days the model does not make lessons for yet', async () => {
+  test('ignores reviewDays, marking the days the model does not make lessons for yet', async () => {
     const example = exampleConfig()
     const config = (horizonDays: number, reviewDays?: number): SchoolConfig => ({
       ...example,
@@ -218,25 +248,11 @@ describe('the review queue', () => {
     })
     await start({ config: config(3, 7) })
     const q = await queue()
-    // Monday to Thursday is the model's (three days after today); Friday and next Monday only the reviewer's.
-    expect(q.days.map((d) => [d.date, d.aheadOfGeneration])).toEqual([
-      [MON, false],
-      [TUE, false],
-      [WED, false],
-      [THU, false],
-      [FRI, true],
-      [NEXT_MON, true],
-    ])
-    expect(slotOf(q, FRI, 'junior')).toMatchObject({ status: 'missing', generationFailed: null })
-
-    // Without reviewDays the queue ends where the model's days end.
+    expect(q.days.map(d => d.date)).toEqual(full)
+    expect(q.days.map(d => d.aheadOfGeneration)).toEqual(full.map(date => date > THU))
+    expect(slotOf(q, FRI, 'junior')).toMatchObject({ status: 'missing', generationFailed: null, needsReview: false })
     const alone = await reviewQueue({ db: t.db, config: config(3), clock: t.clock })
-    expect(alone.map((d) => [d.date, d.aheadOfGeneration])).toEqual([
-      [MON, false],
-      [TUE, false],
-      [WED, false],
-      [THU, false],
-    ])
+    expect(alone).toEqual(q.days)
   })
 
   test('says which mode lessons are made in', async () => {
@@ -257,6 +273,7 @@ describe('a lesson', () => {
     expect(res.statusCode).toBe(200)
     const c = content(`${WORD}的故事`)
     expect(res.json()).toEqual({
+      schoolToday: MON, slotRevision: '2',
       id,
       date: TUE,
       division: 'primary',
@@ -453,8 +470,10 @@ describe('reviewing a lesson', () => {
     await start()
     const id = await draft(TUE, 'junior', content(`${WORD}的故事`))
 
+    const before = slotOf(await queue(), TUE, 'junior')
     const blocked = await api('POST', `lessons/${id}/approve`, { baseVersion: 1 })
     expect(blocked.statusCode).toBe(409)
+    expect(slotOf(await queue(), TUE, 'junior')).toEqual(before)
     expect(blocked.json()).toEqual({
       error: { code: 'lesson_has_flags', message: '这节课还有 1 处红笔标记，改掉或标为误伤以后才能通过' },
     })
@@ -694,7 +713,7 @@ describe('the prompt to copy', () => {
       date: WED,
       division: 'primary',
     })
-    expect(plain.json()).toEqual({ text: `${prompt.system}\n\n${prompt.user}` })
+    expect(plain.json()).toEqual({ schoolToday: MON, slotRevision: '0', text: `${prompt.system}\n\n${prompt.user}` })
     // The reply format comes last.
     expect(plain.json().text.endsWith('每个字段都必须是不为空的文字。')).toBe(true)
   })
@@ -821,7 +840,7 @@ describe('the subject of a day and of a lesson', () => {
   const actions = () =>
     t.db.selectFrom('adminActions').select(['accountName', 'action', 'targetKind', 'targetId', 'detail']).orderBy('id').execute()
   const send = (who: string, method: 'PUT', path: string, payload: object) =>
-    t.app.inject({ method, url: t.url(`api/${path}`), headers: { cookie: who, ...CSRF }, payload })
+    api(method, path, payload, who)
 
   test('a day without a lesson: set, shown in the queue, taken away; each recorded; refusals are 422 subject_refused', async () => {
     await start()
@@ -944,4 +963,105 @@ test('the log names lessons and actions, never a lesson text, a prompt, a reason
     ['rewrite_segment', id],
     ['paste_generate', expect.any(Number)],
   ])
+})
+
+describe('lesson slot conditions', () => {
+  const date = '2027-02-15'
+  const target = { date, division: 'junior', kind: 'generate' }
+  const topic = `topics/${date}/junior`
+  const headers = (revision: string) => ({ ...CSRF, cookie, 'x-admin-school-date': '2027-02-01', 'x-admin-lesson-revision': revision })
+  const slot = async () => (await api('GET', `lessons/slot?date=${date}&division=junior`)).json()
+  const now = new Date('2027-02-01T09:00:00+08:00')
+
+  test('only the current teacher can write; clearing a topic does not revive stale conditions', async () => {
+    await start({ now })
+    const put = (revision: string, value: string | null) => t.app.inject({
+      method: 'PUT', url: t.url('api/' + topic), headers: headers(revision), payload: { topic: value },
+    })
+    expect((await api('GET', 'lessons/queue')).headers['cache-control']).toBe('no-store')
+    expect(await slot()).toMatchObject({ slotRevision: '0', schoolToday: '2027-02-01', needsReview: false })
+    expect((await t.app.inject({ method: 'PUT', url: t.url('api/' + topic), headers: { cookie, ...CSRF },
+      payload: { topic: '种子' } })).statusCode).toBe(428)
+    cookie = await t.sessionAs(['cs'], 'helper')
+    expect((await put('0', '种子')).statusCode).toBe(403)
+    expect((await api('GET', `lessons/slot?date=${date}&division=junior`)).statusCode).toBe(403)
+    cookie = await t.sessionAs(['teach'], 'teacher')
+    expect((await put('0', '种子')).statusCode).toBe(200)
+    expect(await slot()).toMatchObject({ topic: '种子', status: 'missing', needsReview: false, slotRevision: '1' })
+    expect((await put('1', null)).statusCode).toBe(200)
+    expect((await put('0', '迟交')).statusCode).toBe(409)
+    expect(await slot()).toMatchObject({ topic: null, lessonId: null, slotRevision: '2' })
+    t.clock.advance(86_400_000)
+    cookie = await t.sessionAs(['teach'], 'another')
+    expect((await put('2', '跨日')).statusCode).toBe(409)
+    expect(await slot()).toMatchObject({ topic: null, slotRevision: '2', schoolToday: '2027-02-02' })
+  })
+
+  test('two simultaneous pastes create one draft and approval invalidates an old editor even at the same version', async () => {
+    await start({ now })
+    const before = await queue()
+    expect(before.days.at(-1)?.date).toBe(date)
+    const count = (q: Queue) => q.days.flatMap(day => day.divisions).filter(s => s.needsReview).length
+    await api('PUT', topic, { topic: '种子' })
+    expect(count(await queue())).toBe(count(before))
+    const paste = () => t.app.inject({ method: 'POST', url: t.url('api/lessons/paste'), headers: headers('1'),
+      payload: { ...target, pasted: lessonReply('种子如何发芽') } })
+    expect((await Promise.all([paste(), paste()])).map(r => r.statusCode).sort()).toEqual([200, 409])
+    const { lessonId } = await slot()
+    expect(count(await queue())).toBe(count(before) + 1)
+    expect((await api('POST', `lessons/${lessonId}/approve`, { baseVersion: 1 })).statusCode).toBe(200)
+    expect(count(await queue())).toBe(count(before))
+    const late = await t.app.inject({ method: 'PUT', url: t.url(`api/lessons/${lessonId}/parts`), headers: headers('2'),
+      payload: { part: { part: 'title' }, text: '迟交', baseVersion: 1 } })
+    expect(late.statusCode).toBe(409)
+    expect(await slot()).toMatchObject({ title: '种子如何发芽', slotRevision: '3', version: 1, status: 'approved' })
+    expect((await api('POST', 'lessons/paste', { ...target, division: 'primary', pasted: lessonReply() })).statusCode).toBe(200)
+    expect(count(await queue())).toBe(count(before) + 1)
+    expect((await api('PUT', 'topics/2027-03-01/primary', { topic: '远期' })).statusCode).toBe(200)
+    expect((await queue()).days).toHaveLength(11)
+  })
+
+  test('revoking teaching access during a rewrite prevents the in-flight draft from landing', async () => {
+    const model = scripted([async () => {
+      await t.db.updateTable('adminAccounts').set({ roles: ['cs'] }).where('name', '=', 'teach3').execute()
+      return lessonReply()
+    }])
+    await start({ now, llm: model.llm })
+    cookie = await t.sessionAs(['teach'], 'teach3')
+    const id = await draft(date, 'junior')
+    const rewrite = await api('POST', `lessons/${id}/rewrite`, { baseVersion: 1, kind: 'rewrite_lesson', reason: '例子' })
+    expect(rewrite.statusCode).toBe(403)
+    expect((await api('GET', 'lessons/queue')).statusCode).toBe(403)
+    cookie = await t.session()
+    expect(await slot()).toMatchObject({ version: 1, slotRevision: '1', title: '光的折射' })
+  })
+
+  test('a far draft and its topic are private even inside the public timetable', async () => {
+    await start({ now })
+    const on = '2027-02-11'
+    await api('PUT', `topics/${on}/junior`, { topic: '非公开题目' })
+    expect((await api('POST', 'lessons/paste', { ...target, date: on, pasted: lessonReply('非公开标题') })).statusCode).toBe(200)
+    const publicView = await t.app.inject({ method: 'GET', url: '/v1/timetable?days=14' })
+    expect(publicView.statusCode).toBe(200)
+    expect(publicView.json().days).toHaveLength(14)
+    expect(publicView.json().lessonsPlannedThrough).toBe('2027-02-08')
+    expect(publicView.body).not.toMatch(/非公开|slotRevision|needsReview|flags|schoolToday/)
+  })
+
+  test('one source enables Friday; stale copies and approvals fail without changing the draft', async () => {
+    await start({ now: new Date('2027-01-30T09:00:00+08:00') })
+    const friday = { ...target, date: '2027-02-12' }
+    await api('PUT', 'subjects/2027-02-12/junior', { subject: '复习' })
+    const review = async () => slotOf(await queue(), friday.date, 'junior')
+    expect(await review()).toMatchObject({ reviewState: 'waiting', needsReview: false })
+    const id = await draft('2027-02-08', 'junior')
+    const { reviewSources } = (await api('GET', promptQuery(friday))).json()
+    const body = { ...friday, reviewSources, pasted: lessonReply('复习') }
+    const saved = await api('POST', 'lessons/paste', body)
+    expect(saved.statusCode).toBe(200)
+    await editPart(store(), id, 1, { part: 'title' }, '新的内容')
+    expect((await api('POST', 'lessons/paste', { ...body, baseVersion: 1 })).statusCode).toBe(409)
+    expect((await api('POST', `lessons/${saved.json().id}/approve`, { baseVersion: 1 })).statusCode).toBe(409)
+    expect(await review()).toMatchObject({ status: 'pending', reviewState: 'changed', needsReview: true, version: 1 })
+  })
 })

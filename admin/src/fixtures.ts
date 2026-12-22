@@ -109,6 +109,9 @@ export function dailyStats(days: number, stats: Partial<DailyStats> = {}): Daily
 export function queueSlot(division: QueueSlot['division'], slot: Partial<QueueSlot> = {}): QueueSlot {
   const labels = { primary: '小学部', junior: '初中部', senior: '高中部' }
   return {
+    schoolToday: '2026-11-04',
+    slotRevision: '0',
+    needsReview: false,
     division,
     label: labels[division],
     status: 'approved',
@@ -118,7 +121,7 @@ export function queueSlot(division: QueueSlot['division'], slot: Partial<QueueSl
     topic: null,
     subject: '科学',
     subjectSet: null,
-    title: '光的折射',
+    title: slot.status === 'missing' ? null : '光的折射',
     generationFailed: null,
     locked: false,
     ...slot,
@@ -130,6 +133,7 @@ export function lessonQueue(
   days: (Omit<LessonQueue['days'][number], 'aheadOfGeneration'> & { aheadOfGeneration?: boolean })[] = [],
 ): LessonQueue {
   return {
+    slotLookup: true,
     mode: 'api',
     today: '2026-11-04',
     callOns: [
@@ -137,13 +141,19 @@ export function lessonQueue(
       { kind: 'extension', afterSegment: 4 },
     ],
     subjects: ['语文', '数学', '英语', '科学', '人文', '专题'],
-    days: days.map((d) => ({ ...d, aheadOfGeneration: d.aheadOfGeneration ?? false })),
+    days: days.map((d) => ({
+      ...d, aheadOfGeneration: d.aheadOfGeneration ?? false,
+      divisions: d.divisions.map(s => ({ ...s, needsReview: !s.locked && s.reviewState !== 'study' && s.reviewState !== 'waiting'
+        && (s.status !== 'approved' || s.reviewState === 'changed') && !(d.aheadOfGeneration && s.status === 'missing') })),
+    })),
   }
 }
 
 /** A lesson of five segments with both call-on questions, version 1, not approved, no red marks. */
 export function lessonDetail(lesson: Partial<LessonDetail> = {}): LessonDetail {
   const detail: LessonDetail = {
+    schoolToday: '2026-11-04',
+    slotRevision: '0',
     id: 1,
     date: '2026-11-05',
     division: 'primary',

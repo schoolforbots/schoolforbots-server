@@ -13,7 +13,7 @@ import type { Database } from '../shared/schema.js'
 import { switchChanges, type SwitchName } from '../shared/switches.js'
 import type { AdminDeps } from './app.js'
 import { mayUse } from './roles.js'
-import { reviewQueue } from './lessons.js'
+import { reminderQueue } from './lessons.js'
 import { schoolOverview, type SchoolOverview } from './overview.js'
 
 // The school-data page: the school as it stands (`overview.ts`), today's numbers so far and yesterday's, each next to the same day a week before, the reminders,
@@ -322,7 +322,7 @@ export async function dailyStats(deps: Pick<AdminDeps, 'db' | 'config' | 'clock'
   const spend = await monthSpend(db, schoolMonth(now, tz), tz)
   const budget = config.llm.monthlyBudgetYuan
 
-  const queue = await reviewQueue(deps)
+  const queue = await reminderQueue(deps)
   const slots = queue.flatMap((day) =>
     day.divisions.map((slot) => ({ date: day.date, aheadOfGeneration: day.aheadOfGeneration, ...slot })),
   )

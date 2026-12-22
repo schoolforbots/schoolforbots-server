@@ -6,7 +6,6 @@ import { extractJson, JsonNotFound } from '../llm/json.js'
 import { LlmContentRefused, LlmTruncated, LlmUnavailable } from '../llm/provider.js'
 import { isLessonDay, lessonDaysAhead, schoolDaysUntil } from '../shared/calendar.js'
 import type { Division, SchoolConfig } from '../shared/config.js'
-import { lessonLockKey, lock } from '../shared/db.js'
 import { localDate } from '../shared/local-time.js'
 import type { CallOnKind, Database, LessonContent } from '../shared/schema.js'
 import { LessonFormatError, LessonTooLong, parseLessonContent } from './format.js'
@@ -27,6 +26,10 @@ import {
 } from './prompts.js'
 import {
   assertUnlocked,
+  beginSlotChange,
+  lockSlot,
+  slotRevision,
+  type SlotGuard,
   contentOf,
   dayDecided,
   LessonLocked,
@@ -242,34 +245,60 @@ async function generateSlot(
   deps: GeneratorDeps,
   date: string,
   division: Division,
+  topicRevision?: string,
 ): Promise<'generated' | 'failed' | 'dropped'> {
   const { db, config, log } = deps
+  const key = { date, division }
+  const today = localDate(deps.clock.now(), config.timezone)
+  const revision = await slotRevision(db, key)
+  if (topicRevision !== undefined && topicRevision !== revision) return 'dropped'
+  const before = await slotState(db, date, division)
+  if (!needsLesson(before)) return 'dropped'
+  let sources: string | undefined
+  const guard: SlotGuard = {
+    config, revision,
+    async check(trx) {
+      const now = localDate(deps.clock.now(), config.timezone)
+      const slot = await slotState(trx, date, division)
+      if (now !== today || date <= now || !needsLesson(slot) || slot.topic !== before.topic
+        || slot.lesson?.id !== before.lesson?.id || slot.lesson?.version !== before.lesson?.version
+        || await dayDecided(trx, date, division)) throw new StaleLessonVersion(null)
+      if (sources) {
+        const current = await reviewInputs({ ...deps, db: trx }, date, division).catch(err => {
+          if (err instanceof EmptyReviewWeek) throw new StaleLessonVersion(null)
+          throw err
+        })
+        if (current.key !== sources) throw new StaleLessonVersion(null)
+      }
+    },
+  }
   try {
     const { prompt, subject, topic, reviewSources } = await newLessonPrompt(deps, date, division)
+    sources = reviewSources
     const content = await lessonFromModel(deps, prompt, true, (reply) => parseLessonContent(config, reply, { subject }))
-    const now = await slotState(db, date, division)
-    if (now.topic !== topic || !needsLesson(now)) {
+    // A paste can finish while the model works. Avoid waiting for a write lock when we can already drop the result.
+    if (await topicOf(db, date, division) !== topic || await slotRevision(db, key) !== revision) {
       log?.info({ date, division, outcome: 'dropped' }, 'lesson generation')
       return 'dropped'
     }
-    const change = now.lesson === undefined ? 'generate' : 'topic'
-    const expectVersion = now.lesson?.version ?? null
-    try {
-      await saveDraft(deps, { date, division }, content, { source: 'api', change, topic, expectVersion, reviewSources })
-    } catch (err) {
-      if (!(err instanceof StaleLessonVersion)) throw err
-      log?.info({ date, division, outcome: 'dropped' }, 'lesson generation')
-      return 'dropped'
-    }
-    await clearFailure(db, date, division)
+    const change = before.lesson === undefined ? 'generate' : 'topic'
+    const expectVersion = before.lesson?.version ?? null
+    await saveDraft({ ...deps, guard }, key, content, { source: 'api', change, topic, expectVersion, reviewSources })
     log?.info({ date, division, outcome: 'generated' }, 'lesson generation')
     return 'generated'
   } catch (err) {
-    if (err instanceof EmptyReviewWeek) {
-      await clearFailure(db, date, division)
-      return 'dropped'
+    if (err instanceof StaleLessonVersion || err instanceof LessonLocked) return 'dropped'
+    try {
+      await db.transaction().execute(async trx => {
+        await lockSlot(trx, key, guard)
+        if (err instanceof EmptyReviewWeek) await clearFailure(trx, date, division)
+        else await recordFailure({ ...deps, db: trx }, date, division, failureReason(err))
+      })
+    } catch (late) {
+      if (late instanceof StaleLessonVersion) return 'dropped'
+      throw late
     }
-    await recordFailure(deps, date, division, failureReason(err))
+    if (err instanceof EmptyReviewWeek) return 'dropped'
     const fields = { date, division, outcome: 'failed', err: errorName(err) }
     if (isExpectedFailure(err)) log?.warn(fields, 'lesson generation')
     else log?.error(fields, 'lesson generation')
@@ -366,6 +395,7 @@ export async function regenerate(
   const lesson = await lessonById(deps.db, target.lessonId)
   if (lesson.version !== target.baseVersion) throw new StaleLessonVersion(lesson.id)
   await assertUnlocked(deps.db, lesson)
+  if (deps.guard && await slotRevision(deps.db, lesson) !== deps.guard.revision) throw new StaleLessonVersion(lesson.id)
   const { reviewSources, ...prompt } = await rewritePrompt(deps, kind, lesson, target)
   const content = await rewriteByModel(deps, kind, prompt, contentOf(lesson), target)
   const saved = await replaceContent(deps, lesson.id, target.baseVersion, content, {
@@ -399,9 +429,13 @@ export async function acceptPasted(deps: GeneratorDeps, target: PastedTarget, pa
       if (target.reviewSources) throw new LessonFormatError('科目已变，请重新复制提示词。')
       return undefined
     }
-    const current = await reviewInputs(deps, date, division)
+    const current = await reviewInputs(deps, date, division).catch(err => {
+      if (deps.guard && target.reviewSources && err instanceof EmptyReviewWeek) throw new StaleLessonVersion(null)
+      throw err
+    })
     if (!target.reviewSources) throw new LessonFormatError('请先在本页复制复习课提示词，再粘贴回复。')
     if (target.reviewSources !== current.key) {
+      if (deps.guard) throw new StaleLessonVersion(null)
       throw new LessonFormatError('本周课程已变，请重新复制复习课提示词。')
     }
     return current.key
@@ -410,17 +444,21 @@ export async function acceptPasted(deps: GeneratorDeps, target: PastedTarget, pa
   let version: number
   if (target.kind === 'generate') {
     const { date, division } = target
+    if (target.lessonId !== undefined) {
+      const existing = await slotState(deps.db, date, division)
+      if (existing.lesson?.id !== target.lessonId) throw new StaleLessonVersion(target.lessonId)
+    }
     const { subject, topic } = await lessonSlot(deps, date, division)
     const content = parseLessonContent(deps.config, reply, { subject })
     const reviewSources = await pastedSources(date, division, subject)
     const expectVersion = target.baseVersion ?? null
     ;({ version } = await saveDraft(deps, { date, division }, content, { source: 'manual', change: 'generate', topic, expectVersion, reviewSources }))
-    await clearFailure(deps.db, date, division)
   } else {
     if (target.lessonId === undefined) throw new LessonFormatError('重写要说明是哪节课')
     if (target.baseVersion === undefined) throw new LessonFormatError('重写要带上复制提示词时这节课的版本号')
     const reason = rewriteReason(target.reason)
     const lesson = await lessonById(deps.db, target.lessonId)
+    if (lesson.date !== target.date || lesson.division !== target.division) throw new StaleLessonVersion(lesson.id)
     if (lesson.version !== target.baseVersion) throw new StaleLessonVersion(lesson.id)
     const content = applyReply(deps.config, target.kind, contentOf(lesson), reply, target)
     ;({ version } = await replaceContent(deps, lesson.id, target.baseVersion, content, {
@@ -452,11 +490,7 @@ export async function setTopic(
   topic: string | null,
 ): Promise<'stored' | 'regenerating'> {
   const { db, config, clock } = deps
-  if (topic === null) {
-    await db.deleteFrom('lessonTopics').where('date', '=', date).where('division', '=', division).execute()
-    return 'stored'
-  }
-  const text = topic.trim()
+  const text = topic?.trim() ?? null
   if (text === '') throw new TopicRefused('题目不能为空')
   // Today's lesson is not made again: generation looks at the days after today only.
   const today = localDate(clock.now(), config.timezone)
@@ -464,9 +498,15 @@ export async function setTopic(
   if (date < today) throw new TopicRefused(`${date} 已经过去了，不能再指定题目`)
   if (!isLessonDay(date, config)) throw new TopicRefused(`${date} 不上课（周末、放假或还没开学），不能指定题目`)
 
+  let revision: string | undefined
   const outcome = await db.transaction().execute(async (trx) => {
     // The lesson's lock, which every change to the lesson takes: no class begins the lesson meanwhile.
-    await lock(trx, lessonLockKey(date, division))
+    revision = await beginSlotChange(trx, { date, division }, deps.guard)
+    if (await dayDecided(trx, date, division)) throw new LessonLocked(null)
+    if (text === null) {
+      await trx.deleteFrom('lessonTopics').where('date', '=', date).where('division', '=', division).execute()
+      return 'stored' as const
+    }
     const lesson = await trx
       .selectFrom('lessons')
       .select(['id', 'topic'])
@@ -474,7 +514,6 @@ export async function setTopic(
       .where('division', '=', division)
       .forUpdate()
       .executeTakeFirst()
-    if (lesson !== undefined) await assertUnlocked(trx, { id: lesson.id, date, division })
     const now = clock.now()
     await trx
       .insertInto('lessonTopics')
@@ -499,7 +538,7 @@ export async function setTopic(
 
   if (outcome === 'regenerating') {
     // The model may take a minute; the caller does not wait for it. A failure is recorded by generateSlot itself.
-    void generateSlot(deps, date, division).catch((err: unknown) =>
+    void generateSlot(deps, date, division, revision).catch((err: unknown) =>
       deps.log?.error({ date, division, outcome: 'failed', err: errorName(err) }, 'lesson generation'),
     )
   }

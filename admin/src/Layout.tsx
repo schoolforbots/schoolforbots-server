@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { LESSON_QUEUE_PATH, lessonsToReview, logout, useLoad, type ApiError, type LessonQueue, type SessionAccount } from './api.js'
+import { ApiError, compatibleQueue, LESSON_QUEUE_PATH, lessonsToReview, logout, useLoad, type LessonQueue, type SessionAccount } from './api.js'
 import { DESKTOP, useMedia, WIDE } from './media.js'
 import { GROUPS, MOVED, pagesFor, ROLE_NAMES, type AdminPage } from './pages.js'
 import { navigate, routePath, useRoute } from './route.js'
@@ -116,7 +116,27 @@ export function Layout({ onLoggedOut, account = ADMIN }: { onLoggedOut: () => vo
   const shown = page ?? pages[0]
   const titleId = useId()
   // 审课's count, and the list 审课 and 排课 show: read only for an account that may open them.
-  const queue = useLoad<LessonQueue>(pages.some((one) => one.key === 'review') ? LESSON_QUEUE_PATH : null)
+  const mayReview = pages.some((one) => one.key === 'review')
+  const read = useLoad<LessonQueue>(mayReview ? LESSON_QUEUE_PATH : null)
+  const { reload } = read
+  useEffect(() => {
+    if (!mayReview) return
+    const onPage = () => {
+      if (['review', 'schedule'].includes(window.location.hash.split('/')[1] ?? '')) reload()
+    }
+    const visible = () => { if (document.visibilityState === 'visible') reload() }
+    window.addEventListener('hashchange', onPage)
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      window.removeEventListener('hashchange', onPage)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [mayReview, reload])
+  const invalid = read.data !== undefined && !compatibleQueue(read.data)
+  const queue = invalid || read.error ? {
+    ...read, data: undefined,
+    error: read.error ?? new ApiError(428, 'lesson_revision_required', '课程数据不完整或版本不兼容，请刷新后重试。'),
+  } : read
   // The count beside 审课; a list that could not be read says so, rather than looking like nothing to review.
   let reviewBadge: string | undefined
   if (queue.data !== undefined) {

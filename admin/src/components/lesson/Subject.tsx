@@ -114,7 +114,7 @@ export function LessonSubject({ suggestions }: { suggestions: LessonQueue['subje
   async function clear() {
     // The day's subject goes; the lesson goes back to the one it would have had, read again with it.
     const done = await action.run(async () => {
-      await putDaySubject(lesson.date, lesson.division, null)
+      await putDaySubject(lesson.date, lesson.division, null, lesson)
       return getLesson(lesson.id)
     })
     if (done) open(null)
@@ -137,6 +137,7 @@ export function LessonSubject({ suggestions }: { suggestions: LessonQueue['subje
       </div>
       {editable && isSubjectBox(box) && (
         <SubjectForm
+          key={`${lesson.schoolToday}/${lesson.slotRevision}`}
           initial={lesson.subject}
           suggestions={suggestions}
           busy={writing}
@@ -190,7 +191,7 @@ export function DaySubject({
     setBusy(true)
     setRefusal(undefined)
     try {
-      await putDaySubject(date, slot.division, subject)
+      await putDaySubject(date, slot.division, subject, slot)
       setBusy(false)
       close()
       onDone()

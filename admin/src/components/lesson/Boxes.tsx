@@ -1,6 +1,6 @@
 import { Button, TextArea, Tip } from '../../ui.js'
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { editPart, restore, rewrite, type LessonPart, type PromptTarget, type RewriteTarget } from '../../api.js'
+import { editPart, restore, rewrite, sameStamp, type LessonPart, type PromptTarget, type RewriteTarget } from '../../api.js'
 import { CopyPrompt } from '../CopyPrompt.js'
 import { PasteDialog } from '../PasteDialog.js'
 import { Refusal, useAction, useEditing } from './Editing.js'
@@ -21,11 +21,13 @@ const closeOnEscape = (busy: boolean, close: () => void) => (event: KeyboardEven
 export function EditBox({ part, text, labelId }: { part: LessonPart; text: string; labelId: string }) {
   const { lesson, writing, open } = useEditing()
   const [draft, setDraft] = useState(text)
+  const [original] = useState(lesson)
+  const outdated = !sameStamp(original, lesson) || original.version !== lesson.version
   const action = useAction()
   const field = useRef<TextAreaRef>(null)
 
   async function save() {
-    if (await action.run(() => editPart(lesson, part, draft))) open(null)
+    if (!outdated && await action.run(() => editPart(original, part, draft))) open(null)
   }
 
   return (
@@ -39,13 +41,14 @@ export function EditBox({ part, text, labelId }: { part: LessonPart; text: strin
         autoSize={{ minRows: 2, maxRows: 12 }}
       />
       <div className={BOX_ACTIONS}>
-        <Button type="primary" size="small" onClick={save} disabled={writing}>
+        <Button type="primary" size="small" onClick={save} disabled={writing || outdated}>
           保存改动
         </Button>
         <Button size="small" onClick={() => open(null)} disabled={writing}>
           不改了
         </Button>
       </div>
+      {outdated && <p role="status" className={HINT}>课文已更新。可先复制输入的文字，关闭后对照新课文重新编辑。</p>}
       <Refusal action={action} back={field} />
     </div>
   )
@@ -58,6 +61,8 @@ export function EditBox({ part, text, labelId }: { part: LessonPart; text: strin
  */
 export function ReasonBox({ target, what }: { target: RewriteTarget; what: string }) {
   const { lesson, mode, writing, open, onChanged } = useEditing()
+  const [original] = useState(lesson)
+  const outdated = !sameStamp(original, lesson) || original.version !== lesson.version
   const [reason, setReason] = useState(
     target.kind === 'rewrite_lesson' && lesson.content.subject === '复习' ? '按本周最新的课题和要点重新生成，不沿用已移除的内容。' : '',
   )
@@ -68,6 +73,7 @@ export function ReasonBox({ target, what }: { target: RewriteTarget; what: strin
   const pasteButton = useRef<HTMLButtonElement>(null)
   const fieldId = useId()
   const prompt: PromptTarget = {
+    stamp: original,
     kind: target.kind,
     date: lesson.date,
     division: lesson.division,
@@ -79,6 +85,7 @@ export function ReasonBox({ target, what }: { target: RewriteTarget; what: strin
 
   /** Whether the reason is written; if not, says so and puts the cursor where it goes. */
   function ready(): boolean {
+    if (outdated) return false
     const said = reason.trim() !== ''
     setUnsaid(!said)
     if (!said) field.current?.focus()
@@ -86,7 +93,7 @@ export function ReasonBox({ target, what }: { target: RewriteTarget; what: strin
   }
 
   async function send() {
-    if (ready() && (await action.run(() => rewrite(lesson, target, reason.trim())))) open(null)
+    if (ready() && (await action.run(() => rewrite(original, target, reason.trim())))) open(null)
   }
 
   return (
@@ -111,6 +118,7 @@ export function ReasonBox({ target, what }: { target: RewriteTarget; what: strin
         }}
         autoSize={{ minRows: 3, maxRows: 8 }}
       />
+      {outdated && <p role="status" className={HINT}>课文已更新，请关闭后重新核对重写内容。</p>}
       {unsaid && (
         <p className={REFUSAL} role="alert">
           先写重写的理由：哪里不合适，想改成什么样。
@@ -118,12 +126,12 @@ export function ReasonBox({ target, what }: { target: RewriteTarget; what: strin
       )}
       <div className={BOX_ACTIONS}>
         {mode === 'api' && (
-          <Button type="primary" size="small" onClick={send} disabled={writing}>
+          <Button type="primary" size="small" onClick={send} disabled={writing || outdated}>
             {action.busy ? '正在重写' : '请大模型重写'}
           </Button>
         )}
-        <CopyPrompt target={prompt} ready={ready} />
-        <Button ref={pasteButton} size="small" onClick={() => ready() && setPasting(true)} disabled={writing}>
+        {!outdated && <CopyPrompt target={prompt} ready={ready} />}
+        <Button ref={pasteButton} size="small" onClick={() => ready() && setPasting(true)} disabled={writing || outdated}>
           粘贴结果
         </Button>
         <Button size="small" onClick={() => open(null)} disabled={writing}>
@@ -139,7 +147,7 @@ export function ReasonBox({ target, what }: { target: RewriteTarget; what: strin
       {pasting && (
         <PasteDialog
           title={`粘贴结果：${what}`}
-          target={{ ...prompt, baseVersion: lesson.version }}
+          target={{ ...prompt, baseVersion: original.version }}
           onClose={() => {
             // The dialog goes away with this box's state, so it gives no focus back itself.
             pasteButton.current?.focus()

@@ -37,14 +37,15 @@ const loaded = (data: LessonQueue | undefined, more: Partial<Loaded<LessonQueue>
 const poetryPlan = { today: '2026-11-04', days: [], cipai: [], bans: [] }
 
 describe('排课', () => {
-  it('lists the lesson days after today with their topics, and the poetry club’s days', async () => {
+  it('lists the lesson days including today with their topics, and the poetry club’s days', async () => {
     fakeServer({ 'GET api/clubs/poetry/plan': ok(poetryPlan), 'GET api/topics': ok({ topics: [] }) })
     show(<Schedule queue={loaded(QUEUE)} />)
 
     const table = within(screen.getByRole('table', { name: '课程题目' }))
     expect(table.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
-      '11 月 5 日（周四）秋天的树叶改大模型自己出题指定大模型自己出题',
-      '11 月 6 日（周五）光为什么会拐弯待审桥是怎么立起来的红笔 2 处光的折射已通过',
+      '11 月 4 日（周三）光的折射已开课光的折射已通过光的折射已通过',
+      '11 月 5 日（周四）仅题目：《秋天的树叶》待生成改待生成指定当天已定',
+      '11 月 6 日（周五）光为什么会拐弯待审桥是怎么立起来的题目：《桥》红笔 2 处光的折射已通过',
     ])
     // A lesson made already is shown, not given a topic here: that is done from 审课.
     expect(screen.queryByRole('button', { name: /11 月 6 日/ })).not.toBeInTheDocument()
@@ -59,7 +60,7 @@ describe('排课', () => {
     const server = fakeServer({
       'GET api/clubs/poetry/plan': ok(poetryPlan),
       'GET api/topics': ok({ topics: [] }),
-      'PUT api/topics/2026-11-05/junior': ok({ result: 'saved' }),
+      'PUT api/topics/2026-11-05/junior': ok({ result: 'stored' }),
     })
     const user = userEvent.setup()
     show(<Schedule queue={queue} />)

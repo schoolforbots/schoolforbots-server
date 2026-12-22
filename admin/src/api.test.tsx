@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getSession, login, logout, onSessionEnded, request } from './api.js'
-import { fail, fakeServer, ok } from './test-api.js'
+import { compatibleQueue, editPart, getPrompt, getSession, lessonsToReview, paste, putTopic, slotPath, login, logout, onSessionEnded, request } from './api.js'
+import { fail, fakeServer, lessonDetail, lessonQueue, ok, queueSlot } from './test-api.js'
 
 describe('the api client', () => {
   it('sends the admin header and the cookie with every request, to paths under the page', async () => {
@@ -80,5 +80,88 @@ describe('the api client', () => {
     stop()
     await expect(request('GET', 'api/stats/daily?days=7')).rejects.toMatchObject({ status: 401 })
     expect(ended).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('review conditions', () => {
+  const date = '2026-11-05'
+  const lookup = 'GET ' + slotPath(date, 'primary')
+  const empty = { ...queueSlot('primary', { status: 'missing', lessonId: null, version: null }), date, aheadOfGeneration: true }
+
+  it('rejects older or contradictory data and counts review tasks once per slot', () => {
+    const flagged = queueSlot('junior', { status: 'flagged', flags: 3 })
+    const queue = lessonQueue([{ date, aheadOfGeneration: true, divisions: [empty, flagged, queueSlot('senior')] }])
+    expect(compatibleQueue(queue)).toBe(true)
+    expect(lessonsToReview(queue)).toBe(1)
+    expect(lessonsToReview({ ...queue, days: [...queue.days, ...queue.days] })).toBe(1)
+    expect(compatibleQueue({ ...queue, slotLookup: undefined } as unknown as typeof queue)).toBe(false)
+    for (const bad of [{ slotRevision: null }, { schoolToday: '2026-12-01' }, { lessonId: 5 }, { needsReview: true }]) {
+      const malformed = structuredClone(queue)
+      Object.assign(malformed.days[0]!.divisions[0]!, bad)
+      expect(compatibleQueue(malformed)).toBe(false)
+    }
+  })
+
+  it('uses the original school date and revision and reads back the slot before retrying a timeout', async () => {
+    let writes = 0
+    const server = fakeServer({
+      'PUT api/topics/2026-11-05/primary': () => ++writes === 1 ? { networkError: true } : ok({ result: 'stored' }),
+      [lookup]: ok(empty),
+    })
+    const send = () => putTopic(date, 'primary', '种子', empty)
+    await expect(send()).rejects.toMatchObject({ code: 'network' })
+    await expect(send()).resolves.toEqual({ result: 'stored' })
+    expect(server.calls.map(c => c.method)).toEqual(['PUT', 'GET', 'PUT'])
+    for (const c of server.calls.filter(c => c.method === 'PUT')) {
+      expect(c.headers).toMatchObject({ 'x-admin-lesson-revision': '0', 'x-admin-school-date': '2026-11-04' })
+    }
+  })
+
+  it('does not report success for a malformed topic response or a different lesson', async () => {
+    const server = fakeServer({
+      'PUT api/topics/2026-11-05/primary': ok({}),
+      'POST api/lessons/paste': ok(lessonDetail({ division: 'junior', slotRevision: '1' })),
+      [lookup]: ok(empty),
+    })
+    await expect(putTopic(date, 'primary', '种子', empty)).rejects.toMatchObject({ code: 'network' })
+    await expect(paste({ kind: 'generate', date, division: 'primary', stamp: empty }, '{}')).rejects.toMatchObject({ code: 'network' })
+    expect(server.calls.map(c => c.method)).toEqual(['PUT', 'GET', 'POST', 'GET'])
+  })
+
+  it('checks the saved body after a lost response and never replays a different edit', async () => {
+    const before = lessonDetail()
+    const after = lessonDetail({ version: 2, slotRevision: '1' })
+    after.content.segments[0]!.text = '新讲稿'
+    const server = fakeServer({
+      'PUT api/lessons/1/parts': { networkError: true },
+      [lookup]: ok({ ...queueSlot('primary', { status: 'pending', needsReview: true, title: after.title, version: 2,
+        slotRevision: '1' }), date, aheadOfGeneration: false }),
+      'GET api/lessons/1': ok(after),
+    })
+    const save = (text: string) => editPart(before, { part: 'segment', index: 0 }, text)
+    await expect(save('新讲稿')).resolves.toEqual(after)
+    expect(server.calls.map(c => c.method)).toEqual(['PUT', 'GET', 'GET'])
+    await expect(save('另一份')).rejects.toMatchObject({ code: 'stale_version' })
+    expect(server.calls.filter(c => c.method === 'PUT')).toHaveLength(2)
+  })
+
+  it('never pairs a copied prompt with a later revision and clears it when access is revoked', async () => {
+    const target = { date, division: 'primary', kind: 'generate', stamp: empty } as const
+    const server = fakeServer({
+      'GET api/prompts?kind=generate&date=2026-11-05&division=primary': ok({ ...empty, text: '示例', reviewSources: '1:1' }),
+      [lookup]: fail(403, 'admin_forbidden', '无权限'),
+      'POST api/lessons/paste': ok(lessonDetail({ slotRevision: '2' })),
+    })
+    await getPrompt(target)
+    const changed = { ...target, stamp: { ...empty, slotRevision: '1' } }
+    await expect(paste(changed, '{}')).rejects.toMatchObject({ code: 'stale_version' })
+    expect(server.calls).toHaveLength(1)
+    const ended = vi.fn()
+    const stop = onSessionEnded(ended)
+    await expect(request('GET', slotPath(date, 'primary'))).rejects.toMatchObject({ status: 403 })
+    expect(ended).toHaveBeenCalledOnce()
+    stop()
+    await paste(changed, '{}')
+    expect(server.calls.at(-1)?.body).not.toHaveProperty('reviewSources')
   })
 })

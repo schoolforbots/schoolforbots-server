@@ -35,6 +35,7 @@ export const ROUTE_ROLES: Record<string, readonly AdminRole[] | typeof ANY> = {
   // 美术社: the same teams may take a picture down.
   'POST /art/pictures/:id/remove': ['ops', 'cs'],
 
+  'GET /lessons/slot': ['teach'],
   'GET /lessons/queue': ['teach'],
   'GET /lessons/:id': ['teach'],
   'PUT /lessons/:id/parts': ['teach'],

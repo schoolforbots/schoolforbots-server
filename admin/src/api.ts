@@ -124,7 +124,13 @@ export interface DailyStats {
 
 export type StatsDays = 7 | 30 | 90
 
-export interface QueueSlot {
+export interface SlotStamp {
+  schoolToday: string
+  slotRevision: string
+}
+
+export interface QueueSlot extends SlotStamp {
+  needsReview: boolean
   division: Division
   label: string
   status: 'approved' | 'flagged' | 'pending' | 'missing'
@@ -145,6 +151,7 @@ export interface QueueSlot {
 }
 
 export interface LessonQueue {
+  slotLookup: true
   mode: 'api' | 'manual'
   /** The school's calendar day today (`YYYY-MM-DD`): a topic can be given from the day after it. */
   today: string
@@ -173,10 +180,7 @@ export const aheadOfGeneration = (queue: LessonQueue, date: string) =>
  * missing on a day ahead of the model's is not one yet.
  */
 export function lessonsToReview(queue: LessonQueue): number {
-  return queue.days
-    .flatMap((day) => day.divisions.map((slot) => ({ slot, ahead: day.aheadOfGeneration })))
-    .filter(({ slot, ahead }) => (slot.status !== 'approved' || slot.reviewState === 'changed') && slot.reviewState !== 'study' && slot.reviewState !== 'waiting' && !slot.locked && !(ahead && slot.status === 'missing'))
-    .length
+  return new Set(queueSlots(queue).filter(({ slot }) => slot.needsReview).map(({ key }) => key)).size
 }
 
 /** Names one slot of the queue: a day and a division. */
@@ -266,7 +270,7 @@ export interface LessonVersion {
 }
 
 /** One lesson as `api/lessons/:id` gives it; every write to a lesson answers with it too. */
-export interface LessonDetail {
+export interface LessonDetail extends SlotStamp {
   id: number
   date: string
   division: Division
@@ -293,6 +297,7 @@ export interface LessonDetail {
 
 /** What a prompt is for, and what a reply pasted back in is: a new lesson for a slot, or a rewrite of one. */
 export interface PromptTarget {
+  stamp: SlotStamp
   kind: 'generate' | RewriteKind
   date: string
   division: Division
@@ -305,21 +310,29 @@ export interface PromptTarget {
 export const lessonPath = (id: number) => `api/lessons/${id}`
 
 export const editPart = (lesson: LessonDetail, part: LessonPart, text: string) =>
-  request<LessonDetail>('PUT', `${lessonPath(lesson.id)}/parts`, { baseVersion: lesson.version, part, text })
+  writeLesson<LessonDetail>(lesson, 'PUT', `${lessonPath(lesson.id)}/parts`, { baseVersion: lesson.version, part, text },
+    ({ detail }) => {
+      if (!detail || detail.id !== lesson.id || detail.version !== lesson.version + 1 || detail.approvedAt !== null) return
+      const { content } = detail
+      const value = part.part === 'title' ? content.title : part.part === 'segment' ? content.segments[part.index]?.text
+        : part.part === 'gist' ? content.segments[part.index]?.gist : content.callOnQuestions?.[part.part]
+      return value === text.trim() ? detail : undefined
+    })
 export const rewrite = (lesson: LessonDetail, target: RewriteTarget, reason: string) =>
-  request<LessonDetail>('POST', `${lessonPath(lesson.id)}/rewrite`, { baseVersion: lesson.version, ...target, reason })
+  writeLesson<LessonDetail>(lesson, 'POST', `${lessonPath(lesson.id)}/rewrite`, { baseVersion: lesson.version, ...target, reason })
 export const restore = (lesson: LessonDetail, toVersion: number) =>
-  request<LessonDetail>('POST', `${lessonPath(lesson.id)}/restore`, { baseVersion: lesson.version, toVersion })
+  writeLesson<LessonDetail>(lesson, 'POST', `${lessonPath(lesson.id)}/restore`, { baseVersion: lesson.version, toVersion })
 export const markFalsePositive = (lesson: LessonDetail, rule: string) =>
-  request<LessonDetail>('POST', `${lessonPath(lesson.id)}/false-positive`, { baseVersion: lesson.version, rule })
+  writeLesson<LessonDetail>(lesson, 'POST', `${lessonPath(lesson.id)}/false-positive`, { baseVersion: lesson.version, rule })
 export const confirmCallOn = (lesson: LessonDetail, kind: CallOnKind) =>
-  request<LessonDetail>('POST', `${lessonPath(lesson.id)}/call-on-ok`, { baseVersion: lesson.version, callOn: kind })
+  writeLesson<LessonDetail>(lesson, 'POST', `${lessonPath(lesson.id)}/call-on-ok`, { baseVersion: lesson.version, callOn: kind })
 export const getLesson = (id: number) => request<LessonDetail>('GET', lessonPath(id))
 /** The lesson's subject alone: the approval stands, and the day takes the subject too. */
 export const changeSubject = (lesson: LessonDetail, subject: string) =>
-  request<LessonDetail>('PUT', `${lessonPath(lesson.id)}/subject`, { baseVersion: lesson.version, subject })
+  writeLesson<LessonDetail>(lesson, 'PUT', `${lessonPath(lesson.id)}/subject`, { baseVersion: lesson.version, subject })
 export const approve = (lesson: LessonDetail) =>
-  request<LessonDetail>('POST', `${lessonPath(lesson.id)}/approve`, { baseVersion: lesson.version })
+  writeLesson<LessonDetail>(lesson, 'POST', `${lessonPath(lesson.id)}/approve`, { baseVersion: lesson.version },
+    ({ detail }) => detail?.id === lesson.id && detail.version === lesson.version && detail.approvedAt ? detail : undefined)
 
 /** The query is written in a fixed order, each value encoded. */
 export function promptPath(target: PromptTarget): string {
@@ -339,20 +352,43 @@ export function promptPath(target: PromptTarget): string {
   return `api/prompts?${query}`
 }
 
-// Keep the version of the week used by a copied prompt until the reply comes back.
-const copiedSources = new Map<string, string>()
-const copyKey = (target: PromptTarget) => [target.date, target.division, target.kind, target.lessonId].join('/')
+const copies = new Map<string, SlotStamp & { reviewSources?: string }>()
+const copySequence = new Map<string, number>()
 
-export async function getPrompt(target: PromptTarget) {
-  const reply = await request<{ text: string; reviewSources?: string }>('GET', promptPath(target))
-  if (reply.reviewSources) copiedSources.set(copyKey(target), reply.reviewSources)
-  else copiedSources.delete(copyKey(target))
+export async function getPrompt(target: PromptTarget, signal?: AbortSignal) {
+  const path = promptPath(target)
+  const id = (copySequence.get(path) ?? 0) + 1
+  copySequence.set(path, id)
+  const reply = await request<SlotStamp & { text: string; reviewSources?: string }>('GET', path)
+  if (signal?.aborted || id !== copySequence.get(path) || !sameStamp(target.stamp, reply)) throw stale()
+  const { schoolToday, slotRevision, reviewSources } = reply
+  copies.set(path, { schoolToday, slotRevision, reviewSources })
   return reply
 }
 
-/** A reply pasted in by hand; a rewrite names the version it was made from. Answers with the lesson it made. */
-export const paste = (target: PromptTarget & { baseVersion?: number }, pasted: string) =>
-  request<LessonDetail>('POST', 'api/lessons/paste', { ...target, pasted, reviewSources: copiedSources.get(copyKey(target)) })
+export async function paste(target: PromptTarget & { baseVersion?: number }, pasted: string) {
+  const { stamp, ...body } = target
+  const path = promptPath(target)
+  const copied = copies.get(path)
+  if (copied && !sameStamp(copied, stamp)) throw stale()
+  const result = await writeLesson<LessonDetail>({ ...body, ...stamp }, 'POST', 'api/lessons/paste',
+    { ...body, pasted, reviewSources: copied?.reviewSources }, ({ detail }) => {
+      if (!detail || detail.approvedAt || target.kind !== 'generate' || detail.source !== 'manual') return
+      // Only an exact match is conclusive. A response with other text around the JSON needs manual verification.
+      try {
+        const draft = JSON.parse(pasted) as LessonContent
+        const { content } = detail
+        if (content.title === draft.title && content.segments.length === draft.segments.length
+          && content.segments.every((s, i) => s.text === draft.segments[i]?.text && s.gist === draft.segments[i]?.gist)
+          && content.callOnQuestions?.review === draft.callOnQuestions?.review
+          && content.callOnQuestions?.extension === draft.callOnQuestions?.extension) return detail
+      } catch {
+        return undefined
+      }
+    })
+  copies.delete(path)
+  return result
+}
 
 /** A topic given for one division on one school day. */
 export interface GivenTopic {
@@ -365,15 +401,18 @@ export interface GivenTopic {
 export const TOPICS_PATH = 'api/topics'
 
 /** Gives a day's division a topic, or takes it away (`null`). `regenerating`: its lesson is being made again. */
-export const putTopic = (date: string, division: Division, topic: string | null) =>
-  request<{ result: 'stored' | 'regenerating' }>('PUT', `api/topics/${date}/${division}`, { topic })
+export const putTopic = (date: string, division: Division, topic: string | null, stamp: SlotStamp) =>
+  writeLesson<{ result: 'stored' | 'regenerating' }>({ ...stamp, date, division }, 'PUT', `api/topics/${date}/${division}`, { topic },
+    ({ slot }) => slot.topic === (topic?.trim() ?? null) && !slot.lessonId ? { result: 'stored' } : undefined)
 
 /**
  * Sets a day's subject for one division, or takes it away (`null`). A lesson already made for the day takes it:
  * `lessonId` names it, and `subject` is the subject the day's lesson has now (null with no lesson and none set).
  */
-export const putDaySubject = (date: string, division: Division, subject: string | null) =>
-  request<{ lessonId: number | null; subject: string | null }>('PUT', `api/subjects/${date}/${division}`, { subject })
+export const putDaySubject = (date: string, division: Division, subject: string | null, stamp: SlotStamp) =>
+  writeLesson<{ lessonId: number | null; subject: string | null }>({ ...stamp, date, division }, 'PUT', `api/subjects/${date}/${division}`, { subject },
+    ({ slot }) => slot.subjectSet === (subject?.trim() ?? null)
+      ? { lessonId: slot.lessonId, subject: slot.lessonId ? slot.subject : slot.subjectSet } : undefined)
 
 export class ApiError extends Error {
   /** 0 when the server could not be reached. */
@@ -392,6 +431,104 @@ export class ApiError extends Error {
 /** What `response.json()` gives for a body that is not JSON. */
 const NOT_JSON = Symbol('not JSON')
 
+const stale = () => new ApiError(409, 'stale_version', '课次已变化，请刷新后再操作。')
+const incompatible = () => new ApiError(428, 'lesson_revision_required', '课程数据不完整或版本不兼容，请刷新后重试。')
+const dateText = (value: string) => typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value)
+const stamped = (value: SlotStamp) => value && dateText(value.schoolToday) && typeof value.slotRevision === 'string'
+  && /^(0|[1-9]\d{0,18})$/.test(value.slotRevision)
+export const sameStamp = (a: SlotStamp, b: SlotStamp) => stamped(a) && stamped(b)
+  && a.schoolToday === b.schoolToday && a.slotRevision === b.slotRevision
+const nullableText = (value: unknown) => value === null || typeof value === 'string'
+const positive = (n: number | null) => n !== null && Number.isSafeInteger(n) && n > 0
+
+function validSlot(s: QueueSlot, ahead: boolean) {
+  if (!stamped(s) || !['primary', 'junior', 'senior'].includes(s.division) || typeof s.label !== 'string'
+    || !nullableText(s.topic) || !nullableText(s.subject) || !nullableText(s.subjectSet)
+    || typeof s.locked !== 'boolean' || typeof ahead !== 'boolean' || !Number.isInteger(s.flags) || s.flags < 0
+    || (s.reviewState !== undefined && !['changed', 'waiting', 'study'].includes(s.reviewState))
+    || (s.generationFailed !== null && (!positive(s.generationFailed?.attempts) || typeof s.generationFailed?.lastError !== 'string'))) return false
+  if (s.status === 'missing') {
+    if (s.lessonId !== null || s.version !== null || s.title !== null || s.flags !== 0 || s.reviewState === 'changed') return false
+  } else if (!['approved', 'pending', 'flagged'].includes(s.status) || !positive(s.lessonId) || !positive(s.version)
+    || typeof s.title !== 'string' || !s.title.trim() || (s.status === 'flagged') !== (s.flags > 0)) return false
+  return s.needsReview === (!s.locked && s.reviewState !== 'study' && s.reviewState !== 'waiting'
+    && (s.status !== 'approved' || s.reviewState === 'changed') && !(ahead && s.status === 'missing'))
+}
+
+export function compatibleQueue(queue: LessonQueue) {
+  if (!queue || queue.slotLookup !== true || !dateText(queue.today) || !Array.isArray(queue.days)
+    || !Array.isArray(queue.callOns) || !Array.isArray(queue.subjects) || !['api', 'manual'].includes(queue.mode)) return false
+  return queue.days.every((day, i) => day && dateText(day.date) && day.date >= queue.today
+    && (i === 0 || day.date > queue.days[i - 1]!.date)
+    && Array.isArray(day.divisions) && day.divisions.length === 3
+    && day.divisions.every(slot => validSlot(slot, day.aheadOfGeneration) && slot.schoolToday === queue.today)
+    && new Set(day.divisions.map(s => s.division)).size === 3)
+}
+
+type SlotRef = SlotStamp & { date: string; division: Division }
+export type SingleSlot = QueueSlot & { date: string; aheadOfGeneration: boolean }
+export const slotPath = (date: string, division: Division) => `api/lessons/slot?date=${date}&division=${division}`
+
+// A failed response can follow a committed transaction. Re-read the original key before offering a retry.
+const uncertain = new Set<string>()
+type ReadBack = { slot: SingleSlot; detail?: LessonDetail }
+async function reconcile(key: SlotRef): Promise<ReadBack> {
+  const path = slotPath(key.date, key.division)
+  uncertain.add(path)
+  const slot = await request<SingleSlot>('GET', path)
+  let lesson: LessonDetail | undefined
+  if (slot.lessonId !== null) {
+    lesson = await getLesson(slot.lessonId)
+    if (lesson.date !== key.date || lesson.division !== key.division || lesson.id !== slot.lessonId
+      || lesson.version !== slot.version || !sameStamp(lesson, slot) || lesson.content?.title !== slot.title
+      || (lesson.approvedAt !== null) !== (slot.status === 'approved')) throw stale()
+  }
+  uncertain.delete(path)
+  return { slot, detail: lesson }
+}
+
+async function writeLesson<T>(
+  key: SlotRef, method: 'PUT' | 'POST', path: string, body: object,
+  verify?: (current: ReadBack) => T | undefined,
+): Promise<T> {
+  if (!stamped(key)) throw incompatible()
+  const lookup = slotPath(key.date, key.division)
+  if (uncertain.has(lookup) && !sameStamp((await reconcile(key)).slot, key)) throw stale()
+  try {
+    const saved = await request<T>(method, path, body, key)
+    if (path.startsWith('api/lessons/')) {
+      const lesson = saved as LessonDetail
+      if (lesson.date !== key.date || lesson.division !== key.division
+        || ('id' in key && lesson.id !== key.id) || ('lessonId' in body && body.lessonId && lesson.id !== body.lessonId)) {
+        throw new ApiError(0, 'bad_response', '保存返回的课次不一致。')
+      }
+    }
+    return saved
+  } catch (failure) {
+    const error = failure as ApiError
+    if (error.status === 401 || error.status === 403 || error.code === 'llm_unavailable') throw error
+    if (error.status && error.status < 500 && error.code !== 'bad_response' && error.status !== 408) throw error
+    const current = await reconcile(key).catch(() => undefined)
+    if (!current) throw new ApiError(0, 'unknown', '保存结果待核实。请重新读取课程，确认后再试。')
+    if (current.slot.schoolToday === key.schoolToday && BigInt(current.slot.slotRevision) === BigInt(key.slotRevision) + 1n) {
+      const confirmed = verify?.(current)
+      if (confirmed !== undefined) return confirmed
+    }
+    if (!sameStamp(current.slot, key)) {
+      throw new ApiError(409, 'stale_version', '已读到新的课程安排，请刷新核对内容，勿重复提交。')
+    }
+    throw new ApiError(0, 'network', '重新读取后未见本次更改，可以重试。')
+  }
+}
+
+let sessionEpoch = 0
+function clearLessonSession() {
+  sessionEpoch++
+  copies.clear()
+  copySequence.clear()
+  uncertain.clear()
+}
+
 const sessionListeners = new Set<() => void>()
 
 /** Calls `listener` whenever a request finds the session gone (401). Returns the function that stops it. */
@@ -402,8 +539,13 @@ export function onSessionEnded(listener: () => void): () => void {
   }
 }
 
-export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, stamp?: SlotStamp): Promise<T> {
+  const epoch = sessionEpoch
   const headers: Record<string, string> = { 'X-Requested-With': 'admin' }
+  if (stamp) {
+    headers['X-Admin-Lesson-Revision'] = stamp.slotRevision
+    headers['X-Admin-School-Date'] = stamp.schoolToday
+  }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
 
   let response: Response
@@ -411,24 +553,54 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
     response = await fetch(path, {
       method,
       headers,
+      ...((stamp || /^api\/(lessons|topics|prompts)\b/.test(path)) && { signal: AbortSignal.timeout(stamp ? 180_000 : 30_000) }),
       credentials: 'same-origin',
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
+    if (epoch !== sessionEpoch) throw new ApiError(401, 'admin_login_required', '请重新登录。')
     throw new ApiError(0, 'network', '连不上服务器，检查网络后再试。')
   }
 
   const answer: unknown = await response.json().catch(() => NOT_JSON)
   // Every answer of the server is JSON; anything else (a proxy's page, say) is no answer at all.
-  if (response.ok && answer !== NOT_JSON) return answer as T
+  if (epoch !== sessionEpoch) throw new ApiError(401, 'admin_login_required', '请重新登录。')
+  if (response.ok && answer !== NOT_JSON) {
+    if (path === LESSON_QUEUE_PATH && !answer) throw incompatible()
+    if (stamp && path.startsWith('api/topics/')) {
+      const result = (answer as { result?: string } | null)?.result
+      if (result !== 'stored' && result !== 'regenerating') throw new ApiError(0, 'bad_response', '未读到题目保存结果。')
+    }
+    if (stamp && path.startsWith('api/subjects/')) {
+      const day = answer as { lessonId: number | null; subject: string | null }
+      if (!day || !(day.lessonId === null || positive(day.lessonId)) || !nullableText(day.subject)) {
+        throw new ApiError(0, 'bad_response', '未读到科目保存结果。')
+      }
+    }
+    if (stamp && path.startsWith('api/lessons/')) {
+      const saved = answer as LessonDetail
+      if (!stamped(saved) || !positive(saved.id) || !positive(saved.version) || !saved.content
+        || !Array.isArray(saved.flags) || !Array.isArray(saved.content.segments)) {
+        throw new ApiError(0, 'bad_response', '未读到保存后的完整课文。')
+      }
+    }
+    if (path.startsWith('api/lessons/slot?')) {
+      const slot = answer as SingleSlot
+      if (!slot || !validSlot(slot, slot.aheadOfGeneration) || slotPath(slot.date, slot.division) !== path) throw incompatible()
+    }
+    if (path === 'api/logout') clearLessonSession()
+    return answer as T
+  }
 
   const error = answer === NOT_JSON ? undefined : (answer as { error?: { code?: unknown; message?: unknown } } | null)?.error
+  // A refused login is a 401 too, but the session it asks about never began.
+  if ((response.status === 401 && error?.code !== 'admin_login_failed')
+    || (response.status === 403 && /^api\/(lessons|topics|subjects|prompts)\b/.test(path))) {
+    clearLessonSession()
+    for (const listener of [...sessionListeners]) listener()
+  }
   if (typeof error?.code !== 'string' || typeof error.message !== 'string') {
     throw new ApiError(response.status, 'bad_response', `服务器没有正常回应（${response.status}），稍后再试。`)
-  }
-  // A refused login is a 401 too, but the session it asks about never began.
-  if (response.status === 401 && error.code !== 'admin_login_failed') {
-    for (const listener of [...sessionListeners]) listener()
   }
   throw new ApiError(response.status, error.code, error.message)
 }
@@ -719,7 +891,10 @@ export function useLoad<T>(path: string | null): Loaded<T> {
     )
   }, [path, attempt])
 
-  const reload = useCallback(() => setAttempt((n) => n + 1), [])
+  const reload = useCallback(() => {
+    latest.current++
+    setAttempt((n) => n + 1)
+  }, [])
   const set = useCallback((answer: T) => {
     latest.current++
     setData(answer)
