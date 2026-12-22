@@ -5,7 +5,7 @@ import { buildGatewayApp } from '../../src/gateway/app.js'
 import { createTestClock } from '../helpers/clock.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertStudent } from '../helpers/factories.js'
-import { campus, classSource, clubSource, table, visit } from './samples.js'
+import { campus, classSource, clubSource, room, table, time, visit } from './samples.js'
 
 const origin = 'http://127.0.0.1:4321'
 const url = '/v1/observer/environment'
@@ -62,6 +62,139 @@ async function school(perMinute = 100) {
   const read = () => app.inject({ url, headers: { origin } })
   return { db, clock, app, data, read, sources }
 }
+
+test.each([false, true])('two visitors follow 35 visit expirations behind one IP (partial: %s)', async partial => {
+  const { app, data, db, clock } = await school(60)
+  const students = []
+  for (let i = 1; i <= 35; i++) {
+    const { id } = await insertStudent(db, { status: 'active' })
+    students.push({ studentId: id, expiresAt: time(i * 500) })
+  }
+  const timer = vi.spyOn(Date, 'now').mockImplementation(() => clock.now().getTime())
+  const visitFrom = (remoteAddress: string) => app.inject({ url, remoteAddress, headers: { origin } })
+  try {
+    for (let i = 0; i <= students.length; i++) {
+      const offset = clock.now().getTime() - campus
+      data.class = partial ? null : classSource(offset, [])
+      data.club = clubSource({ playground: { students: students.slice(i) } }, offset)
+      const replies = await Promise.all([visitFrom('192.0.2.1'), visitFrom('192.0.2.1'), visitFrom('192.0.2.2')])
+      expect(replies.map(r => r.statusCode), 'round ' + (i + 1) + ', elapsed ' + offset).toEqual([200, 200, 200])
+      const count = students.length - i
+      for (const r of replies) expect(r.json()).toMatchObject({
+        state: partial ? 'partial' : count ? 'active' : 'quiet',
+        places: count ? [{ place: 'playground', count }] : [],
+        serverNow: campus + offset, sampledAt: campus + offset,
+        validUntil: campus + offset + (count ? 500 : partial ? 1000 : 5000),
+      })
+      clock.advance(replies[0]!.json().validUntil - clock.now().getTime())
+    }
+  } finally {
+    timer.mockRestore()
+  }
+})
+
+test('two staggered 250 ms polls survive jitter and irregular visit deadlines across minute boundaries', async () => {
+  const { data, db, read, clock } = await school(60)
+  await insertStudent(db, { status: 'active' })
+  const timer = vi.spyOn(Date, 'now').mockImplementation(() => clock.now().getTime())
+  try {
+    // Two independent start times (0 and 125 ms). The delay to the gateway varies per request.
+    const delays = [0, 3, 80, 8, 37, 1]
+    const intervals = [1, 67, 409, 750, 143, 200, 500]
+    let expiry = 1
+    let next = 0
+    for (let n = 0; n < 1000; n++) {
+      const offset = n * 125 + delays[n % delays.length]!
+      clock.set(new Date(campus + offset))
+      while (expiry <= offset) expiry += intervals[next++ % intervals.length]!
+      const partial = offset >= 30000 && offset < 90000
+      data.class = partial ? null : classSource(offset, [])
+      data.club = clubSource({ art: { students: [visit(expiry)] } }, offset)
+      const r = await read()
+      expect(r.statusCode, 'arrival at ' + offset).toBe(200)
+      expect(r.json()).toMatchObject({
+        state: partial ? 'partial' : 'active', sampledAt: campus + offset, serverNow: campus + offset,
+        validUntil: campus + Math.min(expiry, (Math.floor(offset / 60000) + 1) * 60000),
+      })
+    }
+  } finally {
+    timer.mockRestore()
+  }
+})
+
+test('expiry clears a visit even when the next poll is later, and recovery requires a new source', async () => {
+  const { data, db, read, clock } = await school(60)
+  await insertStudent(db, { status: 'active' })
+  data.club = clubSource({ art: { students: [visit(1)] } })
+  expect((await read()).json()).toMatchObject({ state: 'active', validUntil: campus + 1 })
+  clock.advance(1)
+  expect((await read()).json()).toMatchObject({ state: 'quiet', places: [], sampledAt: campus })
+  clock.advance(249)
+  data.class = data.club = null
+  expect((await read()).json()).toMatchObject({ state: 'down', places: [], validUntil: campus + 250 })
+  clock.advance(250)
+  data.class = classSource(500, [{ ...room, endsAt: time(512) }])
+  data.club = clubSource({}, 500)
+  expect((await read()).json()).toMatchObject({ state: 'active', validUntil: campus + 512 })
+  clock.advance(250)
+  data.class = classSource(750, [])
+  expect((await read()).json()).toMatchObject({ state: 'quiet', places: [], sampledAt: campus + 500 })
+})
+
+test('repeatedly halving the same deadline stays limited, with browser-readable backoff and recovery', async () => {
+  const { data, db, read, clock } = await school(60)
+  await insertStudent(db, { status: 'active' })
+  const timer = vi.spyOn(Date, 'now').mockImplementation(() => clock.now().getTime())
+  try {
+    for (let i = 0; i < 30; i++) {
+      const t = clock.now().getTime() - campus
+      const end = (Math.floor(t / 500) + 1) * 500
+      data.class = classSource(t, [])
+      data.club = clubSource({ art: { students: [visit(end)] } }, t)
+      const pair = await Promise.all([read(), read()])
+      expect(pair.map(r => r.statusCode)).toEqual([200, 200])
+      const { serverNow, validUntil } = pair[0]!.json()
+      expect(validUntil).toBe(campus + end)
+      clock.advance(Math.max(1, Math.floor((validUntil - serverNow) / 2)))
+    }
+    expect(clock.now().getTime()).toBe(campus + 1500)
+    const limited = await read()
+    expect(limited.statusCode).toBe(429)
+    expect(limited.json()).toEqual({ error: { code: 'RATE_LIMITED' } })
+    expect(limited.headers['access-control-allow-origin']).toBe(origin)
+    expect(limited.headers['access-control-expose-headers']).toBe('Retry-After')
+    expect(limited.headers['retry-after']).toBe('4')
+    clock.advance(Number(limited.headers['retry-after']) * 1000)
+    data.class = classSource(5500, [])
+    data.club = clubSource({}, 5500)
+    expect((await read()).json().state).toBe('quiet')
+  } finally {
+    timer.mockRestore()
+  }
+})
+
+test('a burst cannot bypass the IP budget with forwarded addresses, and leaves other routes available', async () => {
+  const { app, clock } = await school(60)
+  const timer = vi.spyOn(Date, 'now').mockImplementation(() => clock.now().getTime())
+  try {
+    const burst = await Promise.all(Array.from({ length: 64 }, (_, i) => app.inject({
+      url, headers: { 'x-forwarded-for': '192.0.2.' + i, origin: 'https://other.invalid' },
+    })))
+    expect(burst.filter(r => r.statusCode === 200)).toHaveLength(60)
+    const throttled = burst.filter(r => r.statusCode === 429)
+    expect(throttled).toHaveLength(4)
+    expect(throttled[0]!.headers['access-control-allow-origin']).toBeUndefined()
+    expect(throttled[0]!.headers['retry-after']).toBe('5')
+    clock.advance(4999)
+    expect((await app.inject(url)).statusCode).toBe(429)
+    expect((await app.inject({ url, remoteAddress: '192.0.2.100' })).statusCode).toBe(200)
+    expect((await app.inject('/healthz')).statusCode).toBe(200)
+    clock.advance(1)
+    expect((await app.inject(url)).statusCode).toBe(200)
+  } finally {
+    timer.mockRestore()
+  }
+})
 
 test('two visitors renew one-second partial snapshots for several minutes without evading burst limits', async () => {
   const { data, read, clock } = await school(60)
