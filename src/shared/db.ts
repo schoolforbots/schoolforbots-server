@@ -47,6 +47,7 @@ import * as m0043 from './migrations/0043_chain_topic_replace.js'
 import * as m0044 from './migrations/0044_review_sources.js'
 import * as m0045 from './migrations/0045_art_reveals.js'
 import * as m0046 from './migrations/0046_lesson_revisions.js'
+import * as m0047 from './migrations/0047_observer.js'
 import type { Database } from './schema.js'
 
 export type { Database, StudentStatus } from './schema.js'
@@ -138,6 +139,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0044_review_sources': m0044,
   '0045_art_reveals': m0045,
   '0046_lesson_revisions': m0046,
+  '0047_observer': m0047,
 }
 
 /** The names of `MIGRATIONS`, oldest first. */

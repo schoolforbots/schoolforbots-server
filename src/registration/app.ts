@@ -23,6 +23,7 @@ import { avatarRoutes } from './avatar.js'
 import { meRoutes } from './me.js'
 import { nextSessionRoutes } from './next-session-routes.js'
 import { noticeRoutes } from './notices.js'
+import { observerRoutes } from './observer.js'
 import { broadcastRoutes } from './broadcasts.js'
 import { recordsRoutes } from './records.js'
 import { registrationRoutes } from './registrations.js'
@@ -117,6 +118,7 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.register(parentReplayRoutes(deps))
   app.register(schoolRoutes(deps))
   app.register(noticeRoutes(deps))
+  app.register(observerRoutes({ db: deps.db, config: deps.config, clock: deps.clock }))
   app.register(broadcastRoutes(deps))
   app.register(nextSessionRoutes(deps))
   app.register(timetableRoutes(deps))

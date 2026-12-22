@@ -15,6 +15,14 @@
 		}
 	}
 
+	# Never put the temporary observer header in the access log.
+	@observer path /v1/observer/*
+	log_skip @observer
+	handle @observer {
+		header >Cache-Control "private, no-store"
+		reverse_proxy registration:8080
+	}
+
 	# The class connection (WebSocket).
 	handle /v1/class {
 		reverse_proxy class:8081
