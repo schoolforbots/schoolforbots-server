@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>隔离后台控制页</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.6 system-ui, sans-serif; }
+  body { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .5rem; }
+  h2 { font-size: 1.05rem; margin: 2rem 0 .5rem; }
+  p { margin: .4rem 0; }
+  form, .row { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; }
+  label { display: grid; gap: .2rem; font-size: .9rem; }
+  input, select, button { font: inherit; padding: .35rem .6rem; min-height: 2.4rem; }
+  button { cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .35rem .8rem .35rem 0; border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+  code, output { font-family: ui-monospace, Consolas, monospace; }
+  #now { font-size: 1.3rem; }
+  #said { position: sticky; top: 0; padding: .4rem 0; min-height: 1.6rem; background: Canvas; }
+</style>
+</head>
+<body>
+<h1>隔离后台控制页</h1>
+<p>这里全是模拟数据。<a id="admin" target="_blank" rel="noopener">打开后台</a></p>
+<p id="said" role="status"></p>
+
+<h2>学校时间</h2>
+<p><output id="now">读取中</output></p>
+<form data-do="time">
+  <label>拨到（只能往后）<input type="datetime-local" name="to" required></label>
+  <button>拨过去</button>
+</form>
+
+<h2>账号</h2>
+<table>
+  <thead><tr><th>账号</th><th>说明</th><th>密码</th><th>登录码</th></tr></thead>
+  <tbody id="accounts"></tbody>
+</table>
+<p><span id="left"></span> 秒后换登录码。每个账号同一个码只能用一次，用过了等下一个。</p>
+
+<h2>假期</h2>
+<ul id="holidays"></ul>
+<form data-do="add-holiday">
+  <label>放假第一天<input type="date" name="from" required></label>
+  <label>复课日（不填就是未定）<input type="date" name="reopensOn"></label>
+  <button>加假期</button>
+</form>
+
+<h2>课表读取</h2>
+<div class="row"><span id="queue"></span><button type="button" id="toggle"></button></div>
+
+<h2>已开课</h2>
+<ul id="begun"></ul>
+<form data-do="begin">
+  <label>日期<input type="date" name="date" required></label>
+  <label>学部<select name="division"><option value="primary">小学部</option><option value="junior">初中部</option><option value="senior">高中部</option></select></label>
+  <button>标为已开课</button>
+</form>
+
+<h2>重置</h2>
+<p>换一个新的临时数据库，时间、假期、课文都回到开头，所有登录失效。</p>
+<button type="button" id="reset">重置</button>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const DIVISION = { primary: '小学部', junior: '初中部', senior: '高中部' }
+let state = null
+let busy = false
+
+const item = (text, button) => {
+  const li = document.createElement('li')
+  li.append(text)
+  if (button) li.append(' ', button)
+  return li
+}
+/** Replaces the children only when they changed, so that a button about to be pressed stays where it is. */
+const fill = (el, key, children) => {
+  if (el.dataset.key === key) return
+  el.dataset.key = key
+  el.replaceChildren(...children())
+}
+
+function show(next) {
+  state = next
+  $('admin').href = next.adminUrl
+  $('now').textContent = next.schoolTime
+  $('left').textContent = next.codeChangesInSeconds
+  fill($('accounts'), JSON.stringify(next.accounts), () => next.accounts.map((a) => {
+    const row = document.createElement('tr')
+    for (const [i, text] of [a.name, a.note, a.password, a.code].entries()) {
+      const cell = row.insertCell()
+      cell.append(i > 1 ? Object.assign(document.createElement('code'), { textContent: text }) : text)
+    }
+    return row
+  }))
+  fill($('holidays'), JSON.stringify(next.holidays), () => next.holidays.length === 0 ? [item('没有假期')] : next.holidays.map((h) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: '撤回' })
+    button.setAttribute('aria-label', `撤回从 ${h.from} 开始的假期`)
+    button.onclick = () => send('remove-holiday', { from: h.from }, '假期已撤回')
+    return item(`${h.from} 放假，${h.reopensOn ? `${h.reopensOn} 复课` : '复课日未定'}`, button)
+  }))
+  fill($('begun'), JSON.stringify(next.begun), () => next.begun.length === 0 ? [item('没有')] : next.begun.map((b) => {
+    const [date, division] = b.split(' ')
+    return item(`${date} ${DIVISION[division]}`)
+  }))
+  $('queue').textContent = next.queueFails ? '现在：读取失败' : '现在：正常'
+  $('toggle').textContent = next.queueFails ? '恢复正常' : '让课表读取失败'
+}
+
+async function send(what, body, done) {
+  if (busy) return
+  busy = true
+  $('said').textContent = '正在处理……'
+  try {
+    const res = await fetch(`/control/${what}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const answer = await res.json()
+    if (res.ok) show(answer)
+    $('said').textContent = res.ok ? done : answer.message
+  } catch {
+    $('said').textContent = '连不上隔离后台，看看终端里是不是停了'
+  } finally {
+    busy = false
+  }
+}
+
+const DONE = { time: '时间已拨好', 'add-holiday': '假期已加上', begin: '已标为已开课' }
+for (const form of document.querySelectorAll('form')) {
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    void send(form.dataset.do, Object.fromEntries(new FormData(form)), DONE[form.dataset.do])
+  })
+}
+$('toggle').onclick = () => send('queue', { fails: !state.queueFails }, state.queueFails ? '课表读取已恢复' : '课表读取现在会失败')
+$('reset').onclick = () => send('reset', {}, '已重置，后台要重新登录')
+
+async function read() {
+  if (!busy) {
+    try {
+      show(await (await fetch('/control/state')).json())
+    } catch {
+      $('said').textContent = '连不上隔离后台，看看终端里是不是停了'
+    }
+  }
+  setTimeout(read, 1000)
+}
+void read()
+</script>
+</body>
+</html>
