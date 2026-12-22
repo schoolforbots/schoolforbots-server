@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fail, fakeServer, maintenance, ok, show, switches } from '../test-api.js'
 import { Switches } from './Switches.js'
 
@@ -167,6 +167,90 @@ describe('the switches page', () => {
     const busy = dialog.getByRole('button', { name: '正在关掉' })
     expect(busy).toBeDisabled()
     // The words are the only sign of progress; palette.test.tsx checks they read on the grey fill.
+  })
+
+  describe('closing 美术社, which waits for the visitors’ pages', () => {
+    const PUT = 'PUT api/switches/clubArt'
+    const closed = { name: 'clubArt', on: false, updatedAt: '2026-11-04T01:30:00.000Z' }
+
+    async function close(user: ReturnType<typeof userEvent.setup>) {
+      await screen.findByRole('region', { name: '美术社' })
+      await user.click(row('美术社').getByRole('button', { name: '关掉' }))
+      const dialog = within(await screen.findByRole('dialog', { name: '关掉“美术社”？' }))
+      expect(dialog.getByText('点了以后要等两三秒，等访客页面上的画都撤下，才算关好。')).toBeInTheDocument()
+      await user.click(dialog.getByRole('button', { name: '关掉' }))
+      return dialog
+    }
+
+    it('says it is closing, takes no second click, and says it is closed only once the server does', async () => {
+      const server = fakeServer({ [READ]: ok(switches()), [MAINT]: ok(maintenance()), [PUT]: { pending: true } })
+      const user = userEvent.setup()
+      show(<Switches />)
+      const dialog = await close(user)
+
+      const busy = dialog.getByRole('button', { name: '正在关闭' })
+      expect(busy).toBeDisabled()
+      await user.click(busy)
+      pressEscape()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(server.calls.filter((call) => call.method === 'PUT')).toHaveLength(1)
+      const behind = within(screen.getByRole('region', { name: '美术社', hidden: true }))
+      expect(behind.getByText('现在开着')).toBeInTheDocument()
+      expect(behind.queryByText(/已关掉/)).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['no answer', { networkError: true } as const],
+      ['the proxy’s page', { status: 504, raw: '<html></html>' }],
+      ['a server failure', fail(500, 'internal_error', '服务器出错了。')],
+    ])('cannot say it is closed after %s, and closes again from the same dialog', async (_what, reply) => {
+      let up = false
+      fakeServer({ [READ]: ok(switches()), [MAINT]: ok(maintenance()), [PUT]: () => (up ? ok(closed) : reply) })
+      const user = userEvent.setup()
+      show(<Switches />)
+      const dialog = await close(user)
+
+      expect(await dialog.findByRole('alert')).toHaveTextContent('没能确认美术社已经关闭，访客可能还看得到画。请再关一次。')
+      expect(within(screen.getByRole('region', { name: '美术社', hidden: true })).getByText('现在开着')).toBeInTheDocument()
+      up = true
+      await user.click(dialog.getByRole('button', { name: '关掉' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(row('美术社').getByText('现在关着')).toBeInTheDocument()
+      const done = row('美术社').getByText('已关掉。访客页面上的画已经全部撤下，社团服务几秒内读到。')
+      await waitFor(() => expect(done).toHaveFocus())
+    })
+
+    it('gives up waiting after ten seconds, for this switch only', async () => {
+      const timeout = vi.spyOn(AbortSignal, 'timeout')
+      try {
+        fakeServer({
+          [READ]: ok(switches()), [MAINT]: ok(maintenance()), [PUT]: ok(closed),
+          'PUT api/switches/clubPoetry': ok({ name: 'clubPoetry', on: false, updatedAt: '2026-11-04T01:30:00.000Z' }),
+        })
+        const user = userEvent.setup()
+        show(<Switches />)
+        await screen.findByRole('region', { name: '古诗词社' })
+        await user.click(row('古诗词社').getByRole('button', { name: '关掉' }))
+        const other = within(await screen.findByRole('dialog', { name: '关掉“古诗词社”？' }))
+        expect(other.queryByText(/要等两三秒/)).not.toBeInTheDocument()
+        await user.click(other.getByRole('button', { name: '关掉' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        expect(timeout).not.toHaveBeenCalled()
+        await close(user)
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        expect(timeout.mock.calls).toEqual([[10_000]])
+      } finally {
+        timeout.mockRestore()
+      }
+    })
+
+    it('passes on a refusal of the server, which did not close it', async () => {
+      fakeServer({ [READ]: ok(switches()), [MAINT]: ok(maintenance()), [PUT]: fail(403, 'forbidden', '你的账号不能切换开关。') })
+      const user = userEvent.setup()
+      show(<Switches />)
+      const dialog = await close(user)
+      expect(await dialog.findByRole('alert')).toHaveTextContent('你的账号不能切换开关。')
+    })
   })
 
   it('shows the server’s reason when it will not switch', async () => {

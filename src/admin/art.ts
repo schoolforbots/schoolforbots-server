@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import { Type } from 'typebox'
 import { pictureIdOf } from '../club/art.js'
 import { ApiError } from '../shared/errors.js'
+import { settleWithdrawal } from '../shared/observer-lease.js'
 import { recordAction } from './actions.js'
 import type { AdminDeps } from './app.js'
 import { REASON_MAX_CHARS } from './walls.js'
@@ -10,7 +11,9 @@ import { REASON_MAX_CHARS } from './walls.js'
 // 美术社: taking a picture down, as a message wall note is taken down (walls.ts): with a reason, by operations or
 // customer service, recorded in 操作记录. The picture is hidden at once from the students (to guess, and their own),
 // from the website and from the easel's count; the row stays, with who took it down and why. A picture is found by its
-// id, as the website shows it; there is no page for the pictures here.
+// id, as the website shows it; there is no page for the pictures here. The campus observer's visitors may still be sent
+// the picture for the lease of an answer given just before, so the removal is answered only once that is over; so is
+// one of a picture already removed, whose first answer may never have come.
 
 export function artRoutes(deps: AdminDeps): FastifyPluginAsync {
   const { db, clock } = deps
@@ -31,13 +34,16 @@ export function artRoutes(deps: AdminDeps): FastifyPluginAsync {
         const session = request.adminSession
         if (session === null) throw new Error('a picture removed outside a session')
         const now = clock.now()
-        await db.transaction().execute(async (trx) => {
+        const removed = await db.transaction().execute(async (trx) => {
           const picture = await trx.selectFrom('artPictures').select(['id', 'studentId', 'removedAt']).where('id', '=', id).forUpdate().executeTakeFirst()
           if (picture === undefined) throw new ApiError(404, 'not_found')
-          if (picture.removedAt !== null) throw new ApiError(409, 'stale_version', {}, '这幅画已经被移除了。')
+          if (picture.removedAt !== null) return false
           await trx.updateTable('artPictures').set({ removedAt: now, removedBy: session.name, removedReason: text }).where('id', '=', id).execute()
           await recordAction(trx, request, now, 'remove_art_picture', { kind: 'art_picture', id }, { studentId: picture.studentId })
+          return true
         })
+        await settleWithdrawal()
+        if (!removed) throw new ApiError(409, 'stale_version', {}, '这幅画已经被移除了。')
         request.log.info({ pictureId: id, action: 'remove_art_picture' }, 'admin took a picture down')
         return { id, removed: { at: now.toISOString(), by: session.name, reason: text } }
       },

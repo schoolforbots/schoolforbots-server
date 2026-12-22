@@ -557,12 +557,13 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
   }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
 
+  const limit = stamp ? 180_000 : /^api\/(lessons|topics|prompts)\b/.test(path) ? 30_000 : path === ART_CLUB_PATH ? 10_000 : undefined
   let response: Response
   try {
     response = await fetch(path, {
       method,
       headers,
-      ...((stamp || /^api\/(lessons|topics|prompts)\b/.test(path)) && { signal: AbortSignal.timeout(stamp ? 180_000 : 30_000) }),
+      ...(limit !== undefined && { signal: AbortSignal.timeout(limit) }),
       credentials: 'same-origin',
       body: body === undefined ? undefined : JSON.stringify(body),
     })
@@ -1152,6 +1153,20 @@ export interface SwitchState {
 
 export const SWITCHES_PATH = 'api/switches'
 export const setSwitch = (name: SwitchName, on: boolean) => request<SwitchState>('PUT', `api/switches/${name}`, { on })
+
+/** Its closing is answered over two seconds later, once no visitor can still see its pictures. */
+const ART_CLUB_PATH = 'api/switches/clubArt'
+
+/** Closes 美术社. Without an answer from the school nobody knows whether its pictures are gone, so none is a failure. */
+export async function closeArtClub(): Promise<SwitchState> {
+  try {
+    return await setSwitch('clubArt', false)
+  } catch (failure) {
+    const { status, code } = failure as ApiError
+    if (status !== 0 && status < 500) throw failure
+    throw new ApiError(status, code, '没能确认美术社已经关闭，访客可能还看得到画。请再关一次。')
+  }
+}
 
 export interface MaintenanceState {
   message: string

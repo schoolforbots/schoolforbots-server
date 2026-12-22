@@ -23,12 +23,13 @@ function mockSchool(): Plugin {
           const { answer } = (await server.ssrLoadModule('/mock/school.ts')) as typeof import('./mock/school.js')
           const body = text === '' ? {} : (JSON.parse(text) as Record<string, unknown>)
           const reply = answer(request.method ?? 'GET', (request.url ?? '/').replace(/^\//, ''), body)
-          // A pause like a real answer's, so the pages' loading states show.
+          // A pause like a real answer's, so the pages' loading states show; closing 美术社 takes the school longer.
+          const closesArt = request.method === 'PUT' && request.url === '/switches/clubArt' && body.on === false
           setTimeout(() => {
             response.statusCode = reply.status
             response.setHeader('content-type', 'application/json')
             response.end(JSON.stringify(reply.body))
-          }, 150 + Math.random() * 250)
+          }, closesArt ? 2250 : 150 + Math.random() * 250)
         })
       })
     },
