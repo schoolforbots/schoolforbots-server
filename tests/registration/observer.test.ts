@@ -495,26 +495,27 @@ async function watch(app: App, remoteAddress: string, startsAt: number) {
   } }
 }
 
-test('one visitor needs 32 requests for a whole edition, and three behind one address fit the limit', async () => {
+// Measured in a browser, with the website's own page, it is about 36.
+test('renewing on the second takes 32 requests for a whole edition, and sixteen visitors behind one address fit the limit', async () => {
   await draw({ word: '茶杯' })
   await draw({ word: '水壶' })
   await publishEdition(deps())
   const timer = vi.spyOn(Date, 'now').mockImplementation(() => t.clock.now().getTime())
   try {
     const visitors = []
-    for (const from of [0, 300, 600]) visitors.push(await watch(t.app, '192.0.2.1', NOW + from))
+    for (let i = 0; i < 16; i++) visitors.push(await watch(t.app, '192.0.2.1', NOW + i * 60))
     const steps = visitors.flatMap((visitor) => visitor.plan.map((step) => ({ ...step, visitor }))).sort((a, b) => a.at - b.at)
     for (const { at, url, visitor } of steps) {
       t.clock.set(new Date(at))
       await visitor.ask(url)
     }
     for (const { count } of visitors) expect(count).toEqual({ current: 1, frame: 32, preflight: 6, limited: 0 })
-    // Preflights count too: 96 are used, so the 121st request in the 30 seconds is the first refused.
+    // Preflights count too: 512 are used, so the 601st request in the 30 seconds is the first refused.
     const { index, query } = await enter()
     const url = `/v1/observer/frame${query}&atMs=0`
     const send = (method: 'GET' | 'OPTIONS', remoteAddress: string) => t.app.inject({ method, url, remoteAddress,
       headers: { 'x-observer-access': index.access, 'x-forwarded-for': randomUUID() } })
-    for (let i = 0; i < 24; i++) expect((await send(i % 2 ? 'GET' : 'OPTIONS', '192.0.2.1')).statusCode).toBeLessThan(300)
+    for (let i = 513; i <= 600; i++) expect((await send(i % 2 ? 'OPTIONS' : 'GET', '192.0.2.1')).statusCode, String(i)).toBeLessThan(300)
     const limited = await send('GET', '192.0.2.1')
     expect([limited.statusCode, limited.json()]).toEqual([429, { error: { code: 'RATE_LIMITED' } }])
     expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0)
@@ -526,7 +527,7 @@ test('one visitor needs 32 requests for a whole edition, and three behind one ad
   }
 })
 
-test.each([['current', 60], ['frame', 120]] as const)('addresses of one IPv6 network share the limit of %s', async (route, max) => {
+test.each([['current', 60], ['frame', 600]] as const)('addresses of one IPv6 network share the limit of %s', async (route, max) => {
   await draw({ word: '茶杯' })
   await publishEdition(deps())
   const { index, query } = await enter()

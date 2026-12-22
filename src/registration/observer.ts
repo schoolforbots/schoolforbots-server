@@ -83,8 +83,9 @@ export function observerRoutes(deps: ObserverDeps): FastifyPluginAsync {
         exposeHeadRoute: false,
         schema: { response: { 200: ROUTES[route].schema, '4xx': ObserverError, '5xx': ObserverError } },
         config: { rateLimit: {
-          // A frame is renewed every second, and each part has a preflight of its own: about 32 requests a visitor.
-          ...(route === 'frame' ? { max: 120, timeWindow: '30 seconds' }
+          // A frame is renewed every second, and each part has a preflight of its own: about 36 requests a visitor.
+          // Many share one address, on a phone network or at work: enough for 16 who watch from the same moment.
+          ...(route === 'frame' ? { max: 600, timeWindow: '30 seconds' }
             : { max: deps.config.httpRateLimitPerMinute, timeWindow: '1 minute' }),
         } },
         // A route's own hook is the last to run: the answer goes to the socket right after it, with nothing awaited.
