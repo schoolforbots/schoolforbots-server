@@ -972,9 +972,11 @@ Content-Type: application/json
 | 400 | `INVALID_POSITION` | 参数多余，或者位置无效 |
 | 409 | `REVISION_CHANGED` | 这一期还在，但 `revision` 不对 |
 | 410 | `CONTENT_UNAVAILABLE` | 这一组的画被移除，美术社关闭过，或者这一组到期。整期结束时改报 `EPISODE_EXPIRED` |
-| 503 | `POLICY_UNKNOWN` | 恢复或取帧时确认不了能不能播 |
+| 503 | `POLICY_UNKNOWN` | 恢复或取帧时确认不了能不能播，或者回复送出时已过 2 秒许可 |
 | 503 | `PROGRAM_PENDING`、`PROGRAM_BUILD_FAILED`、`PROGRAM_UNAVAILABLE` | 首次进入时，节目还没做好、没做成、读不到 |
 | 429 | `RATE_LIMITED` | 请求太多，`Retry-After` 是要等的秒数 |
+
+回复送出前会再核对一次时刻。取帧时，如果整期已经结束，回 `EPISODE_EXPIRED`。如果是这一组到期，回 `CONTENT_UNAVAILABLE`，`nextMs` 只指向那时还没到期的组。如果只是过了 2 秒许可，这一组还没到期，回 `POLICY_UNKNOWN`。这三种回复都不带画和答案。
 
 收到 410、503 或不认识的回复，立即撤下画。撤下的组在本期内不会恢复。
 

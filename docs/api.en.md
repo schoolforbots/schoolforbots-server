@@ -972,9 +972,11 @@ These are the errors of `current` and `frame` (`ObserverError`). One about a gro
 | 400 | `INVALID_POSITION` | There is an extra parameter, or the position is not valid |
 | 409 | `REVISION_CHANGED` | The edition is still on, but `revision` is wrong |
 | 410 | `CONTENT_UNAVAILABLE` | The drawing was removed, the art club has been closed, or the group is over. Once the whole edition is over, this is `EPISODE_EXPIRED` |
-| 503 | `POLICY_UNKNOWN` | On resuming or reading a frame, the school cannot tell whether it may be shown |
+| 503 | `POLICY_UNKNOWN` | On resuming or reading a frame, the school cannot tell whether it may be shown, or the 2 seconds have passed before the reply is sent |
 | 503 | `PROGRAM_PENDING`, `PROGRAM_BUILD_FAILED`, `PROGRAM_UNAVAILABLE` | On coming in, the programme is not ready, could not be made or cannot be read |
 | 429 | `RATE_LIMITED` | Too many requests; `Retry-After` is how many seconds to wait |
+
+The time is checked once more just before a reply is sent. For a frame, if the whole edition is over by then, the reply is `EPISODE_EXPIRED`. If the group is over, it is `CONTENT_UNAVAILABLE`, and `nextMs` is only ever a group that is not over at that moment. If only the 2 seconds have passed and the group is not over, it is `POLICY_UNKNOWN`. None of the three has the drawing or the answer.
 
 On a 410, a 503 or a reply you do not know, take the drawing off the page at once. A withdrawn group does not come back in the same edition.
 
