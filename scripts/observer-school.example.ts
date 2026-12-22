@@ -385,7 +385,7 @@ export async function openSchool({ db, config, port, print }: Options) {
       case 'artclub':
         usage(first === 'on' || first === 'off')
         return admin('PUT', 'switches/clubArt', { on: first === 'on' })
-      case 'admin': return { page: `http://${HOST}:${port}${ADMIN}/`, password, code: totpNow(secret, clock.now()) }
+      case 'admin': return { page: `http://${HOST}:${port}${ADMIN}/`, account: 'admin', password, code: totpNow(secret, clock.now()) }
       case 'hold': {
         usage(first === 'check' || first === 'wire')
         if (holds[first]) return status()
