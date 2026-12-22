@@ -876,11 +876,15 @@ Content-Type: application/json
 
 校园观察员只读当前已获准的整期记录。访客各自从 0 开始，进度只在本地保存。四个观察员接口都用 `credentials: 'omit'`，不带 Cookie 或 Authorization。仅允许学校配置的官网来源（`siteOrigins`）跨域 GET 和 `X-Observer-Access` 预检。成功和失败都带 `Cache-Control: private, no-store`，不得离线保存或记录访问标识。时刻为 UTC Unix 毫秒，位置为本期相对毫秒。 见[观察员协议](../protocol/observer.schema.json)。
 
-初次进入不带期版和访问标识，支持图例时带 `?supportsLegend=1`。回复见 `ObserverCurrent`。有节目时返回 `schemaVersion: 1`、`status: "ready"`、`serverNow`、学校时区 `schoolTimeZone`、`kind`（白天 `day` 或猜画 `guess`）、`episodeId`、`revision`、`access`、`windowEndsAt`、`durationMs` 和 `segments`。每段只有 `segmentId, startMs, endMs`。不透明标识只在本期版使用。确认没有合适素材时返回 `status: "no_program"`、`reason: "no_eligible_material"`、协议版本、服务器时间和学校时区，无进度条。缺少可信来源时返回 503。
+初次进入不带期版和访问标识，支持图例时带 `?supportsLegend=1`。回复见 `ObserverCurrent`。有节目时返回 `schemaVersion: 1`、`status: "ready"`、`serverNow`、学校时区 `schoolTimeZone`、`kind`（白天 `day` 或猜画 `guess`）、`episodeId`、`revision`、`access`、`windowEndsAt`、`durationMs` 和 `segments`。每段只有 `segmentId, startMs, endMs`。不透明标识只在本期版使用。确认没有合适素材时返回 `status: "no_program"`、`reason: "no_eligible_material"`、协议版本、服务器时间和学校时区，无进度条。
 
 恢复时请求 `?episodeId=…&revision=…`，用 `X-Observer-Access` 传入原 `access`，帧与画布接口也须带原标识和这两个参数。复核成功只回 `status: "ready"`、原期版、`serverNow` 和原 `windowEndsAt`。不续窗或自动换期。恢复显示前还要重新取帧。
 
-报名服务独立制作节目，网关从上课和社团两个来源读取同一轮的有效记录。只采用能核实参与关系的公开活动，如上课或自习出席、广场对话。仅有到访记录时不推断参与或离开。没有合适活动时可使用已公开揭晓、未撤下的画作。来源故障不代表校园安静。有效期内轮询不换版。访客请求不会启动制作、分配匿名编号、更新家长会话或触发学生活动。每次取帧都要重新检查当前资格。开启匿名会让相关人物和文字在原版中一起失效，关闭匿名也不会恢复原版展示。
+报名服务独立制作节目，网关从上课和社团两个来源读取同一轮的有效记录。只采用能核实参与关系的公开活动，如上课或自习出席、广场对话。仅有到访记录时不推断参与或离开。没有合适活动时可使用已公开揭晓、未撤下的画作。访客请求不会启动制作、分配匿名编号、更新家长会话或触发学生活动。每次取帧都要重新检查当前资格。开启匿名会让相关人物和文字在原版中一起失效，关闭匿名也不会恢复原版展示。
+
+在 `ready` 节目的原窗口内，现场来源故障不会使节目换版，访客仍可用原期版和访问标识复核。
+
+`no_program` 只说明上次制作时没有合适素材，服务端会继续尝试制作。制作时若缺少任一路有效来源，或因其他原因制作失败，服务端会记录此次失败。此后新进入时，`current` 返回 `503 PROGRAM_BUILD_FAILED`。下一次制作成功后，新进入时可能得到 `ready` 或 `no_program`，取决于当时可用的素材。
 
 支持独立参与者图例的播放器在首次进入、原窗口复核和取帧时均追加查询参数 `supportsLegend=1`。画布续验和环境请求不加。未声明支持时，如果有任一段需要图例，则拒绝整期，返回 `406 UNSUPPORTED_LAYOUT`。遇到不兼容的服务端或布局须停用播放器，不得去掉参数重试以绕过检查。原有坐标场景和猜画的读取方式不变。
 
@@ -898,11 +902,11 @@ Content-Type: application/json
 
 追加 `&canvasGroup=…`。回复 `ObserverCanvasValidity` 只含期版、画布组和许可字段 `serverNow, validUntil, renewAfterMs, policyVersion`。画帧初始化同画许可，独立续验只延长组内画布和日期，字幕和答案须另取帧。暂停也要续验。按服务器时间差扣除往返延迟，截止前按建议间隔续验。同组两路共用递增的权限版本，丢弃旧版本和迟到的响应。失联或许可不明立即遮蔽，确认撤回则本版禁用整组。
 
-四个接口的错误见 `ObserverError`，按 `error.code` 处理。位置或组参数无效为 `400 INVALID_POSITION`。期版变化为 `409 REVISION_CHANGED`，原标识失效或过期为 `410 EPISODE_EXPIRED`，都需重新进入。`410 CONTENT_UNAVAILABLE` 必带 `error.nextMs`，为本组后首个获准段的起点，须重新请求该帧。仅显式 `null` 表示确认没有后续内容。无法确认资格或下一段时为 `503 POLICY_UNKNOWN`。节目未就绪、制作失败、读取不可用分别为 `503 PROGRAM_PENDING`、`503 PROGRAM_BUILD_FAILED`、`503 PROGRAM_UNAVAILABLE`。遇到 `429 RATE_LIMITED` 按 `Retry-After` 退避。未知版本或异常响应都应停止展示。
+四个接口的错误见 `ObserverError`，按 `error.code` 处理。位置或组参数无效为 `400 INVALID_POSITION`。期版变化为 `409 REVISION_CHANGED`，原标识失效或过期为 `410 EPISODE_EXPIRED`，都需重新进入。`410 CONTENT_UNAVAILABLE` 必带 `error.nextMs`，为本组后首个获准段的起点，须重新请求该帧。仅显式 `null` 表示确认没有后续内容。无法确认资格或下一段时为 `503 POLICY_UNKNOWN`。节目未就绪、制作失败、读取不可用分别为 `503 PROGRAM_PENDING`、`503 PROGRAM_BUILD_FAILED`、`503 PROGRAM_UNAVAILABLE`。不要把 503 当作 `no_program` 或 `quiet`。遇到 `429 RATE_LIMITED` 按 `Retry-After` 退避。未知版本或异常响应都应停止展示。
 
 ### `GET /v1/observer/environment`
 
-无节目或到达本期末端时单独读取现场。无参数，不带访问标识和凭据。沿用观察员的来源限制和禁止缓存规则。不得用现场补历史、覆盖回拖后的帧或延长作品许可。
+`current` 明确返回 `no_program` 或到达本期末端时，单独读取现场。无参数，不带访问标识和凭据。沿用观察员的来源限制和禁止缓存规则。不得用现场补历史、覆盖回拖后的帧或延长作品许可。
 
 课堂和社团在读取开始时分别采样。未来样本不可用，满 5 秒即过期。两路相差超过 2 秒时较早一路过期。部分可用时有效期最多 1 秒，活动到期或课表边界可能进一步缩短有效期。历史帧的 `eventAt` 不受现场时限约束。
 
@@ -912,7 +916,9 @@ Content-Type: application/json
 
 每个访客同时只发一个现场请求。成功后自动刷新建议两次发起至少间隔 250 毫秒。同一截止时间不反复折半，临近到期可等到边界后再取。清空后仍可用新的有效样本恢复。现场接口默认每个 IP 每 5 秒最多 60 次，含预检。两名访客按上述间隔共需至多 40 次。遇到 429，按 `Retry-After` 的秒数退避，期间不重试。允许的网站来源可跨域读取该响应头。
 
-`places` 只列有人的地点和去重人数 `{place,count}`，地点为 `classroom`、`doudizhu`、`square`、`poetry`、`library`、`playground` 或 `art`。不返回身份、宿舍、对话或节目内容。顶层 `state` 为 `active` 或 `quiet` 时两路均有效，分别表示有人活动或安静。`partial` 只展示有效部分并提示缺失，即使列表为空也不能判断安静。无有效来源时有过期样本为 `stale`，否则为 `down`，两者列表均为空且立即失效。读取失败或无法核实在校资格返回 `503 SOURCE_DOWN`，多带参数或凭据返回 `400 INVALID_POSITION`。现场故障不改变节目状态。
+`places` 只列有人的地点和去重人数 `{place,count}`，地点为 `classroom`、`doudizhu`、`square`、`poetry`、`library`、`playground` 或 `art`。不返回身份、宿舍、对话或节目内容。顶层 `state` 为 `active` 或 `quiet` 时两路均有效，分别表示有人活动或安静。`partial` 只展示有效部分并提示缺失，即使列表为空也不能判断安静。无有效来源时有过期样本为 `stale`，否则为 `down`，两者列表均为空且立即失效。读取失败或无法核实在校资格返回 `503 SOURCE_DOWN`，多带参数或凭据返回 `400 INVALID_POSITION`。
+
+现场读取与节目制作可分别恢复。即使 `environment` 已返回新鲜样本，`current` 仍可能返回 `503 PROGRAM_BUILD_FAILED`。请稍后重试 `current`，以其响应判断节目状态。
 
 ### `GET /v1/live`
 
