@@ -3,6 +3,7 @@ import {
   breakAfter,
   calendarStatus,
   inactivityCutoffDay,
+  isBreakWeekday,
   isLessonDay,
   isOnBreak,
   isSchoolDay,
@@ -54,6 +55,31 @@ describe('a school without a calendar', () => {
 
   test('counts back a plain number of days for the inactivity cutoff', () => {
     expect(inactivityCutoffDay('2026-12-10', 30, config)).toBe('2026-11-10')
+  })
+})
+
+describe('a weekday taken by a break', () => {
+  test('is a Monday to Friday in one of the breaks, and never a day before the opening', () => {
+    // The first and the last weekday of the break; the reopening day and the Friday before are lesson days.
+    expect(['2026-12-21', '2027-01-01'].map((d) => isBreakWeekday(d, A))).toEqual([true, true])
+    expect(['2026-12-18', '2027-01-04'].map((d) => isBreakWeekday(d, A))).toEqual([false, false])
+    // Weekends, in the break and out of it, with study halls or without.
+    for (const config of [A, B]) {
+      expect(['2026-12-12', '2026-12-26', '2027-01-03'].map((d) => isBreakWeekday(d, config))).toEqual([false, false, false])
+    }
+    // Friday the 4th is before the opening day: a day without lessons, but no break.
+    expect(isOnBreak('2026-12-04', A)).toBe(true)
+    expect(isBreakWeekday('2026-12-04', A)).toBe(false)
+    // Nor is one when a break of the calendar covers it.
+    const early = school({ openingDay: '2026-12-09', breaks: [{ from: '2026-12-07', reopensOn: '2026-12-11' }] })
+    expect(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'].map((d) => isBreakWeekday(d, early))).toEqual([
+      false, true, true, false,
+    ])
+  })
+
+  test('goes on for as long as the reopening day is not decided, and there is none without a calendar', () => {
+    expect(['2026-12-18', '2026-12-21', '2027-03-01'].map((d) => isBreakWeekday(d, C))).toEqual([false, true, true])
+    expect(isBreakWeekday('2026-12-21', exampleConfig())).toBe(false)
   })
 })
 

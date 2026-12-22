@@ -1133,6 +1133,73 @@ describe('setTopic', () => {
     expect(await lessonOf(TUE, 'junior')).toMatchObject({ title: '儿童节', subject: SPECIAL_SUBJECT, topic: '儿童节是怎么来的', version: 1 })
   })
 
+  describe('for a day that became a holiday after its topic was given', () => {
+    const HOLIDAY = { calendar: { breaks: [{ from: FRI, reopensOn: NEXT_WED }] } }
+
+    test('null still takes it away, for that division only, and it does not come back with the lessons', async () => {
+      const { deps, provider } = make(school())
+      for (const division of ['primary', 'junior'] as const) await setTopic(deps, MON, division, '儿童节是怎么来的')
+      const holiday = make(school({}, HOLIDAY))
+
+      expect(await setTopic(holiday.deps, MON, 'primary', null)).toBe('stored')
+      expect(await topics()).toEqual([{ date: MON, division: 'junior', topic: '儿童节是怎么来的' }])
+      // Once more changes nothing.
+      expect(await setTopic(holiday.deps, MON, 'primary', null)).toBe('stored')
+      await generateMissing(holiday.deps)
+      expect(await lessonOf(MON, 'primary')).toBeUndefined()
+      expect(holiday.provider.calls.filter((c) => c.req.user.includes('儿童节'))).toEqual([])
+
+      // The holiday is taken back: the day's ordinary lesson for one division, the topic's for the other.
+      await generateMissing(deps)
+      expect(await lessonOf(MON, 'primary')).toMatchObject({ subject: '语文', topic: null })
+      expect(await lessonOf(MON, 'junior')).toMatchObject({ subject: SPECIAL_SUBJECT, topic: '儿童节是怎么来的' })
+      expect(provider.calls.filter((c) => c.req.user.includes('儿童节是怎么来的'))).toHaveLength(1)
+    })
+
+    test('null leaves the lesson made with it and its approval as they are, then and when the holiday is taken back', async () => {
+      const { deps, provider } = make(school())
+      await setTopic(deps, MON, 'junior', '儿童节是怎么来的')
+      await generateMissing(deps)
+      const made = (await lessonOf(MON, 'junior'))!
+      await approve(deps, made.id, made.version)
+      const before = { lesson: await lessonOf(MON, 'junior'), versions: await versionRows(made.id) }
+      expect(before.lesson).toMatchObject({ topic: '儿童节是怎么来的', approvedAt: expect.any(Date) })
+      const calls = provider.calls.length
+
+      const holiday = make(school({}, HOLIDAY))
+      expect(await setTopic(holiday.deps, MON, 'junior', null)).toBe('stored')
+      expect(await generateMissing(holiday.deps)).toMatchObject({ generated: 0, failed: 0 })
+      expect(await generateMissing(deps)).toMatchObject({ generated: 0, failed: 0 })
+      expect({ lesson: await lessonOf(MON, 'junior'), versions: await versionRows(made.id) }).toEqual(before)
+      expect(await topics()).toEqual([])
+      expect(provider.calls).toHaveLength(calls)
+      expect(holiday.provider.calls).toEqual([])
+    })
+
+    test('no topic can be given, and null is refused for any other day without lessons, today, a day gone by and a day begun', async () => {
+      const refused = async (deps: GeneratorDeps, date: string, topic: string | null = null) => {
+        const error = await rejection(setTopic(deps, date, 'junior', topic))
+        expect(error, date).toBeInstanceOf(TopicRefused)
+        return (error as TopicRefused).message
+      }
+      // Today and yesterday are weekdays of this break too.
+      const { deps } = make(school({}, { calendar: { breaks: [{ from: '2026-11-03', reopensOn: NEXT_WED }] } }))
+      expect(await refused(deps, MON, '假期的题目')).toBe(`${MON} 不上课（周末、放假或还没开学），不能指定题目`)
+      // The Saturday of the break; one in term; a weekday before the opening.
+      expect(await refused(deps, SAT)).toBe(`${SAT} 不上课（周末、放假或还没开学），不能取消题目`)
+      expect(await refused(make(school()).deps, SAT)).toContain('不能取消题目')
+      expect(await refused(make(school({}, { calendar: { openingDay: TUE, breaks: [] } })).deps, MON)).toContain('不能取消题目')
+      expect(await refused(deps, TODAY)).toContain('今天的课已经定了')
+      expect(await refused(deps, '2026-11-03')).toContain('已经过去了')
+
+      const { lessonId } = await saveDraft(deps, { date: THU, division: 'junior' }, content(), { source: 'api', change: 'generate' })
+      await db.insertInto('lessonTopics').values({ date: THU, division: 'junior', topic: '冬至', createdAt: clock.now() }).execute()
+      await beginLesson(lessonId, THU)
+      expect(await rejection(setTopic(deps, THU, 'junior', null))).toBeInstanceOf(LessonLocked)
+      expect(await topics()).toEqual([{ date: THU, division: 'junior', topic: '冬至' }])
+    })
+  })
+
   test('a topic set while the model writes the lesson of that day: what it wrote is dropped, and the next run follows the topic', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
