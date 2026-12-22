@@ -1,0 +1,107 @@
+import rateLimit from '@fastify/rate-limit'
+import type { FastifyPluginAsync } from 'fastify'
+import type { Static } from 'typebox'
+import { ObserverEnvironment, ObserverError } from '../protocol/observer.js'
+import { ApiError } from '../shared/errors.js'
+import { siteOriginsOf } from '../shared/parent-site.js'
+import { MEMBER_STATUSES } from '../shared/schema.js'
+import { inspectPositions } from './positions.js'
+import { dataDeadline, type GatewayDeps, PARTIAL_MS, read, SOURCE_MS, validUntil } from './snapshot.js'
+
+type Environment = Static<typeof ObserverEnvironment>
+type Sample = ReturnType<typeof inspectPositions>
+
+function occupancy({ classrooms, club }: Sample) {
+  const places: Environment['places'] = []
+  function add(place: Environment['places'][number]['place'], count: number) {
+    if (count) places.push({ place, count })
+  }
+  add('classroom', classrooms?.reduce((sum, r) => sum + r.students.length, 0) ?? 0)
+  if (club) {
+    const tables = club.tables.reduce((sum, t) => sum + t.spectators.length + t.waiting.length +
+      t.seats.filter(s => s.player && !s.player.bot).length, 0)
+    add('doudizhu', tables + club.lobby.length)
+    add('square', club.square.students.length)
+    add('poetry', club.poetry.jielong.length + club.poetry.poemle.length)
+    add('library', club.library.reading.length + club.library.wall.length)
+    add('playground', club.playground.students.length)
+    add('art', club.art.students.length)
+  }
+  return places
+}
+
+function status({ state, sampledAt }: Sample['sources']['class']) {
+  return { state, sampledAt: sampledAt === null ? null : Date.parse(sampledAt) }
+}
+
+// Never call the public live reader. Its identity projection maintains anonymous IDs.
+async function environment(deps: GatewayDeps): Promise<Environment> {
+  const { clock, db, sources } = deps
+  const signal = AbortSignal.timeout(SOURCE_MS)
+  const [rooms, activities] = await Promise.all([
+    read(sources.classUrl, deps, signal),
+    read(sources.clubUrl, deps, signal, '/internal/v1/environment'),
+  ])
+  const start = clock.now().getTime()
+  const initial = inspectPositions(start, rooms, activities, true)
+  const boundary = validUntil(initial, start)
+  if (initial.activeIds.size) {
+    const members = await db.transaction().setAccessMode('read only').execute(trx =>
+      trx.selectFrom('students').select('id').where('id', 'in', [...initial.activeIds])
+        .where('status', 'in', MEMBER_STATUSES).execute())
+    if (members.length !== initial.activeIds.size) throw Error('Unconfirmed membership')
+  }
+
+  const serverNow = clock.now().getTime()
+  if (serverNow >= boundary || serverNow < start) throw Error('Environment changed')
+  // Re-resolve visits and source expiry after the query. Never admit a previously rejected source.
+  const sample = serverNow < dataDeadline(initial) ? initial : inspectPositions(serverNow,
+    initial.sources.class.state === 'unavailable' ? null : rooms,
+    initial.sources.club.state === 'unavailable' ? null : activities, true)
+  const states = { class: status(sample.sources.class), club: status(sample.sources.club) }
+  const all = Object.values(states)
+  const fresh = all.filter(s => s.state === 'ok')
+  const times = (fresh.length ? fresh : all).flatMap(s => s.sampledAt ?? [])
+  const sampledAt = times.length ? Math.min(...times) : null
+  const places = occupancy(sample)
+  const state = fresh.length === 2 ? (places.length ? 'active' : 'quiet')
+    : fresh.length === 1 ? 'partial' : sampledAt === null ? 'down' : 'stale'
+  const until = Math.min(boundary, dataDeadline(sample))
+  return {
+    schemaVersion: 1, state, serverNow, sampledAt, places, sources: states,
+    validUntil: !fresh.length ? serverNow : fresh.length === 1 ? Math.min(until, serverNow + PARTIAL_MS) : until,
+  }
+}
+
+export function environmentRoutes(deps: GatewayDeps & { siteOrigins?: string[]; perMinute: number }): FastifyPluginAsync {
+  return async app => {
+    const url = '/v1/observer/environment'
+    const origins = siteOriginsOf(deps)
+    app.addHook('onSend', async (request, reply, body) => {
+      reply.header('cache-control', 'private, no-store').header('vary', 'Origin')
+      const { origin } = request.headers
+      if (origin && origins.includes(origin)) {
+        reply.header('access-control-allow-origin', origin).header('access-control-expose-headers', 'Retry-After')
+        if (request.method === 'OPTIONS') reply.header('access-control-allow-methods', 'GET')
+      }
+      return body
+    })
+    await app.register(rateLimit, {
+      max: deps.perMinute, timeWindow: '1 minute', errorResponseBuilder: () => new ApiError(429, 'rate_limited'),
+    })
+    app.setErrorHandler((err, _request, reply) => {
+      const limited = err instanceof ApiError && err.status === 429
+      reply.code(limited ? 429 : 503).send({ error: { code: limited ? 'RATE_LIMITED' : 'SOURCE_DOWN' } })
+    })
+    app.options(url, async (_request, reply) => reply.code(204).send())
+    const response = { 200: ObserverEnvironment, '4xx': ObserverError, '5xx': ObserverError }
+    app.get(url, { schema: { response }, exposeHeadRoute: false }, async (request, reply) => {
+      const { headers } = request
+      if (headers.authorization !== undefined || headers.cookie !== undefined ||
+          headers['x-observer-access'] !== undefined || Object.keys(request.query as object).length) {
+        return reply.code(400).send({ error: { code: 'INVALID_POSITION' } })
+      }
+      return environment(deps)
+    })
+  }
+}

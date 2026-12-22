@@ -13,6 +13,7 @@ import { createChatEngine } from '../../src/class/chat.js'
 import { createHub } from '../../src/class/hub.js'
 import { disciplineRecorder } from '../../src/class/discipline.js'
 import { readFileSync } from 'node:fs'
+import { ObserverEnvironment } from '../../src/protocol/observer.js'
 import { ObserverCanvasValidity, ObserverCurrent, ObserverError, ObserverFrame } from '../../src/protocol/registration/observer.js'
 import { randomUUID } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
@@ -59,7 +60,7 @@ const get = (path: string, access?: string) => app.inject({
 test('published visitor contract matches the route schemas', () => {
   const file = new URL('../../protocol/observer.schema.json', import.meta.url)
   expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
-    version: 'v1', $defs: { ObserverCurrent, ObserverFrame, ObserverCanvasValidity, ObserverError },
+    version: 'v1', $defs: { ObserverCurrent, ObserverFrame, ObserverCanvasValidity, ObserverEnvironment, ObserverError },
   })
 })
 

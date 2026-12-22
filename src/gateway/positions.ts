@@ -32,16 +32,25 @@ function classrooms(rooms: Rooms): Rooms | null {
 
 /** Resolve internal IDs before looking up identities. Null means no trustworthy source survived. */
 export function resolvePositions(now: number, classInput: unknown, clubInput: unknown) {
+  const sample = inspectPositions(now, classInput, clubInput)
+  return sample.classrooms || sample.club ? sample : null
+}
+
+// Retain source diagnostics even if neither side is usable. A visitor needs a positive remaining lease.
+export function inspectPositions(now: number, classInput: unknown, clubInput: unknown, requireLease = false) {
   let lesson = Value.Check(ClassPositions, classInput)
     ? source(now, classInput.sampledAt, classrooms(classInput.payload.classrooms)) : unavailable
   let activity = Value.Check(ClubPositions, clubInput)
     ? source(now, clubInput.sampledAt, clubPlaces(clubInput.payload, now)) : unavailable
+  if (requireLease) {
+    if (lesson.data && Date.parse(lesson.sampledAt) + MAX_AGE_MS <= now) lesson = stale(lesson.sampledAt)
+    if (activity.data && Date.parse(activity.sampledAt) + MAX_AGE_MS <= now) activity = stale(activity.sampledAt)
+  }
   if (lesson.data && activity.data) {
     const skew = Date.parse(lesson.sampledAt) - Date.parse(activity.sampledAt)
     if (skew > MAX_SKEW_MS) activity = stale(activity.sampledAt)
     if (skew < -MAX_SKEW_MS) lesson = stale(lesson.sampledAt)
   }
-  if (!lesson.data && !activity.data) return null
 
   const { data: rooms, ...classStatus } = lesson
   const { data: places, ...clubStatus } = activity

@@ -55,6 +55,14 @@ test('the club keeps its public table token across both readers and separates th
     host.client.send({ id: 'create', type: 'room.create', visibility: 'public', bots: true })
     const ack = (await host.client.sync()).find((m) => m.id === 'create')!
     const read = (url: string, token: string) => listener.app.inject({ url, headers: auth(token) })
+    const environment = '/internal/v1/environment'
+    expect((await read(environment, counts)).statusCode).toBe(401)
+    const before = host.client.received.length
+    const projection = (await read(environment, positions)).json()
+    expect(Value.Check(ClubPositions, projection)).toBe(true)
+    expect(projection.payload.tables[0].tableId).toBe('1')
+    expect(await host.client.sync()).toEqual([])
+    expect(host.client.received).toHaveLength(before + 1)
     const snapshot = (await read(path, positions)).json()
     expect(Value.Check(ClubPositions, snapshot)).toBe(true)
     const table = snapshot.payload.tables[0]

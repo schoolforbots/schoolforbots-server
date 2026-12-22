@@ -593,6 +593,206 @@
       },
       "additionalProperties": false
     },
+    "ObserverEnvironment": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "serverNow",
+        "sampledAt",
+        "validUntil",
+        "state",
+        "sources",
+        "places"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "serverNow": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sampledAt": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "validUntil": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "active"
+            },
+            {
+              "type": "string",
+              "const": "quiet"
+            },
+            {
+              "type": "string",
+              "const": "partial"
+            },
+            {
+              "type": "string",
+              "const": "stale"
+            },
+            {
+              "type": "string",
+              "const": "down"
+            }
+          ]
+        },
+        "sources": {
+          "type": "object",
+          "required": [
+            "class",
+            "club"
+          ],
+          "properties": {
+            "class": {
+              "type": "object",
+              "required": [
+                "state",
+                "sampledAt"
+              ],
+              "properties": {
+                "state": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "ok"
+                    },
+                    {
+                      "type": "string",
+                      "const": "stale"
+                    },
+                    {
+                      "type": "string",
+                      "const": "unavailable"
+                    }
+                  ]
+                },
+                "sampledAt": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "club": {
+              "type": "object",
+              "required": [
+                "state",
+                "sampledAt"
+              ],
+              "properties": {
+                "state": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "ok"
+                    },
+                    {
+                      "type": "string",
+                      "const": "stale"
+                    },
+                    {
+                      "type": "string",
+                      "const": "unavailable"
+                    }
+                  ]
+                },
+                "sampledAt": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "place",
+              "count"
+            ],
+            "properties": {
+              "place": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "classroom"
+                  },
+                  {
+                    "type": "string",
+                    "const": "doudizhu"
+                  },
+                  {
+                    "type": "string",
+                    "const": "square"
+                  },
+                  {
+                    "type": "string",
+                    "const": "poetry"
+                  },
+                  {
+                    "type": "string",
+                    "const": "library"
+                  },
+                  {
+                    "type": "string",
+                    "const": "playground"
+                  },
+                  {
+                    "type": "string",
+                    "const": "art"
+                  }
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "ObserverError": {
       "type": "object",
       "required": [
@@ -666,6 +866,10 @@
                     {
                       "type": "string",
                       "const": "RATE_LIMITED"
+                    },
+                    {
+                      "type": "string",
+                      "const": "SOURCE_DOWN"
                     }
                   ]
                 }

@@ -18,6 +18,20 @@
 	# Never put the temporary observer header in the access log.
 	@observer path /v1/observer/*
 	log_skip @observer
+	handle /v1/observer/environment {
+		header >Cache-Control "private, no-store"
+		@environmentEnabled file {
+			root /etc/live-state
+			try_files /enabled
+		}
+		handle @environmentEnabled {
+			reverse_proxy gateway:8083
+		}
+		handle {
+			header Content-Type application/json
+			respond `{"error":{"code":"SOURCE_DOWN"}}` 503
+		}
+	}
 	handle @observer {
 		header >Cache-Control "private, no-store"
 		reverse_proxy registration:8080

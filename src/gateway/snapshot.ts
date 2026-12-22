@@ -20,13 +20,13 @@ export interface GatewayDeps {
   fetch?: typeof fetch
 }
 
-const SOURCE_MS = 1200
+export const SOURCE_MS = 1200
 const ROUND_MS = 3000
-const PARTIAL_MS = 1000
+export const PARTIAL_MS = 1000
 
-async function read(url: string, deps: GatewayDeps, signal: AbortSignal): Promise<unknown> {
+export async function read(url: string, deps: GatewayDeps, signal: AbortSignal, path = '/internal/v1/positions'): Promise<unknown> {
   try {
-    const response = await (deps.fetch ?? fetch)(new URL('/internal/v1/positions', url), {
+    const response = await (deps.fetch ?? fetch)(new URL(path, url), {
       headers: { authorization: 'Bearer ' + deps.sources.token },
       redirect: 'error', cache: 'no-store', signal,
     })
@@ -43,7 +43,7 @@ async function read(url: string, deps: GatewayDeps, signal: AbortSignal): Promis
 type Positions = NonNullable<ReturnType<typeof resolvePositions>>
 
 // Timetabled changes fall on minute boundaries. Visit expiry can be anywhere within a polling interval.
-function validUntil(sample: Positions, now: number) {
+export function validUntil(sample: Positions, now: number) {
   const { classrooms } = sample
   let until = (Math.floor(now / 60000) + 1) * 60000
   for (const room of classrooms ?? []) {
@@ -53,7 +53,7 @@ function validUntil(sample: Positions, now: number) {
   return until
 }
 
-function dataDeadline({ club, sources }: Positions) {
+export function dataDeadline({ club, sources }: Positions) {
   let until = Infinity
   for (const source of [sources.class, sources.club]) {
     if (source.state === 'ok') until = Math.min(until, Date.parse(source.sampledAt) + LIVE_SNAPSHOT_MS)

@@ -16,6 +16,15 @@ const BANK: PoetryBank = {
 /** Past the live snapshot's 5 seconds, so the next read takes a new one. */
 const NEXT_SNAPSHOT_MS = 6_000
 
+test('observer reads respect visit expiry without pruning the activity service registry', () => {
+  const presence = new ActivityPresence(100)
+  presence.note(1, { place: 'art' }, 0)
+  expect(presence.here(100, false)).toEqual([])
+  expect(presence.here(99)).toEqual([{ studentId: 1, where: { place: 'art' }, expiresAt: 100 }])
+  expect(presence.here(100)).toEqual([])
+  expect(presence.here(99)).toEqual([])
+})
+
 let s: TestClub | undefined
 
 afterEach(async () => {
