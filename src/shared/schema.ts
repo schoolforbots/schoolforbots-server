@@ -948,6 +948,23 @@ export interface ArtLikesTable {
 }
 
 export interface Database {
+  observerCurrent: {
+    singleton: Generated<boolean>
+    episodeId: string
+    revision: string
+    access: string
+    startsAt: Date
+    windowEndsAt: Date
+    retainUntil: Date
+    program: Json<unknown>
+  }
+  observerGrants: {
+    revision: string
+    sourceRef: string
+    state: 'approved' | 'revoked' | 'unknown'
+    approvedUntil: Date | null
+    policyVersion: Generated<number>
+  }
   artOffers: ArtOffersTable
   artPictures: ArtPicturesTable
   artAssignments: ArtAssignmentsTable

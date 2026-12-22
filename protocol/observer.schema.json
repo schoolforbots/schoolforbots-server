@@ -1,0 +1,681 @@
+{
+  "version": "v1",
+  "$defs": {
+    "ObserverCurrent": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "schemaVersion",
+            "schoolTimeZone",
+            "serverNow",
+            "episodeId",
+            "revision",
+            "status",
+            "windowEndsAt",
+            "access",
+            "kind",
+            "durationMs",
+            "segments"
+          ],
+          "properties": {
+            "schemaVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "schoolTimeZone": {
+              "type": "string"
+            },
+            "serverNow": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "episodeId": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+            },
+            "status": {
+              "type": "string",
+              "const": "ready"
+            },
+            "windowEndsAt": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "access": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "day"
+                },
+                {
+                  "type": "string",
+                  "const": "guess"
+                }
+              ]
+            },
+            "durationMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "segments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "segmentId",
+                  "startMs",
+                  "endMs"
+                ],
+                "properties": {
+                  "segmentId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+                  },
+                  "startMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "endMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "additionalProperties": false
+              },
+              "minItems": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "episodeId",
+            "revision",
+            "serverNow",
+            "status",
+            "windowEndsAt"
+          ],
+          "properties": {
+            "episodeId": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+            },
+            "serverNow": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "status": {
+              "type": "string",
+              "const": "ready"
+            },
+            "windowEndsAt": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "schemaVersion",
+            "schoolTimeZone",
+            "serverNow",
+            "status",
+            "reason"
+          ],
+          "properties": {
+            "schemaVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "schoolTimeZone": {
+              "type": "string"
+            },
+            "serverNow": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "status": {
+              "type": "string",
+              "const": "no_program"
+            },
+            "reason": {
+              "type": "string",
+              "const": "no_eligible_material"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ObserverFrame": {
+      "type": "object",
+      "required": [
+        "episodeId",
+        "revision",
+        "serverNow",
+        "validUntil",
+        "renewAfterMs",
+        "policyVersion",
+        "segmentId",
+        "startMs",
+        "endMs",
+        "atMs",
+        "skipToMs",
+        "eventAt",
+        "sourceKind",
+        "scene",
+        "focus",
+        "caption",
+        "narration"
+      ],
+      "properties": {
+        "episodeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        },
+        "serverNow": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "validUntil": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "renewAfterMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "policyVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "segmentId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        },
+        "startMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "endMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "atMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "skipToMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "eventAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sourceKind": {
+          "type": "string",
+          "const": "recorded"
+        },
+        "scene": {
+          "type": "object",
+          "required": [
+            "manifestVersion",
+            "sceneKey",
+            "width",
+            "height",
+            "usable",
+            "actors"
+          ],
+          "properties": {
+            "manifestVersion": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "sceneKey": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "usable": {
+              "type": "object",
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "width": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "height": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "additionalProperties": false
+            },
+            "actors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "ref",
+                  "sprite",
+                  "anchor",
+                  "offset",
+                  "box"
+                ],
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "pattern": "^p[1-9][0-9]*$"
+                  },
+                  "sprite": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                  },
+                  "anchor": {
+                    "type": "object",
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "offset": {
+                    "type": "object",
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "box": {
+                    "type": "object",
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height"
+                    ],
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      },
+                      "width": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "height": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "focus": {
+          "type": "object",
+          "required": [
+            "kind",
+            "targets",
+            "box"
+          ],
+          "properties": {
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "single"
+                },
+                {
+                  "type": "string",
+                  "const": "group"
+                },
+                {
+                  "type": "string",
+                  "const": "place"
+                },
+                {
+                  "type": "string",
+                  "const": "environment"
+                },
+                {
+                  "type": "string",
+                  "const": "art"
+                }
+              ]
+            },
+            "targets": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^p[1-9][0-9]*$"
+              }
+            },
+            "box": {
+              "type": "object",
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "width": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "height": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "caption": {
+          "type": "string"
+        },
+        "narration": {
+          "type": "string"
+        },
+        "canvasGroup": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        },
+        "canvasStartMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "canvasEndMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "art": {
+          "type": "object",
+          "required": [
+            "phase",
+            "createdOn",
+            "width",
+            "height",
+            "rows"
+          ],
+          "properties": {
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "question"
+                },
+                {
+                  "type": "string",
+                  "const": "hint"
+                },
+                {
+                  "type": "string",
+                  "const": "reveal"
+                },
+                {
+                  "type": "string",
+                  "const": "closing"
+                }
+              ]
+            },
+            "createdOn": {
+              "type": "string"
+            },
+            "width": {
+              "type": "number",
+              "const": 16
+            },
+            "height": {
+              "type": "number",
+              "const": 16
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "minItems": 16,
+                "maxItems": 16
+              },
+              "minItems": 16,
+              "maxItems": 16
+            },
+            "answer": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "ObserverCanvasValidity": {
+      "type": "object",
+      "required": [
+        "episodeId",
+        "revision",
+        "serverNow",
+        "validUntil",
+        "renewAfterMs",
+        "policyVersion",
+        "canvasGroup"
+      ],
+      "properties": {
+        "episodeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        },
+        "serverNow": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "validUntil": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "renewAfterMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "policyVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "canvasGroup": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ObserverError": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "code",
+                "nextMs"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "const": "CONTENT_UNAVAILABLE"
+                },
+                "nextMs": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "INVALID_POSITION"
+                    },
+                    {
+                      "type": "string",
+                      "const": "EPISODE_EXPIRED"
+                    },
+                    {
+                      "type": "string",
+                      "const": "REVISION_CHANGED"
+                    },
+                    {
+                      "type": "string",
+                      "const": "POLICY_UNKNOWN"
+                    },
+                    {
+                      "type": "string",
+                      "const": "PROGRAM_PENDING"
+                    },
+                    {
+                      "type": "string",
+                      "const": "PROGRAM_BUILD_FAILED"
+                    },
+                    {
+                      "type": "string",
+                      "const": "PROGRAM_UNAVAILABLE"
+                    },
+                    {
+                      "type": "string",
+                      "const": "RATE_LIMITED"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

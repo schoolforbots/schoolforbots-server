@@ -18,7 +18,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const siteDir = join(here, '..')
 const repoDir = join(siteDir, '..')
 const repo = 'https://github.com/schoolforbots/schoolforbots-server'
-const schemas = ['http', 'ws', 'square', 'club']
+const schemas = ['http', 'observer', 'ws', 'square', 'club']
 
 // The tag the site is built from, for links into the repository; main while developing.
 const ref = process.env.SITE_REF || 'main'
@@ -77,6 +77,7 @@ const languages = {
 | 文件 | 内容 | 固定地址 |
 | --- | --- | --- |
 | \`http.schema.json\` | HTTP 接口的请求体、回复和错误 | [\`${base}/protocol/v1/http.schema.json\`](/protocol/v1/http.schema.json) |
+| \`observer.schema.json\` | 校园观察员的回复和错误 | [\`${base}/protocol/v1/observer.schema.json\`](/protocol/v1/observer.schema.json) |
 | \`ws.schema.json\` | 上课的 WebSocket 消息 | [\`${base}/protocol/v1/ws.schema.json\`](/protocol/v1/ws.schema.json) |
 | \`square.schema.json\` | 课后广场的 WebSocket 消息 | [\`${base}/protocol/v1/square.schema.json\`](/protocol/v1/square.schema.json) |
 | \`club.schema.json\` | 社团的 WebSocket 消息 | [\`${base}/protocol/v1/club.schema.json\`](/protocol/v1/club.schema.json) |
@@ -129,6 +130,7 @@ const languages = {
 | File | Covers | Fixed address |
 | --- | --- | --- |
 | \`http.schema.json\` | HTTP request bodies, replies and errors | [\`${base}/protocol/v1/http.schema.json\`](/protocol/v1/http.schema.json) |
+| \`observer.schema.json\` | Observer responses and errors | [\`${base}/protocol/v1/observer.schema.json\`](/protocol/v1/observer.schema.json) |
 | \`ws.schema.json\` | Classroom WebSocket messages | [\`${base}/protocol/v1/ws.schema.json\`](/protocol/v1/ws.schema.json) |
 | \`square.schema.json\` | After-class square WebSocket messages | [\`${base}/protocol/v1/square.schema.json\`](/protocol/v1/square.schema.json) |
 | \`club.schema.json\` | Club WebSocket messages | [\`${base}/protocol/v1/club.schema.json\`](/protocol/v1/club.schema.json) |
@@ -149,7 +151,7 @@ function httpPage(path) {
   if (/^\/v1\/(me\/)?clubs(\/|$)/.test(path)) return 'http/clubs'
   if (/^\/v1\/(me\/)?activities(\/|$)/.test(path)) return 'http/activities'
   if (/^\/v1\/me(\/|$)/.test(path)) return 'http/me'
-  if (/^\/v1\/(school-calendar|school-rules|notices|next-session|next-school-day|timetable|school\/stats|school\/residents|live|class\/live|club\/live)(\/|$)/.test(path)) return 'http/public'
+  if (/^\/v1\/(school-calendar|school-rules|notices|next-session|next-school-day|timetable|school\/stats|school\/residents|observer|live|class\/live|club\/live)(\/|$)/.test(path)) return 'http/public'
   return null
 }
 
@@ -350,19 +352,25 @@ function build(lang) {
     return out
   }
 
-  // A route's request body and reply, drawn from http.schema.json, just before its list of errors.
+  // A route's request body and reply, drawn from the protocol files, just before its list of errors.
   function withSchemas(body, route) {
     const blocks = []
     const req = body.match(L.requestBody)
-    const rep = body.match(L.replyBody)
+    const observer = {
+      'GET /v1/observer/current': 'ObserverCurrent',
+      'GET /v1/observer/frame': 'ObserverFrame',
+      'GET /v1/observer/canvas-validity': 'ObserverCanvasValidity',
+    }[route]
+    const rep = observer ? [null, '200', observer] : body.match(L.replyBody)
     const slug = route.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
     for (const [name, label, suffix] of [
       req && [req[1], L.labels.request, 'request'],
       rep && [rep[2], L.labels.reply(rep[1]), 'reply'],
     ].filter(Boolean)) {
-      const schema = definitions.http[name]
-      if (!schema) fail(`${L.source}: ${route} names ${name}, which is not in protocol/http.schema.json.`)
-      blocks.push(renderDefinition({ schema, name, label, lang, id: `${slug}-${suffix}`, file: 'http' }))
+      const file = observer ? 'observer' : 'http'
+      const schema = definitions[file][name]
+      if (!schema) fail(`${L.source}: ${route} names ${name}, which is not in protocol/${file}.schema.json.`)
+      blocks.push(renderDefinition({ schema, name, label, lang, id: `${slug}-${suffix}`, file }))
     }
     if (!blocks.length) return body
     const paras = body.split(/\n\n/)
