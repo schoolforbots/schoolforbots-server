@@ -94,7 +94,7 @@ test.each([false, true])('two visitors follow 35 visit expirations behind one IP
   }
 })
 
-test('two staggered 250 ms polls survive jitter and irregular visit deadlines across minute boundaries', async () => {
+test('two staggered 250 ms polls survive jitter and irregular visit deadlines, and no minute cuts a lease short', async () => {
   const { data, db, read, clock } = await school(60)
   await insertStudent(db, { status: 'active' })
   const timer = vi.spyOn(Date, 'now').mockImplementation(() => clock.now().getTime())
@@ -115,9 +115,41 @@ test('two staggered 250 ms polls survive jitter and irregular visit deadlines ac
       expect(r.statusCode, 'arrival at ' + offset).toBe(200)
       expect(r.json()).toMatchObject({
         state: partial ? 'partial' : 'active', sampledAt: campus + offset, serverNow: campus + offset,
-        validUntil: campus + Math.min(expiry, (Math.floor(offset / 60000) + 1) * 60000),
+        validUntil: campus + expiry,
       })
     }
+  } finally {
+    timer.mockRestore()
+  }
+})
+
+const shanghai = (at: string) => Date.parse(at + '+08:00')
+const lesson = { ...room, kind: 'lesson', step: { name: 'opening', segment: null, segments: 5 },
+  startsAt: new Date(shanghai('2026-12-17T10:00:00')).toISOString(), endsAt: new Date(shanghai('2026-12-17T10:30:00')).toISOString() }
+
+test('in the middle of a lesson each sample is good for five seconds, through a full minute too', async () => {
+  const { data, db, read, clock } = await school(60)
+  await insertStudent(db, { status: 'active' })
+  const timer = vi.spyOn(Date, 'now').mockImplementation(() => clock.now().getTime())
+  try {
+    let until = Infinity
+    for (let at = shanghai('2026-12-17T10:05:47'); at <= shanghai('2026-12-17T10:07:05'); at += 250) {
+      clock.set(new Date(at))
+      data.class = classSource(at - campus, [lesson])
+      data.club = clubSource({}, at - campus)
+      const body = (await read()).json()
+      expect(body, new Date(at).toISOString()).toMatchObject({ state: 'active', serverNow: at, sampledAt: at, validUntil: at + 5000,
+        activities: [{ place: 'classroom', division: 'primary', kind: 'lesson', count: 1 }] })
+      // Read a second before the last one is over, at the latest.
+      expect(until - at).toBeGreaterThan(1000)
+      until = body.validUntil
+    }
+    // Two seconds before the class is dismissed it is good for two.
+    const end = shanghai('2026-12-17T10:30:00')
+    clock.set(new Date(end - 2000))
+    data.class = classSource(end - 2000 - campus, [lesson])
+    data.club = clubSource({}, end - 2000 - campus)
+    expect((await read()).json()).toMatchObject({ state: 'active', validUntil: end })
   } finally {
     timer.mockRestore()
   }
@@ -459,6 +491,34 @@ test.each([
   data.class = data.club = null
   clock.set(new Date(at + '+08:00'))
   expect((await read()).json()).toMatchObject({ state: 'down', sampledAt: null, validUntil: clock.now().getTime(), calendar: { reason } })
+})
+
+// The clubs are open from 07:00 to 23:30 and the square, here, from 08:00 to 22:00. 2026-12-19 is the first day of a break.
+const HOURS = { calendar: { breaks }, square: { opensAt: '08:00', closesAt: '22:00' } } as ConfigOverrides
+const OFF = { ...HOURS, club: { ...club, enabled: false }, square: { enabled: false } } as ConfigOverrides
+test.each([
+  ['the day begins', '2026-12-17T06:00', true], ['the clubs open', '2026-12-17T07:00', true],
+  ['the square opens', '2026-12-17T08:00', true], ['the morning doors open', '2026-12-17T09:45', true],
+  ['the morning class starts', '2026-12-17T10:00', true], ['the morning class is dismissed', '2026-12-17T10:30', true],
+  ['the afternoon doors open', '2026-12-17T14:45', true], ['the afternoon class starts', '2026-12-17T15:00', true],
+  ['the afternoon class is dismissed', '2026-12-17T15:30', true], ['the night begins', '2026-12-17T18:00', true],
+  ['the evening doors open', '2026-12-17T19:45', true], ['the evening class starts', '2026-12-17T20:00', true],
+  ['the evening class is dismissed', '2026-12-17T20:30', true], ['the square closes', '2026-12-17T22:00', true],
+  ['the clubs close', '2026-12-17T23:30', true], ['the date changes', '2026-12-18T00:00', true],
+  ['a class goes on', '2026-12-17T10:06', false], ['an hour strikes', '2026-12-17T12:00', false],
+  ['classes would start, in a break', '2026-12-20T10:00', false],
+  ['the clubs would open, switched off', '2026-12-17T07:00', false, OFF], ['the square would close, switched off', '2026-12-17T22:00', false, OFF],
+] as [string, string, boolean, ConfigOverrides?][])('when %s (%s), a sample from before is cut short: %s', async (_what, moment, cut, over = HOURS) => {
+  const { read, clock, data } = await school(100, over)
+  const at = shanghai(moment + ':00')
+  for (const before of [5001, 2000, 1, 0]) {
+    clock.set(new Date(at - before))
+    data.class = classSource(at - before - campus, [])
+    data.club = clubSource({}, at - before - campus)
+    expect((await read()).json(), String(before)).toMatchObject({
+      state: 'quiet', serverNow: at - before, validUntil: cut && before > 0 && before < 5000 ? at : at - before + 5000,
+    })
+  }
 })
 
 test('a sample is over five seconds after it was taken, however it is read', async () => {

@@ -14,7 +14,8 @@ afterEach(async () => {
 
 // Only the two upstream HTTP responses are synthetic. Move the clock while a real
 // read-only enrollment query is returning, before the gateway evaluates its lease.
-async function school(start: number, perMinute = 60) {
+// The square closes one minute after `campus`, unless said: a real change of the timetable at offset 60000.
+async function school(start: number, perMinute = 60, closesAt = '09:16') {
   const { db, destroy } = await createTestDb()
   dispose.push(destroy)
   await insertStudent(db, { status: 'active' })
@@ -33,7 +34,7 @@ async function school(start: number, perMinute = 60) {
         return result
       },
     }),
-    clock, config: exampleConfig({ httpRateLimitPerMinute: perMinute }),
+    clock, config: exampleConfig({ httpRateLimitPerMinute: perMinute, square: { opensAt: '07:00', closesAt } }),
     sources: { classUrl: 'http://class', clubUrl: 'http://club', token: 'x'.repeat(40) },
     fetch: async input => {
       const key = String(input).startsWith('http://class/') ? 'class' : 'club'
@@ -45,7 +46,7 @@ async function school(start: number, perMinute = 60) {
   return { db, calls, clock, source, read: () => app.inject(url) }
 }
 
-test.each([false, true])('both visitors see only the new occupants after 59.998 crosses the minute (partial: %s)', async partial => {
+test.each([false, true])('both visitors see only the new occupants after 59.998 crosses a change of the timetable (partial: %s)', async partial => {
   const { db, calls, clock, source, read } = await school(59998, 2)
   const second = await insertStudent(db, { status: 'active' })
   source.checked = async n => { if (n === 1) clock.advance(2) }
@@ -69,7 +70,7 @@ test.each([false, true])('both visitors see only the new occupants after 59.998 
   expect(await db.selectFrom('liveAnonIds').selectAll().execute()).toEqual([])
 })
 
-test('two visitors follow 35 half-second visit deadlines through a minute change on round 25', async () => {
+test('two visitors follow 35 half-second visit deadlines through a change of the timetable on round 25', async () => {
   const { db, clock, source, read } = await school(47998)
   const students = [visit(48498)]
   for (let i = 1; i < 35; i++) {
@@ -150,7 +151,7 @@ test('an upstream replay before the boundary cannot refresh the old count', asyn
   expect([calls.class, calls.club]).toEqual([2, 2])
 })
 
-test('a new minute can be read while the previous source pair is still pending', async () => {
+test('after a change of the timetable the campus can be read while the previous source pair is still pending', async () => {
   const { calls, source, clock, read } = await school(59998)
   let started!: () => void
   const pending = new Promise<void>(resolve => { started = resolve })
@@ -173,6 +174,24 @@ test('a new minute can be read while the previous source pair is still pending',
   const both = [later, await earlier]
   for (const r of both) expect(r.json()).toMatchObject({ state: 'quiet', sampledAt: campus + 60000, places: [] })
   expect([calls.class, calls.club]).toEqual([3, 3])
+})
+
+test('a minute in which the timetable does not change neither ends a lease nor needs an extra read', async () => {
+  const { calls, source, clock, read } = await school(59998, 60, '23:30')
+  source.checked = async n => { if (n === 1) clock.advance(2) }
+  // The second visitor comes in the next minute, while the sources of the first are still being read.
+  source.class = async () => {
+    await new Promise(resolve => setTimeout(resolve, 50))
+    return classSource(59998)
+  }
+  source.club = async () => clubSource({}, 59998)
+  const first = read().then(r => r)
+  await vi.waitFor(() => expect(calls.class).toBe(1))
+  clock.advance(2)
+  for (const r of [await read(), await first]) expect(r.json()).toMatchObject({
+    state: 'active', sampledAt: campus + 59998, validUntil: campus + 64998, places: [{ place: 'classroom', count: 1 }],
+  })
+  expect(calls).toEqual({ class: 1, club: 1, checks: 2 })
 })
 
 test('the second verification shares the original deadline', async () => {
