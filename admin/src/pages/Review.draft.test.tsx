@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { logout, type LessonDetail, type LessonQueue, type QueueSlot } from '../api.js'
 import { Layout } from '../Layout.js'
@@ -15,6 +15,7 @@ const FRI = '2026-11-06'
 const MON = '2026-11-09'
 const MINE = '叶子变色的秘密'
 const NEXT = '水是怎么变成云的'
+const AGAIN = '叶子为什么会变色'
 
 const missing = { status: 'missing', lessonId: null, version: null, title: null } as const
 
@@ -94,7 +95,19 @@ function school(days = [THU, FRI]) {
   })
   const reads = (path: string) => server.calls.filter((call) => call.method === 'GET' && call.path === path).length
   const saves = () => server.calls.filter((call) => call.method === 'PUT')
-  return { state, server, elsewhere, save, reads, saves }
+  /**
+   * The next read of the timetable goes on until the function given back ends it: with `reply`, or with the timetable
+   * as it is then.
+   */
+  const holdQueue = () => {
+    let settle!: (reply: Reply) => void
+    state.queueReply = () => new Promise<Reply>((resolve) => { settle = resolve })
+    return (reply?: Reply) => act(async () => {
+      state.queueReply = undefined
+      settle(reply ?? ok(queue()))
+    })
+  }
+  return { state, server, elsewhere, save, reads, saves, holdQueue }
 }
 
 /** Thursday's slot asked for by itself; `lessonDay` undefined is a server from before it. */
@@ -114,9 +127,13 @@ async function startEditing() {
   show(<Layout onLoggedOut={vi.fn()} />)
   const title = await screen.findByRole('group', { name: '标题' })
   await user.click(within(title).getByRole('button', { name: '改字' }))
-  await user.clear(field())
-  await user.type(field(), MINE)
+  await retype(user, MINE)
   return user
+}
+
+async function retype(user: UserEvent, words: string) {
+  await user.clear(field())
+  await user.type(field(), words)
 }
 
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: '标题' })
@@ -124,18 +141,18 @@ const box = () => within(screen.getByRole('group', { name: '标题' }))
 const saveButton = () => screen.getByRole('button', { name: '保存改动' })
 
 /** The words are there as typed, the reason is said, and nothing about the lesson can be changed. */
-async function expectHeld(reason: string) {
+async function expectHeld(reason: string, words = MINE) {
   expect(await box().findByText((text) => text.startsWith(reason))).toBeInTheDocument()
-  expect(field()).toHaveValue(MINE)
+  expect(field()).toHaveValue(words)
   expect(field()).toBeEnabled()
   expect(saveButton()).toBeDisabled()
   for (const name of ['改科目', '整节课重写', '通过，审下一节']) expect(screen.getByRole('button', { name })).toBeDisabled()
   for (const button of screen.getAllByRole('button', { name: /^(改字|重写这段|重写这道题)$/ })) expect(button).toBeDisabled()
 }
 
-const expectSavable = async () => {
+const expectSavable = async (words = MINE) => {
   await waitFor(() => expect(saveButton()).toBeEnabled())
-  expect(field()).toHaveValue(MINE)
+  expect(field()).toHaveValue(words)
   expect(box().getByRole('status')).toBeEmptyDOMElement()
 }
 
@@ -469,6 +486,180 @@ describe('words typed while nothing about the lesson changes', () => {
     await comeBack()
     expect(await screen.findByRole('link', { name: '审课 · 待审 3' })).toBeInTheDocument()
     expect(screen.getByText('桥是怎么立起来的')).toBeInTheDocument()
+  })
+})
+
+describe('words typed right after a save, before the timetable is read again', () => {
+  // The two saves after which the page cannot put the lesson into its list by itself: it waits for the timetable.
+  const saves: [string, (s: ReturnType<typeof school>, user: UserEvent) => Promise<(reply?: Reply) => Promise<void>>][] = [
+    ['after midnight, on a page not read since', async (s, user) => {
+      s.state.today = THU
+      const settle = s.holdQueue()
+      await user.click(saveButton())
+      return settle
+    }],
+    ['answered only after the tab was left and come back to', async (s, user) => {
+      let answer!: () => void
+      s.state.saveReply = () => {
+        s.save(MINE)
+        return new Promise<Reply>((resolve) => { answer = () => resolve(ok(s.state.lesson)) })
+      }
+      await user.click(saveButton())
+      await comeBack()
+      expect(await screen.findByText(MINE, { selector: 'p' })).toBeInTheDocument()
+      const settle = s.holdQueue()
+      s.state.saveReply = undefined
+      await act(async () => answer())
+      return settle
+    }],
+  ]
+  const reopen = async (user: UserEvent) => {
+    expect(await screen.findByRole('heading', { level: 2, name: MINE })).toBeInTheDocument()
+    await user.click(box().getByRole('button', { name: '改字' }))
+    expect(field()).toHaveValue(MINE)
+    await retype(user, AGAIN)
+  }
+
+  describe.each(saves)('%s', (_, saved) => {
+    it('stay when this read fails', async () => {
+      const s = school()
+      const user = await startEditing()
+      const settle = await saved(s, user)
+      await reopen(user)
+      await settle(lost)
+      await expectHeld(UNREAD, AGAIN)
+      await comeBack()
+      await expectSavable(AGAIN)
+    })
+
+    it('stay when this read succeeds and the next one fails', async () => {
+      const s = school()
+      const user = await startEditing()
+      const settle = await saved(s, user)
+      await reopen(user)
+      await settle()
+      await expectSavable(AGAIN)
+      s.state.queueReply = () => lost
+      await comeBack()
+      await expectHeld(UNREAD, AGAIN)
+    })
+
+    it('stay when the box is opened only once the timetable is read, and a later read fails', async () => {
+      const s = school()
+      const user = await startEditing()
+      const settle = await saved(s, user)
+      await settle()
+      await reopen(user)
+      s.state.queueReply = () => lost
+      await comeBack()
+      await expectHeld(UNREAD, AGAIN)
+    })
+
+    it('can be saved at once: the lesson just saved is not taken for someone else’s', async () => {
+      const s = school()
+      const user = await startEditing()
+      const settle = await saved(s, user)
+      await reopen(user)
+      await expectSavable(AGAIN)
+      await user.click(saveButton())
+      expect(await screen.findByRole('heading', { level: 2, name: AGAIN })).toBeInTheDocument()
+      expect(s.saves().map((call) => call.body)).toEqual([
+        { baseVersion: 1, part: { part: 'title' }, text: MINE },
+        { baseVersion: 2, part: { part: 'title' }, text: AGAIN },
+      ])
+      await settle()
+      expect(screen.getByRole('heading', { level: 2, name: AGAIN })).toBeInTheDocument()
+    })
+
+    it('are held as ever when this read says that the lesson changed since', async () => {
+      const s = school()
+      const user = await startEditing()
+      const settle = await saved(s, user)
+      await reopen(user)
+      s.elsewhere({ version: 3, title: '别人改的标题' })
+      await settle()
+      await expectHeld(CHANGED, AGAIN)
+    })
+
+    it('are given up for the lesson just saved, which stays until the read is there', async () => {
+      const s = school()
+      const user = await startEditing()
+      const settle = await saved(s, user)
+      await reopen(user)
+      await user.click(box().getByRole('button', { name: '不改了' }))
+      expect(screen.getByRole('heading', { level: 2, name: MINE })).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(box().getByRole('button', { name: '改字' })).toHaveFocus()
+      await settle()
+      expect(screen.getByRole('heading', { level: 2, name: MINE })).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(s.saves()).toHaveLength(1)
+    })
+  })
+
+  it('can be none: a topic given to its day then reads the lesson again', async () => {
+    const REMADE = '冬至为什么吃饺子'
+    const s = school()
+    const user = await startEditing()
+    s.server.routes['GET api/topics'] = ok({ topics: [] })
+    s.server.routes[`PUT api/topics/${THU}/primary`] = () => {
+      s.elsewhere({ version: 3, topic: '冬至', title: REMADE, content: { ...lessonDetail().content, title: REMADE } })
+      s.state.slot = { topic: '冬至' }
+      return ok({ result: 'regenerating' })
+    }
+    await saves[1]![1](s, user)
+    const settle = s.holdQueue()
+    await user.click(screen.getByRole('button', { name: '给某一天指定题目' }))
+    const dialog = within(await screen.findByRole('dialog', { name: '给某一天指定题目' }))
+    await user.type(dialog.getByRole('textbox', { name: '题目' }), '冬至')
+    await user.click(dialog.getByRole('button', { name: '指定这个题目' }))
+    await user.click(await dialog.findByRole('button', { name: '按新题目重写' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await settle()
+    expect(await screen.findByRole('heading', { level: 2, name: REMADE })).toBeInTheDocument()
+    expect(screen.queryByText(/课文和课表版本不一致/)).not.toBeInTheDocument()
+  })
+})
+
+describe('words typed while another change of the same teacher is answered', () => {
+  it.each([['on the same day', WED], ['after midnight', THU]])('stay when the save of the lesson before is answered late, %s', async (_, today) => {
+    const s = school()
+    const user = await startEditing()
+    let answer!: () => void
+    s.state.saveReply = () => {
+      s.save(MINE)
+      return new Promise<Reply>((resolve) => { answer = () => resolve(ok({ ...s.state.lesson, schoolToday: today })) })
+    }
+    await user.click(saveButton())
+    await user.click(screen.getByRole('button', { name: '初中部 待审' }))
+    expect(await screen.findByRole('heading', { level: 2, name: NEXT })).toBeInTheDocument()
+    await user.click(box().getByRole('button', { name: '改字' }))
+    await retype(user, AGAIN)
+    s.state.today = today
+    await act(async () => answer())
+    expect(await screen.findByText(MINE, { selector: 'p' })).toBeInTheDocument()
+    await expectSavable(AGAIN)
+    s.state.queueReply = () => lost
+    await comeBack()
+    await expectHeld(UNREAD, AGAIN)
+  })
+
+  it('stay, and can still be saved, after a red mark elsewhere in the lesson is called a false positive', async () => {
+    const s = school()
+    s.state.lesson = lessonDetail({ flags: [{ part: 'gist', index: 0, kind: 'word', rule: '叶' }] })
+    s.state.slot = { status: 'flagged', flags: 1 }
+    s.server.routes['POST api/lessons/1/false-positive'] = () => {
+      s.elsewhere({ flags: [] })
+      s.state.slot = {}
+      return ok(s.state.lesson)
+    }
+    const user = await startEditing()
+    await user.click(screen.getByRole('button', { name: '这是误伤' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '这是误伤' })).not.toBeInTheDocument())
+    await expectSavable()
+    await user.click(saveButton())
+    expect(await screen.findByRole('heading', { level: 2, name: MINE })).toBeInTheDocument()
+    expect(s.saves()[0]?.headers).toMatchObject({ 'x-admin-lesson-revision': '1' })
   })
 })
 
