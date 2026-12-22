@@ -1,6 +1,7 @@
 import { Badge, Button, Card, Checkbox, Input, TextArea, Tip } from '../ui.js'
 import { useId, useRef, useState, type RefObject } from 'react'
 import {
+  closeArtClub,
   MAINTENANCE_PATH,
   setMaintenance,
   setSwitch,
@@ -74,7 +75,7 @@ const EFFECTS: Record<SwitchName, { on: string; off: string; reader: Reader; whe
   },
   clubArt: {
     on: '开着：美术社照常开门（还要社团总开关，也就是配置里的 club.enabled 开着），社员能领词画画、猜别人的画，网站能看画和点赞。',
-    off: '关着：美术社的接口（学生画画、猜画，网站上看画和点赞）都回答“社团暂时关闭”；已经交的画和猜过的记录照常保留。',
+    off: '关着：美术社的接口（学生画画、猜画，网站上看画和点赞）都回答“社团暂时关闭”，校园观察员也停播猜画；已经交的画和猜过的记录照常保留。',
     reader: '社团服务',
     when: '社团服务每隔几秒读一次开关，几秒内生效。配置里的 club.enabled 是所有社团的总开关，它关着时这里开着也进不去。',
   },
@@ -153,6 +154,8 @@ function SwitchRow({ state, onChanged }: { state: SwitchState; onChanged: (state
   const name = SWITCH_NAMES[state.name]
   const effects = EFFECTS[state.name]
   const verb = state.on ? '关掉' : '打开'
+  // Closing 美术社 takes its pictures off the visitors' pages, which is waited for.
+  const closingArt = state.name === 'clubArt' && state.on
 
   return (
     <li className="py-5 first:pt-0 last:pb-0">
@@ -183,21 +186,23 @@ function SwitchRow({ state, onChanged }: { state: SwitchState; onChanged: (state
           <Confirm
             title={`${verb}“${name}”？`}
             confirm={verb}
-            busy={`正在${verb}`}
+            busy={closingArt ? '正在关闭' : `正在${verb}`}
             cancel={state.on ? '先不关' : '先不开'}
             onCancel={() => {
               setAsking(false)
               opener.current?.focus()
             }}
             onConfirm={async () => {
-              const next = await setSwitch(state.name, !state.on)
+              const next = closingArt ? await closeArtClub() : await setSwitch(state.name, !state.on)
               onChanged(next)
               setAsking(false)
-              setDone((last) => ({ text: `已${verb}。${effects.reader}几秒内读到。`, n: (last?.n ?? 0) + 1 }))
+              const seen = closingArt ? '访客页面上的画已经全部撤下，' : ''
+              setDone((last) => ({ text: `已${verb}。${seen}${effects.reader}几秒内读到。`, n: (last?.n ?? 0) + 1 }))
             }}
           >
             <p>{state.on ? effects.off : effects.on}</p>
             <p>{effects.when}</p>
+            {closingArt && <p>点了以后要等两三秒，等访客页面上的画都撤下，才算关好。</p>}
           </Confirm>
         )}
       </section>

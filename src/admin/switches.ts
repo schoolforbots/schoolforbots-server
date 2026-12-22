@@ -2,6 +2,7 @@ import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from '@fastify/typ
 import type { FastifyPluginAsync } from 'fastify'
 import { Type } from 'typebox'
 import { ApiError } from '../shared/errors.js'
+import { settleWithdrawal } from '../shared/observer-lease.js'
 import { isSwitchName, setSwitch, switchDefaults, SWITCH_NAMES, type SwitchName } from '../shared/switches.js'
 import type { AdminDeps } from './app.js'
 
@@ -38,6 +39,8 @@ export function switchRoutes(deps: AdminDeps): FastifyPluginAsync {
         await deps.switches.refresh()
         const row = (await readSwitches(deps)).find((r) => r.name === name)
         if (row === undefined) throw new ApiError(404, 'not_found')
+        // Closing 美术社 withdraws its pictures from the campus observer too: said to be done once none can still be shown.
+        if (name === 'clubArt' && !request.body.on) await settleWithdrawal()
         return row
       },
     )
