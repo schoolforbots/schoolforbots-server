@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.19.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.18.0...v1.19.0) (2026-12-22)
+
+
+### 新功能
+
+* **admin:** plan ten school days ahead and guard lesson writes by revision ([42327e5](https://github.com/schoolforbots/schoolforbots-server/commit/42327e5e8d2d5ecd116d041aab596d27e21e04ff))
+
+
+### 修复
+
+* **admin:** bind topics to slot revisions and confirm lesson status before advancing ([cc2e755](https://github.com/schoolforbots/schoolforbots-server/commit/cc2e755d2de6d27664d367ac9195698539a21e0c))
+* **admin:** offer the new topic in place after a stale topic save is refused ([122d61c](https://github.com/schoolforbots/schoolforbots-server/commit/122d61c9d94339b18cdec1f52fce41226a67bddd))
+
 ## [1.18.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.17.0...v1.18.0) (2026-12-21)
 
 ### 校园实况

@@ -1,6 +1,6 @@
 {
   "name": "@schoolforbots/server",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "private": true,
   "squareProbe": "count-v1",
   "type": "module",
