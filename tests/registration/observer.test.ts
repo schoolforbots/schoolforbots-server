@@ -455,6 +455,21 @@ test('one visitor needs 32 requests for a whole edition, and three behind one ad
   }
 })
 
+test.each([['current', 60], ['frame', 120]] as const)('addresses of one IPv6 network share the limit of %s', async (route, max) => {
+  await draw({ word: '茶杯' })
+  await publishEdition(deps())
+  const { index, query } = await enter()
+  const url = '/v1/observer/' + (route === 'frame' ? `frame${query}&atMs=0` : 'current?format=2')
+  const headers = route === 'frame' ? { 'x-observer-access': index.access } : {}
+  const ask = async (remoteAddress: string, method: 'GET' | 'OPTIONS' = 'GET') =>
+    (await t.app.inject({ method, url, remoteAddress, headers })).statusCode
+  const from = (host: number) => `2001:db8:0:1:${host.toString(16)}::${host.toString(16)}`
+  for (let i = 1; i <= max; i++) expect(await ask(from(i), i % 2 ? 'GET' : 'OPTIONS'), String(i)).toBeLessThan(300)
+  for (let i = max + 1; i <= max + 3; i++) expect(await ask(from(i))).toBe(429)
+  expect(await ask('2001:db8:0:2::1')).toBe(200)
+  expect(await ask('192.0.2.1')).toBe(200)
+})
+
 test('nothing about a request is left in the logs', async () => {
   let logs = ''
   await draw({ word: '茶杯' })
