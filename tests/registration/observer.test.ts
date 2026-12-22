@@ -401,7 +401,7 @@ test('preflights and credentials never sign in or touch a parent session', async
 
 /** A page playing the whole edition: each part has one address, asked again as told, its preflight kept for ten minutes. */
 async function watch(app: App, remoteAddress: string, startsAt: number) {
-  const count = { current: 1, frame: 0, preflight: 1, limited: 0 }
+  const count = { current: 1, frame: 0, preflight: 0, limited: 0 }
   const seen = new Set<string>()
   const index: Entered = (await app.inject({ url: '/v1/observer/current?format=2', remoteAddress })).json()
   const headers = { origin: siteOriginsOf(t.config)[0]!, 'x-observer-access': index.access }
@@ -437,7 +437,7 @@ test('one visitor needs 32 requests for a whole edition, and three behind one ad
       t.clock.set(new Date(at))
       await visitor.ask(url)
     }
-    for (const { count } of visitors) expect(count).toEqual({ current: 1, frame: 32, preflight: 7, limited: 0 })
+    for (const { count } of visitors) expect(count).toEqual({ current: 1, frame: 32, preflight: 6, limited: 0 })
     // Preflights count too: 96 are used, so the 121st request in the 30 seconds is the first refused.
     const { index, query } = await enter()
     const url = `/v1/observer/frame${query}&atMs=0`
