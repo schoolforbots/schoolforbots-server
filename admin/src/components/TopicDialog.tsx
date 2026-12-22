@@ -1,7 +1,9 @@
 import { Button, Input, Modal, RadioGroup, Tip } from '../ui.js'
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import {
   putTopic,
+  request,
+  sameStamp,
   slotPath,
   type SingleSlot,
   TOPICS_PATH,
@@ -100,6 +102,8 @@ function GivenTopics({
   )
 }
 
+type Selection = { date: string; division: Division; slot?: QueueSlot; error?: ApiError }
+
 export function TopicDialog({
   queue,
   initial,
@@ -118,34 +122,40 @@ export function TopicDialog({
     initial !== undefined && initial.date > queue.today
       ? initial
       : { date: queue.days.find((day) => day.date > queue.today)?.date ?? tomorrow, division: 'primary' as const }
-  const [date, setDate] = useState(start.date)
-  const [division, setDivision] = useState<Division>(start.division)
-  // Read here for the list under the form, and for the days past the queue's, which have no slot to say their topic.
+  // The list is only a picker. It has no revision to pair with its topic.
   const given = useLoad<{ topics: GivenTopic[] }>(TOPICS_PATH)
-  const slotOf = (on: string, of: Division): QueueSlot | undefined =>
-    queue.days.find((day) => day.date === on)?.divisions.find((slot) => slot.division === of)
-  const givenOf = (on: string, of: Division): string | null =>
-    given.data?.topics.find((t) => t.date === on && t.division === of)?.topic ?? slotOf(on, of)?.topic ?? null
-  const [topic, setTopic] = useState(givenOf(date, division) ?? '')
+  const slotOf = (on: string, of: Division) =>
+    queue.days.find((day) => day.date === on)?.divisions.find((one) => one.division === of)
+  const [selection, setSelection] = useState<Selection>(() => ({ ...start, slot: slotOf(start.date, start.division) }))
+  const { date, division, slot, error } = selection
+  const [draft, setDraft] = useState<string>()
+  const now = slot?.topic ?? null
+  const topic = draft ?? now ?? ''
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
   const [refusal, setRefusal] = useState<{ reason: string; n: number }>()
   const ids = { date: useId(), topic: useId(), now: useId() }
 
-  // Hold the condition the editor opened on, even if the queue refreshes while typing.
-  const [original, setOriginal] = useState(() => slotOf(start.date, start.division))
-  const outside = useLoad<SingleSlot>(!original && date ? slotPath(date, division) : null)
-  const slot = original ?? (outside.data?.date === date && outside.data.division === division ? outside.data : undefined)
-  const now = slot ? slot.topic : givenOf(date, division)
-  const unavailable = !slot || slot.locked || slot.schoolToday !== queue.today || date <= queue.today
+  // Capture one snapshot per selection, even when the same out-of-window entry is picked twice.
+  useEffect(() => {
+    if (!selection.date || selection.slot || selection.error) return
+    const complete = (result: Partial<Selection>) =>
+      setSelection(current => current === selection ? { ...selection, ...result } : current)
+    request<SingleSlot>('GET', slotPath(selection.date, selection.division)).then(
+      (answer) => complete({ slot: answer }),
+      (failure: ApiError) => complete({ error: failure }),
+    )
+  }, [selection])
+  const latest = slotOf(date, division)
+  const outdated = slot && latest && slot.schoolToday === queue.today && !sameStamp(slot, latest)
+  const unavailable = !slot || slot.locked || outdated || slot.schoolToday !== queue.today || date <= queue.today
   const label = slot?.label ?? DIVISION_NAMES[division]
 
   /** Another day or division: its own topic, if it has one, is the one to change. */
   function choose(nextDate: string, nextDivision: Division) {
-    setOriginal(slotOf(nextDate, nextDivision))
-    setDate(nextDate)
-    setDivision(nextDivision)
-    setTopic(givenOf(nextDate, nextDivision) ?? '')
+    if (sending) return
+    setSelection({ date: nextDate, division: nextDivision, slot: slotOf(nextDate, nextDivision) })
+    setDraft(undefined)
     setConfirming(false)
     setRefusal(undefined)
   }
@@ -248,12 +258,12 @@ export function TopicDialog({
           showCount
           aria-describedby={ids.now}
           onChange={(event) => {
-            setTopic(event.target.value)
+            setDraft(event.target.value)
             setConfirming(false)
           }}
         />
         <p id={ids.now} className={HINT}>
-          {now !== null ? `现在的题目：《${now}》。` : '这一天这个学部还没有指定题目。'}
+          {slot && (now !== null ? `现在的题目：《${now}》。` : '这一天这个学部还没有指定题目。')}
           {slot !== undefined &&
             slot.status !== 'missing' &&
             slot.status !== 'approved' &&
@@ -263,11 +273,14 @@ export function TopicDialog({
           {now !== null && slot !== undefined && slot.status !== 'missing' && '取消题目不会撤掉已经做好的课。'}
         </p>
         </div>
-        {!original && outside.error && (
-          <Said className={REFUSAL}>{outside.error.message}<Button size="small" onClick={outside.reload}>重新读取</Button></Said>
+        {error && (
+          <Said className={REFUSAL}>{error.message}<Button size="small" onClick={() => choose(date, division)}>重新读取</Button></Said>
         )}
-        {!original && outside.loading && <Reading>正在读取课次</Reading>}
+        {date && !slot && !error && <Reading>正在读取课次</Reading>}
         {slot?.locked && <Said className={REFUSAL}>已开课，不能再改。</Said>}
+        {outdated && (
+          <Said className={REFUSAL}>课次已更新。<Button size="small" onClick={() => choose(date, division)}>读取新题目</Button></Said>
+        )}
         {slot && slot.schoolToday !== queue.today && <Said className={REFUSAL}>学校日期已变化，请刷新。</Said>}
         {confirming && (
           <Said className={`${NOTICE} font-medium`}>
