@@ -708,6 +708,18 @@ describe('words typed for a lesson that can no longer change', () => {
     expect(s.reads('api/lessons/1')).toBe(1)
   })
 
+  it('stay when only saving finds out that the lesson was taken back', async () => {
+    const s = school()
+    const user = await startEditing()
+    s.state.lesson = null
+    s.state.slot = { slotRevision: '1', topic: '冬至' }
+    s.state.saveReply = () => fail(404, 'not_found', '没有编号 1 的课程')
+    await user.click(saveButton())
+    await expectHeld(CHANGED)
+    expect(box().getByRole('status')).toHaveFocus()
+    expect(screen.queryByText('没有编号 1 的课程')).not.toBeInTheDocument()
+  })
+
   it('stay when not one lesson day is left, and the page is empty only once the box is closed', async () => {
     const s = school([THU])
     const user = await startEditing()
