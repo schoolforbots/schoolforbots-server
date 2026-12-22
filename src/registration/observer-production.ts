@@ -81,44 +81,87 @@ async function drawings({ db, config }: Dependencies, now: number, approvedUntil
   return groups
 }
 
+function productionWindow(startsAt: number) {
+  const windowEndsAt = startsAt + 10 * 60000
+  return { startsAt, windowEndsAt, retainUntil: windowEndsAt }
+}
+
+class SampleExpired extends Error {}
+const PRODUCTION_MS = 2500
+
 // A short technical lifetime bounds the sole stored projection. It is independent of the
 // school timetable. Polls, restarts and changes to live positions never move a playing edition.
 export async function runProduction(deps: Dependencies, gateway: string) {
   const { db, clock, config } = deps
+  const deadline = performance.now() + PRODUCTION_MS
   await expireProgram(db, clock)
   const current = await db.selectFrom('observerCurrent').select(['revision', 'program', 'windowEndsAt']).executeTakeFirst()
   const startsAt = clock.now().getTime()
   const previousEnd = current?.windowEndsAt.getTime() ?? 0
   const status = current && previousEnd > startsAt ? decode(current.program, startsAt)?.status : undefined
   if (status === 'ready') return previousEnd
-  const replace = (input: ApprovedProgram) => publish(db, config, clock, input, current?.revision ?? null)
-  const windowEndsAt = startsAt + 10 * 60000
-  const window = { startsAt, windowEndsAt, retainUntil: windowEndsAt }
-  try {
+  const replace = (input: ApprovedProgram, confirm?: () => void) =>
+    publish(db, config, clock, input, current?.revision ?? null, confirm)
+  let window = productionWindow(startsAt)
+  const signal = AbortSignal.timeout(Math.max(0, Math.ceil(deadline - performance.now())))
+  let last = startsAt
+  function now() {
+    const at = clock.now().getTime()
+    if (at < last || signal.aborted || performance.now() >= deadline) throw Error('Invalid production time')
+    last = at
+    return at
+  }
+
+  async function produce(after: number) {
+    const requestedAt = now()
+    // A clock jump can invalidate even the proposed, unpublished window.
+    if (requestedAt >= window.windowEndsAt) window = productionWindow(requestedAt)
+    const { windowEndsAt } = window
     const response = await fetch(new URL(observerSourcePath, gateway), {
-      signal: AbortSignal.timeout(2500), redirect: 'error', cache: 'no-store',
+      signal, redirect: 'error', cache: 'no-store',
     })
     if (!response.ok) throw Error('No campus source')
     const source: unknown = await response.json()
-    const now = clock.now().getTime()
-    if (!Value.Check(ObserverSource, source) || source.validUntil <= now ||
-        source.places.some(p => p.eventAt > now || now - p.eventAt >= 5000)) throw Error('Invalid campus source')
+    const received = now()
+    if (!Value.Check(ObserverSource, source) || source.validUntil <= requestedAt ||
+        source.places.some(p => p.eventAt < after || p.eventAt > received ||
+          p.eventAt >= source.validUntil || source.validUntil - p.eventAt > 5000)) throw Error('Invalid campus source')
+    const until = Math.min(source.validUntil, windowEndsAt)
+    const confirm = () => {
+      if (now() >= until) throw new SampleExpired()
+    }
+    confirm()
     const day = await activities(deps, source.places, windowEndsAt)
-    const groups = day.length ? day : await drawings(deps, now, windowEndsAt)
+    const groups = day.length ? day : await drawings(deps, received, windowEndsAt)
+    confirm()
     if (groups.length) {
       await replace({
         ...window, status: 'ready', kind: day.length ? 'day' : 'guess', groups,
         durationMs: groups.at(-1)!.segments.at(-1)!.endMs,
-      })
+      }, confirm)
       return windowEndsAt
     }
-    if (status === 'no_program') return previousEnd
-    await replace({ ...window, status: 'no_program' })
-  } catch {
-    if (status === 'failed') return previousEnd
-    await replace({ ...window, status: 'failed' })
+    if (status === 'no_program' && last < previousEnd) return previousEnd
+    await replace({ ...window, status: 'no_program' }, confirm)
+    return windowEndsAt
   }
-  return windowEndsAt
+
+  try {
+    try {
+      return await produce(0)
+    } catch (error) {
+      // Only a once-valid observation lost in transit or during publication may
+      // be replaced. Re-read both sources and permissions under the same budget.
+      if (!(error instanceof SampleExpired)) throw error
+      return await produce(last)
+    }
+  } catch {
+    const failedAt = clock.now().getTime()
+    if (status === 'failed' && failedAt < previousEnd) return previousEnd
+    if (failedAt >= window.windowEndsAt) window = productionWindow(failedAt)
+    await replace({ ...window, status: 'failed' })
+    return window.windowEndsAt
+  }
 }
 
 // The timer owns production. Only check the clock between scheduled runs, including
