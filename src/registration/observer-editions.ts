@@ -94,7 +94,7 @@ const LINES = SEGMENTS.map((s) => plain(s.caption))
  * The pictures of a new edition, the latest reveal first: as public as in the gallery, revealed, drawn on a day that
  * can be told, and with answers that differ and that none of the lines gives away.
  */
-export async function choosePictures(db: Db, config: SchoolConfig, now: number) {
+async function choosePictures(db: Db, config: SchoolConfig, now: number) {
   if (!(await artOpen(db, config))) return []
   const latest = await db.selectFrom('artPictures')
     .select(['id', 'date', 'createdAt', 'revealedAt', 'word', 'aliases', version])
@@ -139,13 +139,23 @@ export async function publishEdition({ db, config, clock }: EditionDeps, lasts =
   })
 }
 
-/** Drops the editions that are over, and makes the next one when the newest is running out. */
+/** Whether an edition made at `now` would have more pictures than one of which these groups are `open`. */
+export async function couldShowMore(db: Db, config: SchoolConfig, open: boolean[], now: number): Promise<boolean> {
+  const left = open.filter(Boolean).length
+  return left < MAX_GROUPS && (await choosePictures(db, config, now)).length > left
+}
+
+/**
+ * Drops the editions that are over, and makes the next one when the newest is running out, or when there is more to
+ * show than it has left: a picture was taken down, the art club closed and opened again, or another one was revealed.
+ */
 export async function renewEdition(deps: EditionDeps): Promise<void> {
-  const { db, clock } = deps
+  const { db, config, clock } = deps
   const now = clock.now().getTime()
   await db.deleteFrom('observerEditions').where('endsAt', '<=', new Date(now)).execute()
   const newest = await editionAt(db, now)
-  if (newest && newest.endsAt - now >= RENEW_MS) return
+  if (newest && newest.endsAt - now >= RENEW_MS &&
+    !(await couldShowMore(db, config, await openGroups(db, config, newest, now), now))) return
   await publishEdition(deps)
 }
 

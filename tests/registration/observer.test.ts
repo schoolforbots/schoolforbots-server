@@ -77,6 +77,7 @@ async function enter(app: App = t.app) {
   }
 }
 const deps = () => ({ db: t.db, config: t.config, clock: t.clock })
+const editions = async () => (await t.db.selectFrom('observerEditions').select('id').execute()).length
 
 test('an edition gives each drawing 13 seconds, and the answer in its last four only', async () => {
   // Ids that nothing else in an answer can be taken for.
@@ -240,23 +241,68 @@ test('a drawing taken down is gone from every edition for good, and says where t
     expect(gone.statusCode).toBe(410)
     expect(gone.json()).toEqual({ error: { code: 'CONTENT_UNAVAILABLE', startMs: 0, endMs: 13_000, nextMs: 13_000 } })
   }
-  expect((await enter()).index.groups).toEqual([index.groups[1]])
+  // The other is all there is now: it is played in its own place, and no edition is made just to move it.
+  for (let i = 0; i < 3; i++) {
+    expect((await enter()).index).toMatchObject({ episodeId: index.episodeId, groups: [index.groups[1]] })
+    await renewEdition(deps())
+  }
+  expect(await editions()).toBe(1)
   await putBack(first)
   expect(await codeOf(frame(0))).toEqual([410, 'CONTENT_UNAVAILABLE'])
   await takeDown(last)
   expect((await frame(0)).json().error.nextMs).toBeNull()
   expect((await frame(13_000)).json().error).toEqual({ code: 'CONTENT_UNAVAILABLE', startMs: 13_000, endMs: 26_000, nextMs: null })
   expect((await resume()).json()).toMatchObject({ status: 'ready', groups: [], durationMs: 26_000 })
-  // Nothing is left of this edition, and the next is made no sooner for it.
-  await renewEdition(deps())
-  expect((await get('current?format=2')).json().status).toBe('no_program')
   // The drawing put back is as public as before, in an edition of its own.
-  t.clock.advance(90_001)
+  expect(await codeOf(get('current?format=2'))).toEqual([503, 'PROGRAM_PENDING'])
   await renewEdition(deps())
   const next = await enter()
   expect(next.index.durationMs).toBe(13_000)
   expect((await next.frame(9000)).json().answer).toBe('水壶')
   expect(await codeOf(frame(0))).toEqual([410, 'CONTENT_UNAVAILABLE'])
+  // With none left there is nothing to wait for.
+  await takeDown(first)
+  for (let i = 0; i < 2; i++) {
+    expect((await get('current?format=2')).json().status).toBe('no_program')
+    await renewEdition(deps())
+  }
+  expect(await editions()).toBe(2)
+})
+
+test.each([1, 2])('with %i of four drawings taken down, whoever comes in next is shown two of the others', async (count) => {
+  const words = ['茶杯', '水壶', '雨伞', '台灯']
+  const ids: number[] = []
+  for (const [i, word] of words.entries()) ids.push(await draw({ word, revealed: (i + 1) * 60_000 }))
+  await renewEdition(deps())
+  const old = await enter()
+  for (const id of ids.slice(0, count)) await takeDown(id)
+  // Neither an empty programme nor half of one, however long the next takes.
+  expect(await codeOf(get('current?format=2'))).toEqual([503, 'PROGRAM_PENDING'])
+  await renewEdition(deps())
+  const next = await enter()
+  expect(next.index).toMatchObject({ windowEndsAt: NOW + 180_000, durationMs: 26_000 })
+  expect(next.index.groups).toHaveLength(2)
+  expect((await next.frame(9000)).json().answer).toBe(words[count])
+  expect((await next.frame(22_000)).json().answer).toBe(words[count + 1])
+  // Made once. Who was watching stays with what is left of theirs.
+  await renewEdition(deps())
+  expect((await enter()).index.episodeId).toBe(next.index.episodeId)
+  expect((await old.resume()).json()).toMatchObject({ episodeId: old.index.episodeId, groups: old.index.groups.slice(count) })
+  expect(await codeOf(old.frame(0))).toEqual([410, 'CONTENT_UNAVAILABLE'])
+})
+
+test('a second drawing revealed during an edition of one is in the next, made at once', async () => {
+  await draw({ word: '茶杯' })
+  await renewEdition(deps())
+  const old = await enter()
+  await draw({ word: '水壶', revealed: 0 })
+  // Nothing was withdrawn, so the edition is as good as before until then.
+  expect((await enter()).index.episodeId).toBe(old.index.episodeId)
+  await renewEdition(deps())
+  const next = await enter()
+  expect(next.index.durationMs).toBe(26_000)
+  expect((await next.frame(9000)).json().answer).toBe('水壶')
+  expect((await old.frame(9000)).json().answer).toBe('茶杯')
 })
 
 test('closing the art club withdraws the editions going on, and opening it again does not bring them back', async () => {
@@ -269,14 +315,14 @@ test('closing the art club withdraws the editions going on, and opening it again
   await artClub(false)
   const gone = { error: { code: 'CONTENT_UNAVAILABLE', startMs: 0, endMs: 13_000, nextMs: null } }
   expect((await frame(0)).json()).toEqual(gone)
-  await renewEdition(deps())
-  expect((await get('current?format=2')).json().status).toBe('no_program')
+  for (let i = 0; i < 2; i++) {
+    expect((await get('current?format=2')).json().status).toBe('no_program')
+    await renewEdition(deps())
+  }
   // At the same moment by the school's clock, too.
   await artClub(true)
-  await renewEdition(deps())
   expect((await frame(0)).json()).toEqual(gone)
-  expect((await get('current?format=2')).json().status).toBe('no_program')
-  t.clock.advance(90_001)
+  expect(await codeOf(get('current?format=2'))).toEqual([503, 'PROGRAM_PENDING'])
   await renewEdition(deps())
   expect((await (await enter()).frame(9000)).json().answer).toBe('茶杯')
   expect((await frame(0)).json()).toEqual(gone)
@@ -297,7 +343,10 @@ test('a club closed while an edition is being made withdraws it', async () => {
     },
   })
   expect(await publishEdition({ ...deps(), db })).toBe(true)
-  expect((await get('current?format=2')).json().status).toBe('no_program')
+  // Open again by now, so there is a drawing to show, but not in this edition.
+  expect(await codeOf(get('current?format=2'))).toEqual([503, 'PROGRAM_PENDING'])
+  await renewEdition(deps())
+  expect((await (await enter()).frame(9000)).json().answer).toBe('茶杯')
 })
 
 test('each request that cannot be answered says why', async () => {
@@ -364,6 +413,28 @@ test('the school makes the editions itself: ready for the first visitor, and a f
     expect(errors).toHaveBeenCalledTimes(1)
     away = false
     await vi.waitFor(async () => expect((await enter(app)).index.windowEndsAt).toBe(NOW + 480_000), { timeout: 5000 })
+  } finally {
+    await app.close()
+  }
+})
+
+test('an edition that cannot be made up for says so, and no drawing at all is still no programme', async () => {
+  const app = buildRegistrationApp({
+    db: t.db, config: t.config, clock: t.clock, mailer: t.mailer, maintenance: t.maintenance, schoolRules: t.schoolRules,
+    moderator: exampleModerator(), trustProxy: false,
+    observerEditions: { start: async () => {}, stop: async () => {}, failed: () => true },
+  })
+  try {
+    const ids = [await draw({ word: '茶杯' }), await draw({ word: '水壶' }), await draw({ word: '雨伞' })]
+    await publishEdition(deps())
+    await enter(app)
+    await takeDown(ids[2]!)
+    expect(await codeOf(get('current?format=2', undefined, app))).toEqual([503, 'PROGRAM_BUILD_FAILED'])
+    // Down to one, which the edition still has.
+    await takeDown(ids[0]!)
+    expect((await enter(app)).index.groups).toHaveLength(1)
+    await takeDown(ids[1]!)
+    expect((await get('current?format=2', undefined, app)).json().status).toBe('no_program')
   } finally {
     await app.close()
   }

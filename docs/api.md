@@ -893,7 +893,7 @@ Content-Type: application/json
 
 ### `GET /v1/observer/current`
 
-猜画节目：最近公开揭晓的画，一期一幅或两幅。学校每 3 分钟内出一期新的，旧的一期照常播到自己的截止时刻。`current` 和 `frame` 都要带 `format=2`，允许预检带 `X-Observer-Access`，预检结果可以缓存 10 分钟。
+猜画节目：最近公开揭晓的画，一期一幅或两幅，有两幅合格的就播两幅。每期 3 分钟，剩余不足 90 秒时出新的一期。画被撤下、美术社重新打开或者又揭晓了一幅，使此刻能选出的画比最新一期剩下的多时，约一秒后也出新的一期。旧的一期照常播到自己的截止时刻，撤下的画不会回到旧的一期。`current` 和 `frame` 都要带 `format=2`，允许预检带 `X-Observer-Access`，预检结果可以缓存 10 分钟。
 
 - 首次进入只带 `?format=2`，拿到最新的一期。
 - 恢复带 `?format=2&episodeId=…&revision=…` 和请求头 `X-Observer-Access`，拿到原来那一期。不延长期限，也不换期。
@@ -927,7 +927,7 @@ Content-Type: application/json
 
 一组是一幅画，固定三段：先看 3 秒，提问 6 秒，揭晓 4 秒。`groups` 只列仍可以播的组，位置不变，所以中间可能有空档。恢复时没有 `access`，`groups` 可以为空。`groupId` 每期重新生成。
 
-确认没有可以播的画时，`status` 是 `no_program`，`reason` 是 `no_eligible_material`。只有这个回复能说明没有画，任何错误都不能。
+确认此刻一幅合格的画都没有时，`status` 是 `no_program`，`reason` 是 `no_eligible_material`。只有这个回复能说明没有画，任何错误都不能。最新一期有画被撤下，还有别的画可以补上，而新的一期还没出来时，首次进入是 `503 PROGRAM_PENDING`，稍后重试就能拿到。
 
 `access` 只放在请求头里，不写日志、不保存、不进网址。每个网络地址每分钟最多 `httpRateLimitPerMinute` 次，含预检。
 
