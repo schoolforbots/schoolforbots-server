@@ -884,7 +884,7 @@ Registration produces editions independently of visits. The gateway checks fresh
 
 While the original window of a `ready` edition remains open, a live source outage leaves that edition in place. Visitors can still verify the window with the original identifiers and access header.
 
-`no_program` means the last production attempt found no eligible material. The service continues to check for material. If either source is unavailable during production or the build fails for another reason, the service records the failure. On entry, `current` then returns `503 PROGRAM_BUILD_FAILED`. After the next successful attempt, visitors entering again may receive `ready` or `no_program`, depending on the material available.
+`no_program` means the latest saved result reported no eligible material. The service continues to check for material. If either source is unavailable during production or the build fails for another reason, `current` returns `503 PROGRAM_BUILD_FAILED` on entry only while a saved failure record is valid and readable. If the failure could not be saved, the result depends on the existing record and its validity. A missing, expired or unreadable record gives `503 PROGRAM_UNAVAILABLE`. After the next successful attempt, visitors entering again may receive `ready` or `no_program`, depending on the material available.
 
 Players supporting separate participant legends send the query parameter `supportsLegend=1` on entry, window verification and frame reads. Omit it for canvas and environment checks. If any segment requires a legend, clients without this capability receive `406 UNSUPPORTED_LAYOUT` for the entire edition. Disable the player on an incompatible server or layout. Do not retry without the capability to bypass a check. Existing positioned scenes and guessing rounds remain compatible.
 
@@ -909,6 +909,8 @@ All four endpoints use `ObserverError` with `error.code`. Invalid positions or g
 Request the live environment separately when `current` explicitly returns `no_program` or the program ends. Omit parameters, access headers and credentials. The observer origin and no-store rules apply. Never substitute live data for recorded frames, overwrite a seek or renew artwork permissions with this response.
 
 Class and club sources sample independently at the start of each read. Future samples are unavailable. Samples expire at five seconds. A difference of more than two seconds invalidates the older sample. Partial results last at most one second. Visit expiry and timetable boundaries may shorten the lease. These limits do not apply to the recorded `eventAt` on a frame.
+
+If a live read or enrollment check crosses a minute boundary or the end of a class, the service may resample once and verify enrollment again within the original request deadline. This neither extends the previous lease nor counts as another visitor request. Crossing a second boundary gives `503 SOURCE_DOWN`.
 
 `ObserverEnvironment` has `schemaVersion: 1`. Each of `sources.class` and `sources.club` reports `state` (fresh `ok`, expired or excessive skew `stale`, or `unavailable`) and `sampledAt`. Top-level `sampledAt` is the earliest fresh sample time, falling back to the earliest stale time or `null` without samples. Times are UTC Unix milliseconds.
 
