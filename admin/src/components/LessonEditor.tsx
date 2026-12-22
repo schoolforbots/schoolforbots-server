@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import type { CallOnKind, LessonDetail, LessonQueue, QueueSlot } from '../api.js'
 import { Approval } from './lesson/Approval.js'
 import { EditingContext, type Box, type Editing } from './lesson/Editing.js'
+import type { Standing } from './lesson/standing.js'
 import { CallOn, Head, Segment } from './lesson/Parts.js'
 import { cardSurface } from './ui/card.js'
 import { cn } from '../lib/utils.js'
@@ -17,6 +18,9 @@ import { cn } from '../lib/utils.js'
 // be started and no other box opened, so no change is made from a version about to be replaced and no box waiting for
 // an answer is swept away. One box (an edit or a rewrite) is open at a time. A refusal is said where the change was
 // asked for.
+//
+// While 改字 is open, `lesson` and `slot` stay the ones it was opened on, so nothing the timetable does takes the box
+// away; `standing` says whether its words can still be saved (see `Review`).
 //
 // The parts are in `lesson/`: what they share (`Editing`), the boxes changes are made in (`Boxes`), the parts in reading
 // order (`Parts`), and approving with the notices about it (`Approval`).
@@ -37,6 +41,12 @@ export function LessonEditor({
   onChanged,
   onRefresh,
   onNext,
+  standing,
+  reading,
+  onEdit,
+  onEdited,
+  onRecheck,
+  onReadLatest,
   focused = false,
 }: {
   lesson: LessonDetail
@@ -53,12 +63,29 @@ export function LessonEditor({
   onRefresh: () => void
   /** Go on to the next lesson to review. */
   onNext: () => void
+  /** Where the lesson in 改字 stands; `open` when none is. */
+  standing: Standing
+  /** The timetable is being read again. */
+  reading: boolean
+  /** 改字 was opened, or closed without saving. */
+  onEdit: (open: boolean) => void
+  /** 改字 was saved, and the lesson is as it says. */
+  onEdited: (lesson: LessonDetail) => void
+  /** Read the timetable again, not the lesson. */
+  onRecheck: () => void
+  /** Give up what was typed for the lesson as it is now. */
+  onReadLatest: () => void
   /** The lesson was arrived at from the one before (approved) or just pasted in: its title takes the focus. */
   focused?: boolean
 }) {
   const [box, setBox] = useState<Box>(null)
   const [writing, setWriting] = useState(false)
   const [closed, setClosed] = useState<{ box: Box; n: number }>({ box: null, n: 0 })
+  // Held while a change is sent, so that a timetable read meanwhile, with the change already in it, is not taken for
+  // someone else's; a refusal is judged by the last read at once.
+  const [judged, setJudged] = useState(standing)
+  if (!writing && judged !== standing) setJudged(standing)
+  const held = box?.what === 'edit' && judged !== 'open'
   const article = useRef<HTMLElement>(null)
   const [marked, setMarked] = useState<{ at: number; n: number }>()
   const falsePositives = () => [...(article.current?.querySelectorAll<HTMLElement>(FALSE_POSITIVES) ?? [])]
@@ -76,6 +103,8 @@ export function LessonEditor({
   const markedWrong = (at: number) => setMarked((last) => ({ at, n: (last?.n ?? 0) + 1 }))
   const refocus = (opener: Box) => setClosed(({ n }) => ({ box: opener, n: n + 1 }))
   const open = (next: Box) => {
+    if (next?.what === 'edit') onEdit(true)
+    else if (box?.what === 'edit') onEdit(false)
     refocus(next === null ? box : null)
     setBox(next)
   }
@@ -93,8 +122,12 @@ export function LessonEditor({
     mode,
     subjects,
     editable,
-    writing,
+    writing: writing || held,
+    sending: writing,
     setWriting,
+    standing: judged,
+    held,
+    reading,
     falsePositiveIndex: (button) => falsePositives().indexOf(button),
     markedWrong,
     box,
@@ -103,6 +136,13 @@ export function LessonEditor({
     refocus,
     onChanged,
     onRefresh,
+    onEdited: (answer) => {
+      refocus(box)
+      setBox(null)
+      onEdited(answer)
+    },
+    onRecheck,
+    onReadLatest,
     isToday: lesson.date === today,
   }
 

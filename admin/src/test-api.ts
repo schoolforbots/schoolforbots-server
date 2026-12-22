@@ -17,7 +17,8 @@ export interface Call {
 }
 
 export type Reply = { status: number; body?: unknown; raw?: string } | { networkError: true } | { pending: true }
-export type Route = Reply | ((call: Call) => Reply)
+/** A promised reply holds its answer back until the test lets it go. */
+export type Route = Reply | ((call: Call) => Reply | Promise<Reply>)
 
 export const ok = (body: unknown): Reply => ({ status: 200, body })
 export const fail = (status: number, code: string, message: string): Reply => ({
@@ -42,7 +43,7 @@ export function fakeServer(routes: Record<string, Route>) {
     calls.push(call)
     const route = routes[`${call.method} ${call.path}`]
     const found = route ?? fail(404, 'not_found', '没有找到对应的记录。')
-    const reply = typeof found === 'function' ? found(call) : found
+    const reply = typeof found === 'function' ? await found(call) : found
     if ('networkError' in reply) throw new TypeError('Failed to fetch')
     if ('pending' in reply) return new Promise<Response>(() => {})
     const text = reply.raw ?? (reply.body === undefined ? null : JSON.stringify(reply.body))

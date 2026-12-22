@@ -158,6 +158,35 @@ describe('review conditions', () => {
     expect(server.calls.filter(c => c.method === 'PUT')).toHaveLength(2)
   })
 
+  it('confirms a text edit saved over midnight after a lost response, and no other write', async () => {
+    const before = { ...lessonDetail(), slotRevision: '4' }
+    const path = slotPath(before.date, before.division)
+    const nextDay = { schoolToday: before.date, slotRevision: '5' }
+    const saved = { ...before, ...nextDay, version: 2, content: { ...before.content, title: '改过的标题' } }
+    const server = fakeServer({
+      'PUT api/lessons/1/parts': { networkError: true },
+      'POST api/lessons/1/approve': { networkError: true },
+      [`GET ${path}`]: ok({
+        ...queueSlot('primary', { ...nextDay, status: 'pending', version: 2, title: '改过的标题', needsReview: true }),
+        date: before.date, aheadOfGeneration: false, lessonDay: true,
+      }),
+      'GET api/lessons/1': ok(saved),
+    })
+    await expect(editPart(before, { part: 'title' }, '改过的标题')).resolves.toMatchObject({ version: 2, ...nextDay })
+    // Another title, or the next revision but one, is not this save.
+    await expect(editPart(before, { part: 'title' }, '别的标题')).rejects.toMatchObject({ code: 'stale_version', unconfirmed: true })
+    await expect(editPart({ ...before, slotRevision: '3' }, { part: 'title' }, '改过的标题')).rejects.toMatchObject({ code: 'stale_version' })
+    await expect(approve(before)).rejects.toMatchObject({ code: 'stale_version' })
+
+    // A topic taken away with nothing changed but the day: the slot as it was is a day late, not there to try again.
+    server.routes[`GET ${path}`] = ok({
+      ...queueSlot('primary', { status: 'missing', lessonId: null, version: null, topic: '冬至', schoolToday: before.date, slotRevision: '4', needsReview: true }),
+      date: before.date, aheadOfGeneration: false, lessonDay: true,
+    })
+    server.routes[`PUT api/topics/${before.date}/primary`] = { networkError: true }
+    await expect(putTopic(before.date, 'primary', null, before)).rejects.toMatchObject({ code: 'stale_version' })
+  })
+
   it('never pairs a copied prompt with a later revision and clears it when access is revoked', async () => {
     const target = { date, division: 'primary', kind: 'generate', stamp: empty } as const
     const server = fakeServer({

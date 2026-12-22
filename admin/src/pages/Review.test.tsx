@@ -567,15 +567,15 @@ describe('the review page', () => {
     })
   })
 
-  it('says the lesson changed elsewhere, and reads it again', async () => {
-    let reads = 0
+  it('keeps the words of an edit refused as changed elsewhere until the latest lesson is asked for', async () => {
+    let changed = false
     const server = fakeServer({
-      [QUEUE]: () => ok(oneLesson(reads ? { status: 'pending', version: 3 } : undefined)),
-      'GET api/lessons/1': () => {
-        reads++
-        return ok(lessonDetail(reads === 1 ? {} : { version: 3 }))
+      [QUEUE]: () => ok(oneLesson(changed ? { status: 'pending', version: 3, slotRevision: '2' } : undefined)),
+      'GET api/lessons/1': () => ok(lessonDetail(changed ? { version: 3, slotRevision: '2' } : {})),
+      'PUT api/lessons/1/parts': () => {
+        changed = true
+        return fail(409, 'stale_version', '这节课在别处改过了，刷新后再改。')
       },
-      'PUT api/lessons/1/parts': fail(409, 'stale_version', '这节课在别处改过了，刷新后再改。'),
     })
     const user = userEvent.setup()
     show(<ReviewPage />)
@@ -587,27 +587,37 @@ describe('the review page', () => {
     await user.type(field, '叶子变色的秘密')
     await user.click(title.getByRole('button', { name: '保存改动' }))
 
-    expect(await title.findByRole('alert')).toHaveTextContent('这节课在别处改过了，刷新后再改。')
-    expect(title.getByRole('alert')).toHaveFocus()
+    expect(await title.findByText(/^这节课已经被改过，不能直接保存。/)).toBeInTheDocument()
+    expect(title.getByRole('status')).toHaveFocus()
     expect(lessonCalls(server, 'api/lessons/1/parts')[0]?.body).toEqual({
       baseVersion: 1,
       part: { part: 'title' },
       text: '叶子变色的秘密',
     })
-    await user.click(title.getByRole('button', { name: '刷新' }))
-
-    expect(await screen.findByText(/第 3 版/)).toBeInTheDocument()
-    expect(title.queryByRole('alert')).not.toBeInTheDocument()
-    // Keep the draft for comparison, without rebinding it to the newer server version.
+    // The words stay for comparison, never bound to the newer version, and the lesson under them is not read again.
     expect(title.getByRole('button', { name: '保存改动' })).toBeDisabled()
     expect(title.getByRole('textbox', { name: '标题' })).toHaveValue('叶子变色的秘密')
-    expect(title.getByRole('textbox', { name: '标题' })).toHaveFocus()
+    expect(screen.queryByText(/第 3 版/)).not.toBeInTheDocument()
+    expect(lessonCalls(server, 'api/lessons/1')).toHaveLength(1)
 
-    // Esc puts the box away, and the focus goes back to the button that opened it.
-    await user.click(title.getByRole('textbox', { name: '标题' }))
+    await user.click(title.getByRole('button', { name: '读取最新内容' }))
+    expect(await screen.findByText(/第 3 版/)).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: '标题' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: '秋天的叶子为什么会变色' })).toHaveFocus()
+  })
+
+  it('puts an edit away with Esc, and gives the focus back to the button that opened it', async () => {
+    const server = fakeServer({ [QUEUE]: ok(oneLesson()), 'GET api/lessons/1': ok(lessonDetail()) })
+    const user = userEvent.setup()
+    show(<ReviewPage />)
+
+    const title = within(await screen.findByRole('group', { name: '标题' }))
+    await user.click(title.getByRole('button', { name: '改字' }))
     await user.keyboard('{Escape}')
     expect(title.queryByRole('textbox')).not.toBeInTheDocument()
     expect(title.getByRole('button', { name: '改字' })).toHaveFocus()
+    // Nothing moved meanwhile, so nothing is read again.
+    expect(server.calls).toHaveLength(2)
   })
 
   it('says the lesson has begun when a change comes too late', async () => {
