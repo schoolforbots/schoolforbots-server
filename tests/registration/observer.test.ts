@@ -230,6 +230,53 @@ test('the end of the edition comes before the end of a group, and a group ends o
   for (const at of [0, 13_000]) expect(await codeOf(frame(at))).toEqual([410, 'EPISODE_EXPIRED'])
 })
 
+// Each asks for a part while it may still be shown, and time passes before the answer is sent.
+const over = { code: 'CONTENT_UNAVAILABLE', startMs: 0, endMs: 13_000 }
+test.each([
+  ['the group is over', { group: [10_000], asked: 9000, passes: 1000 }, 410, { ...over, nextMs: 13_000 }],
+  ['the group and the two seconds are over', { group: [10_000], asked: 9000, passes: 5000 }, 410, { ...over, nextMs: 13_000 }],
+  ['a millisecond is left', { group: [10_000], asked: 9000, passes: 999 }, 200, undefined],
+  ['only the two seconds are over', { group: [10_000], asked: 5000, passes: 2000 }, 503, { code: 'POLICY_UNKNOWN' }],
+  ['the edition is over, and the group with it', { group: [], asked: 59_500, passes: 500 }, 410, { code: 'EPISODE_EXPIRED' }],
+  ['the edition is over, and the group was before', { group: [59_900], asked: 59_500, passes: 500 }, 410, { code: 'EPISODE_EXPIRED' }],
+  ['the last group is over', { at: 22_000, group: [60_000, 10_000], asked: 9000, passes: 1000 }, 410,
+    { ...over, startMs: 13_000, endMs: 26_000, nextMs: null }],
+  ['the next group is over too', { group: [10_000, 9500], asked: 9000, passes: 1000 }, 410, { ...over, nextMs: null }],
+  ['the group is over and the next was taken down', { group: [10_000], asked: 9000, passes: 1000, removed: true }, 410, { ...over, nextMs: null }],
+] as [string, { at?: number; group: number[]; asked: number; passes: number; removed?: boolean }, number, object | undefined][])(
+  'by the time an answer is sent %s', async (_what, { at = 9000, group, asked, passes, removed }, status, error) => {
+    const next = await draw({ word: '茶杯' })
+    await draw({ word: '水壶', revealed: 60_000 })
+    await publishEdition(deps(), 60_000, group)
+    let pass = 0
+    const app = buildRegistrationApp({
+      db: t.db.withPlugin({
+        transformQuery: ({ node }) => node,
+        async transformResult({ result }) {
+          t.clock.advance(pass)
+          pass = 0
+          return result
+        },
+      }),
+      config: t.config, clock: t.clock, mailer: t.mailer, maintenance: t.maintenance, schoolRules: t.schoolRules,
+      moderator: exampleModerator(), trustProxy: false,
+    })
+    try {
+      const { frame } = await enter(app)
+      if (removed) await takeDown(next)
+      t.clock.set(new Date(NOW + asked))
+      expect((await frame(at)).statusCode).toBe(200)
+      pass = passes
+      const answer = await frame(at)
+      expect(t.clock.now().getTime()).toBe(NOW + asked + passes)
+      expect(answer.statusCode).toBe(status)
+      if (error) expect(answer.json()).toEqual({ error })
+      else expect(answer.json()).toMatchObject({ answer: '水壶', validUntil: NOW + group[0]! })
+    } finally {
+      await app.close()
+    }
+  })
+
 test('a drawing taken down is gone from every edition for good, and says where to go on', async () => {
   const last = await draw({ word: '茶杯' })
   const first = await draw({ word: '水壶', revealed: 60_000 })

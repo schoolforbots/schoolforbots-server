@@ -17,18 +17,15 @@ type Body = Static<typeof ObserverCurrent | typeof ObserverFrame | typeof Observ
 interface Answer {
   status: number
   body: Body
-  /** On an answer about an edition: until when it may be sent. */
+  /** On an answer about an edition: how long it may be sent. */
   lease?: Lease
 }
 interface Lease {
   /** The school's clock and the monotonic one, both read before the snapshot. */
   serverNow: number
   began: number
-  validUntil: number
-  windowEndsAt: number
-  /** Said instead once `validUntil`, or the edition, is over. */
-  late: Answer
-  over: Answer
+  /** What to say instead from a moment on. When several are past, the first one listed counts. */
+  ends: { at: number; instead: (now: number) => Answer }[]
 }
 
 const error = (status: number, code: Exclude<ErrorBody['code'], 'CONTENT_UNAVAILABLE'>): Answer =>
@@ -108,10 +105,9 @@ export function observerRoutes(deps: ObserverDeps): FastifyPluginAsync {
 }
 
 /** What to say instead of an answer that was allowed too long ago. The later of the two clocks counts. */
-function overdue(lease: Lease, now: number): Answer | undefined {
-  const { serverNow, began, validUntil, windowEndsAt, late, over } = lease
+function overdue({ serverNow, began, ends }: Lease, now: number): Answer | undefined {
   const at = Math.max(now, serverNow + performance.now() - began)
-  return at >= windowEndsAt ? over : at >= validUntil ? late : undefined
+  return ends.find((end) => at >= end.at)?.instead(at)
 }
 
 async function answer(deps: ObserverDeps, route: Route, request: FastifyRequest): Promise<Answer> {
@@ -145,15 +141,15 @@ async function answer(deps: ObserverDeps, route: Route, request: FastifyRequest)
       if (!edition || (entering && !open.includes(true))) return nothing(serverNow)
       const { endsAt: windowEndsAt, groups } = edition
       const durationMs = groups.length * GROUP_MS
-      const until = Math.min(serverNow + LEASE_MS, windowEndsAt)
-      const lease = { serverNow, began, validUntil: until, windowEndsAt,
-        late: entering ? unavailable : unknown, over: entering ? unavailable : expired }
+      const over = { at: windowEndsAt, instead: () => (entering ? unavailable : expired) }
+      const late = { at: serverNow + LEASE_MS, instead: () => (entering ? unavailable : unknown) }
       const meta = { schemaVersion: 2 as const, serverNow, episodeId: edition.episodeId, revision: edition.revision }
 
       if (route === 'current') {
         const ready = { ...meta, status: 'ready' as const, windowEndsAt, durationMs,
           groups: groups.flatMap(({ groupId }, i) => (open[i] ? [timeline(groupId, i)] : [])) }
-        return { status: 200, lease, body: entering ? { ...ready, access: edition.access } : ready }
+        return { status: 200, lease: { serverNow, began, ends: [over, late] },
+          body: entering ? { ...ready, access: edition.access } : ready }
       }
 
       const at = /^[0-9]+$/.test(atMs ?? '') ? Number(atMs) : NaN
@@ -161,23 +157,25 @@ async function answer(deps: ObserverDeps, route: Route, request: FastifyRequest)
       const index = Math.floor(at / GROUP_MS)
       const group = groups[index]!
       const { startMs: start, endMs: end } = timeline(group.groupId, index)
-      if (!open[index]) {
-        const next = open.indexOf(true, index + 1)
-        return { status: 410, lease: { ...lease, validUntil: windowEndsAt }, body: { error: {
+      // Said when this group cannot be played at `now`, with the next one that can.
+      const gone = (now: number): Answer => {
+        const next = groups.findIndex((g, i) => i > index && open[i] && now < g.until)
+        return { status: 410, body: { error: {
           code: 'CONTENT_UNAVAILABLE', startMs: start, endMs: end, nextMs: next < 0 ? null : next * GROUP_MS,
         } } }
       }
+      if (!open[index]) return { ...gone(serverNow), lease: { serverNow, began, ends: [over] } }
       const { phase, startMs, endMs, caption } = SEGMENTS.find((s) => at - start < s.endMs)!
       const reveal = phase === 'reveal'
       const picture = await trx.selectFrom('artPictures').select(['date', 'pixels', 'revealedAt'])
         .$if(reveal, (q) => q.select('word')).where('id', '=', group.pictureId).executeTakeFirstOrThrow()
-      const validUntil = Math.min(until, group.until)
+      const validUntil = Math.min(windowEndsAt, group.until, late.at)
       const frame = { ...meta, validUntil,
         renewAfterMs: Math.floor((validUntil - serverNow) / 2),
         groupId: group.groupId, startMs: start + startMs, endMs: start + endMs, atMs: at,
         createdOn: picture.date, eventAt: picture.revealedAt!.getTime(), rows: rowsOf(picture.pixels), caption,
       }
-      return { status: 200, lease: { ...lease, validUntil },
+      return { status: 200, lease: { serverNow, began, ends: [over, { at: group.until, instead: gone }, late] },
         body: reveal ? { ...frame, phase, answer: picture.word! } : { ...frame, phase } }
     })
   } catch {
