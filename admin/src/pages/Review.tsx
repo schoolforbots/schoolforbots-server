@@ -74,17 +74,19 @@ function withLesson(queue: Queue, lesson: LessonDetail): Queue {
   }
 }
 
-/** The lesson in 改字, with its slot and its queue, as they were when the box opened. */
+/** The lesson in 改字, with its slot and its queue, as they were when the box opened, or as a change made here left them. */
 interface Draft {
   key: string
   lesson: LessonDetail
   slot: QueueSlot
   queue: Queue
+  /** False once saved, or closed right after: the lesson as saved then stays until the queue is read again. */
+  open: boolean
   /**
-   * Once saved: the read of the queue that was the last one then. The lesson as saved stays until the next one, which
-   * knows it too.
+   * The last read of the queue when a change made here was answered. It may not know the lesson as it is now, so it
+   * says nothing about it: only the next one does.
    */
-  savedAt?: QueueRead
+  aheadOf?: QueueRead
 }
 
 /** The lesson of a slot, read, then kept as each change leaves it. */
@@ -302,7 +304,7 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
   if (!queue.loading && (queue.error !== read.error || (answer !== undefined && answer !== read.queue))) {
     setRead({ queue: answer ?? read.queue, error: queue.error })
   }
-  if (draft?.savedAt !== undefined && draft.savedAt !== read) setDraft(undefined)
+  if (draft !== undefined && !draft.open && draft.aheadOf !== read) setDraft(undefined)
 
   // With a box open, the list goes on with the last one read whole.
   const data = draft === undefined ? answer : read.queue
@@ -323,7 +325,7 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
   }
 
   // The slot of the lesson in the box, asked for by itself when the list has it no more.
-  const editing = draft?.savedAt === undefined ? draft?.lesson : undefined
+  const editing = draft?.open && draft.aheadOf !== read ? draft.lesson : undefined
   const lookingUp = editing !== undefined && needsLookup(editing, read)
   const [lookup, setLookup] = useState<SlotLookup>()
   useEffect(() => {
@@ -343,6 +345,16 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
       queue.set(withLesson(data, lesson))
     }
     queue.reload()
+  }
+
+  /**
+   * A change to the lesson of `from` was answered: the right side goes on with `lesson`. An answer that comes when the
+   * page has moved on touches no box opened since.
+   */
+  function follow(from: Draft | undefined, lesson: LessonDetail, open: boolean) {
+    if (from === undefined) return
+    const aheadOf = current.current.read
+    setDraft((now) => (now === from ? { ...from, lesson, slot: slotWith(from.slot, lesson), open, aheadOf } : now))
   }
 
   /** Goes on to another slot. The words typed for the one before go with it; the slot already open stays as it is. */
@@ -419,20 +431,25 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
         frozen={draft?.lesson}
         standing={standing}
         reading={reading}
-        onChanged={changed}
+        onChanged={(lesson) => {
+          if (lesson !== undefined) follow(draft, lesson, draft?.open === true)
+          changed(lesson)
+        }}
         onNext={() => {
           const next = nextToReview(data, pane.key)
           go(next)
           setArrived(next)
         }}
         onEdit={(lesson) => {
-          if (lesson === null) {
-            if (draft !== undefined) leaveDraft(draft, false)
-          } else if (draft === undefined) setDraft({ key: pane.key, lesson, slot: pane.slot, queue: pane.queue })
+          if (lesson !== null) {
+            setDraft({ key: pane.key, lesson, slot: pane.slot, queue: pane.queue, open: true, aheadOf: draft?.aheadOf })
+          } else if (draft !== undefined) {
+            if (draft.aheadOf === read) setDraft({ ...draft, open: false })
+            else leaveDraft(draft, false)
+          }
         }}
         onEdited={(lesson) => {
-          const savedAt = current.current.read
-          setDraft((open) => open && { ...open, lesson, slot: slotWith(open.slot, lesson), savedAt })
+          follow(draft, lesson, false)
           changed(lesson)
         }}
         onRecheck={recheck}
@@ -471,7 +488,7 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
           // The focus is back on the topic button; the lesson read again does not take it.
           setArrived(undefined)
           queue.reload()
-          if (draft === undefined && chosen?.key === slotKey(date, division)) setReread((n) => n + 1)
+          if (!draft?.open && chosen?.key === slotKey(date, division)) setReread((n) => n + 1)
         }}
         reloadFailure={draft === undefined ? queue.error : read.error}
         onRetry={queue.reload}
