@@ -906,7 +906,11 @@ Content-Type: application/json
 
 课堂和社团在读取开始时分别采样。未来样本不可用，满 5 秒即过期。两路相差超过 2 秒时较早一路过期。部分可用时有效期最多 1 秒，活动到期或课表边界可能进一步缩短有效期。历史帧的 `eventAt` 不受现场时限约束。
 
-回复 `ObserverEnvironment` 的 `schemaVersion` 为 1。`sources.class` 和 `sources.club` 各含 `state`（有效 `ok`、过期或时间偏差过大 `stale`、无法核实 `unavailable`）和 `sampledAt`。顶层 `sampledAt` 取有效来源最早的采样时间，无有效来源时取最早的过期时间，无样本为 `null`。时间均为 UTC Unix 毫秒。按 `validUntil - serverNow` 扣除请求往返耗时，到期清空现场并重取。
+回复 `ObserverEnvironment` 的 `schemaVersion` 为 1。`sources.class` 和 `sources.club` 各含 `state`（有效 `ok`、过期或时间偏差过大 `stale`、无法核实 `unavailable`）和 `sampledAt`。顶层 `sampledAt` 取有效来源最早的采样时间，无有效来源时取最早的过期时间，无样本为 `null`。时间均为 UTC Unix 毫秒。
+
+展示和取数分别计时。用单调时钟测量请求往返耗时，从 `validUntil - serverNow` 扣除。剩余时间非正时不展示，到期立即清空，即使正在取数也不延长。离开现场、页面隐藏或换代后丢弃旧请求的结果。
+
+每个访客同时只发一个现场请求。成功后自动刷新建议两次发起至少间隔 250 毫秒。同一截止时间不反复折半，临近到期可等到边界后再取。清空后仍可用新的有效样本恢复。现场接口默认每个 IP 每 5 秒最多 60 次，含预检。两名访客按上述间隔共需至多 40 次。遇到 429，按 `Retry-After` 的秒数退避，期间不重试。允许的网站来源可跨域读取该响应头。
 
 `places` 只列有人的地点和去重人数 `{place,count}`，地点为 `classroom`、`doudizhu`、`square`、`poetry`、`library`、`playground` 或 `art`。不返回身份、宿舍、对话或节目内容。顶层 `state` 为 `active` 或 `quiet` 时两路均有效，分别表示有人活动或安静。`partial` 只展示有效部分并提示缺失，即使列表为空也不能判断安静。无有效来源时有过期样本为 `stale`，否则为 `down`，两者列表均为空且立即失效。读取失败或无法核实在校资格返回 `503 SOURCE_DOWN`，多带参数或凭据返回 `400 INVALID_POSITION`。现场故障不改变节目状态。
 

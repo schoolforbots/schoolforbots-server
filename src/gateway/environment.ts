@@ -91,10 +91,11 @@ export function environmentRoutes(deps: GatewayDeps & { siteOrigins?: string[]; 
       }
       return body
     })
-    // A partial observation lasts one second. Keep the original burst cap, with room
-    // for two visitors behind the same proxy to refresh plus a margin for retries.
+    // Visit expiry may cut even a partial lease to 1 ms. The display deadline is
+    // independent of the 250 ms poll interval. Two visitors need 40 starts per
+    // five seconds, leaving 20 for jitter at the default IP cap (including OPTIONS).
     await app.register(rateLimit, {
-      max: deps.perMinute, timeWindow: '20 seconds', errorResponseBuilder: () => new ApiError(429, 'rate_limited'),
+      max: deps.perMinute, timeWindow: '5 seconds', errorResponseBuilder: () => new ApiError(429, 'rate_limited'),
     })
     app.setErrorHandler((err, _request, reply) => {
       const limited = err instanceof ApiError && err.status === 429

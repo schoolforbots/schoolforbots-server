@@ -14,11 +14,12 @@ import { createDb, migrateToLatest } from '../src/shared/db.js'
 import { hashSecret } from '../src/shared/secrets.js'
 import { pictures, pixels, sampleProgram } from './observer-program.example.js'
 
-const [flag, webPort = '4321', modeFlag, ...extra] = process.argv.slice(2)
+const [flag, webPort = '4321', modeFlag, runtimePort = '18085', ...extra] = process.argv.slice(2)
 const runtime = modeFlag === '--runtime'
+const validPort = (p: string) => /^[1-9]\d{0,4}$/.test(p) && Number(p) <= 65535
 if (process.env.NODE_ENV !== 'test' || flag !== '--isolated' || extra.length ||
     (modeFlag !== undefined && !runtime) ||
-    !/^[1-9]\d{0,4}$/.test(webPort) || Number(webPort) > 65535 ||
+    !validPort(webPort) || (runtime && (!validPort(runtimePort) || runtimePort === webPort)) ||
     process.env.DATABASE_URL || process.env.DOCKER_HOST || Object.keys(process.env).some(k => /^PG[A-Z]/.test(k))) {
   console.error('Requires an isolated test environment, --isolated and no database or Docker host overrides.')
   process.exit(1)
@@ -34,7 +35,7 @@ const endpoint = run('docker', 'context', 'inspect', context, '--format', '{{.En
 if (!/^(npipe:\/\/\/\/\.\/pipe\/|unix:\/\/\/)/.test(endpoint)) throw Error('Local Docker required')
 const docker = (...args: string[]) => run('docker', '--context', context, ...args)
 const host = '127.0.0.1'
-const port = runtime ? 18085 : 18084
+const port = runtime ? Number(runtimePort) : 18084
 const name = 'observer-example-' + randomUUID()
 const password = randomUUID()
 const now = () => clock.now().getTime()
