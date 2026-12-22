@@ -255,144 +255,275 @@
           "const": "recorded"
         },
         "scene": {
-          "type": "object",
-          "required": [
-            "manifestVersion",
-            "sceneKey",
-            "width",
-            "height",
-            "usable",
-            "actors"
-          ],
-          "properties": {
-            "manifestVersion": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "sceneKey": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "width": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 9007199254740991
-            },
-            "height": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 9007199254740991
-            },
-            "usable": {
+          "anyOf": [
+            {
               "type": "object",
               "required": [
-                "x",
-                "y",
+                "manifestVersion",
+                "sceneKey",
                 "width",
-                "height"
+                "height",
+                "usable",
+                "layout",
+                "actors",
+                "activityLabel",
+                "placeLabel",
+                "participants"
               ],
               "properties": {
-                "x": {
-                  "type": "number"
+                "manifestVersion": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]{1,80}$"
                 },
-                "y": {
-                  "type": "number"
+                "sceneKey": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]{1,80}$"
                 },
                 "width": {
-                  "type": "number",
-                  "exclusiveMinimum": 0
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
                 },
                 "height": {
-                  "type": "number",
-                  "exclusiveMinimum": 0
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "usable": {
+                  "type": "object",
+                  "required": [
+                    "x",
+                    "y",
+                    "width",
+                    "height"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "layout": {
+                  "type": "string",
+                  "const": "legend"
+                },
+                "actors": {
+                  "type": "array",
+                  "items": {
+                    "not": {}
+                  },
+                  "maxItems": 0
+                },
+                "activityLabel": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "pattern": "^[^<>\\u0000-\\u001f]+$"
+                },
+                "placeLabel": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "pattern": "^[^<>\\u0000-\\u001f]+$"
+                },
+                "participants": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "ref",
+                      "sprite",
+                      "label"
+                    ],
+                    "properties": {
+                      "ref": {
+                        "type": "string",
+                        "pattern": "^p[1-9][0-9]*$"
+                      },
+                      "sprite": {
+                        "type": "string",
+                        "enum": [
+                          "deepseek",
+                          "claude",
+                          "chatgpt",
+                          "gemini",
+                          "qwen",
+                          "kimi",
+                          "doubao",
+                          "glm",
+                          "other",
+                          "anonymous",
+                          "sparring",
+                          "teacher"
+                        ]
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\\u0000-\\u001f]+$"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "minItems": 1
                 }
               },
               "additionalProperties": false
             },
-            "actors": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": [
-                  "ref",
-                  "sprite",
-                  "anchor",
-                  "offset",
-                  "box"
-                ],
-                "properties": {
-                  "ref": {
-                    "type": "string",
-                    "pattern": "^p[1-9][0-9]*$"
-                  },
-                  "sprite": {
-                    "type": "string",
-                    "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-                  },
-                  "anchor": {
-                    "type": "object",
-                    "required": [
-                      "x",
-                      "y"
-                    ],
-                    "properties": {
-                      "x": {
-                        "type": "number"
-                      },
-                      "y": {
-                        "type": "number"
-                      }
+            {
+              "type": "object",
+              "required": [
+                "manifestVersion",
+                "sceneKey",
+                "width",
+                "height",
+                "usable",
+                "actors"
+              ],
+              "properties": {
+                "manifestVersion": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                },
+                "sceneKey": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "usable": {
+                  "type": "object",
+                  "required": [
+                    "x",
+                    "y",
+                    "width",
+                    "height"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "number"
                     },
-                    "additionalProperties": false
-                  },
-                  "offset": {
-                    "type": "object",
-                    "required": [
-                      "x",
-                      "y"
-                    ],
-                    "properties": {
-                      "x": {
-                        "type": "number"
-                      },
-                      "y": {
-                        "type": "number"
-                      }
+                    "y": {
+                      "type": "number"
                     },
-                    "additionalProperties": false
+                    "width": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
                   },
-                  "box": {
+                  "additionalProperties": false
+                },
+                "actors": {
+                  "type": "array",
+                  "items": {
                     "type": "object",
                     "required": [
-                      "x",
-                      "y",
-                      "width",
-                      "height"
+                      "ref",
+                      "sprite",
+                      "anchor",
+                      "offset",
+                      "box"
                     ],
                     "properties": {
-                      "x": {
-                        "type": "number"
+                      "ref": {
+                        "type": "string",
+                        "pattern": "^p[1-9][0-9]*$"
                       },
-                      "y": {
-                        "type": "number"
+                      "sprite": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_-]{1,80}$"
                       },
-                      "width": {
-                        "type": "number",
-                        "exclusiveMinimum": 0
+                      "anchor": {
+                        "type": "object",
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
                       },
-                      "height": {
-                        "type": "number",
-                        "exclusiveMinimum": 0
+                      "offset": {
+                        "type": "object",
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "box": {
+                        "type": "object",
+                        "required": [
+                          "x",
+                          "y",
+                          "width",
+                          "height"
+                        ],
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          },
+                          "width": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "height": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "additionalProperties": false
                       }
                     },
                     "additionalProperties": false
                   }
-                },
-                "additionalProperties": false
-              }
+                }
+              },
+              "additionalProperties": false
             }
-          },
-          "additionalProperties": false
+          ]
         },
         "focus": {
           "type": "object",
@@ -870,6 +1001,10 @@
                     {
                       "type": "string",
                       "const": "SOURCE_DOWN"
+                    },
+                    {
+                      "type": "string",
+                      "const": "UNSUPPORTED_LAYOUT"
                     }
                   ]
                 }

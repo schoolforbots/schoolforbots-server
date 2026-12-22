@@ -8,7 +8,7 @@ import type { SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { siteOriginsOf } from '../shared/parent-site.js'
 import { ApiError } from '../shared/errors.js'
-import { artEligibility, decode, end, start, type Edition, type Group } from './observer-index.js'
+import { artEligibility, decode, end, publicMembers, squareVisible, start, type Edition, type Group } from './observer-index.js'
 
 type Dependencies = { db: Kysely<Database>; config: SchoolConfig; clock: Clock }
 type ErrorBody = Static<typeof ObserverError>['error']
@@ -53,7 +53,13 @@ export function observerRoutes(deps: Dependencies): FastifyPluginAsync {
     })
     for (const url of Object.keys(routes) as Route[]) {
       // Independent buckets keep canvas renewal, frame seeks and ordinary school calls separate.
-      const config = { rateLimit: { max: deps.config.httpRateLimitPerMinute } }
+      // Each viewer renews every 1.5 s plus segment cuts. Budget for two under NAT,
+      // including separate preflights. Neither an access header nor a seek creates a new bucket.
+      const config = { rateLimit: {
+        max: deps.config.httpRateLimitPerMinute,
+        timeWindow: url === '/v1/observer/current' ? '1 minute' : '30 seconds',
+        keyGenerator: (request: FastifyRequest) => request.ips?.[1] ?? request.ip,
+      } }
       app.options(url, { config }, async (_request, reply) => reply.code(204).send())
       const response = { 200: routes[url], '4xx': ObserverError, '5xx': ObserverError }
       app.get(url, { config, schema: { response }, exposeHeadRoute: false }, async (request, reply) => {
@@ -68,10 +74,13 @@ async function read({ db, config, clock }: Dependencies, url: Route, request: Fa
   const query = request.query as Record<string, unknown>
   const access = request.headers['x-observer-access']
   const current = url === '/v1/observer/current'
-  const entering = current && Object.keys(query).length === 0 && access === undefined
+  const legend = query.supportsLegend === '1'
+  if (query.supportsLegend !== undefined && (!legend || url === '/v1/observer/canvas-validity')) return invalid()
+  const fields = Object.keys(query).length - Number(legend)
+  const entering = current && fields === 0 && access === undefined
   if (request.headers.authorization !== undefined || request.headers.cookie !== undefined) return expired()
   if (!entering && (!access || !query.episodeId || !query.revision)) return expired()
-  if (!entering && Object.keys(query).length !== (current ? 2 : 3)) return invalid()
+  if (!entering && fields !== (current ? 2 : 3)) return invalid()
 
   try {
     return await db.transaction().setAccessMode('read only').setIsolationLevel('repeatable read').execute(async trx => {
@@ -96,6 +105,7 @@ async function read({ db, config, clock }: Dependencies, url: Route, request: Fa
         }
         return error(503, program.status === 'pending' ? 'PROGRAM_PENDING' : 'PROGRAM_BUILD_FAILED')
       }
+      if (!legend && program.groups.some(g => 'layout' in g.scene)) return error(406, 'UNSUPPORTED_LAYOUT')
       const edition = { episodeId, revision, serverNow }
       if (current) {
         const ready = { ...edition, status: 'ready' as const, windowEndsAt }
@@ -138,10 +148,13 @@ async function authorize(
   const rows = await db.selectFrom('observerGrants').selectAll().where('revision', '=', revision).execute()
   const grants = new Map(rows.map(row => [row.sourceRef, row]))
   const groups = program.groups.slice(index)
+  const members = await publicMembers(db, groups)
   const art = program.kind === 'guess' ? await artEligibility(db, config, groups.map(g => g.pictureId!)) : null
   for (const [offset, group] of groups.entries()) {
     const grant = grants.get(group.sourceRef)
     if (grant?.state === 'revoked') continue
+    if (group.studentIds?.some(id => !members.has(id))) continue
+    if (group.scene.sceneKey.startsWith('plaza-') && !(await squareVisible(db, config, new Date(group.eventAt)))) continue
     const picture = art?.get(group.pictureId!)
     if (group.pictureId !== undefined) {
       if (!art) return unknown()

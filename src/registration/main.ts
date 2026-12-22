@@ -17,7 +17,6 @@ import { startSwitches } from '../shared/switches.js'
 import { loadAdminPoetry } from '../admin/poetry.js'
 import { runWeeklyReview } from '../weekly/review.js'
 import { buildRegistrationApp } from './app.js'
-import { expireProgram } from './observer-index.js'
 import { runDailyJob, runHourlyAssignment } from './daily-job.js'
 import { reportSends, startMailHealth } from './mail-health.js'
 import { ConsoleMailer, createSmtpMailer, withMailFailures, type Mailer } from './mailer.js'
@@ -102,6 +101,7 @@ async function main(): Promise<void> {
   const maintenance = await startMaintenanceWatch({ db, config, clock: systemClock, log })
 
   const app = buildRegistrationApp({
+    observerGateway: process.env.OBSERVER_GATEWAY_URL ?? 'http://127.0.0.1:8083',
     db,
     config,
     moderator,
@@ -218,15 +218,7 @@ async function main(): Promise<void> {
     (err) => app.log.error({ err: err instanceof Error ? err.name : 'unknown' }, 'alert check failed'),
   )
 
-  // Disposal is independent of visitor traffic. Reads enforce the exact deadline even during downtime.
-  const expiry = startPeriodicJob(
-    () => expireProgram(db, systemClock), 1,
-    () => app.log.error('observer expiry failed'),
-  )
-  await expiry.runNow()
-
   const shutdown = createShutdown(async (signal) => {
-    expiry.stop()
     app.log.info({ signal }, 'shutting down')
     dailyJob.stop()
     hourlyAssignment.stop()

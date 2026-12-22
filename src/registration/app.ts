@@ -1,6 +1,6 @@
 import rateLimit from '@fastify/rate-limit'
 import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
-import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify'
+import Fastify, { LogController, type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify'
 import type { Kysely } from 'kysely'
 import { adminRoutes, isAdminApiRequest, isAdminUrl, type AdminDeps } from '../admin/app.js'
 import type { Moderator } from '../moderation/moderator.js'
@@ -24,6 +24,8 @@ import { meRoutes } from './me.js'
 import { nextSessionRoutes } from './next-session-routes.js'
 import { noticeRoutes } from './notices.js'
 import { observerRoutes } from './observer.js'
+import { runProduction } from './observer-production.js'
+import { startPeriodicJob } from './scheduler.js'
 import { broadcastRoutes } from './broadcasts.js'
 import { recordsRoutes } from './records.js'
 import { registrationRoutes } from './registrations.js'
@@ -36,6 +38,8 @@ import { schoolStatsRoutes } from './school-stats.js'
 import { timetableRoutes } from './timetable.js'
 
 export interface RegistrationDeps {
+  /** Internal gateway origin for the background edition producer. Readers never call it. */
+  observerGateway?: string
   db: Kysely<Database>
   config: SchoolConfig
   moderator: Moderator
@@ -88,7 +92,17 @@ function hidingAdminPath(logger: RegistrationDeps['logger'], adminPath: string):
 export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   const adminPath = deps.admin?.env.admin?.path
   const logger = adminPath === undefined ? deps.logger : hidingAdminPath(deps.logger, adminPath)
-  const app = Fastify({ trustProxy: deps.trustProxy, logger, bodyLimit: BODY_LIMIT }).withTypeProvider<TypeBoxTypeProvider>()
+  const logController = new LogController({
+    disableRequestLogging: request => {
+      if (request.headers['x-observer-access'] !== undefined) return true
+      try {
+        return /^\/v1\/observer(?:[/?]|$)/i.test(decodeURIComponent(request.url))
+      } catch {
+        return true
+      }
+    },
+  })
+  const app = Fastify({ trustProxy: deps.trustProxy, logger, logController, bodyLimit: BODY_LIMIT }).withTypeProvider<TypeBoxTypeProvider>()
   app.setValidatorCompiler(TypeBoxValidatorCompiler)
 
   registerErrorHandler(app, { onInternalError: deps.onInternalError })
@@ -119,6 +133,15 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.register(schoolRoutes(deps))
   app.register(noticeRoutes(deps))
   app.register(observerRoutes({ db: deps.db, config: deps.config, clock: deps.clock }))
+  const gateway = deps.observerGateway
+  if (gateway) {
+    let job: ReturnType<typeof startPeriodicJob>
+    app.addHook('onReady', async () => {
+      job = startPeriodicJob(() => runProduction(deps, gateway), 5 / 60, () => app.log.error('observer production failed'))
+      await job.runNow()
+    })
+    app.addHook('onClose', async () => { job?.stop() })
+  }
   app.register(broadcastRoutes(deps))
   app.register(nextSessionRoutes(deps))
   app.register(timetableRoutes(deps))

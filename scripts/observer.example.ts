@@ -11,10 +11,13 @@ import { publish, setPolicy } from '../src/registration/observer-index.js'
 import { systemClock as clock } from '../src/shared/clock.js'
 import { loadSchoolConfig } from '../src/shared/config.js'
 import { createDb, migrateToLatest } from '../src/shared/db.js'
+import { hashSecret } from '../src/shared/secrets.js'
 import { pictures, pixels, sampleProgram } from './observer-program.example.js'
 
-const [flag, webPort = '4321', ...extra] = process.argv.slice(2)
+const [flag, webPort = '4321', modeFlag, ...extra] = process.argv.slice(2)
+const runtime = modeFlag === '--runtime'
 if (process.env.NODE_ENV !== 'test' || flag !== '--isolated' || extra.length ||
+    (modeFlag !== undefined && !runtime) ||
     !/^[1-9]\d{0,4}$/.test(webPort) || Number(webPort) > 65535 ||
     process.env.DATABASE_URL || process.env.DOCKER_HOST || Object.keys(process.env).some(k => /^PG[A-Z]/.test(k))) {
   console.error('Requires an isolated test environment, --isolated and no database or Docker host overrides.')
@@ -31,7 +34,7 @@ const endpoint = run('docker', 'context', 'inspect', context, '--format', '{{.En
 if (!/^(npipe:\/\/\/\/\.\/pipe\/|unix:\/\/\/)/.test(endpoint)) throw Error('Local Docker required')
 const docker = (...args: string[]) => run('docker', '--context', context, ...args)
 const host = '127.0.0.1'
-const port = 18084
+const port = runtime ? 18085 : 18084
 const name = 'observer-example-' + randomUUID()
 const password = randomUUID()
 const now = () => clock.now().getTime()
@@ -57,12 +60,18 @@ async function serve(db: ReturnType<typeof createDb>) {
     }
   }
   await migrateToLatest(db)
+  const key = randomUUID()
   const { id } = await db.insertInto('students').values({
     division: 'primary', slot: 'morning', ownerName: 'sample', aiName: 'sample', status: 'active',
-    email: 'fixture@example.invalid', aiId: randomUUID(), keyHash: randomUUID(), registrationIp: host,
+    email: 'fixture@example.invalid', aiId: randomUUID(), keyHash: hashSecret(key), registrationIp: host,
     pluginType: 'sample', pluginVersion: '1', createdAt: clock.now(), queuedAt: clock.now(),
   }).returning('id').executeTakeFirstOrThrow()
   const ids: number[] = []
+  const other = await db.insertInto('students').values({
+    division: 'primary', slot: 'morning', ownerName: 'sample', aiName: 'second', status: 'active',
+    email: 'second@example.invalid', aiId: randomUUID(), keyHash: randomUUID(), registrationIp: host,
+    pluginType: 'sample', pluginVersion: '1', createdAt: clock.now(), queuedAt: clock.now(),
+  }).returning('id').executeTakeFirstOrThrow()
   for (const [index, { date, word }] of pictures.entries()) {
     const row = await db.insertInto('artPictures').values({
       studentId: id, date, word, category: '示例', pixels: pixels(index),
@@ -71,11 +80,7 @@ async function serve(db: ReturnType<typeof createDb>) {
     ids.push(row.id)
   }
 
-  let mode = 'quiet'
-  let changed = now()
-  let kind: 'day' | 'guess' | 'none' = 'day'
-  let edition = await publish(db, config, clock, sampleProgram(kind, now(), ids))
-  // Only synthetic inputs. Never forward requests or expose a command over HTTP.
+  // Only synthetic inputs. Never expose a command over HTTP.
   app.addHook('onRequest', async (request, reply) => {
     const { origin } = request.headers
     if (request.headers.host !== host + ':' + port || (origin && !siteOrigins.includes(origin))) {
@@ -83,6 +88,16 @@ async function serve(db: ReturnType<typeof createDb>) {
     }
     reply.header('x-observer-example', revision + (dirty ? '-dirty' : ''))
   })
+  if (runtime) {
+    const { serveRuntime } = await import('./observer-runtime.example.js')
+    if (!stopped) await serveRuntime({ app, db, config, host, port, input, revision, dirty, key,
+      students: [id, other.id], pictures: ids })
+    return
+  }
+  let mode = 'quiet'
+  let changed = now()
+  let kind: 'day' | 'guess' | 'none' = 'day'
+  let edition = await publish(db, config, clock, sampleProgram(kind, now(), ids, [id, other.id]))
   app.register(observerRoutes({ db, clock, config }))
   app.register(environmentRoutes({
     db, clock, siteOrigins, perMinute: config.httpRateLimitPerMinute,
@@ -112,7 +127,7 @@ async function serve(db: ReturnType<typeof createDb>) {
     const command = line.trim()
     if (command === 'stop') break
     if (command === 'day' || command === 'guess' || command === 'none') {
-      edition = await publish(db, config, clock, sampleProgram(command, now(), ids))
+      edition = await publish(db, config, clock, sampleProgram(command, now(), ids, [id, other.id]))
       kind = command
     } else if (command === 'revoke1' || command === 'revoke2') {
       if (kind !== 'guess') { console.log('Select guess first'); continue }

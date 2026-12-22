@@ -1,4 +1,5 @@
 import { Type as T } from 'typebox'
+import { AI_TYPES } from '../avatar.js'
 
 const closed = { additionalProperties: false }
 const id = T.String({ pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' })
@@ -21,12 +22,24 @@ const point = { x: T.Number(), y: T.Number() }
 const box = T.Object({ ...point, width: T.Number({ exclusiveMinimum: 0 }), height: T.Number({ exclusiveMinimum: 0 }) }, closed)
 const asset = T.String({ pattern: '^[a-zA-Z0-9_-]{1,80}$' })
 const ref = T.String({ pattern: '^p[1-9][0-9]*$' })
-export const Scene = T.Object({
+const background = {
   manifestVersion: asset, sceneKey: asset, width: positive, height: positive, usable: box,
+}
+const positioned = T.Object({
+  ...background,
   actors: T.Array(T.Object({
     ref, sprite: asset, anchor: T.Object(point, closed), offset: T.Object(point, closed), box,
   }, closed)),
 }, closed)
+const label = T.String({ minLength: 1, maxLength: 40, pattern: '^[^<>\\u0000-\\u001f]+$' })
+const legend = T.Object({
+  ...background, layout: T.Literal('legend'), actors: T.Array(T.Never(), { maxItems: 0 }),
+  activityLabel: label, placeLabel: label,
+  participants: T.Array(T.Object({
+    ref, sprite: T.String({ enum: [...AI_TYPES, 'anonymous', 'sparring', 'teacher'] }), label,
+  }, closed), { minItems: 1 }),
+}, closed)
+export const Scene = T.Union([legend, positioned])
 export const Focus = T.Object({
   kind: T.Union([T.Literal('single'), T.Literal('group'), T.Literal('place'), T.Literal('environment'), T.Literal('art')]),
   targets: T.Array(ref), box,

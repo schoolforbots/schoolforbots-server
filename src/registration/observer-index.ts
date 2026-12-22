@@ -4,9 +4,10 @@ import { Type as T, type Static } from 'typebox'
 import { Value } from 'typebox/value'
 import { Focus, Phase, Scene } from '../protocol/registration/observer.js'
 import type { Clock } from '../shared/clock.js'
-import type { SchoolConfig } from '../shared/config.js'
+import { squareConfig, type SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
 import { localDate } from '../shared/local-time.js'
+import { MEMBER_STATUSES } from '../shared/schema.js'
 import { switchDefaults } from '../shared/switches.js'
 
 type Db = Kysely<Database>
@@ -17,6 +18,8 @@ const opaqueId = T.String({ pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}
 const slot = { startsAt: time, windowEndsAt: time, retainUntil: time }
 const segment = { startMs: time, endMs: time, phase: T.Optional(Phase) }
 const group = {
+  // Internal dependencies, including people mentioned only in a later caption. Never part of Scene.
+  studentIds: T.Optional(T.Array(T.Integer({ minimum: 1, maximum: 2147483647 }), { uniqueItems: true })),
   sourceRef: text, sequence: time, eventAt: time, scene: Scene, focus: Focus,
   pictureId: T.Optional(T.Integer({ minimum: 1 })), hint: T.Optional(text), caption: T.Optional(T.String()),
 }
@@ -66,6 +69,14 @@ function contains(a: Box, b: Box) {
 function checkScene({ scene, focus }: Group) {
   const bounds = { ...scene, x: 0, y: 0 }
   requireFact(contains(bounds, scene.usable) && contains(scene.usable, focus.box))
+  if ('layout' in scene) {
+    const { participants } = scene
+    requireFact(focus.kind === (participants.length === 1 ? 'single' : 'group'))
+    requireFact(focus.targets.length === participants.length)
+    requireFact(participants.every((p, i) => p.ref === 'p' + (i + 1) && focus.targets[i] === p.ref))
+    requireFact(new Set(participants.map(p => p.label)).size === participants.length)
+    return
+  }
   const actors = new Map(scene.actors.map(a => [a.ref, a]))
   requireFact(actors.size === scene.actors.length)
   for (const [i, actor] of scene.actors.entries()) {
@@ -95,6 +106,20 @@ export async function artEligibility(db: Db, config: SchoolConfig, ids: number[]
 
 const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s\p{Cf}\p{P}]/gu, '')
 
+export function safeClue(picture: { word: string; aliases: string[] }, hint: string,
+  scene: Pick<Group['scene'], 'sceneKey' | 'manifestVersion'>) {
+  const visible = [hint, scene.sceneKey, scene.manifestVersion, '猜猜画的是什么？', '本轮结束。'].map(normalize)
+  return [picture.word, ...picture.aliases].every(word => !visible.some(value => value.includes(normalize(word))))
+}
+
+export async function squareVisible(db: Db, config: SchoolConfig, since: Date) {
+  const flag = await db.selectFrom('switches').select('on').where('name', '=', 'square').executeTakeFirst()
+  if (!squareConfig(config).enabled || !(flag?.on ?? switchDefaults(config).square)) return false
+  const closure = await db.selectFrom('switchChanges').select('id').where('name', '=', 'square')
+    .where('on', '=', false).where('createdAt', '>=', since).limit(1).executeTakeFirst()
+  return !closure
+}
+
 function validateTimeline(input: Edition, now: number) {
   const ids = new Set<string>()
   const refs = new Set<string>()
@@ -120,17 +145,44 @@ function validateTimeline(input: Edition, now: number) {
       cursor = s.endMs
     }
     if (input.kind === 'guess') {
+      requireFact(group.studentIds === undefined)
       requireFact(group.focus.kind === 'art' && group.pictureId && !pictures.has(group.pictureId))
       requireFact(group.hint?.trim() && group.caption === undefined && group.scene.actors.length === 0)
       const phases = segments.map(s => s.phase).join(',')
       requireFact(/^question,(hint,)+reveal,closing$/.test(phases))
       pictures.add(group.pictureId)
     } else {
+      requireFact(group.studentIds && group.studentIds.length >= group.scene.actors.length)
+      if ('layout' in group.scene) requireFact(group.studentIds.length === group.scene.participants.length)
+      requireFact(!group.caption || group.studentIds.length > 0)
       requireFact(group.focus.kind !== 'art' && group.pictureId === undefined && group.hint === undefined)
       requireFact(group.caption !== undefined && segments.length === 1 && segments[0]!.phase === undefined)
     }
   }
   requireFact(cursor === input.durationMs)
+}
+
+export async function publicMembers(db: Db, groups: Group[], publishing = false) {
+  const ids = [...new Set(groups.flatMap(g => g.studentIds ?? []))]
+  if (!ids.length) return new Set<number>()
+  // A concurrent settings change must either precede validation or revoke the committed groups.
+  const rows = await db.selectFrom('students').select('id').where('id', 'in', ids)
+    .where('status', 'in', MEMBER_STATUSES).where('liveAnonymous', '=', false)
+    .$if(publishing, q => q.orderBy('id').forShare()).execute()
+  if (publishing) requireFact(rows.length === ids.length)
+  return new Set(rows.map(row => row.id))
+}
+
+// In the same transaction as enabling anonymity. Turning it off cannot revive this edition.
+export async function withdrawAppearances(db: Db, id: number) {
+  await sql`
+    update observer_grants g set state = 'revoked', approved_until = null, policy_version = policy_version + 1
+    from observer_current c
+    where c.revision = g.revision and g.state <> 'revoked' and exists (
+      select from jsonb_array_elements(c.program->'groups') as item
+      where item->>'sourceRef' = g.source_ref and item->'studentIds' @> jsonb_build_array(${id}::integer)
+    )
+  `.execute(db)
 }
 
 async function prepare(db: Db, config: SchoolConfig, input: Extract<ApprovedProgram, { status: 'ready' }>, now: number) {
@@ -140,6 +192,7 @@ async function prepare(db: Db, config: SchoolConfig, input: Extract<ApprovedProg
   })
   const edition = { kind: input.kind, durationMs: input.durationMs, status: input.status, groups }
   validateTimeline(edition, now)
+  if (input.kind === 'day') await publicMembers(db, groups, true)
   if (input.kind === 'guess') {
     const ids = groups.map(g => g.pictureId!)
     const eligibility = await artEligibility(db, config, ids)
@@ -151,11 +204,7 @@ async function prepare(db: Db, config: SchoolConfig, input: Extract<ApprovedProg
       const picture = pictures.get(g.pictureId!)
       requireFact(row && !row.removedAt && row.revealedAt && row.revealedAt.getTime() <= g.eventAt)
       requireFact(picture && picture.createdAt <= row.revealedAt && localDate(picture.createdAt, config.timezone) === picture.date)
-      requireFact(normalize(picture.word))
-      const visible = [g.hint!, g.scene.sceneKey, g.scene.manifestVersion, '猜猜画的是什么？', '本轮结束。']
-      for (const answer of [picture.word, ...picture.aliases]) {
-        requireFact(!visible.some(value => normalize(value).includes(normalize(answer))))
-      }
+      requireFact(safeClue(picture, g.hint!, g.scene))
       g.pictureVersion = row.version
     }
   }
@@ -163,17 +212,20 @@ async function prepare(db: Db, config: SchoolConfig, input: Extract<ApprovedProg
 }
 
 /**
- * Trusted producer boundary, never registered as an HTTP route. Only accept complete, fact-checked
- * public projections. The producer certifies each source (including the artwork itself, text, assets
- * and every participant) for replay and supplies fresh aggregate approvals via setPolicy.
+ * Internal producer boundary. Automatic refreshes compare the pointer read before collecting facts
+ * so a late producer (including a failed one) cannot replace a newer edition.
  */
-export async function publish(db: Db, config: SchoolConfig, clock: Clock, input: ApprovedProgram) {
+export async function publish(db: Db, config: SchoolConfig, clock: Clock, input: ApprovedProgram, previous?: string | null) {
   requireFact(Value.Check(Input, input))
   const now = clock.now().getTime()
   requireFact(input.startsAt <= now && now < input.windowEndsAt && input.windowEndsAt <= input.retainUntil)
   const episodeId = input.status === 'ready' && input.episodeId ? input.episodeId : randomUUID()
   const revision = randomUUID()
   await db.transaction().setIsolationLevel('repeatable read').execute(async trx => {
+    if (previous !== undefined) {
+      const current = await trx.selectFrom('observerCurrent').select('revision').forUpdate().executeTakeFirst()
+      requireFact((current?.revision ?? null) === previous)
+    }
     const program = input.status === 'ready' ? await prepare(trx, config, input, now) : { status: input.status }
     await trx.deleteFrom('observerCurrent').execute()
     await trx.insertInto('observerCurrent').values({
@@ -191,12 +243,14 @@ export async function publish(db: Db, config: SchoolConfig, clock: Clock, input:
 }
 
 // A terminal decision wins even when a delayed approval races it. Never upsert a missing grant.
-export async function setPolicy(db: Db, revision: string, sourceRef: string, state: 'unknown' | 'revoked' | 'approved', until?: number) {
-  requireFact(state !== 'approved' || until !== undefined)
-  await db.updateTable('observerGrants').set(eb => ({
+export async function setPolicy(db: Db, revision: string, sourceRef: string,
+  state: 'unknown' | 'revoked' | 'approved', until?: number, expectedVersion?: number) {
+  requireFact(state !== 'approved' || (until !== undefined && expectedVersion !== undefined))
+  return db.updateTable('observerGrants').set(eb => ({
     state, policyVersion: eb('policyVersion', '+', 1),
     approvedUntil: state === 'approved' ? new Date(until!) : null,
   })).where('revision', '=', revision).where('sourceRef', '=', sourceRef).where('state', '!=', 'revoked')
+    .$if(state === 'approved', q => q.where('policyVersion', '=', expectedVersion!))
     .returning('policyVersion').executeTakeFirstOrThrow()
 }
 

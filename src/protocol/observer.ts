@@ -26,6 +26,7 @@ export const ObserverError = T.Object({
       T.Literal('INVALID_POSITION'), T.Literal('EPISODE_EXPIRED'), T.Literal('REVISION_CHANGED'),
       T.Literal('POLICY_UNKNOWN'), T.Literal('PROGRAM_PENDING'), T.Literal('PROGRAM_BUILD_FAILED'),
       T.Literal('PROGRAM_UNAVAILABLE'), T.Literal('RATE_LIMITED'), T.Literal('SOURCE_DOWN'),
+      T.Literal('UNSUPPORTED_LAYOUT'),
     ]) }, closed),
   ]),
 }, closed)

@@ -43,6 +43,10 @@ export function inspectPositions(now: number, classInput: unknown, clubInput: un
   let activity = Value.Check(ClubPositions, clubInput)
     ? source(now, clubInput.sampledAt, clubPlaces(clubInput.payload, now)) : unavailable
   if (requireLease) {
+    // Observer leases cannot start before their actual source observation.
+    // Keep the legacy live feed's clock tolerance outside this path.
+    if (lesson.data && Date.parse(lesson.sampledAt) > now) lesson = unavailable
+    if (activity.data && Date.parse(activity.sampledAt) > now) activity = unavailable
     if (lesson.data && Date.parse(lesson.sampledAt) + MAX_AGE_MS <= now) lesson = stale(lesson.sampledAt)
     if (activity.data && Date.parse(activity.sampledAt) + MAX_AGE_MS <= now) activity = stale(activity.sampledAt)
   }

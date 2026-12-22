@@ -34,7 +34,7 @@ export function pixels(index: number) {
   }).join('')
 }
 
-export function sampleProgram(kind: 'day' | 'guess' | 'none', startsAt: number, ids: number[]): ApprovedProgram {
+export function sampleProgram(kind: 'day' | 'guess' | 'none', startsAt: number, ids: number[], students: number[] = []): ApprovedProgram {
   const approvedUntil = startsAt + 3600000
   const slot = { startsAt, windowEndsAt: approvedUntil, retainUntil: approvedUntil }
   if (kind === 'none') return { ...slot, status: 'no_program' }
@@ -68,6 +68,7 @@ export function sampleProgram(kind: 'day' | 'guess' | 'none', startsAt: number, 
       const targets = scene.actors.map(a => a.ref)
       return {
         sourceRef: 'day' + i, sequence: i, approvedUntil, caption: captions[i]!, scene,
+        studentIds: i === 3 ? [] : students.slice(0, i ? 2 : 1),
         eventAt: Date.parse('2026-01-05T15:00:00+08:00') + startMs,
         focus: {
           kind: targets.length === 2 ? 'group' : targets.length ? 'single' : 'environment', targets,
