@@ -360,7 +360,6 @@ function build(lang) {
       'GET /v1/observer/environment': 'ObserverEnvironment',
       'GET /v1/observer/current': 'ObserverCurrent',
       'GET /v1/observer/frame': 'ObserverFrame',
-      'GET /v1/observer/canvas-validity': 'ObserverCanvasValidity',
     }[route]
     const rep = observer ? [null, '200', observer] : body.match(L.replyBody)
     const slug = route.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
