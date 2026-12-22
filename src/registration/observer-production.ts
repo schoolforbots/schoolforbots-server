@@ -1,7 +1,7 @@
 import { Value } from 'typebox/value'
 import { AI_TYPES } from '../protocol/avatar.js'
 import { localDate, localTimeOfDay } from '../shared/local-time.js'
-import { ObserverSource, observerSourcePath, type SourcePlace } from '../shared/observer-source.js'
+import { expiredSourceHeader, ObserverSource, observerSourcePath, type SourcePlace } from '../shared/observer-source.js'
 import { MEMBER_STATUSES } from '../shared/schema.js'
 import { switchDefaults } from '../shared/switches.js'
 import type { RegistrationDeps } from './app.js'
@@ -120,7 +120,14 @@ export async function runProduction(deps: Dependencies, gateway: string) {
     const response = await fetch(new URL(observerSourcePath, gateway), {
       signal, redirect: 'error', cache: 'no-store',
     })
-    if (!response.ok) throw Error('No campus source')
+    if (!response.ok) {
+      await response.body?.cancel()
+      const hint = response.headers.get(expiredSourceHeader)
+      const until = Number(hint)
+      if (response.status === 503 && hint === String(until) && Number.isSafeInteger(until) &&
+          requestedAt < until && until <= now()) throw new SampleExpired()
+      throw Error('No campus source')
+    }
     const source: unknown = await response.json()
     const received = now()
     if (!Value.Check(ObserverSource, source) || source.validUntil <= requestedAt ||

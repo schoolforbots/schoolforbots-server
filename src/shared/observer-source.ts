@@ -2,6 +2,8 @@ import { Type as T, type Static } from 'typebox'
 
 // This hop carries a small subset of the public live projection, never private positions or anonymous IDs.
 export const observerSourcePath = '/internal/v1/observer'
+// Internal 503 only. Older peers fail closed without the optional deadline.
+export const expiredSourceHeader = 'x-observer-expired-at'
 const closed = { additionalProperties: false }
 const time = T.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })
 export const ObserverSource = T.Object({

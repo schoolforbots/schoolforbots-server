@@ -20,6 +20,13 @@ let hold: Promise<void> | undefined
 let visitEnds: number | undefined
 let clubSampleAt: number | undefined
 let afterSample: ((validUntil: number) => Promise<void>) | undefined
+let checks: number
+let beforeMembers: (() => void) | undefined
+let afterMembers: (() => Promise<void>) | undefined
+let beforeSource: ((host: string) => Promise<void>) | undefined
+let courseEnd: number | undefined
+let malformed: boolean
+let failureHint: string | null | undefined
 
 // Starting registration runs the same job as a scheduled tick, before the first visitor.
 async function start() {
@@ -46,26 +53,41 @@ async function view() {
 beforeEach(async () => {
   t = await buildTestApp()
   t.clock.set(new Date(campus))
-  offset = calls = 0
+  offset = calls = checks = 0
+  beforeMembers = afterMembers = beforeSource = courseEnd = undefined
   hold = undefined
   visitEnds = clubSampleAt = afterSample = undefined
-  active = down = visitors = false
+  active = down = visitors = malformed = false
+  failureHint = undefined
   students = []
   for (const aiName of ['one', 'two', 'three']) {
     students.push(await insertStudent(t.db, { status: 'active', aiName, createdAt: new Date(campus - 864000000) }))
   }
   gateway = buildGatewayApp({
-    db: t.db, clock: t.clock, perMinute: 60, sources: { classUrl: 'http://class', clubUrl: 'http://club', token: 'test' },
+    db: t.db.withPlugin({
+      transformQuery({ node }) {
+        checks++
+        beforeMembers?.()
+        return node
+      },
+      async transformResult({ result }) {
+        await afterMembers?.()
+        return result
+      },
+    }),
+    clock: t.clock, perMinute: 60, sources: { classUrl: 'http://class', clubUrl: 'http://club', token: 'test' },
     fetch: async input => {
       calls++
       await hold
-      offset = t.clock.now().getTime() - campus
       const url = new URL(String(input))
+      await beforeSource?.(url.hostname)
+      offset = t.clock.now().getTime() - campus
       if (url.hostname === 'class') return down ? new Response(null, { status: 503 }) : Response.json(classSource(offset,
-        active && visitEnds === undefined ? [{ ...room, step: { ...room.step, name: 'opening' },
-          startsAt: time(offset - 1000), endsAt: time(offset + 60000) }] : []))
+        active && visitEnds === undefined && offset < (courseEnd ?? Infinity) ? [{ ...room, step: { ...room.step, name: 'opening' },
+          startsAt: time(offset - 1000), endsAt: time(courseEnd ?? offset + 60000) }] : []))
       if (url.pathname !== '/internal/v1/environment') throw Error('unexpected write-capable path')
       const members = [2, 3].map(studentId => ({ studentId }))
+      if (malformed) members.push({ studentId: 2 })
       if (visitors) return Response.json(clubSource({
         square: { open: true, students: members, conversations: [] },
         art: { students: [{ studentId: 1, expiresAt: time(offset + 5000) }] },
@@ -78,6 +100,8 @@ beforeEach(async () => {
   })
   // Delay the already serialized gateway result, without changing its observation or deadline.
   gateway.addHook('onSend', async (_, reply, payload) => {
+    if (failureHint === null) reply.removeHeader('x-observer-expired-at')
+    else if (failureHint !== undefined && reply.statusCode === 503) reply.header('x-observer-expired-at', failureHint)
     if (afterSample && reply.statusCode === 200) await afterSample(JSON.parse(String(payload)).validUntil)
     return payload
   })
@@ -104,6 +128,161 @@ const jump = (ms: number) => {
   offset += ms
   t.clock.advance(ms)
 }
+
+test.each([
+  ['visit', 1, 'single'], ['visit', 2, 'pair'], ['minute', 2, 'apart'],
+  ['course', 1, 'pair'], ['window', 600001, 'pair'],
+] as const)('gateway membership crosses %s by a clock step of %i ms (%s)', async (edge, step, style) => {
+  active = true
+  await start()
+  const old = await view()
+  jump(edge === 'minute' ? 659999 : 600001)
+  if (edge === 'visit') visitEnds = offset + 1
+  if (edge === 'course') courseEnd = offset + 1
+  afterMembers = async () => {
+    if (checks === 2) {
+      if (style === 'apart') await delay(100)
+      jump(step)
+    }
+  }
+  const first = server.inject(entry).then(r => r)
+  if (style === 'apart') await vi.waitFor(() => expect(checks).toBe(2))
+  const replies = await Promise.all(style === 'single' ? [first] : [first, server.inject(entry)])
+  expect(replies.map(r => r.json().error?.code ?? r.statusCode)).toEqual(replies.map(() => 200))
+  const fresh = await view()
+  for (const r of replies) expect(r.json()).toMatchObject({ kind: 'day', revision: fresh.index.revision })
+  expect((await old.frame(0)).statusCode).toBe(409)
+  const frame = (await fresh.frame(0)).json()
+  expect(frame.eventAt).toBe(campus + offset)
+  if (edge === 'course' || edge === 'visit') expect(frame.scene.participants).toHaveLength(2)
+  expect([calls, checks]).toEqual([6, 3])
+  expect(await t.db.selectFrom('messages').selectAll().execute()).toEqual([])
+  expect(await t.db.selectFrom('liveAnonIds').selectAll().execute()).toEqual([])
+})
+
+test.each([
+  ['class', 2], ['club', 2], ['class', 600001], ['club', 600001],
+] as const)('a late %s sample straddles a %i ms clock step during initial production', async (late, step) => {
+  active = true
+  visitEnds = 1
+  if (late === 'club') jump(59999)
+  beforeSource = async host => {
+    if (host === late && calls <= 2) {
+      await delay(10)
+      jump(step)
+    }
+  }
+  await start()
+  expect((await current()).status).toBe('ready')
+  const fresh = await view()
+  expect((await fresh.frame(0)).json().eventAt).toBe(campus + offset)
+  expect(calls).toBe(4)
+})
+
+test.each([1, 2, 3])('a membership read starts %i ms later with a two millisecond visit lease', async step => {
+  active = true
+  visitEnds = 2
+  beforeMembers = () => { if (checks === 1) jump(step) }
+  await start()
+  const frame = (await (await view()).frame(0)).json()
+  expect(frame.eventAt).toBe(campus + (step < 2 ? 0 : step))
+  expect([calls, checks]).toEqual(step < 2 ? [2, 1] : [4, 2])
+})
+
+test('a real delay returning the membership query outlives a visit on a continuous clock', async () => {
+  const startTime = performance.now()
+  const live = vi.spyOn(t.clock, 'now').mockImplementation(() => new Date(campus + Math.floor(performance.now() - startTime)))
+  try {
+    active = true
+    visitEnds = 300
+    afterMembers = async () => { if (checks === 1) await delay(350) }
+    await start()
+    const first = await server.inject(entry)
+    expect(first.json().kind).toBe('day')
+    expect((await (await view()).frame(0)).json().eventAt).toBeGreaterThan(campus + 300)
+    expect([calls, checks]).toEqual([4, 2])
+  } finally {
+    live.mockRestore()
+  }
+})
+
+test.each(['gateway twice', 'gateway then wire', 'wire then gateway'])('one retry across both services: %s', async order => {
+  active = true
+  visitEnds = 1
+  const expire = () => {
+    jump(2)
+    visitEnds = offset + 1
+  }
+  afterMembers = async () => {
+    if (order === 'gateway twice' || (checks === 1 ? order === 'gateway then wire' : order === 'wire then gateway')) expire()
+  }
+  afterSample = async () => { expire() }
+  await start()
+  const first = await server.inject(entry)
+  expect(first.statusCode).toBe(503)
+  expect(first.json().error.code).toBe('PROGRAM_BUILD_FAILED')
+  expect(first.headers).not.toHaveProperty('x-observer-expired-at')
+  expect((await current()).error.code).toBe('PROGRAM_BUILD_FAILED')
+  expect([calls, checks]).toEqual([4, 2])
+  expect(await t.db.selectFrom('observerGrants').selectAll().execute()).toEqual([])
+})
+
+test.each(['missing member', 'bad roles', 'missing source', 'future', 'old', 'rollback', 'legacy'])(
+  'no retry on an unconfirmed gateway observation: %s', async reason => {
+    active = true
+    jump(59999)
+    visitEnds = 60000
+    if (reason === 'missing member') await t.db.updateTable('students').set({ status: 'dropped' }).where('id', '=', 2).execute()
+    malformed = reason === 'bad roles'
+    down = reason === 'missing source'
+    if (reason === 'future') clubSampleAt = offset + 1
+    if (reason === 'old') clubSampleAt = offset - 5000
+    if (reason === 'legacy') failureHint = null
+    afterMembers = async () => { jump(reason === 'rollback' ? -1 : 2) }
+    await start()
+    // A clock rollback also prevents storing a failure whose start is now in the future.
+    expect((await current()).error.code).toBe(reason === 'rollback' ? 'PROGRAM_UNAVAILABLE' : 'PROGRAM_BUILD_FAILED')
+    expect(calls).toBe(2)
+    expect(await t.db.selectFrom('observerGrants').selectAll().execute()).toEqual([])
+  })
+
+test.each(['bad', String(campus), String(campus + 3)])('a 503 deadline outside this read cannot trigger a retry (%s)', async hint => {
+  active = true
+  visitEnds = 1
+  failureHint = hint
+  afterMembers = async () => { jump(2) }
+  await start()
+  expect((await current()).error.code).toBe('PROGRAM_BUILD_FAILED')
+  expect([calls, checks]).toEqual([2, 1])
+})
+
+test('an expired gateway observation does not reset the production timeout', async () => {
+  active = true
+  visitEnds = 1
+  afterMembers = async () => {
+    if (checks === 1) jump(1)
+    await delay(1400)
+  }
+  await start()
+  await delay(500)
+  expect((await current()).error.code).toBe('PROGRAM_BUILD_FAILED')
+  expect([calls, checks]).toEqual([4, 2])
+  expect(await t.db.selectFrom('observerGrants').selectAll().execute()).toEqual([])
+})
+
+test('withdrawal after a gateway check prevents publication on the replacement read', async () => {
+  active = true
+  visitEnds = 1
+  afterMembers = async () => {
+    if (checks !== 1) return
+    await t.db.updateTable('students').set({ status: 'dropped' }).where('id', '=', 2).execute()
+    jump(1)
+  }
+  await start()
+  expect((await current()).error.code).toBe('PROGRAM_BUILD_FAILED')
+  expect([calls, checks]).toEqual([4, 2])
+  expect(await t.db.selectFrom('observerGrants').selectAll().execute()).toEqual([])
+})
 
 test.each(['visit', 'minute', 'window'])('first entry gets a new conversation when the %s deadline passes in transit', async edge => {
   active = true
