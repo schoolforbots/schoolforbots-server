@@ -86,7 +86,6 @@ export function observerRoutes(deps: ObserverDeps): FastifyPluginAsync {
           // A frame is renewed every second, and each part has a preflight of its own: about 32 requests a visitor.
           ...(route === 'frame' ? { max: 120, timeWindow: '30 seconds' }
             : { max: deps.config.httpRateLimitPerMinute, timeWindow: '1 minute' }),
-          keyGenerator: (request: FastifyRequest) => request.ips?.[1] ?? request.ip,
         } },
         // A route's own hook is the last to run: the answer goes to the socket right after it, with nothing awaited.
         onSend: async (request, reply, payload) => {
