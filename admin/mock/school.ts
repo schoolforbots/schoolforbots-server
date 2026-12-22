@@ -359,6 +359,7 @@ function makeLesson(date: string, division: Division, source: LessonDetail['sour
     callOnQuestions: { review: plan.review, extension: plan.extension },
   }
   const lesson = lessonDetail({
+    schoolToday: schoolToday(),
     id: nextLessonId++,
     date,
     division,
@@ -404,15 +405,20 @@ function setUpLessons() {
   topics.push({ date: days[2] ?? schoolToday(), division: 'primary', topic: '秋天的树叶' })
 }
 
-function queueDays(): LessonQueue['days'] {
+function queueDays(single?: string): LessonQueue['days'] {
   const today = schoolToday()
-  const dates = [...new Set([...slots.keys(), ...failedSlots.map((slot) => `${slot.date}/${slot.division}`)].map((key) => key.split('/')[0] ?? ''))]
-    .filter((date) => date >= today)
-    .sort()
+  const dates = single ? [single] : isSchoolDay(today) ? [today] : []
+  if (!single) {
+    for (let next = shiftDate(today, 1), count = 0; count < 10; next = shiftDate(next, 1)) {
+      if (isSchoolDay(next)) {
+        dates.push(next)
+        count++
+      }
+    }
+  }
   return dates.map((date) => ({
     date,
-    // The mock lists only the days the model makes lessons for.
-    aheadOfGeneration: false,
+    aheadOfGeneration: date > shiftDate(today, 7),
     divisions: DIVISIONS.map((division) => {
       const id = slots.get(`${date}/${division}`)
       const lesson = id === undefined ? undefined : lessons.get(id)
@@ -420,6 +426,9 @@ function queueDays(): LessonQueue['days'] {
       const topic = topics.find((one) => one.date === date && one.division === division)?.topic ?? null
       if (lesson === undefined) {
         return {
+          schoolToday: today,
+          slotRevision: '0',
+          needsReview: date <= shiftDate(today, 7),
           division,
           label: DIVISION_NAMES[division],
           status: 'missing' as const,
@@ -437,6 +446,9 @@ function queueDays(): LessonQueue['days'] {
       return {
         division,
         label: DIVISION_NAMES[division],
+        schoolToday: today,
+        slotRevision: lesson.slotRevision,
+        needsReview: !lesson.locked && lesson.approvedAt === null,
         status: lesson.approvedAt !== null ? ('approved' as const) : lesson.flags.length > 0 ? ('flagged' as const) : ('pending' as const),
         flags: lesson.flags.length,
         lessonId: lesson.id,
@@ -454,6 +466,7 @@ function queueDays(): LessonQueue['days'] {
 
 function lessonQueue(): LessonQueue {
   return {
+    slotLookup: true,
     mode: 'api',
     today: schoolToday(),
     callOns: [
@@ -1279,6 +1292,12 @@ export function answer(method: string, path: string, body: Record<string, unknow
     case 'GET /clubs/doudizhu':
       return ok(doudizhu(Number(url.searchParams.get('days') ?? 7)))
 
+    case 'GET /lessons/slot': {
+      const date = url.searchParams.get('date') ?? ''
+      const day = queueDays(date)[0]!
+      return ok({ date, aheadOfGeneration: day.aheadOfGeneration,
+        ...day.divisions.find(s => s.division === url.searchParams.get('division')) })
+    }
     case 'GET /lessons/queue':
       return ok(lessonQueue())
     case 'GET /lessons/:n': {
@@ -1342,7 +1361,7 @@ export function answer(method: string, path: string, body: Record<string, unknow
       return ok(lesson)
     }
     case 'GET /prompts':
-      return ok({ text: prompt(Object.fromEntries(url.searchParams) as unknown as PromptTarget) })
+      return ok({ schoolToday: schoolToday(), slotRevision: '0', text: prompt(Object.fromEntries(url.searchParams) as unknown as PromptTarget) })
     case 'GET /topics':
       return ok({ topics: topics.filter((topic) => topic.date >= schoolToday()).sort((a, b) => a.date.localeCompare(b.date)) })
     case 'PUT /topics/:date/primary':

@@ -6,6 +6,7 @@ import {
   pastable,
   queueSlots,
   slotKey,
+  sameStamp,
   useLoad,
   type Division,
   type LessonDetail,
@@ -16,10 +17,10 @@ import {
 import { LessonEditor } from '../components/LessonEditor.js'
 import { LessonQueue } from '../components/LessonQueue.js'
 import { DaySubject } from '../components/lesson/Subject.js'
-import { Empty, Failed, Loading } from '../components/States.js'
+import { Empty, Failed, LessonSkeleton, Loading } from '../components/States.js'
 import { FAILURE, slotTone } from '../components/lesson/look.js'
 import { dayName, sentence, slotStatus } from '../labels.js'
-import { Badge, Card, Tip } from '../ui.js'
+import { Badge, Button, Card, Tip } from '../ui.js'
 import { cardSurface } from '../components/ui/card.js'
 import { cn } from '../lib/utils.js'
 
@@ -46,6 +47,11 @@ function withLesson(queue: Queue, lesson: LessonDetail): Queue {
                 : {
                     ...slot,
                     status,
+                    title: lesson.title,
+                    schoolToday: lesson.schoolToday,
+                    slotRevision: lesson.slotRevision,
+                    needsReview: !lesson.locked && slot.reviewState !== 'waiting' && slot.reviewState !== 'study'
+                      && (status !== 'approved' || slot.reviewState === 'changed'),
                     flags: lesson.flags.length,
                     lessonId: lesson.id,
                     version: lesson.version,
@@ -61,6 +67,7 @@ function withLesson(queue: Queue, lesson: LessonDetail): Queue {
 /** The lesson of a slot, read, then kept as each change leaves it. */
 function LessonPane({
   lessonId,
+  date,
   slot,
   mode,
   today,
@@ -71,6 +78,7 @@ function LessonPane({
   focused,
 }: {
   lessonId: number
+  date: string
   slot: QueueSlot
   mode: Queue['mode']
   today: Queue['today']
@@ -83,7 +91,7 @@ function LessonPane({
   focused: boolean
 }) {
   const lesson = useLoad<LessonDetail>(lessonPath(lessonId))
-  if (lesson.data === undefined) {
+  if (lesson.data === undefined || lesson.error) {
     return lesson.error !== undefined ? (
       <Card>
         <Failed what="这节课" reason={lesson.error.message} retry={lesson.reload} />
@@ -94,13 +102,15 @@ function LessonPane({
       </Card>
     )
   }
+  if (!sameStamp(lesson.data, slot) || lesson.data.id !== lessonId || lesson.data.date !== date
+    || lesson.data.division !== slot.division || lesson.data.version !== slot.version || lesson.data.locked !== slot.locked
+    || !Array.isArray(lesson.data.content?.segments) || !Array.isArray(lesson.data.flags) || lesson.data.flags.length !== slot.flags
+    || (lesson.data.approvedAt === null ? slot.status === 'approved' : !lesson.data.approvedAt || slot.status !== 'approved')) {
+    return <Card><Failed what="最新课文" reason="课文和课表版本不一致，请重新读取。"
+      retry={() => { lesson.reload(); onChanged() }} /></Card>
+  }
   return (
     <>
-      {lesson.error !== undefined && (
-        <Card className="mb-4">
-          <Failed what="这节课的最新内容（下面是上次读到的）" reason={lesson.error.message} retry={lesson.reload} />
-        </Card>
-      )}
       <LessonEditor
         lesson={lesson.data}
         slot={slot}
@@ -226,11 +236,20 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
   // Where approving (or pasting) moved the page to: that lesson's title, or the all-reviewed sentence (null), takes
   // the focus when it shows. Anything chosen otherwise leaves the focus where it is.
   const [arrived, setArrived] = useState<string | null>()
-  const data = queue.data
+  const data = queue.error ? undefined : queue.data
+
+  // A slow save must not put an earlier queue back after a refresh or a page change.
+  const current = useRef(data)
+  useEffect(() => {
+    current.current = data
+    return () => { current.current = undefined }
+  }, [data])
 
   /** After a change: the queue follows the lesson at once, then is read again. */
   function changed(lesson?: LessonDetail) {
-    if (lesson !== undefined && data !== undefined) queue.set(withLesson(data, lesson))
+    if (lesson && data && data === current.current && lesson.schoolToday === data.today) {
+      queue.set(withLesson(data, lesson))
+    }
     queue.reload()
   }
 
@@ -247,7 +266,7 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
         {queue.error !== undefined ? (
           <Failed what="这几天的课" reason={queue.error.message} retry={queue.reload} />
         ) : (
-          <Loading what="这几天的课" />
+          <LessonSkeleton what="这几天的课" />
         )}
       </Card>
     )
@@ -255,7 +274,8 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
   if (data.days.length === 0) {
     return (
       <Card>
-        <Empty why="接下来几天都不上课（周末、放假，或者还没开学），没有要审的课。有上学日以后，这里会列出每天三个学部的课。" />
+        <Empty why="接下来几天都不上课，校历中可确定的上课日不足十天。"
+          action={<Button onClick={queue.reload}>重新读取</Button>} />
       </Card>
     )
   }
@@ -266,12 +286,13 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
   let main
   if (chosen === undefined) main = <AllReviewed queue={data} focused={arrived === null} />
   else if (lessonId === null) {
-    main = <MissingLesson date={chosen.date} slot={chosen.slot} queue={data} onSubjectSet={queue.reload} />
+    main = <MissingLesson key={`${chosen.key}/${chosen.slot.slotRevision}/${data.today}`} date={chosen.date} slot={chosen.slot} queue={data} onSubjectSet={queue.reload} />
   }
   else {
     main = (
       <LessonPane
         key={`${lessonId}/${reread}`}
+        date={chosen.date}
         lessonId={lessonId}
         slot={chosen.slot}
         mode={data.mode}
@@ -290,7 +311,7 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
   }
 
   return (
-    <div className="grid grid-cols-(--cols-review) items-start gap-6">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-(--cols-review)">
       <LessonQueue
         queue={data}
         selected={selected}

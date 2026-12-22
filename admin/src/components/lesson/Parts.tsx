@@ -71,7 +71,7 @@ function PartView({
     <div
       ref={group}
       tabIndex={-1}
-      className="grid grid-cols-(--cols-lesson-margin) gap-6 py-3 focus-visible:outline-offset-4"
+      className="grid grid-cols-1 gap-3 xl:grid-cols-(--cols-lesson-margin) xl:gap-6 py-3 focus-visible:outline-offset-4"
       role="group"
       aria-labelledby={labelId}
     >

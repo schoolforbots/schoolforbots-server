@@ -1153,6 +1153,26 @@ describe('setTopic', () => {
   })
 })
 
+test.each([true, false])('a late result after a topic is set and cleared cannot write a draft or failure (ok=%s)', async success => {
+  let resume!: () => void
+  const gate = new Promise<void>(resolve => { resume = resolve })
+  const { deps, provider } = make(school({ horizonDays: 1 }), async () => {
+    await gate
+    return success ? ok(lessonReply()) : new LlmUnavailable('offline')
+  })
+  const run = generateMissing(deps)
+  try {
+    await vi.waitFor(() => expect(provider.calls).toHaveLength(1), { timeout: 5000 })
+    await setTopic(deps, THU, 'primary', '改题')
+    await setTopic(deps, THU, 'primary', null)
+  } finally {
+    resume()
+  }
+  expect(await run).toEqual({ generated: success ? 2 : 0, failed: success ? 0 : 2, waitingManual: 0 })
+  expect(await lessonOf(THU, 'primary')).toBeUndefined()
+  expect((await failures()).some(f => f.division === 'primary')).toBe(false)
+})
+
 describe('Friday review', () => {
   function setup() {
     const config = school({ horizonDays: 2 })

@@ -52,6 +52,7 @@ export function PasteDialog({
   const making = target.kind === 'generate'
 
   async function send() {
+    if (sending) return
     if (text.trim() === '') {
       setBlank(true)
       box.current?.focus()
@@ -74,10 +75,10 @@ export function PasteDialog({
       title={title}
       // The box is the reason the dialog is open: start there.
       afterOpenChange={(opened) => opened && box.current?.focus()}
-      onCancel={onClose}
+      onCancel={() => { if (!sending) onClose() }}
       footer={
         <>
-          <Button onClick={onClose}>关闭</Button>
+          <Button onClick={onClose} disabled={sending}>关闭</Button>
           <Button type="primary" onClick={send} disabled={sending}>
             {making ? '存成待审的课' : '换上重写的内容'}
           </Button>

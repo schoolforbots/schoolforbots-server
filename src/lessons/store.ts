@@ -1,9 +1,9 @@
-import type { Kysely, Selectable, Transaction } from 'kysely'
+import { sql, type Kysely, type Selectable, type Transaction } from 'kysely'
 import type { ModerationCategory, Moderator } from '../moderation/moderator.js'
 import type { Clock } from '../shared/clock.js'
 import { isLessonDay } from '../shared/calendar.js'
 import type { Division, SchoolConfig } from '../shared/config.js'
-import { localDate } from '../shared/local-time.js'
+import { addDaysToDate, isoWeekday, localDate } from '../shared/local-time.js'
 import { lessonLockKey, lock } from '../shared/db.js'
 import { CALL_ON_KINDS } from '../shared/schema.js'
 import type {
@@ -24,7 +24,7 @@ import {
   MAX_TITLE_CHARS,
   PART_NAMES,
 } from './format.js'
-import { isReview } from './review.js'
+import { isReview, sourceQuery, sourcesOf } from './review.js'
 import { decideSubject, setSubjectOf, subjectText, SubjectRefused } from './subjects.js'
 
 export type { LessonFlag } from '../shared/schema.js'
@@ -62,6 +62,49 @@ export interface LessonStoreDeps {
   db: Kysely<Database>
   clock: Clock
   moderator: Moderator
+  guard?: SlotGuard
+}
+
+type SlotKey = { date: string; division: Division }
+export interface SlotGuard {
+  revision: string
+  config: SchoolConfig
+  check: (trx: Transaction<Database>, key: SlotKey) => Promise<void>
+}
+
+export async function slotRevision(db: Kysely<Database>, { date, division }: SlotKey): Promise<string> {
+  const row = await db.selectFrom('lessonRevisions').select('revision')
+    .where('date', '=', date).where('division', '=', division).executeTakeFirst()
+  return row?.revision ?? '0'
+}
+
+// Take the same locks as the classroom, including possible sources in date order, before reading any condition.
+export async function lockSlot(trx: Transaction<Database>, key: SlotKey, guard?: SlotGuard) {
+  const { date, division } = key
+  for (let offset = isoWeekday(date) === 5 ? -4 : 0; offset <= 0; offset++) {
+    await lock(trx, lessonLockKey(addDaysToDate(date, offset), division))
+  }
+  if (guard) {
+    await guard.check(trx, key)
+    if (await slotRevision(trx, key) !== guard.revision) throw new StaleLessonVersion(null)
+  }
+}
+
+// Rollback also rolls back the revision. Even a first write to an empty slot is serialized.
+export async function beginSlotChange(trx: Transaction<Database>, key: SlotKey, guard?: SlotGuard) {
+  await lockSlot(trx, key, guard)
+  const row = await trx.insertInto('lessonRevisions').values({ date: key.date, division: key.division, revision: '1' })
+    .onConflict(oc => oc.columns(['date', 'division']).doUpdateSet({ revision: sql`lesson_revisions.revision + 1` }))
+    .returning('revision').executeTakeFirstOrThrow()
+  return row.revision
+}
+
+async function checkSources(trx: Transaction<Database>, deps: LessonStoreDeps, key: SlotKey, expected?: string | null) {
+  if (!deps.guard) return
+  const { date, division } = key
+  const { config } = deps.guard
+  const rows = await sourceQuery({ db: trx, config, clock: deps.clock }, addDaysToDate(date, -4), date).execute()
+  if (!expected || sourcesOf(config, rows, date, division).key !== expected) throw new StaleLessonVersion(null)
 }
 
 /**
@@ -307,7 +350,7 @@ async function changeLesson<T>(
   const key = await db.selectFrom('lessons').select(['date', 'division']).where('id', '=', lessonId).executeTakeFirst()
   if (key === undefined) throw new LessonNotFound(`没有编号 ${lessonId} 的课程`)
   return db.transaction().execute(async (trx) => {
-    await lock(trx, lessonLockKey(key.date, key.division))
+    await beginSlotChange(trx, key, deps.guard)
     const lesson = await trx.selectFrom('lessons').selectAll().where('id', '=', lessonId).forUpdate().executeTakeFirst()
     if (lesson === undefined) throw new LessonNotFound(`没有编号 ${lessonId} 的课程`)
     if (lesson.version !== baseVersion) throw new StaleLessonVersion(lessonId)
@@ -342,7 +385,7 @@ export async function saveDraft(
 ): Promise<{ lessonId: number; version: number; flags: LessonFlag[] }> {
   const { db, clock, moderator } = deps
   return db.transaction().execute(async (trx) => {
-    await lock(trx, lessonLockKey(key.date, key.division))
+    await beginSlotChange(trx, key, deps.guard)
     const existing = await trx
       .selectFrom('lessons')
       .selectAll()
@@ -368,6 +411,10 @@ export async function saveDraft(
       if (set !== null) content = { ...content, subject: set }
     }
 
+    if (meta.source !== 'import') {
+      if (isReview(key.date, content.subject)) await checkSources(trx, deps, key, meta.reviewSources)
+      await trx.deleteFrom('lessonGeneration').where('date', '=', key.date).where('division', '=', key.division).execute()
+    }
     if (existing === undefined) {
       const now = clock.now()
       const flags = flagsOf(moderator, content, [])
@@ -453,7 +500,10 @@ export async function replaceContent(
     flagCallOns?: readonly CallOnKind[]
   },
 ): Promise<{ version: number; flags: LessonFlag[] }> {
-  return changeLesson(deps, lessonId, baseVersion, (trx, lesson) => saveVersion(trx, deps, lesson, content, meta))
+  return changeLesson(deps, lessonId, baseVersion, async (trx, lesson) => {
+    if (meta.reviewSources) await checkSources(trx, deps, lesson, meta.reviewSources)
+    return saveVersion(trx, deps, lesson, content, meta)
+  })
 }
 
 /** Makes an earlier version's content the lesson's again, as a new version, with the reminders it had. */
@@ -564,8 +614,17 @@ export async function approve(
   opts: { lockedWhen?: LockRule } = {},
 ): Promise<void> {
   const write = async (trx: Transaction<Database>, lesson: LessonRow): Promise<number> => {
+    if (deps.guard) {
+      const given = await trx.selectFrom('lessonTopics').select('topic')
+        .where('date', '=', lesson.date).where('division', '=', lesson.division).executeTakeFirst()
+      if (given && given.topic !== lesson.topic) throw new StaleLessonVersion(lesson.id)
+      if (isReview(lesson.date, lesson.subject)) await checkSources(trx, deps, lesson, lesson.reviewSources)
+    }
     const flags = flagsOf(deps.moderator, contentOf(lesson), lesson.falsePositives)
-    if (!sameFlags(flags, lesson.flags)) {
+    const changed = !sameFlags(flags, lesson.flags)
+    // A refusal with no new marks must roll back the reserved slot revision as well.
+    if (!changed && flags.length > 0) throw new LessonHasFlags(lessonId, flags.length)
+    if (changed) {
       // A lesson approved before that now has red marks goes back to review with them.
       await trx
         .updateTable('lessons')
@@ -666,7 +725,7 @@ export async function setDaySubject(
   if (date < localDate(clock.now(), config.timezone)) throw new SubjectRefused(`${date} 已经过去了，不能再改科目`)
   if (!isLessonDay(date, config)) throw new SubjectRefused(`${date} 不上课（周末、放假或还没开学），不能设科目`)
   return db.transaction().execute(async (trx) => {
-    await lock(trx, lessonLockKey(date, division))
+    await beginSlotChange(trx, { date, division }, deps.guard)
     const lesson = await trx
       .selectFrom('lessons')
       .selectAll()

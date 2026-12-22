@@ -979,6 +979,7 @@ export interface Database {
   lessonVersions: LessonVersionsTable
   lessonTopics: LessonTopicsTable
   lessonSubjects: LessonSubjectsTable
+  lessonRevisions: { date: string; division: Division; revision: string }
   lessonGeneration: LessonGenerationTable
   llmCalls: LlmCallsTable
   budgetNotices: BudgetNoticesTable

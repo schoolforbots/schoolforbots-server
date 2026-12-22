@@ -1,5 +1,5 @@
 import { Button, Modal, TextArea } from '../ui.js'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { getPrompt, type ApiError, type PromptTarget } from '../api.js'
 import { LABEL, REFUSAL } from './lesson/look.js'
 import { Badge } from './ui/badge.js'
@@ -21,6 +21,9 @@ export function CopyPrompt({ target, ready }: { target: PromptTarget; ready?: ()
   const box = useRef<HTMLTextAreaElement>(null)
   const button = useRef<HTMLButtonElement>(null)
 
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
+
   function close() {
     setStage({ name: 'idle' })
     // Back to the button that opened it, at once, so the focus never rests on the page.
@@ -30,10 +33,13 @@ export function CopyPrompt({ target, ready }: { target: PromptTarget; ready?: ()
   async function copy() {
     // Not disabled meanwhile: a disabled button would lose the focus, which the dialog below gives back to it.
     if (stage.name === 'reading' || (ready !== undefined && !ready())) return
+    const controller = new AbortController()
+    pending.current = controller
     setStage({ name: 'reading' })
     let text: string
     try {
-      ;({ text } = await getPrompt(target))
+      ;({ text } = await getPrompt(target, controller.signal))
+      if (controller.signal.aborted) return
     } catch (error) {
       setStage({ name: 'failed', reason: `没能取到提示词：${(error as ApiError).message}` })
       return

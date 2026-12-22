@@ -1,5 +1,5 @@
 import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
-import type { FastifyBaseLogger, FastifyPluginAsync } from 'fastify'
+import type { FastifyBaseLogger, FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { sql, type Kysely } from 'kysely'
 import { Type } from 'typebox'
 import { isReview, sourceQuery, sourcesOf } from '../lessons/review.js'
@@ -20,12 +20,13 @@ import {
   restoreVersion,
   setDaySubject,
   StaleLessonVersion,
+  slotRevision,
 } from '../lessons/store.js'
 import { decideSubject, SPECIAL_SUBJECT, SubjectRefused } from '../lessons/subjects.js'
 import type { Llm } from '../llm/client.js'
 import { LlmContentRefused, LlmTruncated, LlmUnavailable } from '../llm/provider.js'
 import { ApiError, LARGE_BODY_LIMIT } from '../shared/errors.js'
-import { isLessonDay } from '../shared/calendar.js'
+import { isLessonDay, nextSchoolDay } from '../shared/calendar.js'
 import type { Division, SchoolConfig } from '../shared/config.js'
 import { addDaysToDate, isDateText, localDate } from '../shared/local-time.js'
 import type { Database } from '../shared/schema.js'
@@ -53,6 +54,9 @@ export type QueueStatus = 'approved' | 'flagged' | 'pending' | 'missing'
 
 /** Where the lesson of one day and division stands. */
 export interface QueueSlot {
+  schoolToday: string
+  slotRevision: string
+  needsReview: boolean
   division: Division
   label: string
   /** `missing`: no lesson yet, to be made by the model or, in `manual` mode, pasted in. */
@@ -92,25 +96,43 @@ export interface QueueDay {
   divisions: QueueSlot[]
 }
 
-/**
- * The lesson days from today to `lessonGeneration.reviewDays` days after it (`horizonDays` without it), both included,
- * in order.
- */
+type ReadDeps = Pick<AdminDeps, 'db' | 'config' | 'clock'>
+
 function queueDates(config: SchoolConfig, today: string): string[] {
-  const { horizonDays, reviewDays } = config.lessonGeneration
-  const dates: string[] = []
-  for (let ahead = 0; ahead <= (reviewDays ?? horizonDays); ahead++) {
-    const date = addDaysToDate(today, ahead)
-    if (isLessonDay(date, config)) dates.push(date)
+  const dates = isLessonDay(today, config) ? [today] : []
+  let cursor = today
+  for (let count = 0; count < 10; count++) {
+    const next = nextSchoolDay(addDaysToDate(cursor, 1), config, false)
+    if (!next) break
+    dates.push(next)
+    cursor = next
   }
   return dates
 }
 
-/** Every lesson day from today to the end of the review window, oldest first, each with its three divisions. */
-export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock'>): Promise<QueueDay[]> {
-  const { db, config, clock } = deps
-  const today = localDate(clock.now(), config.timezone)
-  const dates = queueDates(config, today)
+// One instant and one snapshot, including the sources of any review lessons.
+function snapshot<T>(deps: ReadDeps, work: (view: ReadDeps, today: string) => Promise<T>) {
+  return deps.db.transaction().setIsolationLevel('repeatable read').execute(db => {
+    const now = deps.clock.now()
+    return work({ ...deps, db, clock: { now: () => now } }, localDate(now, deps.config.timezone))
+  })
+}
+
+export function reviewQueue(deps: ReadDeps) {
+  return snapshot(deps, (view, today) => readDays(view, today, queueDates(view.config, today)))
+}
+
+// Statistics have a separate calendar-day horizon; changing the editor must not change reminders.
+export function reminderQueue(deps: ReadDeps) {
+  return snapshot(deps, (view, today) => {
+    const { reviewDays, horizonDays } = view.config.lessonGeneration
+    const dates = Array.from({ length: (reviewDays ?? horizonDays) + 1 }, (_, i) => addDaysToDate(today, i))
+    return readDays(view, today, dates.filter(date => isLessonDay(date, view.config)))
+  })
+}
+
+async function readDays(deps: ReadDeps, today: string, dates: string[]): Promise<QueueDay[]> {
+  const { db, config } = deps
   if (dates.length === 0) return []
   const lastGenerated = addDaysToDate(today, config.lessonGeneration.horizonDays)
 
@@ -145,7 +167,8 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
 
   const find = <T extends { date: string; division: Division }>(rows: T[], date: string, division: Division) =>
     rows.find((r) => r.date === date && r.division === division)
-  const sources = await sourceQuery(deps, addDaysToDate(today, -4), dates[dates.length - 1]!).execute()
+  const revisions = await db.selectFrom('lessonRevisions').selectAll().where('date', 'in', dates).execute()
+  const sources = await sourceQuery(deps, addDaysToDate(dates[0]!, -4), dates[dates.length - 1]!).execute()
   return dates.map((date) => ({
     date,
     aheadOfGeneration: date > lastGenerated,
@@ -165,7 +188,13 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
       if (lesson !== undefined) {
         status = lesson.approvedAt !== null ? 'approved' : lesson.flagCount > 0 ? 'flagged' : 'pending'
       }
+      const locked = find(begun, date, division) !== undefined
+      const needsReview = !locked && reviewState !== 'waiting' && reviewState !== 'study'
+        && (status !== 'approved' || reviewState === 'changed') && !(date > lastGenerated && status === 'missing')
       return {
+        schoolToday: today,
+        slotRevision: find(revisions, date, division)?.revision ?? '0',
+        needsReview,
         division,
         label: config.divisions[division].label,
         status,
@@ -178,14 +207,18 @@ export async function reviewQueue(deps: Pick<AdminDeps, 'db' | 'config' | 'clock
         subjectSet,
         title: lesson?.title ?? null,
         generationFailed: failure === undefined ? null : { attempts: failure.attempts, lastError: failure.lastError },
-        locked: find(begun, date, division) !== undefined,
+        locked,
       }
     }),
   }))
 }
 
 /** A lesson as the review page shows it: its content, red marks and false positives, and its versions, newest first. */
-async function lessonDetail(db: Kysely<Database>, lessonId: number) {
+function lessonDetail(deps: ReadDeps, lessonId: number) {
+  return snapshot(deps, ({ db }, today) => readDetail(db, today, lessonId))
+}
+
+async function readDetail(db: Kysely<Database>, schoolToday: string, lessonId: number) {
   const row = await lessonById(db, lessonId)
   const versions = await db
     .selectFrom('lessonVersions')
@@ -200,6 +233,8 @@ async function lessonDetail(db: Kysely<Database>, lessonId: number) {
     .where('division', '=', row.division)
     .executeTakeFirst()
   return {
+    schoolToday,
+    slotRevision: await slotRevision(db, row),
     id: row.id,
     date: row.date,
     division: row.division,
@@ -367,33 +402,70 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       log: app.log,
     }
 
+    // Bind the condition to this request, never to the shared generator. A rewrite can outlive its session.
+    function writer(request: FastifyRequest): GeneratorDeps {
+      const revision = request.headers['x-admin-lesson-revision']
+      const today = request.headers['x-admin-school-date']
+      if (typeof revision !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(revision)
+        || typeof today !== 'string' || !isDateText(today)) throw new ApiError(428, 'lesson_revision_required')
+      const { config, clock } = deps
+      return { ...generator, guard: {
+        config, revision,
+        async check(trx, key) {
+          const session = request.adminSession
+          if (!session) throw new ApiError(401, 'admin_login_required')
+          if (session.id !== null) {
+            const account = await trx.selectFrom('adminAccounts').select(['roles', 'disabledAt'])
+              .where('id', '=', session.id).forShare().executeTakeFirst()
+            if (!account || account.disabledAt) throw new ApiError(401, 'admin_login_required')
+            if (!account.roles.includes('teach')) throw new ApiError(403, 'admin_forbidden')
+          }
+          const active = await trx.selectFrom('adminSessions').select('expiresAt')
+            .where('tokenHash', '=', session.tokenHash).forShare().executeTakeFirst()
+          const now = clock.now()
+          if (!active || active.expiresAt <= now) throw new ApiError(401, 'admin_login_required')
+          if (today !== localDate(now, config.timezone) || key.date < today) throw new StaleLessonVersion(null)
+        },
+      } }
+    }
+
     /** Runs a change to lesson `lessonId`, notes it in the log and answers with the lesson as it is now. */
     async function change(log: FastifyBaseLogger, lessonId: number, action: string, work: () => Promise<unknown>) {
       await answering(work)
-      const lesson = await answering(() => lessonDetail(db, lessonId))
+      const lesson = await answering(() => lessonDetail(deps, lessonId))
       log.info({ lessonId, action, version: lesson.version }, 'lesson review')
       return lesson
     }
 
     // `today` is the school's calendar day: topics can be given from the day after it. `subjects` are the ones to
     // suggest when a subject is set: the configured weekdays' and the topic lessons'.
-    app.get('/lessons/queue', async () => ({
+    app.get('/lessons/slot', { schema: { querystring: TopicParams } }, async (request) => {
+      const { date, division } = request.query
+      checkDate(date)
+      return snapshot(deps, async (view, today) => {
+        const [day] = await readDays(view, today, [date])
+        return { date, aheadOfGeneration: day!.aheadOfGeneration, ...day!.divisions.find(s => s.division === division)! }
+      })
+    })
+
+    app.get('/lessons/queue', async () => snapshot(deps, async (view, today) => ({
+      slotLookup: true,
       mode: deps.config.lessonGeneration.mode,
-      today: localDate(deps.clock.now(), deps.config.timezone),
+      today,
       callOns: deps.config.lesson.callOns.map((c) => ({ kind: c.kind, afterSegment: c.afterSegment })),
       subjects: [...new Set([...deps.config.lesson.weekdaySubjects, SPECIAL_SUBJECT])],
-      days: await reviewQueue(deps),
-    }))
+      days: await readDays(view, today, queueDates(view.config, today)),
+    })))
 
     app.get('/lessons/:id', async (request) => {
       const { id } = request.params as { id: string }
-      return answering(() => lessonDetail(db, lessonIdOf(id)))
+      return answering(() => lessonDetail(deps, lessonIdOf(id)))
     })
 
     app.put('/lessons/:id/parts', { bodyLimit: LARGE_BODY_LIMIT, schema: { body: PartsBody } }, async (request) => {
       const lessonId = lessonIdOf((request.params as { id: string }).id)
       const { baseVersion, part, text } = request.body
-      return change(request.log, lessonId, 'edit', () => editPart(generator, lessonId, baseVersion, part, text))
+      return change(request.log, lessonId, 'edit', () => editPart(writer(request), lessonId, baseVersion, part, text))
     })
 
     // The subject alone: the approval stands. It becomes the day's subject too.
@@ -401,7 +473,7 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       const lessonId = lessonIdOf((request.params as { id: string }).id)
       const { baseVersion, subject } = request.body
       return change(request.log, lessonId, 'subject', () =>
-        changeSubject(generator, lessonId, baseVersion, subject, async (trx, done) => {
+        changeSubject(writer(request), lessonId, baseVersion, subject, async (trx, done) => {
           if (done.subject === done.before) return
           const detail = { subject: done.subject, before: done.before }
           await recordAction(trx, request, deps.clock.now(), 'change_lesson_subject', { kind: 'lesson', id: lessonId }, detail)
@@ -413,38 +485,38 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       const lessonId = lessonIdOf((request.params as { id: string }).id)
       if (deps.llm === null) throw new ApiError(503, 'llm_unavailable')
       const { kind, ...target } = request.body
-      return change(request.log, lessonId, kind, () => regenerate(generator, kind, { lessonId, ...target }))
+      return change(request.log, lessonId, kind, () => regenerate(writer(request), kind, { lessonId, ...target }))
     })
 
     app.post('/lessons/:id/restore', { schema: { body: RestoreBody } }, async (request) => {
       const lessonId = lessonIdOf((request.params as { id: string }).id)
       const { baseVersion, toVersion } = request.body
-      return change(request.log, lessonId, 'restore', () => restoreVersion(generator, lessonId, baseVersion, toVersion))
+      return change(request.log, lessonId, 'restore', () => restoreVersion(writer(request), lessonId, baseVersion, toVersion))
     })
 
     app.post('/lessons/:id/false-positive', { schema: { body: FalsePositiveBody } }, async (request) => {
       const lessonId = lessonIdOf((request.params as { id: string }).id)
       const { baseVersion, rule } = request.body
       return change(request.log, lessonId, 'false_positive', () =>
-        markFalsePositive(generator, lessonId, baseVersion, rule),
+        markFalsePositive(writer(request), lessonId, baseVersion, rule),
       )
     })
 
     app.post('/lessons/:id/call-on-ok', { schema: { body: CallOnOkBody } }, async (request) => {
       const lessonId = lessonIdOf((request.params as { id: string }).id)
       const { baseVersion, callOn } = request.body
-      return change(request.log, lessonId, 'call_on_ok', () => confirmCallOn(generator, lessonId, baseVersion, callOn))
+      return change(request.log, lessonId, 'call_on_ok', () => confirmCallOn(writer(request), lessonId, baseVersion, callOn))
     })
 
     app.post('/lessons/:id/approve', { schema: { body: ApproveBody } }, async (request) => {
       const lessonId = lessonIdOf((request.params as { id: string }).id)
-      return change(request.log, lessonId, 'approve', () => approve(generator, lessonId, request.body.baseVersion))
+      return change(request.log, lessonId, 'approve', () => approve(writer(request), lessonId, request.body.baseVersion))
     })
 
     app.post('/lessons/paste', { bodyLimit: LARGE_BODY_LIMIT, schema: { body: PasteBody } }, async (request) => {
       const { pasted, ...target } = request.body
       checkDate(target.date)
-      await answering(() => acceptPasted(generator, target, pasted))
+      await answering(() => acceptPasted(writer(request), target, pasted))
       // A new lesson is the day's; a rewrite is of the lesson it names.
       let lessonId = target.lessonId
       if (target.kind === 'generate') {
@@ -457,7 +529,7 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
         lessonId = row?.id
       }
       if (lessonId === undefined) throw new ApiError(404, 'not_found')
-      const lesson = await answering(() => lessonDetail(db, lessonId))
+      const lesson = await answering(() => lessonDetail(deps, lessonId))
       request.log.info({ lessonId, action: `paste_${target.kind}`, version: lesson.version }, 'lesson review')
       return lesson
     })
@@ -466,8 +538,15 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       const { kind, lessonId, segmentIndex, ...rest } = request.query
       checkDate(rest.date)
       const target = { ...rest, lessonId: countOf(lessonId), segmentIndex: countOf(segmentIndex) }
-      const prompt = await answering(() => buildLessonPrompt(generator, kind, target))
-      return { text: `${prompt.system}\n\n${prompt.user}`, reviewSources: prompt.reviewSources }
+      return answering(() => snapshot(deps, async (view, schoolToday) => {
+        if (target.lessonId !== undefined) {
+          const lesson = await lessonById(view.db, target.lessonId)
+          if (lesson.date !== target.date || lesson.division !== target.division) throw new StaleLessonVersion(lesson.id)
+        }
+        const prompt = await buildLessonPrompt({ ...generator, ...view }, kind, target)
+        return { text: `${prompt.system}\n\n${prompt.user}`, reviewSources: prompt.reviewSources,
+          schoolToday, slotRevision: await slotRevision(view.db, target) }
+      }))
     })
 
     // The topics given for today and the days after it, any number of days ahead: the queue shows only its own days.
@@ -492,7 +571,7 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
           throw new ApiError(422, 'topic_refused', {}, `题目不能超过 ${MAX_TOPIC_CHARS} 个字，现在有 ${chars} 个字`)
         }
       }
-      const result = await answering(() => setTopic(generator, date, division, topic))
+      const result = await answering(() => setTopic(writer(request), date, division, topic))
       request.log.info({ date, division, result }, 'lesson topic')
       return { result }
     })
@@ -502,7 +581,7 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       const { date, division } = request.params
       checkDate(date)
       const result = await answering(() =>
-        setDaySubject(generator, date, division, request.body.subject, async (trx, done) => {
+        setDaySubject(writer(request), date, division, request.body.subject, async (trx, done) => {
           const action = done.subject === null ? 'clear_day_subject' : 'set_day_subject'
           const detail = { date, division, subject: done.subject, lessonId: done.lessonId }
           await recordAction(trx, request, deps.clock.now(), action, { kind: 'lesson_day', id: `${date}/${division}` }, detail)

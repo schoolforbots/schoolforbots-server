@@ -85,3 +85,20 @@ export function Failed({ what, reason, retry }: { what: string; reason: string; 
     </div>
   )
 }
+
+/** Delay the placeholders as for Loading. No moving highlight when motion is reduced. */
+export function LessonSkeleton({ what }: { what: string }) {
+  const shown = useLoadingShown()
+  return (
+    <div aria-busy="true" role="status" className={cn('space-y-5 py-4', !shown && 'invisible')}>
+      <span className="sr-only">正在读取{what}</span>
+      {Array.from({ length: 11 }, (_, i) => (
+        <div key={i} aria-hidden="true" className="grid grid-cols-4 gap-3 motion-safe:animate-pulse">
+          {['w-3/4', 'w-full', 'w-4/5', 'w-2/3'].map(width => (
+            <span key={width} className={cn('h-5 rounded bg-gray-200', width)} />
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}

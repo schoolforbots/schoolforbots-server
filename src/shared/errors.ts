@@ -69,6 +69,7 @@ export type ErrorCode =
   | 'admin_locked'
   | 'admin_csrf'
   | 'admin_forbidden'
+  | 'lesson_revision_required'
   | 'stale_version'
   | 'lesson_locked'
   | 'lesson_has_flags'
@@ -145,6 +146,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   admin_locked: '失败次数太多，登录已暂时锁定，请稍后再试。',
   admin_csrf: '请求缺少必要的头。',
   admin_forbidden: '这个账号不能用这一项。',
+  lesson_revision_required: '请刷新页面，读取最新的课程安排后再操作。',
   stale_version: '这节课在别处改过了，刷新后再改。',
   lesson_locked: '这节课已经开课，不能再改。',
   lesson_has_flags: '这节课还有红笔标记，改掉或标为误伤以后才能通过。',
@@ -183,6 +185,7 @@ export const ADMIN_ERROR_CODES = [
   'admin_locked',
   'admin_csrf',
   'admin_forbidden',
+  'lesson_revision_required',
   'stale_version',
   'lesson_locked',
   'lesson_has_flags',

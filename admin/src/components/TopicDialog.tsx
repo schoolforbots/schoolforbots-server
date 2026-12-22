@@ -2,6 +2,8 @@ import { Button, Input, Modal, RadioGroup, Tip } from '../ui.js'
 import { useId, useState, type ReactNode } from 'react'
 import {
   putTopic,
+  slotPath,
+  type SingleSlot,
   TOPICS_PATH,
   useLoad,
   type ApiError,
@@ -130,12 +132,17 @@ export function TopicDialog({
   const [refusal, setRefusal] = useState<{ reason: string; n: number }>()
   const ids = { date: useId(), topic: useId(), now: useId() }
 
-  const slot = slotOf(date, division)
-  const now = givenOf(date, division)
+  // Hold the condition the editor opened on, even if the queue refreshes while typing.
+  const [original, setOriginal] = useState(() => slotOf(start.date, start.division))
+  const outside = useLoad<SingleSlot>(!original && date ? slotPath(date, division) : null)
+  const slot = original ?? (outside.data?.date === date && outside.data.division === division ? outside.data : undefined)
+  const now = slot ? slot.topic : givenOf(date, division)
+  const unavailable = !slot || slot.locked || slot.schoolToday !== queue.today || date <= queue.today
   const label = slot?.label ?? DIVISION_NAMES[division]
 
   /** Another day or division: its own topic, if it has one, is the one to change. */
   function choose(nextDate: string, nextDivision: Division) {
+    setOriginal(slotOf(nextDate, nextDivision))
     setDate(nextDate)
     setDivision(nextDivision)
     setTopic(givenOf(nextDate, nextDivision) ?? '')
@@ -148,10 +155,11 @@ export function TopicDialog({
       setRefusal((last) => ({ reason: '先选一个日期。', n: (last?.n ?? 0) + 1 }))
       return
     }
+    if (unavailable || sending) return
     setSending(true)
     setRefusal(undefined)
     try {
-      const { result } = await putTopic(date, division, value)
+      const { result } = await putTopic(date, division, value, slot)
       const day = shortDayName(date)
       const notice =
         value === null
@@ -168,7 +176,7 @@ export function TopicDialog({
 
   function give() {
     // An approved lesson made again goes back to review: say so before it happens.
-    const remakes = slot?.status === 'approved' && topic.trim() !== (slot.topic ?? '')
+    const remakes = slot && slot.status !== 'missing' && topic.trim() !== (slot.topic ?? '')
     if (remakes && !confirming) setConfirming(true)
     else void send(topic)
   }
@@ -176,29 +184,29 @@ export function TopicDialog({
   const manual = queue.mode === 'manual'
   const footer = confirming ? (
     <>
-      <Button onClick={() => setConfirming(false)} disabled={sending}>
+      <Button onClick={() => setConfirming(false)} disabled={sending || unavailable}>
         先不改
       </Button>
-      <Button type="primary" onClick={give} disabled={sending}>
+      <Button type="primary" onClick={give} disabled={sending || unavailable}>
         按新题目重写
       </Button>
     </>
   ) : (
     <>
-      <Button onClick={onClose}>关闭</Button>
+      <Button disabled={sending} onClick={onClose}>关闭</Button>
       {now !== null && (
-        <Button onClick={() => void send(null)} disabled={sending}>
+        <Button onClick={() => void send(null)} disabled={sending || unavailable}>
           取消题目
         </Button>
       )}
-      <Button type="primary" onClick={give} disabled={sending}>
+      <Button type="primary" onClick={give} disabled={sending || unavailable}>
         指定这个题目
       </Button>
     </>
   )
 
   return (
-    <Modal open title="给某一天指定题目" width="max-w-xl" onCancel={onClose} footer={footer}>
+    <Modal open title="给某一天指定题目" width="max-w-xl" onCancel={() => { if (!sending) onClose() }} footer={footer}>
       <div className="space-y-4">
         <div>
           <div className="flex items-center gap-2">
@@ -214,6 +222,7 @@ export function TopicDialog({
             type="date"
             className="date-input mt-1"
             value={date}
+            disabled={sending}
             min={tomorrow}
             onChange={(event) => choose(event.target.value, division)}
           />
@@ -233,6 +242,7 @@ export function TopicDialog({
         <Input
           className="mt-1"
           id={ids.topic}
+          disabled={sending || unavailable}
           value={topic}
           maxLength={60}
           showCount
@@ -253,9 +263,15 @@ export function TopicDialog({
           {now !== null && slot !== undefined && slot.status !== 'missing' && '取消题目不会撤掉已经做好的课。'}
         </p>
         </div>
+        {!original && outside.error && (
+          <Said className={REFUSAL}>{outside.error.message}<Button size="small" onClick={outside.reload}>重新读取</Button></Said>
+        )}
+        {!original && outside.loading && <Reading>正在读取课次</Reading>}
+        {slot?.locked && <Said className={REFUSAL}>已开课，不能再改。</Said>}
+        {slot && slot.schoolToday !== queue.today && <Said className={REFUSAL}>学校日期已变化，请刷新。</Said>}
         {confirming && (
           <Said className={`${NOTICE} font-medium`}>
-            {shortDayName(date)} {label}的课已经通过了。这节课会按新题目重写，需要重新审。
+            {shortDayName(date)} {label}的课{slot?.status === 'approved' ? '已经通过了' : '已有课文'}。这节课会按新题目重写，需要重新审。
             {manual && '现在是手动粘贴：它会撤掉，要重新复制提示词、粘贴结果。'}
           </Said>
         )}

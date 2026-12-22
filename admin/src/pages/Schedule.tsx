@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import type { Division, LessonQueue, Loaded } from '../api.js'
-import { Failed, Loading } from '../components/States.js'
+import { Failed, LessonSkeleton } from '../components/States.js'
+import { CellText } from '../components/ui/table.js'
 import { CELL, DataTable } from '../components/Tables.js'
 import { TopicDialog } from '../components/TopicDialog.js'
 import { DIVISION_NAMES, dayName, slotStatus } from '../labels.js'
@@ -14,14 +15,13 @@ import { PoetryPlanCard } from './PoetryPlan.js'
 
 const DIVISIONS = Object.keys(DIVISION_NAMES) as Division[]
 
-/** The lesson days after today, a topic for each division: the one given, or the model's own. */
+/** The lesson days from today, a topic for each division: the one given, or the model's own. */
 function LessonTopics({ queue, onGive }: { queue: LessonQueue; onGive: (initial?: { date: string; division: Division }) => void }) {
-  const ahead = queue.days.filter((day) => day.date > queue.today)
   return (
-    <DataTable caption="课程题目" quietCaption head={['日期', ...DIVISIONS.map((division) => DIVISION_NAMES[division])]} wide>
-      {ahead.map((day) => (
+    <DataTable className="[&_table]:table-fixed" caption="课程题目" quietCaption head={['日期', ...DIVISIONS.map((division) => DIVISION_NAMES[division])]} wide>
+      {queue.days.map((day) => (
         <tr key={day.date}>
-          <td className={`${CELL} whitespace-nowrap`}>{dayName(day.date)}</td>
+          <td className={CELL}>{dayName(day.date)}</td>
           {DIVISIONS.map((division) => {
             const slot = day.divisions.find((one) => one.division === division)
             const label = `${dayName(day.date)} ${DIVISION_NAMES[division]}`
@@ -31,13 +31,16 @@ function LessonTopics({ queue, onGive }: { queue: LessonQueue; onGive: (initial?
                   <span className="text-gray-500">不上课</span>
                 ) : slot.status !== 'missing' ? (
                   <div className="flex flex-wrap items-center gap-x-2">
-                    <span>{slot.title ?? slot.topic}</span>
+                    <CellText>{slot.title}</CellText>
+                    {slot.topic && <CellText className="text-xs text-gray-600">题目：《{slot.topic}》</CellText>}
+                    {slot.reviewState === 'changed' && <span className="text-xs text-amber-800">本周课程有变</span>}
                     <span className="text-xs text-gray-500">{slotStatus(slot)}</span>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={slot.topic === null ? 'text-gray-500' : undefined}>{slot.topic ?? '大模型自己出题'}</span>
-                    {!slot.locked && (
+                    {slot.topic && <CellText>仅题目：《{slot.topic}》</CellText>}
+                    <span className="text-xs text-gray-600">{slotStatus(slot, day.aheadOfGeneration)}</span>
+                    {!slot.locked && day.date > queue.today && (
                       <Button size="small" onClick={() => onGive({ date: day.date, division })} aria-label={`给 ${label} 指定题目`}>
                         {slot.topic === null ? '指定' : '改'}
                       </Button>
@@ -59,9 +62,16 @@ export function Schedule({ queue }: { queue: Loaded<LessonQueue> }) {
   const [notice, setNotice] = useState<string>()
 
   let body
-  if (queue.data !== undefined) body = <LessonTopics queue={queue.data} onGive={(initial) => setGiving({ initial })} />
-  else if (queue.error !== undefined) body = <Failed what="课表" reason={queue.error.message} retry={queue.reload} />
-  else body = <Loading what="课表" />
+  if (queue.error !== undefined) body = <Failed what="课表" reason={queue.error.message} retry={queue.reload} />
+  else if (queue.data !== undefined) body = (
+    <>
+      {queue.data.days.filter(day => day.date > queue.data!.today).length < 10 && (
+        <Failed what="未来十个上课日" reason="校历中可确定的上课日不足十天。" retry={queue.reload} />
+      )}
+      <LessonTopics queue={queue.data} onGive={(initial) => setGiving({ initial })} />
+    </>
+  )
+  else body = <LessonSkeleton what="课表" />
 
   return (
     <div className="space-y-6">

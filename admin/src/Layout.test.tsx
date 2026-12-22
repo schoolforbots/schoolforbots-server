@@ -106,7 +106,7 @@ describe('the layout', () => {
       lessonQueue([
         {
           date: '2026-11-05',
-          divisions: [queueSlot('primary', { status: 'missing', lessonId: null, version: null })],
+          divisions: [queueSlot('primary', { status: 'missing', lessonId: null, version: null }), queueSlot('junior'), queueSlot('senior')],
         },
         {
           date: '2026-11-09',
@@ -114,6 +114,7 @@ describe('the layout', () => {
           divisions: [
             queueSlot('primary', { status: 'missing', lessonId: null, version: null }),
             queueSlot('junior', { status: 'pending' }),
+            queueSlot('senior'),
           ],
         },
       ]),

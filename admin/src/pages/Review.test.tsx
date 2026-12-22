@@ -68,6 +68,13 @@ afterEach(() => {
 })
 
 describe('the review page', () => {
+  it('blocks changes when the list and detail disagree even with the same revision', async () => {
+    fakeServer({ [QUEUE]: ok(oneLesson()), 'GET api/lessons/1': ok(lessonDetail({ version: 2 })) })
+    show(<ReviewPage />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('课文和课表版本不一致')
+    expect(screen.queryByRole('button', { name: '通过，审下一节' })).not.toBeInTheDocument()
+  })
+
   it('says what it is reading, why the list is empty, and what failed', async () => {
     fakeServer({ [QUEUE]: { pending: true } })
     const { unmount } = show(<ReviewPage />)
@@ -215,12 +222,13 @@ describe('the review page', () => {
 
   it('approves once the marks are called false positives, then opens the next lesson to review', async () => {
     let approved = false
+    let cleared = false
     const queue = () =>
       lessonQueue([
         {
           date: THU,
           divisions: [
-            queueSlot('primary', approved ? { status: 'approved' } : { status: 'flagged', flags: 1, lessonId: 1 }),
+            queueSlot('primary', cleared ? { status: approved ? 'approved' : 'pending', version: 2 } : { status: 'flagged', flags: 1, lessonId: 1 }),
             queueSlot('junior', { status: 'approved', lessonId: 2 }),
             queueSlot('senior', { status: 'pending', lessonId: 3, locked: true }),
           ],
@@ -237,7 +245,10 @@ describe('the review page', () => {
     const server = fakeServer({
       [QUEUE]: () => ok(queue()),
       'GET api/lessons/1': ok(lessonDetail({ flags: [{ part: 'segment', index: 2, kind: 'word', rule: '花青素' }] })),
-      'POST api/lessons/1/false-positive': ok(lessonDetail({ version: 2, falsePositives: ['花青素'] })),
+      'POST api/lessons/1/false-positive': () => {
+        cleared = true
+        return ok(lessonDetail({ version: 2, falsePositives: ['花青素'] }))
+      },
       'POST api/lessons/1/approve': () => {
         approved = true
         return ok(lessonDetail({ version: 2, approvedAt: '2026-11-04T08:00:00.000Z' }))
@@ -383,7 +394,7 @@ describe('the review page', () => {
     })
     rewritten.content.segments[1] = { text: '黄颜色其实一直藏在叶子里。', gist: '黄色一直都在' }
     const server = fakeServer({
-      [QUEUE]: ok(oneLesson()),
+      [QUEUE]: () => ok(oneLesson({ status: 'pending', version: 1 + server.calls.filter(c => c.method === 'POST').length })),
       'GET api/lessons/1': ok(lessonDetail()),
       'POST api/lessons/1/rewrite': ok(rewritten),
       'POST api/lessons/1/restore': ok(
@@ -425,7 +436,7 @@ describe('the review page', () => {
   })
 
   it('shows a changed week on an approved review and offers regeneration without a new reason', async () => {
-    const lesson = lessonDetail()
+    const lesson = lessonDetail({ approvedAt: '2026-11-04T08:00:00.000Z' })
     lesson.content.subject = '复习'
     const server = fakeServer({
       [QUEUE]: ok(oneLesson({ status: 'approved', reviewState: 'changed' })),
@@ -492,7 +503,7 @@ describe('the review page', () => {
     const server = fakeServer({
       [QUEUE]: ok(oneLesson()),
       'GET api/lessons/1': ok(lessonDetail()),
-      [`GET ${promptPath}`]: ok({ text: '重写第 2 段。' }),
+      [`GET ${promptPath}`]: ok({ slotRevision: '0', schoolToday: '2026-11-04', text: '重写第 2 段。' }),
       'POST api/lessons/paste': ok(lessonDetail({ version: 2 })),
     })
     const user = userEvent.setup()
@@ -528,7 +539,7 @@ describe('the review page', () => {
   it('says the lesson changed elsewhere, and reads it again', async () => {
     let reads = 0
     const server = fakeServer({
-      [QUEUE]: ok(oneLesson()),
+      [QUEUE]: () => ok(oneLesson(reads ? { status: 'pending', version: 3 } : undefined)),
       'GET api/lessons/1': () => {
         reads++
         return ok(lessonDetail(reads === 1 ? {} : { version: 3 }))
@@ -556,7 +567,8 @@ describe('the review page', () => {
 
     expect(await screen.findByText(/第 3 版/)).toBeInTheDocument()
     expect(title.queryByRole('alert')).not.toBeInTheDocument()
-    // What was typed stays, to be saved again on the new version, with the cursor in it.
+    // Keep the draft for comparison, without rebinding it to the newer server version.
+    expect(title.getByRole('button', { name: '保存改动' })).toBeDisabled()
     expect(title.getByRole('textbox', { name: '标题' })).toHaveValue('叶子变色的秘密')
     expect(title.getByRole('textbox', { name: '标题' })).toHaveFocus()
 
@@ -585,7 +597,7 @@ describe('the review page', () => {
     let reads = 0
     const marked = { part: 'title' as const, index: null, kind: 'word' as const, rule: '新词' }
     fakeServer({
-      [QUEUE]: ok(oneLesson()),
+      [QUEUE]: () => ok(oneLesson(reads ? { status: 'flagged', version: 2, flags: 1 } : undefined)),
       'GET api/lessons/1': () => {
         reads++
         return ok(lessonDetail(reads > 1 ? { version: 2, flags: [marked] } : {}))
@@ -603,7 +615,7 @@ describe('the review page', () => {
 
   it('shows the call-on reminder and clears it with 没问题', async () => {
     const server = fakeServer({
-      [QUEUE]: ok(oneLesson()),
+      [QUEUE]: () => ok(oneLesson({ status: 'pending', version: 1 + server.calls.filter(c => c.method === 'POST').length })),
       'GET api/lessons/1': ok(lessonDetail({ callOnChecks: ['review'] })),
       'POST api/lessons/1/call-on-ok': ok(lessonDetail({ version: 2 })),
     })
@@ -637,7 +649,7 @@ describe('the review page', () => {
   it('says the lesson changed elsewhere when 没问题 is refused as stale, and reads it again', async () => {
     let reads = 0
     fakeServer({
-      [QUEUE]: ok(oneLesson()),
+      [QUEUE]: () => ok(oneLesson(reads ? { status: 'pending', version: 3 } : undefined)),
       'GET api/lessons/1': () => {
         reads++
         return ok(lessonDetail(reads === 1 ? { callOnChecks: ['review'] } : { version: 3 }))
@@ -659,7 +671,7 @@ describe('the review page', () => {
   it('says the day has begun, with the focus, once the lesson read again is locked', async () => {
     let reads = 0
     fakeServer({
-      [QUEUE]: ok(oneLesson()),
+      [QUEUE]: () => ok(oneLesson(reads ? { status: 'pending', locked: true } : undefined)),
       'GET api/lessons/1': () => {
         reads++
         return ok(lessonDetail({ locked: reads > 1 }))
@@ -680,7 +692,9 @@ describe('the review page', () => {
   it('moves the focus on from each 这是误伤 to the next, and to approving after the last', async () => {
     let lesson = flaggedLesson()
     fakeServer({
-      [QUEUE]: ok(oneLesson({ status: 'flagged', flags: 3 })),
+      [QUEUE]: () => ok(oneLesson({
+        status: lesson.flags.length ? 'flagged' : 'pending', flags: lesson.flags.length, version: lesson.version,
+      })),
       'GET api/lessons/1': () => ok(lesson),
       'POST api/lessons/1/false-positive': (call) => {
         const { rule } = call.body as { rule: string }
@@ -707,7 +721,9 @@ describe('the review page', () => {
   it('puts the focus on why 通过 is held after the last 这是误伤, while the lesson is being remade', async () => {
     let lesson = lessonDetail({ topic: '落叶', flags: [{ part: 'segment', index: 2, kind: 'word', rule: '花青素' }] })
     fakeServer({
-      [QUEUE]: ok(oneLesson({ status: 'flagged', flags: 1, topic: '冬至' })),
+      [QUEUE]: () => ok(oneLesson({
+        status: lesson.flags.length ? 'flagged' : 'pending', flags: lesson.flags.length, version: lesson.version, topic: '冬至',
+      })),
       'GET api/lessons/1': () => ok(lesson),
       'POST api/lessons/1/false-positive': () => {
         lesson = { ...lesson, version: 2, flags: [] }
@@ -810,7 +826,7 @@ describe('the review page', () => {
         ]),
       ),
       'GET api/lessons/1': ok(lessonDetail()),
-      'GET api/lessons/2': ok(lessonDetail({ id: 2, division: 'junior', title: '水是怎么变成云的' })),
+      'GET api/lessons/2': ok(lessonDetail({ id: 2, division: 'junior', title: '水是怎么变成云的', approvedAt: '2026-11-04T08:00:00.000Z' })),
     })
     const user = userEvent.setup()
     show(<ReviewPage />)
@@ -860,7 +876,7 @@ describe('the review page in manual mode', () => {
   it('copies the prompt of a lesson still to make', async () => {
     const server = fakeServer({
       [QUEUE]: ok(manualQueue(missing)),
-      'GET api/prompts?kind=generate&date=2026-11-05&division=primary': ok({ text: '给小学部备一节自然课。' }),
+      'GET api/prompts?kind=generate&date=2026-11-05&division=primary': ok({ slotRevision: '0', schoolToday: '2026-11-04', text: '给小学部备一节自然课。' }),
     })
     const user = userEvent.setup()
     show(<ReviewPage />)
@@ -878,7 +894,7 @@ describe('the review page in manual mode', () => {
   it('shows the prompt to copy by hand when the clipboard is out of reach', async () => {
     fakeServer({
       [QUEUE]: ok(manualQueue(missing)),
-      'GET api/prompts?kind=generate&date=2026-11-05&division=primary': ok({ text: '给小学部备一节自然课。' }),
+      'GET api/prompts?kind=generate&date=2026-11-05&division=primary': ok({ slotRevision: '0', schoolToday: '2026-11-04', text: '给小学部备一节自然课。' }),
     })
     const user = userEvent.setup()
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
@@ -1001,7 +1017,7 @@ describe('the review page in manual mode', () => {
     const server = fakeServer({
       [QUEUE]: ok(manualQueue({ status: 'pending', lessonId: 1 })),
       'GET api/lessons/1': ok(lessonDetail()),
-      [`GET ${promptPath}`]: ok({ text: '重写引申题。' }),
+      [`GET ${promptPath}`]: ok({ slotRevision: '0', schoolToday: '2026-11-04', text: '重写引申题。' }),
       'POST api/lessons/paste': ok(lessonDetail({ version: 2 })),
     })
     const user = userEvent.setup()
@@ -1142,6 +1158,15 @@ describe('giving a day a topic', () => {
         ],
       }),
       'GET api/lessons/1': ok(lessonDetail()),
+      'GET api/lessons/slot?date=2027-06-05&division=primary': ok({
+        ...queueSlot('primary', missing), date: '2027-06-05', aheadOfGeneration: true,
+      }),
+      'GET api/lessons/slot?date=2027-06-01&division=primary': ok({
+        ...queueSlot('primary', { ...missing, topic: '儿童节是怎么来的' }), date: CHILDRENS_DAY, aheadOfGeneration: true,
+      }),
+      'GET api/lessons/slot?date=2027-06-01&division=junior': ok({
+        ...queueSlot('junior', missing), date: CHILDRENS_DAY, aheadOfGeneration: true,
+      }),
       'PUT api/topics/2027-06-05/primary': fail(422, 'topic_refused', '2027-06-05 不上课（周末、放假或还没开学），不能指定题目'),
       'PUT api/topics/2027-06-01/junior': ok({ result: 'stored' }),
       'PUT api/topics/2027-06-01/primary': ok({ result: 'stored' }),
@@ -1298,7 +1323,9 @@ describe('the subject', () => {
   it('of an approved lesson is changed in place: the lesson stays approved, and the version moves on', async () => {
     const approved = lessonDetail({ approvedAt: '2026-11-04T08:00:00.000Z' })
     const server = fakeServer({
-      [QUEUE]: ok(oneLesson({ status: 'approved', subject: '自然' })),
+      [QUEUE]: () => ok(oneLesson(server.calls.some(c => c.method === 'PUT')
+        ? { status: 'approved', subject: '人文', subjectSet: '人文', version: 2 }
+        : { status: 'approved', subject: '自然' })),
       'GET api/lessons/1': ok(approved),
       'PUT api/lessons/1/subject': ok({
         ...approved,
@@ -1344,7 +1371,9 @@ describe('the subject', () => {
   it('says why a subject is refused, and takes away the one set for the day', async () => {
     const set = lessonDetail({ subject: '人文', subjectSet: '人文' })
     const server = fakeServer({
-      [QUEUE]: ok(oneLesson({ status: 'pending', subject: '人文', subjectSet: '人文' })),
+      [QUEUE]: () => ok(oneLesson(server.calls.some(c => c.path.startsWith('api/subjects/'))
+        ? { status: 'pending', subject: '科学', version: 2 }
+        : { status: 'pending', subject: '人文', subjectSet: '人文' })),
       'GET api/lessons/1': () => (server.calls.filter((c) => c.method === 'PUT').length === 0 ? ok(set) : ok({ ...set, subject: '科学', subjectSet: null, version: 2 })),
       'PUT api/lessons/1/subject': fail(422, 'subject_refused', '科目不能为空'),
       [`PUT api/subjects/${THU}/primary`]: ok({ lessonId: 1, subject: '科学' }),
