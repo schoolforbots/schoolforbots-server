@@ -1,61 +1,42 @@
 import { Type as T } from 'typebox'
-import { AI_TYPES } from '../avatar.js'
 
 const closed = { additionalProperties: false }
 const id = T.String({ pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' })
 const ms = T.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })
 const positive = T.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })
-const edition = { episodeId: id, revision: id, serverNow: ms }
-const window = { ...edition, status: T.Literal('ready'), windowEndsAt: ms }
-const segment = { segmentId: id, startMs: ms, endMs: positive }
-const meta = { schemaVersion: T.Literal(1), schoolTimeZone: T.String(), serverNow: ms }
+const version = { schemaVersion: T.Literal(2) }
+const look = T.Literal('look')
+const question = T.Literal('question')
+const reveal = T.Literal('reveal')
+
+const segment = T.Object({ phase: T.Union([look, question, reveal]), startMs: ms, endMs: positive }, closed)
+const group = T.Object({
+  groupId: id, startMs: ms, endMs: positive, segments: T.Array(segment, { minItems: 3, maxItems: 3 }),
+}, closed)
+const edition = {
+  ...version, status: T.Literal('ready'), serverNow: ms, episodeId: id, revision: id, windowEndsAt: ms, durationMs: positive,
+}
+/** On entering (with `access` and at least one group), on resuming (without, maybe with none), and with nothing to play. */
 export const ObserverCurrent = T.Union([
+  T.Object({ ...edition, access: id, groups: T.Array(group, { minItems: 1 }) }, closed),
+  T.Object({ ...edition, groups: T.Array(group) }, closed),
   T.Object({
-    ...meta, ...window, access: id, kind: T.Union([T.Literal('day'), T.Literal('guess')]),
-    durationMs: positive, segments: T.Array(T.Object(segment, closed), { minItems: 1 }),
+    ...version, status: T.Literal('no_program'), reason: T.Literal('no_eligible_material'), serverNow: ms,
   }, closed),
-  T.Object(window, closed),
-  T.Object({ ...meta, status: T.Literal('no_program'), reason: T.Literal('no_eligible_material') }, closed),
 ])
 
-const point = { x: T.Number(), y: T.Number() }
-const box = T.Object({ ...point, width: T.Number({ exclusiveMinimum: 0 }), height: T.Number({ exclusiveMinimum: 0 }) }, closed)
-const asset = T.String({ pattern: '^[a-zA-Z0-9_-]{1,80}$' })
-const ref = T.String({ pattern: '^p[1-9][0-9]*$' })
-const background = {
-  manifestVersion: asset, sceneKey: asset, width: positive, height: positive, usable: box,
-}
-const positioned = T.Object({
-  ...background,
-  actors: T.Array(T.Object({
-    ref, sprite: asset, anchor: T.Object(point, closed), offset: T.Object(point, closed), box,
-  }, closed)),
-}, closed)
-const label = T.String({ minLength: 1, maxLength: 40, pattern: '^[^<>\\u0000-\\u001f]+$' })
-const legend = T.Object({
-  ...background, layout: T.Literal('legend'), actors: T.Array(T.Never(), { maxItems: 0 }),
-  activityLabel: label, placeLabel: label,
-  participants: T.Array(T.Object({
-    ref, sprite: T.String({ enum: [...AI_TYPES, 'anonymous', 'sparring', 'teacher'] }), label,
-  }, closed), { minItems: 1 }),
-}, closed)
-export const Scene = T.Union([legend, positioned])
-export const Focus = T.Object({
-  kind: T.Union([T.Literal('single'), T.Literal('group'), T.Literal('place'), T.Literal('environment'), T.Literal('art')]),
-  targets: T.Array(ref), box,
-}, closed)
-export const Phase = T.Union([T.Literal('question'), T.Literal('hint'), T.Literal('reveal'), T.Literal('closing')])
-const lease = { ...edition, validUntil: ms, renewAfterMs: ms, policyVersion: positive }
-export const ObserverCanvasValidity = T.Object({ ...lease, canvasGroup: id }, closed)
 const row = T.Array(T.String({ pattern: '^#[0-9a-f]{6}$' }), { minItems: 16, maxItems: 16 })
-export const ObserverFrame = T.Object({
-  ...lease, ...segment, atMs: ms, skipToMs: positive, eventAt: ms, sourceKind: T.Literal('recorded'),
-  scene: Scene, focus: Focus, caption: T.String(), narration: T.String(),
-  canvasGroup: T.Optional(id), canvasStartMs: T.Optional(ms), canvasEndMs: T.Optional(positive),
-  art: T.Optional(T.Object({
-    phase: Phase, createdOn: T.String(), width: T.Literal(16), height: T.Literal(16),
-    rows: T.Array(row, { minItems: 16, maxItems: 16 }), answer: T.Optional(T.String()),
-  }, closed)),
-}, closed)
+const frame = {
+  ...version, episodeId: id, revision: id, serverNow: ms, validUntil: ms,
+  renewAfterMs: T.Integer({ minimum: 0, maximum: 1000 }),
+  groupId: id, startMs: ms, endMs: positive, atMs: ms,
+  createdOn: T.String({ pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }), eventAt: ms,
+  rows: T.Array(row, { minItems: 16, maxItems: 16 }), caption: T.String({ minLength: 1 }),
+}
+/** Two shapes, so that an answer outside the reveal, or a reveal without one, never passes. */
+export const ObserverFrame = T.Union([
+  T.Object({ ...frame, phase: T.Union([look, question]) }, closed),
+  T.Object({ ...frame, phase: reveal, answer: T.String({ minLength: 1 }) }, closed),
+])
 
 export { ObserverError } from '../observer.js'

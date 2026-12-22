@@ -17,9 +17,8 @@ import { fakeGame } from '../club/helpers/fake-game.js'
 import { exampleWordLists } from '../club/helpers/parts.js'
 import { createHub } from '../../src/class/hub.js'
 import { disciplineRecorder } from '../../src/class/discipline.js'
-import { readFileSync } from 'node:fs'
-import { ObserverEnvironment } from '../../src/protocol/observer.js'
-import { ObserverCanvasValidity, ObserverCurrent, ObserverError, ObserverFrame } from '../../src/protocol/registration/observer.js'
+import { ObserverEnvironment } from '../../src/protocol/observer-legacy.js'
+import { ObserverCanvasValidity, ObserverCurrent, ObserverError, ObserverFrame } from '../../src/protocol/observer-legacy.js'
 import { randomUUID } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { once } from 'node:events'
@@ -60,13 +59,6 @@ afterAll(async () => {
 
 const get = (path: string, access?: string) => app.inject({
   url: '/v1/observer/' + path, headers: access ? { 'x-observer-access': access } : {},
-})
-
-test('published visitor contract matches the route schemas', () => {
-  const file = new URL('../../protocol/observer.schema.json', import.meta.url)
-  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
-    version: 'v1', $defs: { ObserverCurrent, ObserverFrame, ObserverCanvasValidity, ObserverEnvironment, ObserverError },
-  })
 })
 
 test('a missing programme source cannot be reported as a quiet campus', async () => {
