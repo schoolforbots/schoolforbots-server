@@ -20,11 +20,11 @@ const closeOnEscape = (busy: boolean, close: () => void) => (event: KeyboardEven
 }
 
 /**
- * Refusals that say the lesson can no longer be changed as it was, and a save whose answer never came: the timetable,
- * read again, tells what happened.
+ * Refusals that say the lesson can no longer be changed as it was, or is there no more, and a save whose answer never
+ * came: the timetable, read again, tells what happened.
  */
 const settledByReading = (error: ApiError) =>
-  error.unconfirmed || ['stale_version', 'lesson_locked', 'not_a_lesson_day'].includes(error.code)
+  error.unconfirmed || ['stale_version', 'lesson_locked', 'not_a_lesson_day', 'not_found'].includes(error.code)
 
 /**
  * 改字: one part's words. The lesson under it is the one the box was opened on, whatever the timetable has become since
