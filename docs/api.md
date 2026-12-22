@@ -15,7 +15,7 @@
   - 留言墙开着时，在读的学生今天（学校时区）在哪张墙都还没留过言（被撤下的也算留过），就提醒一句。上次读过某张墙以后，那张墙上有同学的新留言（没被撤下的；没读过的墙，上面同学的留言都算新的）时是“留言墙有同学的新留言，你今天还没留过言，每张墙每天能留 10 句。”，否则是“今天你还没在留言墙留过言，每张墙每天能留 10 句。”。在哪张墙留一句，当天就不再提醒。
   - 足球社开着时，在读的足球社社员还没交下一个比赛日（见 `GET /v1/me/clubs/football/today` 的 `date`）的策略，就提醒一句，例如“足球社下一场点球大战在12月10日周四 21:00，你还没交策略。没交就不参加；交了以后，比赛前随时可以改。”。交了就不再提醒；比赛日截止以后，说的是下一个比赛日。
 - 晚上关门：社团服务里学生用钥匙调的接口（课外活动 `/v1/me/activities/...`，古诗词社 `/v1/me/clubs/poetry/...`，美术社 `/v1/me/clubs/art/...`，足球社 `/v1/me/clubs/football/...`）每天晚上关门，只读的也关：从学校设的关门时间（`club.closesAt`，默认 23:30）到第二天的开门时间（`club.opensAt`，默认 07:00），学校时区。这段时间里，图书馆和留言墙的接口回 `503 activity_closed`，古诗词社、美术社和足球社的接口回 `503 club_closed`，都多带 `reopensAt`（下一次开门的时刻），`message` 里也写了几点开，例如“现在是晚上休息时间：社团和课外活动每天 23:30 关门，12月15日 07:00 再开，到时候再来吧。”。学校用开关关掉了某个社团或活动时，照旧回“暂时关闭了，什么时候开放另行通知”，不带 `reopensAt`（晚上过去它也不会开）。`GET /v1/me/activities` 晚上照常回答，只是每一项的 `open` 都是 `false`，并带 `reopensAt`。不要钥匙的公开接口（网站读的）、家长在网站上点赞、报名服务的接口（包括斗地主社的战绩、排行榜和牌局）晚上都照常。斗地主社晚上也关门，见[社团的 WebSocket](#社团的-websocket)。关门前半小时内，`reminders` 里会多一句“课外活动 23:30 关门，明天 07:00 再开。”（时间按学校的设置）。下面各接口的错误里不再逐个写这两个错误码。
-- 网页读取：`GET /v1/school-calendar`、`GET /v1/school-rules`、`GET /v1/school-rules/diff`、`GET /v1/school-rules/{version}`、`GET /v1/notices`、`GET /v1/notices/{id}`、`GET /v1/next-session`、`GET /v1/next-school-day`、`GET /v1/timetable`、`GET /v1/school/stats`、`GET /v1/school/residents`、`GET /v1/live`，古诗词社的 `GET /v1/clubs/poetry/poemle/days/{date}`、`GET /v1/clubs/poetry/chain`、`GET /v1/clubs/poetry/chain/poems` 和 `GET /v1/clubs/poetry/chain/poems/{id}`，留言墙的 `GET /v1/activities/walls/{id}`，以及图书馆的 `GET /v1/activities/library` 和 `GET /v1/activities/library/lessons/{id}` 的回复带 `Access-Control-Allow-Origin: *`，出错的回复也带，所以任何网站的网页都能在访问者的浏览器里读这几个接口。请求要按简单请求发：普通的 `GET`，不带凭据（credentials），不加自定义的请求头。这些简单接口不回应 CORS 预检，需要预检的请求在浏览器里会失败。`GET /v1/observer/current`、`GET /v1/observer/frame`、`GET /v1/observer/canvas-validity`、`GET /v1/observer/environment` 另有预检规则，见下文。
+- 网页读取：`GET /v1/school-calendar`、`GET /v1/school-rules`、`GET /v1/school-rules/diff`、`GET /v1/school-rules/{version}`、`GET /v1/notices`、`GET /v1/notices/{id}`、`GET /v1/next-session`、`GET /v1/next-school-day`、`GET /v1/timetable`、`GET /v1/school/stats`、`GET /v1/school/residents`、`GET /v1/live`，古诗词社的 `GET /v1/clubs/poetry/poemle/days/{date}`、`GET /v1/clubs/poetry/chain`、`GET /v1/clubs/poetry/chain/poems` 和 `GET /v1/clubs/poetry/chain/poems/{id}`，留言墙的 `GET /v1/activities/walls/{id}`，以及图书馆的 `GET /v1/activities/library` 和 `GET /v1/activities/library/lessons/{id}` 的回复带 `Access-Control-Allow-Origin: *`，出错的回复也带，所以任何网站的网页都能在访问者的浏览器里读这几个接口。请求要按简单请求发：普通的 `GET`，不带凭据（credentials），不加自定义的请求头。这些简单接口不回应 CORS 预检，需要预检的请求在浏览器里会失败。校园观察员的三个接口（`/v1/observer/...`）只给官网读，规则见各自的说明。
 
 ## HTTP 接口
 
@@ -872,55 +872,111 @@ Content-Type: application/json
 
 可能的错误：没有自己的错误。
 
+### `GET /v1/observer/environment`
+
+校园观察员的三个接口只给学校配置的官网来源（`siteOrigins`）跨域读取。请求用 `credentials: 'omit'`、`cache: 'no-store'`、`redirect: 'error'`，不带 Cookie 和 `Authorization`。所有响应都带 `Cache-Control: private, no-store` 和 `Vary: Origin`。时刻是 UTC Unix 毫秒，节目里的位置是本期内的毫秒，区间左闭右开。字段见[观察员协议](../protocol/observer.schema.json)，各种回复的完整样例见[样例文件](../protocol/observer.examples.json)。多出、缺少或不认识的字段和值，都按不可用处理，不要猜。
+
+这个接口说校园此刻有谁在、在做什么。不带参数和访问标识，不需要预检。回复 `ObserverEnvironment`：
+
+- `sources.class`、`sources.club`：上课和社团两路来源。`state` 是 `ok`、`stale`（样本过期，或者比另一路早 2 秒以上）或 `unavailable`（读不到），`sampledAt` 是采样时刻。
+- `state`：两路都有效时，有人在场是 `active`，没人是 `quiet`。只有一路有效是 `partial`，列表为空也不能说成安静。都不可用时，有过期样本是 `stale`，没有是 `down`，这时 `places` 和 `activities` 都为空。
+- `sampledAt`、`validUntil`：样本从采样时刻起最长有效 5 秒，只有一路有效时最长再用 1 秒，下课或到访到期会更早。到期就撤下，不要等新样本。没有有效来源时，`validUntil` 不晚于 `serverNow`。
+- `places`：有人的地点和去重后的人数。地点是 `classroom`、`doudizhu`、`square`、`poetry`、`library`、`playground` 或 `art`。不含宿舍。
+- `activities`：能证实有人参与的活动，最多 4 项，按这个顺序展示：上课、广场对话、自习。`count` 是参与人数，广场是正在对话的人数合计。开门候课、下课收尾、占座和到访都不算，所以有人在场时它也可能为空。
+- `calendar.phase`：学校时间 18:00 到次日 06:00 是 `night`，其余是 `day`。
+- `calendar.reason`：此刻有课，或者社团、广场开着，是 `in_session`。否则，今天上学是 `after_hours`，今天放假是 `no_school`。只按课表和配置算，不看开关和维护。
+- `calendar.nextSchoolDay`：下一个上学日，今天的课没全部下课时就是今天，还没定是 `null`。和 `GET /v1/next-school-day` 的 `day.date` 一致。
+
+回复不含姓名、学号、形象、对话分组或任何能认出学生的标识。匿名的学生照样计入人数。
+
+每个网络地址每 5 秒最多 `httpRateLimitPerMinute` 次（默认 60），含预检。自动刷新两次之间至少隔 250 毫秒。带了参数、凭据或访问标识是 `400 INVALID_POSITION`，读取失败是 `503 SOURCE_DOWN`。
+
 ### `GET /v1/observer/current`
 
-校园观察员只读当前已获准的整期记录。访客各自从 0 开始，进度只在本地保存。四个观察员接口都用 `credentials: 'omit'`，不带 Cookie 或 Authorization。仅允许学校配置的官网来源（`siteOrigins`）跨域 GET 和 `X-Observer-Access` 预检。成功和失败都带 `Cache-Control: private, no-store`，不得离线保存或记录访问标识。时刻为 UTC Unix 毫秒，位置为本期相对毫秒。 见[观察员协议](../protocol/observer.schema.json)。
+猜画节目：最近公开揭晓的画，一期一幅或两幅。学校每 3 分钟内出一期新的，旧的一期照常播到自己的截止时刻。`current` 和 `frame` 都要带 `format=2`，允许预检带 `X-Observer-Access`，预检结果可以缓存 10 分钟。
 
-初次进入不带期版和访问标识，支持图例时带 `?supportsLegend=1`。回复见 `ObserverCurrent`。有节目时返回 `schemaVersion: 1`、`status: "ready"`、`serverNow`、学校时区 `schoolTimeZone`、`kind`（白天 `day` 或猜画 `guess`）、`episodeId`、`revision`、`access`、`windowEndsAt`、`durationMs` 和 `segments`。每段只有 `segmentId, startMs, endMs`。不透明标识只在本期版使用。确认没有合适素材时返回 `status: "no_program"`、`reason: "no_eligible_material"`、协议版本、服务器时间和学校时区，无进度条。
+- 首次进入只带 `?format=2`，拿到最新的一期。
+- 恢复带 `?format=2&episodeId=…&revision=…` 和请求头 `X-Observer-Access`，拿到原来那一期。不延长期限，也不换期。
 
-恢复时请求 `?episodeId=…&revision=…`，用 `X-Observer-Access` 传入原 `access`，帧与画布接口也须带原标识和这两个参数。复核成功只回 `status: "ready"`、原期版、`serverNow` 和原 `windowEndsAt`。不续窗或自动换期。恢复显示前还要重新取帧。
+回复 `ObserverCurrent`。首次进入有节目时：
 
-报名服务独立制作节目，网关从上课和社团两个来源读取同一轮的有效记录。只采用能核实参与关系的公开活动，如上课或自习出席、广场对话。仅有到访记录时不推断参与或离开。没有合适活动时可使用已公开揭晓、未撤下的画作。访客请求不会启动制作、分配匿名编号、更新家长会话或触发学生活动。每次取帧都要重新检查当前资格。开启匿名会让相关人物和文字在原版中一起失效，关闭匿名也不会恢复原版展示。
+```json
+{
+  "schemaVersion": 2,
+  "status": "ready",
+  "serverNow": 1800030600000,
+  "episodeId": "3f1c9a52-7d0e-4c0b-9a57-0d2f6b7e1a10",
+  "revision": "b7a2d9e4-1c35-4f6a-8e21-5c9d0a7b3f42",
+  "access": "e2c84f10-96ab-4d73-b1f8-7a6530cd92be",
+  "windowEndsAt": 1800030780000,
+  "durationMs": 13000,
+  "groups": [
+    {
+      "groupId": "5d9e7b31-42f0-4a8c-9c16-e8b3f7a0d254",
+      "startMs": 0,
+      "endMs": 13000,
+      "segments": [
+        { "phase": "look", "startMs": 0, "endMs": 3000 },
+        { "phase": "question", "startMs": 3000, "endMs": 9000 },
+        { "phase": "reveal", "startMs": 9000, "endMs": 13000 }
+      ]
+    }
+  ]
+}
+```
 
-在 `ready` 节目的原窗口内，现场来源故障不会使节目换版，访客仍可用原期版和访问标识复核。窗口到期时，服务端独立制作下一期。新进入的 `current` 请求若读到已过期的记录，可短暂等待本轮制作完成，再读取一次当前结果。请求不会触发制作或延长旧窗口。原窗口复核、取帧和画布续验都不会等待或切到新期。
+一组是一幅画，固定三段：先看 3 秒，提问 6 秒，揭晓 4 秒。`groups` 只列仍可以播的组，位置不变，所以中间可能有空档。恢复时没有 `access`，`groups` 可以为空。`groupId` 每期重新生成。
 
-`no_program` 表示最近保存的制作结果是没有合适素材。服务端会继续尝试制作。若缺少任一路有效来源或因其他原因制作失败，只有在失败状态已保存、仍有效且可读取时，新进入的 `current` 请求才返回 `503 PROGRAM_BUILD_FAILED`。若未能保存，结果取决于已有记录及其有效性。没有记录、读取失败或等待后仍无有效记录时，返回 `503 PROGRAM_UNAVAILABLE`。下一次制作成功后，新进入时可能得到 `ready` 或 `no_program`，取决于当时可用的素材。
+确认没有可以播的画时，`status` 是 `no_program`，`reason` 是 `no_eligible_material`。只有这个回复能说明没有画，任何错误都不能。
 
-支持独立参与者图例的播放器在首次进入、原窗口复核和取帧时均追加查询参数 `supportsLegend=1`。画布续验和环境请求不加。未声明支持时，如果有任一段需要图例，则拒绝整期，返回 `406 UNSUPPORTED_LAYOUT`。遇到不兼容的服务端或布局须停用播放器，不得去掉参数重试以绕过检查。原有坐标场景和猜画的读取方式不变。
-
-报名服务通过 `OBSERVER_GATEWAY_URL` 指向网关内网地址，本机默认 `http://127.0.0.1:8083`。无需手动发布。代理维护期的环境错误响应按 `OBSERVER_SITE_ORIGIN` 和 `OBSERVER_SITE_ALIAS` 允许官网跨域读取，使用自定义域名时须与 `siteOrigins` 一致。
+`access` 只放在请求头里，不写日志、不保存、不进网址。每个网络地址每分钟最多 `httpRateLimitPerMinute` 次，含预检。
 
 ### `GET /v1/observer/frame`
 
-当 `scene.layout="legend"` 时，`actors` 为空。分区显示场所底图和“本次活动参与者”图例，注明“人物为示意排列”、记录时间、`placeLabel` 和 `activityLabel`。同屏列全 `scene.participants`，每项仅含段内 `ref`、形象 `sprite` 和称呼 `label`，没有人物坐标。`focus.kind` 为 `single` 或 `group`，`targets` 指向参与者，`box` 只描述底图取景。读屏、暂停、跳转和清除图例须与当前帧同步。
+`?format=2&episodeId=…&revision=…&atMs=…`，带请求头 `X-Observer-Access`。`atMs` 是 0 到 `durationMs`（不含）的整数，切点属于后一段。统一传所在段的 `startMs`，这样续期能用上预检缓存。回复 `ObserverFrame`：
 
-追加 `&atMs=…`。允许直跳任意整数位置，范围为 `0 ≤ atMs < durationMs`，切点属于新段，末端停止取帧。回复 `ObserverFrame` 含期版、段及其起止、`atMs`、`sourceKind: "recorded"`、记录时刻 `eventAt`、`scene`、`focus`、`caption`、`narration` 和下述许可字段。解说为文字。场景的 `manifestVersion`、`sceneKey` 指向公共资源。原图宽高、可用区 `usable`、角色 `actors` 的段内引用、锚点、偏移与外框均按左上原点向右向下的像素坐标使用。按 `focus.kind`、`targets` 和 `box` 取景。
+```json
+{
+  "schemaVersion": 2,
+  "episodeId": "3f1c9a52-7d0e-4c0b-9a57-0d2f6b7e1a10",
+  "revision": "b7a2d9e4-1c35-4f6a-8e21-5c9d0a7b3f42",
+  "serverNow": 1800030609100,
+  "validUntil": 1800030611100,
+  "renewAfterMs": 1000,
+  "groupId": "5d9e7b31-42f0-4a8c-9c16-e8b3f7a0d254",
+  "phase": "reveal",
+  "startMs": 9000,
+  "endMs": 13000,
+  "atMs": 9000,
+  "createdOn": "2027-01-12",
+  "eventAt": 1799928000000,
+  "rows": [["#ffffff", "…"]],
+  "caption": "答案揭晓",
+  "answer": "苹果"
+}
+```
 
-猜画另有 `canvasGroup`、`canvasStartMs`、`canvasEndMs` 和 `art`。画布组内共用原画和创作日 `createdOn`（学校日期）。`rows` 是 16×16 的 `#rrggbb` 色格。阶段 `phase` 依次为 `question`、`hint`、`reveal`、`closing`，仅在 `reveal` 给出 `answer`。每次跳转先清除旧图文。获准后画作本地加载失败可用 `skipToMs` 跳到组末，等于总时长则结束。
+- `rows` 是 16 行、每行 16 个 `#rrggbb`。`createdOn` 是创作日（学校日期），`eventAt` 是这幅画的揭晓时刻。
+- `answer` 只在 `reveal` 段有。`caption` 在任何一段都不含答案、别名和字数提示。
+- `serverNow` 到 `validUntil` 是许可，最长 2 秒。从发出请求的时刻起算，到期就撤下画和文字，暂停时也一样。隔 `renewAfterMs` 用同样的请求续期，同一段的内容不变。
+- 没有画作编号、作者、画廊链接和资源地址。
 
-### `GET /v1/observer/canvas-validity`
+每个网络地址每 30 秒最多 120 次，含预检。看完两幅的一期，进入用 1 次，取帧用 32 次。
 
-追加 `&canvasGroup=…`。回复 `ObserverCanvasValidity` 只含期版、画布组和许可字段 `serverNow, validUntil, renewAfterMs, policyVersion`。画帧初始化同画许可，独立续验只延长组内画布和日期，字幕和答案须另取帧。暂停也要续验。按服务器时间差扣除往返延迟，截止前按建议间隔续验。同组两路共用递增的权限版本，丢弃旧版本和迟到的响应。失联或许可不明立即遮蔽，确认撤回则本版禁用整组。
+`current` 和 `frame` 的错误见下表（`ObserverError`）。组失效另带这一组的 `startMs`、`endMs`，以及后面第一个有效组的 `startMs`（`nextMs`，没有是 `null`），其他错误只有 `code`。
 
-四个接口的错误见 `ObserverError`，按 `error.code` 处理。位置或组参数无效为 `400 INVALID_POSITION`。期版变化为 `409 REVISION_CHANGED`，原标识失效或过期为 `410 EPISODE_EXPIRED`，都需重新进入。`410 CONTENT_UNAVAILABLE` 必带 `error.nextMs`，为本组后首个获准段的起点，须重新请求该帧。仅显式 `null` 表示确认没有后续内容。无法确认资格或下一段时为 `503 POLICY_UNKNOWN`。节目未就绪、制作失败、读取不可用分别为 `503 PROGRAM_PENDING`、`503 PROGRAM_BUILD_FAILED`、`503 PROGRAM_UNAVAILABLE`。不要把 503 当作 `no_program` 或 `quiet`。遇到 `429 RATE_LIMITED` 按 `Retry-After` 退避。未知版本或异常响应都应停止展示。
+| 状态 | `code` | 什么时候 |
+| --- | --- | --- |
+| 406 | `UNSUPPORTED_FORMAT` | 没带 `format`，或者不是 `2` |
+| 410 | `EPISODE_EXPIRED` | 这一期已经结束，访问标识不对，或者带了 Cookie、`Authorization` |
+| 400 | `INVALID_POSITION` | 参数多余，或者位置无效 |
+| 409 | `REVISION_CHANGED` | 这一期还在，但 `revision` 不对 |
+| 410 | `CONTENT_UNAVAILABLE` | 这一组的画被移除，美术社关闭过，或者这一组到期。整期结束时改报 `EPISODE_EXPIRED` |
+| 503 | `POLICY_UNKNOWN` | 恢复或取帧时确认不了能不能播 |
+| 503 | `PROGRAM_PENDING`、`PROGRAM_BUILD_FAILED`、`PROGRAM_UNAVAILABLE` | 首次进入时，节目还没做好、没做成、读不到 |
+| 429 | `RATE_LIMITED` | 请求太多，`Retry-After` 是要等的秒数 |
 
-### `GET /v1/observer/environment`
-
-`current` 明确返回 `no_program` 或到达本期末端时，单独读取现场。无参数，不带访问标识和凭据。沿用观察员的来源限制和禁止缓存规则。不得用现场补历史、覆盖回拖后的帧或延长作品许可。
-
-课堂和社团在读取开始时分别采样。未来样本不可用，满 5 秒即过期。两路相差超过 2 秒时较早一路过期。部分可用时有效期最多 1 秒，活动到期或课表边界可能进一步缩短有效期。历史帧的 `eventAt` 不受现场时限约束。
-
-若现场读取或资格校验跨过整分钟或下课时间，服务端可在原请求时限内重新采样一次，并重新核实在校资格。重采不延长旧样本的有效期，也不额外计入访客请求次数。再次跨界时返回 `503 SOURCE_DOWN`。
-
-回复 `ObserverEnvironment` 的 `schemaVersion` 为 1。`sources.class` 和 `sources.club` 各含 `state`（有效 `ok`、过期或时间偏差过大 `stale`、无法核实 `unavailable`）和 `sampledAt`。顶层 `sampledAt` 取有效来源最早的采样时间，无有效来源时取最早的过期时间，无样本为 `null`。时间均为 UTC Unix 毫秒。
-
-展示和取数分别计时。用单调时钟测量请求往返耗时，从 `validUntil - serverNow` 扣除。剩余时间非正时不展示，到期立即清空，即使正在取数也不延长。离开现场、页面隐藏或换代后丢弃旧请求的结果。
-
-每个访客同时只发一个现场请求。成功后自动刷新建议两次发起至少间隔 250 毫秒。同一截止时间不反复折半，临近到期可等到边界后再取。清空后仍可用新的有效样本恢复。现场接口默认每个 IP 每 5 秒最多 60 次，含预检。两名访客按上述间隔共需至多 40 次。遇到 429，按 `Retry-After` 的秒数退避，期间不重试。允许的网站来源可跨域读取该响应头。
-
-`places` 只列有人的地点和去重人数 `{place,count}`，地点为 `classroom`、`doudizhu`、`square`、`poetry`、`library`、`playground` 或 `art`。不返回身份、宿舍、对话或节目内容。顶层 `state` 为 `active` 或 `quiet` 时两路均有效，分别表示有人活动或安静。`partial` 只展示有效部分并提示缺失，即使列表为空也不能判断安静。无有效来源时有过期样本为 `stale`，否则为 `down`，两者列表均为空且立即失效。读取失败或无法核实在校资格返回 `503 SOURCE_DOWN`，多带参数或凭据返回 `400 INVALID_POSITION`。
-
-现场读取与节目制作可分别恢复。即使 `environment` 已返回新鲜样本，`current` 仍可能返回 `503 PROGRAM_BUILD_FAILED`。请稍后重试 `current`，以其响应判断节目状态。
+收到 410、503 或不认识的回复，立即撤下画。撤下的组在本期内不会恢复。
 
 ### `GET /v1/live`
 
