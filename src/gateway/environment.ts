@@ -35,12 +35,16 @@ function status({ state, sampledAt }: Sample['sources']['class']) {
 }
 
 // Never call the public live reader. Its identity projection maintains anonymous IDs.
-export function readCampus(deps: GatewayDeps, signal = AbortSignal.timeout(SOURCE_MS)) {
+export function campusReads(deps: GatewayDeps, signal: AbortSignal) {
   const { sources } = deps
-  return Promise.all([
+  return [
     read(sources.classUrl, deps, signal),
     read(sources.clubUrl, deps, signal, '/internal/v1/environment'),
-  ])
+  ] as const
+}
+
+export function readCampus(deps: GatewayDeps, signal = AbortSignal.timeout(SOURCE_MS)) {
+  return Promise.all(campusReads(deps, signal))
 }
 
 type Flight = { at: number; after: number; signal: AbortSignal; pair: ReturnType<typeof readCampus> }

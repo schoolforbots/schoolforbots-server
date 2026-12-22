@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify'
 import { MEMBER_STATUSES } from '../shared/schema.js'
-import { ObserverSource, observerSourcePath, type SourcePlace } from '../shared/observer-source.js'
-import { dataDeadline, type GatewayDeps, validUntil } from './snapshot.js'
-import { readCampus } from './environment.js'
+import { expiredSourceHeader, ObserverSource, observerSourcePath, type SourcePlace } from '../shared/observer-source.js'
+import { dataDeadline, type GatewayDeps, SOURCE_MS, validUntil } from './snapshot.js'
+import { campusReads } from './environment.js'
 import { inspectPositions } from './positions.js'
 
 // Caddy blocks /internal/*. Only the edition job reads this, without access to the positions credential.
@@ -11,7 +11,9 @@ export function registerObserverSource(app: FastifyInstance, deps: GatewayDeps) 
     async (_request, reply) => {
       reply.header('cache-control', 'private, no-store')
       try {
-        return await collect(deps)
+        const result = await collect(deps)
+        if (typeof result === 'number') return reply.code(503).header(expiredSourceHeader, result).send()
+        return result
       } catch {
         return reply.code(503).send()
       }
@@ -19,16 +21,41 @@ export function registerObserverSource(app: FastifyInstance, deps: GatewayDeps) 
 }
 
 async function collect(deps: GatewayDeps) {
-  const [rooms, activities] = await readCampus(deps)
-  const now = deps.clock.now().getTime()
-  const sample = inspectPositions(now, rooms, activities, true)
-  const { club, classrooms, activeIds, sources } = sample
-  if (!club || !classrooms) throw Error('Incomplete campus')
-  const until = Math.min(dataDeadline(sample), validUntil(sample, now))
+  const began = deps.clock.now().getTime()
+  let last = began
+  function now() {
+    const at = deps.clock.now().getTime()
+    if (!Number.isFinite(at) || at < last) throw Error('Invalid observation time')
+    last = at
+    return at
+  }
+  const signal = AbortSignal.timeout(SOURCE_MS)
+  async function observe(read: Promise<unknown>) {
+    const data = await read
+    const received = now()
+    if (signal.aborted || !data || typeof data !== 'object' || !('sampledAt' in data) ||
+        typeof data.sampledAt !== 'string') throw Error('Missing source')
+    const at = Date.parse(data.sampledAt)
+    if (!Number.isFinite(at) || at < began || at > received) throw Error('Invalid sample time')
+    return { data, at }
+  }
+  const [classRead, clubRead] = campusReads(deps, signal)
+  const [rooms, activities] = await Promise.all([observe(classRead), observe(clubRead)])
+  // Inspect each observation at capture before merging. The slower read may outlive
+  // a visit in the faster one, which would otherwise disappear from the deadline.
+  const school = inspectPositions(rooms.at, rooms.data, null, true)
+  const social = inspectPositions(activities.at, null, activities.data, true)
+  if (!school.classrooms || !social.club) throw Error('Incomplete campus')
+  const until = Math.min(dataDeadline(school), dataDeadline(social), validUntil(school, began))
+  const activeIds = new Set([...school.activeIds, ...social.activeIds])
   const members = activeIds.size ? await deps.db.transaction().setAccessMode('read only').execute(trx =>
     trx.selectFrom('students').select(['id', 'liveAnonymous']).where('id', 'in', [...activeIds])
       .where('status', 'in', MEMBER_STATUSES).execute()) : []
-  if (members.length !== activeIds.size || deps.clock.now().getTime() >= until) throw Error('Unconfirmed campus')
+  if (members.length !== activeIds.size) throw Error('Unconfirmed campus')
+  const checked = now()
+  if (checked >= until) return until
+  const { club, classrooms, sources } = inspectPositions(checked, rooms.data, activities.data, true)
+  if (!club || !classrooms) throw Error('Inconsistent campus')
   const visible = new Set(members.filter(m => !m.liveAnonymous).map(m => m.id))
   const places: SourcePlace[] = []
   function add(activity: SourcePlace['activity'], people: { studentId: number }[]) {
