@@ -24,8 +24,7 @@ import { meRoutes } from './me.js'
 import { nextSessionRoutes } from './next-session-routes.js'
 import { noticeRoutes } from './notices.js'
 import { observerRoutes } from './observer.js'
-import { runProduction } from './observer-production.js'
-import { startPeriodicJob } from './scheduler.js'
+import { productionJob } from './observer-production.js'
 import { broadcastRoutes } from './broadcasts.js'
 import { recordsRoutes } from './records.js'
 import { registrationRoutes } from './registrations.js'
@@ -132,15 +131,12 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.register(parentReplayRoutes(deps))
   app.register(schoolRoutes(deps))
   app.register(noticeRoutes(deps))
-  app.register(observerRoutes({ db: deps.db, config: deps.config, clock: deps.clock }))
   const gateway = deps.observerGateway
-  if (gateway) {
-    let job: ReturnType<typeof startPeriodicJob>
-    app.addHook('onReady', async () => {
-      job = startPeriodicJob(() => runProduction(deps, gateway), 5 / 60, () => app.log.error('observer production failed'))
-      await job.runNow()
-    })
-    app.addHook('onClose', async () => { job?.stop() })
+  const job = gateway ? productionJob(deps, gateway, () => app.log.error('observer production failed')) : undefined
+  app.register(observerRoutes({ db: deps.db, config: deps.config, clock: deps.clock, waitForChange: job?.waitForChange }))
+  if (job) {
+    app.addHook('onReady', job.start)
+    app.addHook('onClose', job.stop)
   }
   app.register(broadcastRoutes(deps))
   app.register(nextSessionRoutes(deps))

@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { setTimeout as delay } from 'node:timers/promises'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { buildGatewayApp } from '../../src/gateway/app.js'
 import { buildRegistrationApp } from '../../src/registration/app.js'
 import { buildTestApp, exampleModerator } from '../helpers/app.js'
@@ -13,6 +14,7 @@ let offset: number
 let active: boolean, down: boolean, visitors: boolean
 let students: Awaited<ReturnType<typeof insertStudent>>[]
 let calls: number
+let hold: Promise<void> | undefined
 
 // Starting registration runs the same job as a scheduled tick, before the first visitor.
 async function start() {
@@ -40,6 +42,7 @@ beforeEach(async () => {
   t = await buildTestApp()
   t.clock.set(new Date(campus))
   offset = calls = 0
+  hold = undefined
   active = down = visitors = false
   students = []
   for (const aiName of ['one', 'two', 'three']) {
@@ -49,6 +52,7 @@ beforeEach(async () => {
     db: t.db, clock: t.clock, perMinute: 60, sources: { classUrl: 'http://class', clubUrl: 'http://club', token: 'test' },
     fetch: async input => {
       calls++
+      await hold
       const url = new URL(String(input))
       if (url.hostname === 'class') return down ? new Response(null, { status: 503 }) : Response.json(classSource(offset,
         active ? [{ ...room, step: { ...room.step, name: 'opening' },
@@ -57,8 +61,8 @@ beforeEach(async () => {
       const members = [2, 3].map(studentId => ({ studentId }))
       if (visitors) return Response.json(clubSource({
         square: { open: true, students: members, conversations: [] },
-        art: { students: [{ studentId: 1, expiresAt: time(5000) }] },
-      }))
+        art: { students: [{ studentId: 1, expiresAt: time(offset + 5000) }] },
+      }, offset))
       return Response.json(clubSource(active ? { square: {
         open: true, students: members, conversations: [{ conversationId: 'private', members }],
       } } : {}, offset))
@@ -81,6 +85,130 @@ async function draw() {
     }).execute()
   }
 }
+
+const entry = '/v1/observer/current?supportsLegend=1'
+const jump = (ms: number) => {
+  offset += ms
+  t.clock.advance(ms)
+}
+
+test.each([0, 1])('the first two entries at window end +%i ms join one production without renewing the old window', async extra => {
+  active = true
+  await start()
+  const old = await view()
+  const resume = () => server.inject({
+    url: entry + '&episodeId=' + old.index.episodeId + '&revision=' + old.index.revision,
+    headers: { 'x-observer-access': old.index.access },
+  })
+  jump(599999)
+  expect((await current()).revision).toBe(old.index.revision)
+  expect((await resume()).statusCode).toBe(200)
+  expect(calls).toBe(2)
+  jump(1 + extra)
+  const first = await Promise.all([server.inject(entry), server.inject(entry)])
+  expect(first.map(r => r.statusCode)).toEqual([200, 200])
+  const index = first[0]!.json()
+  expect(index).toMatchObject({ status: 'ready', kind: 'day', windowEndsAt: campus + offset + 600000 })
+  expect(index.revision).not.toBe(old.index.revision)
+  expect(first[1]!.json().revision).toBe(index.revision)
+  expect((await resume()).statusCode).toBe(409)
+  expect((await old.frame(0)).statusCode).toBe(409)
+  const fresh = await view()
+  expect(fresh.index.revision).toBe(index.revision)
+  expect((await fresh.frame(0)).json()).toMatchObject({ eventAt: campus + offset, sourceKind: 'recorded' })
+  expect(calls).toBe(4)
+  expect(await t.db.selectFrom('messages').selectAll().execute()).toEqual([])
+  expect(await t.db.selectFrom('liveAnonIds').selectAll().execute()).toEqual([])
+  expect(await t.db.selectFrom('classSessions').selectAll().execute()).toEqual([])
+  expect((await server.inject({ method: 'PATCH', url: '/v1/me/live', payload: { anonymous: true },
+    headers: { authorization: 'Bearer ' + students[0]!.key } })).statusCode).toBe(200)
+  expect((await fresh.frame(0)).json().error.code).toBe('CONTENT_UNAVAILABLE')
+  expect((await fresh.frame(index.durationMs - 1)).statusCode).toBe(200)
+})
+
+test('production wakes with no visitor, and staggered entries wait outside the old snapshot', async () => {
+  active = true
+  await start()
+  const old = await view()
+  await draw()
+  active = false
+  visitors = true
+  let release!: () => void
+  hold = new Promise(resolve => { release = resolve })
+  try {
+    jump(600001)
+    await vi.waitFor(() => expect(calls).toBe(4), { timeout: 1500 })
+    const first = server.inject(entry).then(r => r)
+    expect((await old.frame(0)).json().error.code).toBe('EPISODE_EXPIRED')
+    await delay(40)
+    const second = server.inject(entry).then(r => r)
+    await delay(40)
+    release()
+    const results = await Promise.all([first, second])
+    expect(results.map(r => r.statusCode)).toEqual([200, 200])
+    const fresh = await view()
+    for (const r of results) expect(r.json()).toMatchObject({ kind: 'guess', revision: fresh.index.revision })
+    const question = await fresh.frame(0)
+    expect(question.json().art.phase).toBe('question')
+    expect(question.body).not.toMatch(/茶杯|水壶/)
+    expect(calls).toBe(4)
+    await t.db.updateTable('artPictures').set({ removedAt: t.clock.now(), removedBy: 'sample', removedReason: 'sample' }).execute()
+    expect((await fresh.frame(0)).statusCode).toBe(410)
+  } finally {
+    release()
+  }
+})
+
+test.each([false, true])('first entry receives the actual replacement result (source failure: %s)', async failed => {
+  active = true
+  await start()
+  active = false
+  down = failed
+  jump(600001)
+  const result = await server.inject(entry)
+  if (failed) {
+    expect(result.statusCode).toBe(503)
+    expect(result.json().error.code).toBe('PROGRAM_BUILD_FAILED')
+  } else {
+    expect(result.statusCode).toBe(200)
+    expect(result.json().status).toBe('no_program')
+  }
+  expect(calls).toBe(4)
+  expect((await server.inject(entry)).statusCode).toBe(result.statusCode)
+  expect(calls).toBe(4)
+  active = true
+  down = false
+  jump(5001)
+  await vi.waitFor(() => expect(calls).toBe(6), { timeout: 1500 })
+  await vi.waitFor(async () => {
+    const row = await t.db.selectFrom('observerCurrent').select('startsAt').executeTakeFirstOrThrow()
+    expect(row.startsAt.getTime()).toBe(campus + offset)
+  }, { timeout: 1500 })
+  expect((await current()).kind).toBe('day')
+  expect(calls).toBe(6)
+})
+
+test('a stalled replacement has a bounded wait and cannot consume a second entry or replay the old frame', async () => {
+  active = true
+  t.config.httpRateLimitPerMinute = 2
+  await start()
+  const old = await view()
+  let release!: () => void
+  hold = new Promise(resolve => { release = resolve })
+  try {
+    jump(600001)
+    const began = performance.now()
+    const first = await server.inject(entry)
+    expect(performance.now() - began).toBeLessThan(3500)
+    expect(first.statusCode).toBe(503)
+    expect(['PROGRAM_UNAVAILABLE', 'PROGRAM_BUILD_FAILED']).toContain(first.json().error.code)
+    expect((await server.inject(entry)).statusCode).toBe(429)
+    expect([409, 410]).toContain((await old.frame(0)).statusCode)
+    expect(calls).toBe(4)
+  } finally {
+    release()
+  }
+})
 
 test('quiet, failed and recovered sources stay distinct without a seeded index', async () => {
   down = true
