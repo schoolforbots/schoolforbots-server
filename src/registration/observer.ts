@@ -10,7 +10,13 @@ import { siteOriginsOf } from '../shared/parent-site.js'
 import { ApiError } from '../shared/errors.js'
 import { artEligibility, decode, end, publicMembers, squareVisible, start, type Edition, type Group } from './observer-index.js'
 
-type Dependencies = { db: Kysely<Database>; config: SchoolConfig; clock: Clock }
+type Dependencies = {
+  db: Kysely<Database>
+  config: SchoolConfig
+  clock: Clock
+  waitForChange?: (expiredAt: number, budget: number) => Promise<boolean>
+}
+type ExpiredWindow = { expiredAt: number; revision: string }
 type ErrorBody = Static<typeof ObserverError>['error']
 type Result = { status: number; body: Static<typeof ObserverCurrent | typeof ObserverFrame | typeof ObserverCanvasValidity | typeof ObserverError> }
 const error = (status: number, code: Exclude<ErrorBody['code'], 'CONTENT_UNAVAILABLE'>): Result =>
@@ -70,7 +76,7 @@ export function observerRoutes(deps: Dependencies): FastifyPluginAsync {
   }
 }
 
-async function read({ db, config, clock }: Dependencies, url: Route, request: FastifyRequest): Promise<Result> {
+async function read({ db, config, clock, waitForChange }: Dependencies, url: Route, request: FastifyRequest): Promise<Result> {
   const query = request.query as Record<string, unknown>
   const access = request.headers['x-observer-access']
   const current = url === '/v1/observer/current'
@@ -82,8 +88,8 @@ async function read({ db, config, clock }: Dependencies, url: Route, request: Fa
   if (!entering && (!access || !query.episodeId || !query.revision)) return expired()
   if (!entering && fields !== (current ? 2 : 3)) return invalid()
 
-  try {
-    return await db.transaction().setAccessMode('read only').setIsolationLevel('repeatable read').execute(async trx => {
+  const snapshot = (expiredRevision?: string) =>
+    db.transaction().setAccessMode('read only').setIsolationLevel('repeatable read').execute<Result | ExpiredWindow>(async trx => {
       const pointer = await trx.selectFrom('observerCurrent').selectAll().executeTakeFirst()
       const serverNow = clock.now().getTime()
       if (!pointer) return entering ? unavailable() : unknown()
@@ -93,7 +99,8 @@ async function read({ db, config, clock }: Dependencies, url: Route, request: Fa
         if (episodeId !== query.episodeId || revision !== query.revision) return error(409, 'REVISION_CHANGED')
         if (access !== pointer.access) return expired()
       }
-      if (serverNow >= windowEndsAt) return entering ? unavailable() : expired()
+      if (expiredRevision === revision) return unavailable()
+      if (serverNow >= windowEndsAt) return entering ? { expiredAt: windowEndsAt, revision } : expired()
       if (serverNow < pointer.startsAt.getTime()) return entering ? error(503, 'PROGRAM_PENDING') : unknown()
       const program = decode(pointer.program, serverNow)
       if (!program) return entering ? unavailable() : unknown()
@@ -132,6 +139,17 @@ async function read({ db, config, clock }: Dependencies, url: Route, request: Fa
       if ('validUntil' in result.body && result.body.validUntil <= finish) return unknown()
       return result
     })
+  try {
+    const deadline = performance.now() + 2500
+    const first = await snapshot()
+    if (!('expiredAt' in first)) return first
+    if (!waitForChange) return unavailable()
+    // Only an uncredentialed entry can reach this point. Release the database
+    // connection before waiting, then verify the new pointer in a fresh snapshot.
+    const changed = await waitForChange(first.expiredAt, deadline - performance.now())
+    if (!changed || performance.now() >= deadline) return unavailable()
+    const next = await snapshot(first.revision)
+    return 'expiredAt' in next || performance.now() >= deadline ? unavailable() : next
   } catch {
     // Never log a token, the query or controlled material.
     return entering ? unavailable() : unknown()

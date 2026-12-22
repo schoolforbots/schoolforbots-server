@@ -88,8 +88,9 @@ export async function runProduction(deps: Dependencies, gateway: string) {
   await expireProgram(db, clock)
   const current = await db.selectFrom('observerCurrent').select(['revision', 'program', 'windowEndsAt']).executeTakeFirst()
   const startsAt = clock.now().getTime()
-  const status = current && current.windowEndsAt.getTime() > startsAt ? decode(current.program, startsAt)?.status : undefined
-  if (status === 'ready') return
+  const previousEnd = current?.windowEndsAt.getTime() ?? 0
+  const status = current && previousEnd > startsAt ? decode(current.program, startsAt)?.status : undefined
+  if (status === 'ready') return previousEnd
   const replace = (input: ApprovedProgram) => publish(db, config, clock, input, current?.revision ?? null)
   const windowEndsAt = startsAt + 10 * 60000
   const window = { startsAt, windowEndsAt, retainUntil: windowEndsAt }
@@ -109,10 +110,73 @@ export async function runProduction(deps: Dependencies, gateway: string) {
         ...window, status: 'ready', kind: day.length ? 'day' : 'guess', groups,
         durationMs: groups.at(-1)!.segments.at(-1)!.endMs,
       })
+      return windowEndsAt
+    }
+    if (status === 'no_program') return previousEnd
+    await replace({ ...window, status: 'no_program' })
+  } catch {
+    if (status === 'failed') return previousEnd
+    await replace({ ...window, status: 'failed' })
+  }
+  return windowEndsAt
+}
+
+// The timer owns production. Only check the clock between scheduled runs, including
+// after a wall-clock jump. A visitor can wait for a commit but cannot start a run.
+export function productionJob(deps: Dependencies, gateway: string, onError: () => void) {
+  const now = () => deps.clock.now().getTime()
+  let endsAt: number | undefined
+  let timer: NodeJS.Timeout | undefined
+  let running: Promise<void> | undefined
+  let stopped = false
+  const waiters = new Set<(changed: boolean) => void>()
+  function wake() {
+    for (const finish of waiters) finish(!stopped)
+  }
+  function schedule(due: number) {
+    if (stopped) return
+    const remaining = due - now()
+    if (remaining <= 0) {
+      running = run()
       return
     }
-    if (status !== 'no_program') await replace({ ...window, status: 'no_program' })
-  } catch {
-    if (status !== 'failed') await replace({ ...window, status: 'failed' })
+    timer = setTimeout(() => schedule(due), Math.min(remaining, 250))
+  }
+  async function run() {
+    const prior = endsAt
+    try {
+      endsAt = await runProduction(deps, gateway)
+    } catch {
+      endsAt = undefined
+      onError()
+    }
+    if (prior !== endsAt) wake()
+    schedule(Math.min(endsAt ?? Infinity, now() + 5000))
+  }
+  return {
+    start() {
+      running = run()
+      return running
+    },
+    async stop() {
+      stopped = true
+      clearTimeout(timer)
+      wake()
+      await running
+    },
+    async waitForChange(expiredAt: number, budget: number) {
+      // A commit may have completed while the reader closed its transaction.
+      if (stopped || budget <= 0) return false
+      if (endsAt !== expiredAt) return true
+      return new Promise<boolean>(resolve => {
+        const finish = (changed: boolean) => {
+          clearTimeout(timeout)
+          waiters.delete(finish)
+          resolve(changed)
+        }
+        const timeout = setTimeout(() => finish(false), budget)
+        waiters.add(finish)
+      })
+    },
   }
 }
