@@ -961,7 +961,7 @@ Send `access` in the header only. Do not log it, store it or put it in a URL. Th
 - From `serverNow` to `validUntil` is how long it may be shown: at most 2 seconds. Count from when you sent the request, and take the drawing and its text off the page when that is over, paused or not. Send the same request again after `renewAfterMs`; the content of a part does not change.
 - There is no drawing number, author, gallery link or asset address.
 
-The limit is 120 requests every 30 seconds for each network address, preflights included. Watching an edition of two drawings takes 1 request to come in and 32 for the frames.
+The limit is 600 requests every 30 seconds for each network address, preflights included: enough for 16 people behind one address who watch from the same moment. Watching an edition of two drawings takes about 36, of which 6 are preflights.
 
 These are the errors of `current` and `frame` (`ObserverError`). One about a group also has the `startMs` and `endMs` of that group, and `nextMs`, the `startMs` of the next group that can be played, or `null`. The others have only `code`.
 
