@@ -1295,7 +1295,7 @@ export function answer(method: string, path: string, body: Record<string, unknow
     case 'GET /lessons/slot': {
       const date = url.searchParams.get('date') ?? ''
       const day = queueDays(date)[0]!
-      return ok({ date, aheadOfGeneration: day.aheadOfGeneration,
+      return ok({ date, lessonDay: isSchoolDay(date), aheadOfGeneration: day.aheadOfGeneration,
         ...day.divisions.find(s => s.division === url.searchParams.get('division')) })
     }
     case 'GET /lessons/queue':

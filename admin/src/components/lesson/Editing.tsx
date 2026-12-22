@@ -3,6 +3,7 @@ import { REFUSAL } from './look.js'
 import { createContext, useContext, useEffect, useRef, useState, type RefObject } from 'react'
 import type { ApiError, LessonDetail, LessonPart, LessonQueue, RewriteTarget } from '../../api.js'
 import { useFocusOnMount } from '../../focus.js'
+import type { Standing } from './standing.js'
 
 // What every part of the lesson editor shares (see `LessonEditor`): the lesson, the one box open, whether a change is
 // under way, and where the focus goes back to. Then one change asked of the server from one place on the page, and
@@ -22,9 +23,20 @@ export interface Editing {
   /** False once a class of the division has begun the day. */
   editable: boolean
   box: Box
-  /** A change to the lesson is under way: every other one waits for it. */
+  /** No other change can be started: one is under way, or the words in 改字 are `held`. */
   writing: boolean
+  /** A change to the lesson is under way. */
+  sending: boolean
   setWriting: (writing: boolean) => void
+  /** Where the lesson in 改字 stands (see `standingOf`). */
+  standing: Standing
+  /**
+   * The words in 改字 cannot be saved as things stand. Nothing else about the lesson can be started then, nor the next
+   * one opened from it: a stray click would take the box away with the words in it.
+   */
+  held: boolean
+  /** The timetable is being read again. */
+  reading: boolean
   /** Where `button` is among the lesson's 这是误伤, in reading order. */
   falsePositiveIndex: (button: HTMLElement) => number
   /** A red mark was called a false positive by the `at`-th 这是误伤 of the lesson: the focus moves on from there. */
@@ -36,6 +48,12 @@ export interface Editing {
   refocus: (box: Box) => void
   onChanged: (lesson: LessonDetail) => void
   onRefresh: () => void
+  /** 改字 was saved: closes its box on the lesson as it is now. */
+  onEdited: (lesson: LessonDetail) => void
+  /** Reads the timetable again, the box and its words left as they are. */
+  onRecheck: () => void
+  /** Gives the words in 改字 up for the lesson as it is now. */
+  onReadLatest: () => void
   /** The lesson is today's: the model does not make it again any more, for a new topic or anything else. */
   isToday: boolean
 }
@@ -81,8 +99,14 @@ export function useAction() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError>()
 
-  /** Sends the change; true when the server took it. */
-  async function run(change: () => Promise<LessonDetail>): Promise<boolean> {
+  /**
+   * Sends the change; true when the server took it. `done` and `refused` take the place of what the page does with the
+   * answer and with a refusal.
+   */
+  async function run(
+    change: () => Promise<LessonDetail>,
+    { done = onChanged, refused }: { done?: (lesson: LessonDetail) => void; refused?: (error: ApiError) => void } = {},
+  ): Promise<boolean> {
     setBusy(true)
     setWriting(true)
     setError(undefined)
@@ -90,7 +114,7 @@ export function useAction() {
       const lesson = await change()
       setBusy(false)
       setWriting(false)
-      onChanged(lesson)
+      done(lesson)
       return true
     } catch (failure) {
       setError(failure as ApiError)
@@ -99,7 +123,8 @@ export function useAction() {
       // A class began the lesson meanwhile: read it again, and the page stops offering changes. Approving found red
       // marks the word list has gained since: read it again, and they are there to fix.
       const code = (failure as ApiError).code
-      if (code === 'lesson_locked' || code === 'lesson_has_flags') onRefresh()
+      if (refused !== undefined) refused(failure as ApiError)
+      else if (code === 'lesson_locked' || code === 'lesson_has_flags') onRefresh()
       return false
     }
   }
