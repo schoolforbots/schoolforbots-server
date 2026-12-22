@@ -123,7 +123,7 @@ beforeAll(async () => {
   await poetryApp.ready()
   // The class and the club services serve one HTTP route each besides their WebSockets: their halves of the live
   // campus (tests/class/live.test.ts and tests/club/live.test.ts call them).
-  routes.push('GET /v1/class/live', 'GET /v1/club/live', 'GET /v1/live')
+  routes.push('GET /v1/class/live', 'GET /v1/club/live', 'GET /v1/live', 'GET /v1/observer/environment')
   destroy = async () => {
     await poetryApp.close()
     await app.close()

@@ -36,6 +36,7 @@ export function attachLiveListener(
   clock: Clock,
   positions: (now: number) => Positions | Promise<Positions>,
   count?: () => number,
+  environment?: (now: number) => Positions,
 ): void {
   if (!listener) return
   const { app, host, port } = listener
@@ -54,6 +55,7 @@ export function attachLiveListener(
     })
   }
   serve('/internal/v1/positions', listener.positions, positions)
+  if (environment) serve('/internal/v1/environment', listener.positions, environment)
   if (listener.count && count) {
     serve('/internal/v1/square-count', listener.count, (now): Static<typeof SquareCount> => ({
       version: 1, sampledAt: new Date(now).toISOString(), count: count(),

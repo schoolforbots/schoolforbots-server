@@ -48,11 +48,12 @@ export class ActivityPresence {
   }
 
   /** Those seen within `keptMs` of `now`, by student number; the others are forgotten. */
-  here(now: number): { studentId: number; where: ActivitySpot; expiresAt: number }[] {
+  here(now: number, prune = true): { studentId: number; where: ActivitySpot; expiresAt: number }[] {
     const out: { studentId: number; where: ActivitySpot; expiresAt: number }[] = []
     for (const [studentId, { where, at }] of this.seen) {
-      if (now - at >= this.keptMs) this.seen.delete(studentId)
-      else out.push({ studentId, where, expiresAt: at + this.keptMs })
+      if (now - at >= this.keptMs) {
+        if (prune) this.seen.delete(studentId)
+      } else out.push({ studentId, where, expiresAt: at + this.keptMs })
     }
     return out.sort((a, b) => a.studentId - b.studentId)
   }

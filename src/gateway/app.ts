@@ -1,5 +1,6 @@
 import type { Static } from 'typebox'
 import Fastify, { LogController, type FastifyServerOptions } from 'fastify'
+import { environmentRoutes } from './environment.js'
 import { UnifiedLiveResult } from '../protocol/live.js'
 import { databaseAlive, registerHealthz } from '../shared/healthz.js'
 import { registerLiveRoute } from '../shared/live.js'
@@ -7,6 +8,7 @@ import { type GatewayDeps, takeSnapshot } from './snapshot.js'
 
 export function buildGatewayApp(deps: GatewayDeps & {
   perMinute: number
+  siteOrigins?: string[]
   trustProxy?: boolean
   logger?: FastifyServerOptions['logger']
 }) {
@@ -14,6 +16,7 @@ export function buildGatewayApp(deps: GatewayDeps & {
     trustProxy: deps.trustProxy ? (_address, hop) => hop === 0 : false,
     logger: deps.logger, logController: new LogController({ disableRequestLogging: true }),
   })
+  app.register(environmentRoutes(deps))
   registerHealthz(app, () => databaseAlive(deps.db))
   registerLiveRoute<Static<typeof UnifiedLiveResult>>(app, {
     url: '/v1/live', schema: UnifiedLiveResult, policy: 'gateway',

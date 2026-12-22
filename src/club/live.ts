@@ -29,17 +29,20 @@ type RawClub = Static<typeof ClubPositions>
 const student = (studentId: number) => ({ studentId })
 
 /** Both readers share the same opaque tokens. Never expose the IDs used by the invitation protocol. */
-export function clubPositions(deps: ClubDeps, presence: ActivityPresence): (now: number) => RawClub {
+export function clubPositions(deps: ClubDeps, presence: ActivityPresence): (now: number, readOnly?: boolean) => RawClub {
   const tableIds = new Map<string, string>()
   const conversationIds = new Map<string, string>()
-  return (now) => {
+  return (now, readOnly = false) => {
     const { club } = deps
     const rooms = club.rooms.live()
     const talks = deps.square?.liveConversations() ?? []
 
     // A random id for each room while it stands, and for each conversation while it goes on, forgotten once it is gone.
-    keepRandomIds(tableIds, rooms.map((r) => r.roomId))
-    keepRandomIds(conversationIds, talks.map((c) => c.id))
+    // The observer only counts occupants. Local ordinals never touch either public token map.
+    if (!readOnly) {
+      keepRandomIds(tableIds, rooms.map((r) => r.roomId))
+      keepRandomIds(conversationIds, talks.map((c) => c.id))
+    }
 
     const square = deps.square
     const present = new Set(square?.presentIds() ?? [])
@@ -47,7 +50,7 @@ export function clubPositions(deps: ClubDeps, presence: ActivityPresence): (now:
       poetry: { jielong: [], poemle: [] }, library: { reading: [], wall: [] },
       playground: { students: [] }, art: { students: [] },
     }
-    for (const { studentId, where, expiresAt } of presence.here(now)) {
+    for (const { studentId, where, expiresAt } of presence.here(now, !readOnly)) {
       const visit = { studentId, expiresAt: new Date(expiresAt).toISOString() }
       if (where.place === 'poetry') activities.poetry[where.spot].push(visit)
       else if (where.place === 'art' || where.place === 'playground') activities[where.place].students.push(visit)
@@ -63,7 +66,7 @@ export function clubPositions(deps: ClubDeps, presence: ActivityPresence): (now:
       open: clubDoor(deps, new Date(now)) === null,
       lobby: club.online().map(student),
       tables: rooms.map((r, i) => ({
-        tableId: tableIds.get(r.roomId)!, table: i + 1, playing: r.playing, gamesPlayed: r.gamesPlayed,
+        tableId: readOnly ? String(i + 1) : tableIds.get(r.roomId)!, table: i + 1, playing: r.playing, gamesPlayed: r.gamesPlayed,
         seats: r.seats.map((s, seat) => {
           if (s === null) return { seat, player: null, online: false }
           const player = s.bot ? { bot: true as const, name: s.name } : { bot: false as const, person: student(s.studentId) }
@@ -74,8 +77,8 @@ export function clubPositions(deps: ClubDeps, presence: ActivityPresence): (now:
       square: {
         open: square !== undefined && squareOn && squareHoursOpenAt(deps.config, new Date(now)),
         students: [...present].map(student),
-        conversations: talks.map((c) => ({
-          conversationId: conversationIds.get(c.id)!, members: c.members.filter((id) => present.has(id)).map(student),
+        conversations: talks.map((c, i) => ({
+          conversationId: readOnly ? String(i + 1) : conversationIds.get(c.id)!, members: c.members.filter((id) => present.has(id)).map(student),
         })),
       },
       ...activities,

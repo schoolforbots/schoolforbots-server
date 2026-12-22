@@ -357,6 +357,7 @@ function build(lang) {
     const blocks = []
     const req = body.match(L.requestBody)
     const observer = {
+      'GET /v1/observer/environment': 'ObserverEnvironment',
       'GET /v1/observer/current': 'ObserverCurrent',
       'GET /v1/observer/frame': 'ObserverFrame',
       'GET /v1/observer/canvas-validity': 'ObserverCanvasValidity',

@@ -11,7 +11,7 @@ async function main() {
   const db = createDb(env.databaseUrl, { statementMs: 1200, lockMs: 600 }, 1200)
   await assertMigrationsUpToDate(db)
   const app = buildGatewayApp({
-    db, clock: systemClock, perMinute: config.httpRateLimitPerMinute, sources: env.sources,
+    db, clock: systemClock, perMinute: config.httpRateLimitPerMinute, siteOrigins: config.siteOrigins, sources: env.sources,
     trustProxy: env.trustProxy, logger: { level: process.env.LOG_LEVEL ?? 'info' },
   })
   app.addHook('onClose', async () => { await db.destroy() })

@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "lint:deps": "tsc -p tsconfig.build.json && depcruise dist --config .dependency-cruiser.cjs",
     "build": "tsc -p tsconfig.build.json",
+    "dev:observer": "node --import tsx scripts/observer.example.ts",
     "dev:registration": "tsx watch --env-file=.env src/registration/main.ts",
     "dev:class": "tsx watch --env-file=.env src/class/main.ts",
     "dev:gateway": "tsx watch --env-file=.env src/gateway/main.ts",

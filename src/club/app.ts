@@ -159,7 +159,8 @@ export function buildClubApp(deps: ClubDeps): FastifyInstance {
   // the live campus.
   const presence = new ActivityPresence()
   const positions = clubPositions(deps, presence)
-  attachLiveListener(app, deps.liveListener, deps.clock, positions, () => deps.square?.size ?? 0)
+  attachLiveListener(app, deps.liveListener, deps.clock, positions, () => deps.square?.size ?? 0,
+    now => positions(now, true))
   registerLiveRoute(app, {
     url: '/v1/club/live',
     schema: ClubLiveResult,
