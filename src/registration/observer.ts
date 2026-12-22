@@ -6,7 +6,7 @@ import { ApiError } from '../shared/errors.js'
 import { LEASE_MS } from '../shared/observer-lease.js'
 import { siteOriginsOf } from '../shared/parent-site.js'
 import {
-  choosePictures, editionAt, type EditionDeps, GROUP_MS, openGroups, SEGMENTS,
+  couldShowMore, editionAt, type EditionDeps, GROUP_MS, openGroups, SEGMENTS,
 } from './observer-editions.js'
 
 // The guessing programme for the website's visitors. No parent or student middleware, and nothing is written: each
@@ -131,24 +131,25 @@ async function answer(deps: ObserverDeps, route: Route, request: FastifyRequest)
   try {
     return await db.transaction().setAccessMode('read only').setIsolationLevel('repeatable read').execute(async (trx): Promise<Answer> => {
       const edition = await editionAt(trx, serverNow, entering ? undefined : episodeId)
-      if (!edition) {
-        if (!entering) return expired
-        if (deps.buildFailed?.()) return error(503, 'PROGRAM_BUILD_FAILED')
-        // Only a look at the pictures themselves proves that there is none.
-        return (await choosePictures(trx, config, serverNow)).length === 0 ? nothing(serverNow) : error(503, 'PROGRAM_PENDING')
+      if (!entering) {
+        if (!edition || access !== edition.access) return expired
+        if (revision !== edition.revision) return changed
       }
-      if (!entering && access !== edition.access) return expired
-      if (!entering && revision !== edition.revision) return changed
+      const open = edition ? await openGroups(trx, config, edition, serverNow) : []
+      // Coming in, only a look at the pictures themselves proves that there is none. While others can make up for
+      // what was withdrawn, the next edition is on its way.
+      if (entering && (!edition || open.includes(false)) && await couldShowMore(trx, config, open, serverNow)) {
+        return error(503, deps.buildFailed?.() ? 'PROGRAM_BUILD_FAILED' : 'PROGRAM_PENDING')
+      }
+      if (!edition || (entering && !open.includes(true))) return nothing(serverNow)
       const { endsAt: windowEndsAt, groups } = edition
       const durationMs = groups.length * GROUP_MS
-      const open = await openGroups(trx, config, edition, serverNow)
       const until = Math.min(serverNow + LEASE_MS, windowEndsAt)
       const lease = { serverNow, began, validUntil: until, windowEndsAt,
         late: entering ? unavailable : unknown, over: entering ? unavailable : expired }
       const meta = { schemaVersion: 2 as const, serverNow, episodeId: edition.episodeId, revision: edition.revision }
 
       if (route === 'current') {
-        if (entering && !open.includes(true)) return nothing(serverNow)
         const ready = { ...meta, status: 'ready' as const, windowEndsAt, durationMs,
           groups: groups.flatMap(({ groupId }, i) => (open[i] ? [timeline(groupId, i)] : [])) }
         return { status: 200, lease, body: entering ? { ...ready, access: edition.access } : ready }

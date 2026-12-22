@@ -40,6 +40,8 @@ npm run dev:observer -- --isolated
 | `parent` | 建一个合成的家长登录，给出 Cookie |
 | `status`、`help`、`stop` | 现状、命令列表、停止并删除容器 |
 
+用 `edition 毫秒` 固定一期以后，不会自动补出新的一期。这一期有画被撤下或到期、还有别的画可选时，首次进入一直是 `PROGRAM_PENDING`，直到输入 `edition auto`，或者再出一期。已经进入的人不受影响。
+
 不合格的画有：`unrevealed` 没揭晓，`later` 以后才揭晓，`removed` 已移除，`misdated` 创作日对不上，`repeated` 答案和别的画重复，`telling` 答案出现在字幕里。
 
 `scene` 后面写任意几项，每次都重新安排：

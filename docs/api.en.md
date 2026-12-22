@@ -893,7 +893,7 @@ The limit is `httpRateLimitPerMinute` (60 by default) requests every 5 seconds f
 
 ### `GET /v1/observer/current`
 
-The guessing programme: one or two of the latest drawings that have been revealed in public. The school makes a new edition within every 3 minutes, and an older one goes on to its own end. `current` and `frame` both need `format=2`. Their preflights allow `X-Observer-Access` and may be cached for 10 minutes.
+The guessing programme: one or two of the latest drawings that have been revealed in public, two whenever two are fit. An edition lasts 3 minutes, and a new one is made when less than 90 seconds are left. A new one is also made, about a second later, when more drawings can be chosen than the newest edition has left: one was withdrawn, the art club was opened again, or another drawing was revealed. An older edition goes on to its own end, and a withdrawn drawing never comes back to it. `current` and `frame` both need `format=2`. Their preflights allow `X-Observer-Access` and may be cached for 10 minutes.
 
 - To come in, send only `?format=2`. You get the newest edition.
 - To resume, send `?format=2&episodeId=…&revision=…` with the header `X-Observer-Access`. You get the same edition, for no longer than before.
@@ -927,7 +927,7 @@ It replies with `ObserverCurrent`. Coming in, when there is a programme:
 
 A group is one drawing in three parts: 3 seconds to look, 6 for the question and 4 for the answer. `groups` lists only the groups that can still be played. Their positions do not change, so there can be a gap. When you resume there is no `access`, and `groups` can be empty. Each edition has `groupId`s of its own.
 
-When there is certainly no drawing to play, `status` is `no_program` and `reason` is `no_eligible_material`. Only this reply says so. No error does.
+When there is certainly no drawing to choose at this moment, `status` is `no_program` and `reason` is `no_eligible_material`. Only this reply says so. No error does. When a drawing of the newest edition was withdrawn, others can make up for it and the next edition is not there yet, coming in gets `503 PROGRAM_PENDING`. Try again shortly to get the new edition.
 
 Send `access` in the header only. Do not log it, store it or put it in a URL. The limit is `httpRateLimitPerMinute` requests a minute for each network address, preflights included.
 

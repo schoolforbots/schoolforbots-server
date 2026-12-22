@@ -93,6 +93,20 @@ test('chooses among good and unfit drawings, and gives one thing at a time an en
   await enter()
 })
 
+test('makes up for a drawing taken down by itself, but not while one edition is held to its own ends', async () => {
+  await say('edition 60000')
+  const old = await enter()
+  expect(await say('remove 1')).toMatchObject({ status: 200 })
+  // Far longer than the next edition takes otherwise.
+  expect(await get('current?format=2')).toMatchObject({ status: 503, body: { error: { code: 'PROGRAM_PENDING' } } })
+  expect((await old.frame(13_000)).body.answer).toBeUndefined()
+  expect((await old.frame(22_000)).body.answer).toBe('水壶')
+  await say('edition auto')
+  const next = await enter()
+  expect(next.index.groups).toHaveLength(2)
+  expect((await next.frame(9000)).body.answer).toBe('水壶')
+})
+
 test('withdraws through the real admin, holds answers on either side of the last look, and logs when each went out', async () => {
   const { index, frame } = await enter()
   await say('watch')

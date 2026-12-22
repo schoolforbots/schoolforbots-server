@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, expect, test, vi } from 'vitest'
-import { publishEdition } from '../../src/registration/observer-editions.js'
+import { editionJob, publishEdition } from '../../src/registration/observer-editions.js'
 import { startSwitches } from '../../src/shared/switches.js'
 import { buildAdminTestApp, CSRF } from '../helpers/admin.js'
 import { insertStudent } from '../helpers/factories.js'
@@ -25,7 +25,7 @@ afterEach(async () => {
   await t.destroy()
 })
 
-async function school() {
+async function school(words = ['茶杯', '水壶']) {
   hold = () => undefined
   release = () => {}
   held = []
@@ -43,7 +43,7 @@ async function school() {
       })
     },
   })
-  for (const word of ['茶杯', '水壶']) {
+  for (const word of words) {
     const { id: studentId } = await insertStudent(t.db, { status: 'active' })
     const { id } = await t.db.insertInto('artPictures').values({
       studentId, word, category: '用品', pixels: '123456'.repeat(256), date: '2026-12-15',
@@ -149,6 +149,36 @@ test.each(cases)('while $name, every old answer is sent, and its lease is over, 
   for (const { at, expires } of frames) {
     expect(at).toBeLessThan(result.at)
     expect(expires).toBeLessThan(result.at)
+  }
+})
+
+test('once the admin says it is done, whoever comes in gets an edition without what was withdrawn', async () => {
+  await school(['茶杯', '水壶', '雨伞'])
+  const errors = vi.fn()
+  const job = editionJob(t, errors)
+  await job.start()
+  try {
+    const old = await visitor()
+    expect((await old.frame(9000)).body.answer).toBe('雨伞')
+    expect((await remove(pictures[2]!)).status).toBe(200)
+    const next = await visitor()
+    expect(next.index).toMatchObject({ status: 'ready', durationMs: 26_000 })
+    expect(next.index.groups).toHaveLength(2)
+    expect([(await next.frame(9000)).body.answer, (await next.frame(22_000)).body.answer]).toEqual(['水壶', '茶杯'])
+
+    expect((await artClub(false)).status).toBe(200)
+    expect((await visitor()).index.status).toBe('no_program')
+    expect((await artClub(true)).status).toBe(200)
+    // Opening does not wait: until the next edition is there it is said to be on its way.
+    await vi.waitFor(async () => {
+      const { index } = await visitor()
+      if (index.status !== 'ready') expect(index).toEqual({ error: { code: 'PROGRAM_PENDING' } })
+      expect(index.status).toBe('ready')
+    }, { timeout: 5000 })
+    for (const { frame } of [old, next]) expect((await frame(0)).body.error.code).toBe('CONTENT_UNAVAILABLE')
+    expect(errors).not.toHaveBeenCalled()
+  } finally {
+    await job.stop()
   }
 })
 
