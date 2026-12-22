@@ -45,23 +45,48 @@ export function comingSchoolDay(config: SchoolConfig, now: Date): string | null 
   return dismissed ? nextSchoolDay(addDaysToDate(today, 1), config) : date
 }
 
+const DAY = { from: '06:00', until: '18:00' }
+
+/** Whether the clubs open on `date` at all. */
+function clubsOpenOn(date: string, { club, calendar }: SchoolConfig): boolean {
+  return club.enabled && (club.openBeforeTerm || calendar?.openingDay === undefined || date >= calendar.openingDay)
+}
+
 /** What the timetable says about `now`, for telling a visitor why the campus is busy or quiet. */
 export function schoolMoment(config: SchoolConfig, now: Date) {
-  const { club, calendar, timezone } = config
+  const { club, timezone } = config
   const square = squareConfig(config)
   const today = localDate(now, timezone)
   const time = localTimeOfDay(now, timezone)
   const within = (from: string, until: string) => from <= time && time < until
   const inClass = isSchoolDay(today, config) && slotsOf(today, config)
     .some((s) => Date.parse(s.doorsOpenAt) <= now.getTime() && now.getTime() < Date.parse(s.endsAt))
-  const beforeTerm = calendar?.openingDay !== undefined && today < calendar.openingDay
   // The same opening and closing time keep the clubs open all day.
-  const clubsOpen = club.enabled && (club.openBeforeTerm || !beforeTerm) &&
-    (club.opensAt === club.closesAt || within(club.opensAt, club.closesAt))
+  const clubsOpen = clubsOpenOn(today, config) && (club.opensAt === club.closesAt || within(club.opensAt, club.closesAt))
   const open = inClass || clubsOpen || (square.enabled && within(square.opensAt, square.closesAt))
   return {
-    phase: within('06:00', '18:00') ? 'day' as const : 'night' as const,
+    phase: within(DAY.from, DAY.until) ? 'day' as const : 'night' as const,
     reason: open ? 'in_session' as const : isSchoolDay(today, config) ? 'after_hours' as const : 'no_school' as const,
     nextSchoolDay: comingSchoolDay(config, now),
   }
+}
+
+/**
+ * The first moment after `now` at which the timetable changes: a slot of a school day opens its doors, starts or is
+ * dismissed, the clubs or the square open or close for the day, the day or the night begins, or the date changes.
+ * Until then `schoolMoment` says the same. The clubs' closing for a lesson and opening after it are not counted.
+ */
+export function nextTimetableChange(config: SchoolConfig, now: Date): number {
+  const { club, timezone } = config
+  const square = squareConfig(config)
+  const today = localDate(now, timezone)
+  const times = [DAY.from, DAY.until]
+  if (clubsOpenOn(today, config) && club.opensAt !== club.closesAt) times.push(club.opensAt, club.closesAt)
+  if (square.enabled) times.push(square.opensAt, square.closesAt)
+  const slots = isSchoolDay(today, config) ? slotsOf(today, config) : []
+  return Math.min(...[
+    atLocalTime(addDaysToDate(today, 1), '00:00', timezone).getTime(),
+    ...times.map((time) => atLocalTime(today, time, timezone).getTime()),
+    ...slots.flatMap((s) => [s.doorsOpenAt, s.startsAt, s.endsAt].map(Date.parse)),
+  ].filter((at) => at > now.getTime()))
 }

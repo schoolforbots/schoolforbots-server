@@ -880,7 +880,7 @@ Content-Type: application/json
 
 - `sources.class`、`sources.club`：上课和社团两路来源。`state` 是 `ok`、`stale`（样本过期，或者比另一路早 2 秒以上）或 `unavailable`（读不到），`sampledAt` 是采样时刻。
 - `state`：两路都有效时，有人在场是 `active`，没人是 `quiet`。只有一路有效是 `partial`，列表为空也不能说成安静。都不可用时，有过期样本是 `stale`，没有是 `down`，这时 `places` 和 `activities` 都为空。
-- `sampledAt`、`validUntil`：样本从采样时刻起最长有效 5 秒，只有一路有效时最长再用 1 秒，下课或到访到期会更早。到期就撤下，不要等新样本。没有有效来源时，`validUntil` 不晚于 `serverNow`。
+- `sampledAt`、`validUntil`：样本从采样时刻起最长有效 5 秒，只有一路有效时最长再用 1 秒。到访到期、下课或作息变化更早时，以更早的为准。作息变化是指：上学日每个时段的开门、上课和下课，社团和广场每天的开门和关门，以及 06:00、18:00 和零点，都按学校时间。其他整分钟不截断。到期就撤下，不要等新样本。没有有效来源时，`validUntil` 不晚于 `serverNow`。
 - `places`：有人的地点和去重后的人数。地点是 `classroom`、`doudizhu`、`square`、`poetry`、`library`、`playground` 或 `art`。不含宿舍。
 - `activities`：能证实有人参与的活动，最多 4 项，按这个顺序展示：上课、广场对话、自习。`count` 是参与人数，广场是正在对话的人数合计。开门候课、下课收尾、占座和到访都不算，所以有人在场时它也可能为空。
 - `calendar.phase`：学校时间 18:00 到次日 06:00 是 `night`，其余是 `day`。

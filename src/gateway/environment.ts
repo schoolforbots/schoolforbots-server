@@ -7,9 +7,9 @@ import { ApiError } from '../shared/errors.js'
 import { LIVE_SNAPSHOT_MS } from '../shared/live.js'
 import { siteOriginsOf } from '../shared/parent-site.js'
 import { MEMBER_STATUSES } from '../shared/schema.js'
-import { schoolMoment } from '../shared/timetable.js'
+import { nextTimetableChange, schoolMoment } from '../shared/timetable.js'
 import { inspectPositions } from './positions.js'
-import { dataDeadline, type GatewayDeps, PARTIAL_MS, read, ROUND_MS, SOURCE_MS, validUntil } from './snapshot.js'
+import { dataDeadline, type GatewayDeps, PARTIAL_MS, read, ROUND_MS, SOURCE_MS } from './snapshot.js'
 
 export interface EnvironmentDeps extends GatewayDeps {
   config: SchoolConfig
@@ -67,14 +67,20 @@ function readCampus(deps: GatewayDeps, signal: AbortSignal) {
   return Promise.all([read(classUrl, deps, signal), read(clubUrl, deps, signal, '/internal/v1/environment')])
 }
 
-type Flight = { at: number; after: number; signal: AbortSignal; pair: ReturnType<typeof readCampus> }
+interface Flight {
+  at: number
+  after: number
+  /** When the timetable changes next, seen from `at`. */
+  until: number
+  signal: AbortSignal
+  pair: ReturnType<typeof readCampus>
+}
 
 // Share only overlapping source reads, never a membership verdict or a completed lease.
-function campusReader(deps: GatewayDeps) {
+function campusReader(deps: EnvironmentDeps) {
   let pending: Flight | undefined
   return (at: number, after = -Infinity) => {
-    if (pending && !pending.signal.aborted && pending.at >= after &&
-        Math.floor(pending.at / 60000) === Math.floor(at / 60000)) {
+    if (pending && !pending.signal.aborted && pending.at >= after && at < pending.until) {
       if (pending.at > at) throw Error('Clock moved backwards')
       return { ...pending, after: Math.max(after, pending.after) }
     }
@@ -82,7 +88,7 @@ function campusReader(deps: GatewayDeps) {
     const pair = readCampus(deps, signal).finally(() => {
       if (pending?.pair === pair) pending = undefined
     })
-    pending = { at, after, signal, pair }
+    pending = { at, after, until: nextTimetableChange(deps.config, new Date(at)), signal, pair }
     return pending
   }
 }
@@ -126,7 +132,8 @@ async function verify({ db, config }: EnvironmentDeps, flight: Flight, now: () =
   for (const source of Object.values(initial.sources)) {
     if (source.state === 'ok' && Date.parse(source.sampledAt) < flight.after) throw Error('Pre-boundary sample')
   }
-  const boundary = validUntil(initial, flight.at)
+  const ends = (initial.classrooms ?? []).map((room) => Date.parse(room.endsAt)).filter((end) => end > flight.at)
+  const boundary = Math.min(flight.until, ...ends)
   if (initial.activeIds.size) {
     const members = await db.transaction().setAccessMode('read only').execute(trx =>
       trx.selectFrom('students').select('id').where('id', 'in', [...initial.activeIds])
