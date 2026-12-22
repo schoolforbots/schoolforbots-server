@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { compatibleQueue, editPart, getPrompt, getSession, lessonsToReview, paste, putTopic, slotPath, login, logout, onSessionEnded, request } from './api.js'
+import { approve, compatibleQueue, editPart, getPrompt, getSession, lessonsToReview, paste, putTopic, slotPath, login, logout, onSessionEnded, request } from './api.js'
 import { fail, fakeServer, lessonDetail, lessonQueue, ok, queueSlot } from './test-api.js'
 
 describe('the api client', () => {
@@ -87,6 +87,19 @@ describe('review conditions', () => {
   const date = '2026-11-05'
   const lookup = 'GET ' + slotPath(date, 'primary')
   const empty = { ...queueSlot('primary', { status: 'missing', lessonId: null, version: null }), date, aheadOfGeneration: true }
+
+  it.each([{ slotRevision: '0' }, { approvedAt: null }, { division: 'junior' as const }, { version: 2 }])(
+    'only accepts a contradictory approval after reading back the approved lesson (%j)', async mismatch => {
+      const saved = lessonDetail({ slotRevision: '1', approvedAt: '2026-11-04T03:00:00Z' })
+      const server = fakeServer({
+        'POST api/lessons/1/approve': ok({ ...saved, ...mismatch }),
+        [lookup]: ok({ ...queueSlot('primary', { slotRevision: '1', title: saved.title }), date, aheadOfGeneration: false }),
+        'GET api/lessons/1': ok(saved),
+      })
+      await expect(approve(lessonDetail())).resolves.toEqual(saved)
+      expect(server.calls.map(c => c.method)).toEqual(['POST', 'GET', 'GET'])
+    },
+  )
 
   it('rejects older or contradictory data and counts review tasks once per slot', () => {
     const flagged = queueSlot('junior', { status: 'flagged', flags: 3 })

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { LessonQueue, Loaded } from '../api.js'
@@ -37,6 +37,67 @@ const loaded = (data: LessonQueue | undefined, more: Partial<Loaded<LessonQueue>
 const poetryPlan = { today: '2026-11-04', days: [], cipai: [], bans: [] }
 
 describe('排课', () => {
+  it.each([true, false])('picks the topic and revision together after a concurrent edit (in queue: %s)', async inQueue => {
+    const date = inQueue ? '2026-11-05' : '2026-12-01'
+    const primary = (topic: string, slotRevision: string) =>
+      queueSlot('primary', { status: 'missing', lessonId: null, version: null, topic, slotRevision })
+    const page = (topic: string, revision: string) => <Schedule queue={loaded(lessonQueue([
+      { date: '2026-11-05', divisions: [primary(topic, revision)] },
+    ]))} />
+    const server = fakeServer({
+      'GET api/clubs/poetry/plan': ok(poetryPlan),
+      'GET api/topics': ok({ topics: [{ date, division: 'primary', topic: '旧题' }] }),
+      [`GET api/lessons/slot?date=${date}&division=primary`]: ok({
+        ...primary('新题', '2'), date, aheadOfGeneration: true,
+      }),
+      [`PUT api/topics/${date}/primary`]: ok({ result: 'stored' }),
+    })
+    const user = userEvent.setup()
+    const view = show(page('旧题', '1'))
+    await user.click(screen.getByRole('button', { name: '给某一天指定题目' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    const pick = await dialog.findByRole('button', { name: /小学部《旧题》/ })
+    const field = dialog.getByRole('textbox', { name: '题目' })
+    view.rerender(page('新题', '2'))
+    expect(field).toHaveValue('旧题')
+    expect(dialog.getByRole('button', { name: '指定这个题目' })).toBeDisabled()
+    await user.click(pick)
+    await waitFor(() => expect(field).toHaveValue('新题'))
+    expect(server.calls.some(c => c.method === 'PUT')).toBe(false)
+    await user.clear(field)
+    await user.type(field, '主动修改')
+    await user.click(dialog.getByRole('button', { name: '指定这个题目' }))
+    expect(server.calls.filter(c => c.method === 'PUT')).toMatchObject([{
+      path: `api/topics/${date}/primary`, body: { topic: '主动修改' }, headers: { 'x-admin-lesson-revision': '2' },
+    }])
+  })
+
+  it('reloads the same outside entry and discards a draft before adopting its new revision', async () => {
+    const date = '2026-12-01'
+    let revision = 1
+    const server = fakeServer({
+      'GET api/clubs/poetry/plan': ok(poetryPlan),
+      'GET api/topics': ok({ topics: [{ date, division: 'primary', topic: '旧题' }] }),
+      [`GET api/lessons/slot?date=${date}&division=primary`]: () => ok({
+        ...queueSlot('primary', { status: 'missing', lessonId: null, version: null, slotRevision: String(revision),
+          topic: revision === 1 ? '旧题' : '新题' }),
+        date, aheadOfGeneration: true,
+      }),
+    })
+    const user = userEvent.setup()
+    show(<Schedule queue={loaded(QUEUE)} />)
+    await user.click(screen.getByRole('button', { name: '给某一天指定题目' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    const pick = await dialog.findByRole('button', { name: /小学部《旧题》/ })
+    await user.click(pick)
+    const field = await dialog.findByDisplayValue('旧题')
+    await user.type(field, '草稿')
+    revision++
+    await user.click(pick)
+    await waitFor(() => expect(field).toHaveValue('新题'))
+    expect(server.calls.some(c => c.method === 'PUT')).toBe(false)
+  })
+
   it('lists the lesson days including today with their topics, and the poetry club’s days', async () => {
     fakeServer({ 'GET api/clubs/poetry/plan': ok(poetryPlan), 'GET api/topics': ok({ topics: [] }) })
     show(<Schedule queue={loaded(QUEUE)} />)

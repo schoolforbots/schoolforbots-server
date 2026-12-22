@@ -148,6 +148,7 @@ function MissingLesson({
 }) {
   const titleId = useId()
   const failed = slot.generationFailed
+  const ahead = aheadOfGeneration(queue, date)
   // Why, and what comes next: a fixed sentence for each case, in a tip beside "这节课还没有生成".
   let aside: string | undefined
   if (slot.locked) aside = '这一天已经开课，没有课的学部那天改上了自习。'
@@ -157,7 +158,7 @@ function MissingLesson({
       '赶在开门前审过；不然这个学部今天上自习。'
   } else if (queue.mode === 'manual') {
     aside = '用左边这一行的“复制提示词”把提示词交给大模型，再点“粘贴结果”，把回复整段贴回来。'
-  } else if (aheadOfGeneration(queue, date)) {
+  } else if (ahead) {
     aside =
       '离上课还早：系统只给今天之后几天里的上学日自动备课（天数是学校配置里的 lessonGeneration.horizonDays，示例配置是 7 天），' +
       '等这一天进了这个范围才会生成这节课。想自己定内容，现在就可以用左边这一行的“复制提示词”和“粘贴结果”补上；' +
@@ -172,7 +173,7 @@ function MissingLesson({
         <h2 id={titleId} className="text-lg font-bold text-gray-900">
           {dayName(date)} {slot.label}
         </h2>
-        <Badge tone={slotTone(slot)}>{slotStatus(slot)}</Badge>
+        <Badge tone={slotTone(slot)}>{slotStatus(slot, ahead)}</Badge>
       </div>
       {/* HyperUI's empty state: what is not there, why, and what comes next. */}
       <div className="space-y-3 px-6 py-10 text-sm text-gray-700">

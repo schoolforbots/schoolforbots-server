@@ -575,7 +575,7 @@ function lessonAction(lesson: LessonDetail, action: string, body: Record<string,
     case 'approve': {
       if (lesson.flags.length > 0) return fail(409, 'lesson_has_flags')
       lesson.approvedAt = new Date().toISOString()
-      lesson.version += 1
+      lesson.slotRevision = String(BigInt(lesson.slotRevision) + 1n)
       break
     }
     default:
@@ -1360,8 +1360,12 @@ export function answer(method: string, path: string, body: Record<string, unknow
       revise(lesson, target.kind, target.reason ?? null, target.segmentIndex ?? null)
       return ok(lesson)
     }
-    case 'GET /prompts':
-      return ok({ schoolToday: schoolToday(), slotRevision: '0', text: prompt(Object.fromEntries(url.searchParams) as unknown as PromptTarget) })
+    case 'GET /prompts': {
+      const target = Object.fromEntries(url.searchParams) as unknown as PromptTarget
+      const id = slots.get(`${target.date}/${target.division}`)
+      const slotRevision = id === undefined ? '0' : lessons.get(id)?.slotRevision
+      return ok({ schoolToday: schoolToday(), slotRevision, text: prompt(target) })
+    }
     case 'GET /topics':
       return ok({ topics: topics.filter((topic) => topic.date >= schoolToday()).sort((a, b) => a.date.localeCompare(b.date)) })
     case 'PUT /topics/:date/primary':

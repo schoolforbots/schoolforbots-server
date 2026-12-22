@@ -330,9 +330,14 @@ export const getLesson = (id: number) => request<LessonDetail>('GET', lessonPath
 /** The lesson's subject alone: the approval stands, and the day takes the subject too. */
 export const changeSubject = (lesson: LessonDetail, subject: string) =>
   writeLesson<LessonDetail>(lesson, 'PUT', `${lessonPath(lesson.id)}/subject`, { baseVersion: lesson.version, subject })
-export const approve = (lesson: LessonDetail) =>
-  writeLesson<LessonDetail>(lesson, 'POST', `${lessonPath(lesson.id)}/approve`, { baseVersion: lesson.version },
-    ({ detail }) => detail?.id === lesson.id && detail.version === lesson.version && detail.approvedAt ? detail : undefined)
+export function approve(lesson: LessonDetail) {
+  // Approval advances the slot revision, not the content version. Confirm both before moving on.
+  const approved = (detail: LessonDetail) => detail.id === lesson.id && detail.version === lesson.version
+    && nextRevision(lesson, detail) && detail.flags?.length === 0
+    && typeof detail.approvedAt === 'string' && Number.isFinite(Date.parse(detail.approvedAt))
+  return writeLesson<LessonDetail>(lesson, 'POST', `${lessonPath(lesson.id)}/approve`, { baseVersion: lesson.version },
+    ({ detail }) => detail && approved(detail) ? detail : undefined, approved)
+}
 
 /** The query is written in a fixed order, each value encoded. */
 export function promptPath(target: PromptTarget): string {
@@ -438,6 +443,8 @@ const stamped = (value: SlotStamp) => value && dateText(value.schoolToday) && ty
   && /^(0|[1-9]\d{0,18})$/.test(value.slotRevision)
 export const sameStamp = (a: SlotStamp, b: SlotStamp) => stamped(a) && stamped(b)
   && a.schoolToday === b.schoolToday && a.slotRevision === b.slotRevision
+const nextRevision = (before: SlotStamp, after: SlotStamp) => stamped(after) && after.schoolToday === before.schoolToday
+  && BigInt(after.slotRevision) === BigInt(before.slotRevision) + 1n
 const nullableText = (value: unknown) => value === null || typeof value === 'string'
 const positive = (n: number | null) => n !== null && Number.isSafeInteger(n) && n > 0
 
@@ -490,6 +497,7 @@ async function reconcile(key: SlotRef): Promise<ReadBack> {
 async function writeLesson<T>(
   key: SlotRef, method: 'PUT' | 'POST', path: string, body: object,
   verify?: (current: ReadBack) => T | undefined,
+  validReply?: (saved: T) => boolean,
 ): Promise<T> {
   if (!stamped(key)) throw incompatible()
   const lookup = slotPath(key.date, key.division)
@@ -503,6 +511,7 @@ async function writeLesson<T>(
         throw new ApiError(0, 'bad_response', '保存返回的课次不一致。')
       }
     }
+    if (validReply && !validReply(saved)) throw new ApiError(0, 'bad_response', '保存结果与操作不一致。')
     return saved
   } catch (failure) {
     const error = failure as ApiError
@@ -510,7 +519,7 @@ async function writeLesson<T>(
     if (error.status && error.status < 500 && error.code !== 'bad_response' && error.status !== 408) throw error
     const current = await reconcile(key).catch(() => undefined)
     if (!current) throw new ApiError(0, 'unknown', '保存结果待核实。请重新读取课程，确认后再试。')
-    if (current.slot.schoolToday === key.schoolToday && BigInt(current.slot.slotRevision) === BigInt(key.slotRevision) + 1n) {
+    if (nextRevision(key, current.slot)) {
       const confirmed = verify?.(current)
       if (confirmed !== undefined) return confirmed
     }

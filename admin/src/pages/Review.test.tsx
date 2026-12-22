@@ -68,6 +68,37 @@ afterEach(() => {
 })
 
 describe('the review page', () => {
+  it.each([null, '种子'])('keeps the missing lesson detail in sync as the horizon moves (topic: %s)', async topic => {
+    const page = (aheadOfGeneration: boolean) => <Review queue={{
+      data: lessonQueue([{ date: THU, aheadOfGeneration, divisions: [queueSlot('primary', { ...missing, topic })] }]),
+      error: undefined, loading: false, set: vi.fn(), reload: vi.fn(),
+    }} />
+    const user = userEvent.setup()
+    const view = show(page(true))
+    await user.click(screen.getByRole('button', { name: '小学部 还没到自动生成' }))
+    expect(screen.getAllByText('还没到自动生成')).toHaveLength(2)
+    view.rerender(page(false))
+    expect(screen.getAllByText('待生成')).toHaveLength(2)
+  })
+
+  it('stays on the lesson when a successful response cannot be confirmed as approved', async () => {
+    const server = fakeServer({
+      [QUEUE]: ok(oneLesson()),
+      'GET api/lessons/1': ok(lessonDetail()),
+      'POST api/lessons/1/approve': ok(lessonDetail()),
+      [`GET api/lessons/slot?date=${THU}&division=primary`]: ok({
+        ...queueSlot('primary', { title: lessonDetail().title, status: 'pending', needsReview: true }),
+        date: THU, aheadOfGeneration: false,
+      }),
+    })
+    const user = userEvent.setup()
+    show(<ReviewPage />)
+    await user.click(await screen.findByRole('button', { name: '通过，审下一节' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('重新读取后未见本次更改')
+    expect(screen.getByRole('button', { name: '通过，审下一节' })).toBeEnabled()
+    expect(lessonCalls(server, 'api/lessons/1')).toHaveLength(2)
+  })
+
   it('blocks changes when the list and detail disagree even with the same revision', async () => {
     fakeServer({ [QUEUE]: ok(oneLesson()), 'GET api/lessons/1': ok(lessonDetail({ version: 2 })) })
     show(<ReviewPage />)
@@ -251,7 +282,7 @@ describe('the review page', () => {
       },
       'POST api/lessons/1/approve': () => {
         approved = true
-        return ok(lessonDetail({ version: 2, approvedAt: '2026-11-04T08:00:00.000Z' }))
+        return ok(lessonDetail({ version: 2, slotRevision: '1', approvedAt: '2026-11-04T08:00:00.000Z' }))
       },
       'GET api/lessons/5': ok(lessonDetail({ id: 5, date: FRI, division: 'junior', title: '水是怎么变成云的' })),
     })
@@ -295,7 +326,7 @@ describe('the review page', () => {
       'GET api/lessons/1': ok(lessonDetail()),
       'POST api/lessons/1/approve': () => {
         approved = true
-        return ok(lessonDetail({ approvedAt: '2026-11-04T08:00:00.000Z' }))
+        return ok(lessonDetail({ slotRevision: '1', approvedAt: '2026-11-04T08:00:00.000Z' }))
       },
     })
     const user = userEvent.setup()
@@ -1287,7 +1318,7 @@ describe('giving a day a topic', () => {
       'GET api/lessons/1': ok(lessonDetail()),
       'POST api/lessons/1/approve': () => {
         stage = 'done'
-        return ok(lessonDetail({ approvedAt: '2026-11-04T02:00:00.000Z' }))
+        return ok(lessonDetail({ slotRevision: '1', approvedAt: '2026-11-04T02:00:00.000Z' }))
       },
       'PUT api/topics/2026-11-06/junior': () => {
         stage = 'remaking'
