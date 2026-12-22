@@ -222,6 +222,7 @@ export function LessonQueue({
             topicButton.current?.focus()
             setTopicOpen(false)
           }}
+          onStale={onRetry}
           onDone={(text, date, division) => {
             topicButton.current?.focus()
             setTopicOpen(false)

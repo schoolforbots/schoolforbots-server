@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { LessonQueue, Loaded } from '../api.js'
-import { fakeServer, lessonQueue, ok, queueSlot, show } from '../test-api.js'
+import { fail, fakeServer, lessonQueue, ok, queueSlot, show } from '../test-api.js'
 import { Schedule } from './Schedule.js'
 
 const QUEUE = lessonQueue([
@@ -96,6 +96,46 @@ describe('排课', () => {
     await user.click(pick)
     await waitFor(() => expect(field).toHaveValue('新题'))
     expect(server.calls.some(c => c.method === 'PUT')).toBe(false)
+  })
+
+  it.each([true, false])('offers to read the new topic after a stale save is refused (in queue: %s)', async inQueue => {
+    const date = inQueue ? '2026-11-05' : '2026-12-01'
+    const primary = (topic: string, slotRevision: string) =>
+      queueSlot('primary', { status: 'missing', lessonId: null, version: null, topic, slotRevision })
+    const reload = vi.fn()
+    const page = (topic: string, revision: string) => <Schedule queue={loaded(lessonQueue([
+      { date: '2026-11-05', divisions: [primary(topic, revision)] },
+    ]), { reload })} />
+    let changed = false
+    const server = fakeServer({
+      'GET api/clubs/poetry/plan': ok(poetryPlan),
+      'GET api/topics': ok({ topics: [{ date, division: 'primary', topic: '旧题' }] }),
+      [`GET api/lessons/slot?date=${date}&division=primary`]: () => ok({
+        ...(changed ? primary('新题', '2') : primary('旧题', '1')), date, aheadOfGeneration: true,
+      }),
+      [`PUT api/topics/${date}/primary`]: () => {
+        changed = true
+        return fail(409, 'stale_version', '这节课在别处改过了，刷新后再改。')
+      },
+    })
+    const user = userEvent.setup()
+    const view = show(page('旧题', '1'))
+    await user.click(screen.getByRole('button', { name: '给某一天指定题目' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.click(await dialog.findByRole('button', { name: /小学部《旧题》/ }))
+    const field = await dialog.findByDisplayValue('旧题')
+    await user.type(field, '改')
+    await user.click(dialog.getByRole('button', { name: '指定这个题目' }))
+    expect(await dialog.findByText(/这节课在别处改过了/)).toBeVisible()
+    expect(field).toHaveValue('旧题改')
+    expect(reload).toHaveBeenCalledOnce()
+    if (inQueue) view.rerender(page('新题', '2'))
+    expect(dialog.getAllByRole('alert')).toHaveLength(1)
+    await user.click(dialog.getByRole('button', { name: '读取新题目' }))
+    await waitFor(() => expect(field).toHaveValue('新题'))
+    expect(dialog.queryByText(/这节课在别处改过了/)).not.toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: '指定这个题目' })).toBeEnabled()
+    expect(server.calls.filter(c => c.method === 'PUT')).toHaveLength(1)
   })
 
   it('lists the lesson days including today with their topics, and the poetry club’s days', async () => {
