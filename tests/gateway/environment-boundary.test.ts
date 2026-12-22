@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { buildGatewayApp } from '../../src/gateway/app.js'
+import { exampleConfig } from '../helpers/app.js'
 import { createTestClock } from '../helpers/clock.js'
 import { createTestDb } from '../helpers/db.js'
 import { insertStudent } from '../helpers/factories.js'
@@ -32,7 +33,7 @@ async function school(start: number, perMinute = 60) {
         return result
       },
     }),
-    clock, perMinute,
+    clock, config: exampleConfig({ httpRateLimitPerMinute: perMinute }),
     sources: { classUrl: 'http://class', clubUrl: 'http://club', token: 'x'.repeat(40) },
     fetch: async input => {
       const key = String(input).startsWith('http://class/') ? 'class' : 'club'

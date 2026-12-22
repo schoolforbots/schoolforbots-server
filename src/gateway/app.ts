@@ -1,15 +1,12 @@
 import type { Static } from 'typebox'
 import Fastify, { LogController, type FastifyServerOptions } from 'fastify'
-import { environmentRoutes } from './environment.js'
-import { registerObserverSource } from './observer-source.js'
+import { type EnvironmentDeps, environmentRoutes } from './environment.js'
 import { UnifiedLiveResult } from '../protocol/live.js'
 import { databaseAlive, registerHealthz } from '../shared/healthz.js'
 import { registerLiveRoute } from '../shared/live.js'
-import { type GatewayDeps, takeSnapshot } from './snapshot.js'
+import { takeSnapshot } from './snapshot.js'
 
-export function buildGatewayApp(deps: GatewayDeps & {
-  perMinute: number
-  siteOrigins?: string[]
+export function buildGatewayApp(deps: EnvironmentDeps & {
   trustProxy?: boolean
   logger?: FastifyServerOptions['logger']
 }) {
@@ -18,11 +15,10 @@ export function buildGatewayApp(deps: GatewayDeps & {
     logger: deps.logger, logController: new LogController({ disableRequestLogging: true }),
   })
   app.register(environmentRoutes(deps))
-  registerObserverSource(app, deps)
   registerHealthz(app, () => databaseAlive(deps.db))
   registerLiveRoute<Static<typeof UnifiedLiveResult>>(app, {
     url: '/v1/live', schema: UnifiedLiveResult, policy: 'gateway',
-    perMinute: deps.perMinute, now: () => deps.clock.now().getTime(),
+    perMinute: deps.config.httpRateLimitPerMinute, now: () => deps.clock.now().getTime(),
     take: async () => {
       const start = performance.now()
       const result = await takeSnapshot(deps)
