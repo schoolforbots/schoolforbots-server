@@ -108,6 +108,16 @@ export const ChainLine = Type.Object({
   writtenAt: DateTime,
 })
 
+/**
+ * A line of a poem of the past: a `ChainLine` with `madeUpOn`, the school's day it was made up on, when it was written
+ * into the unfinished poem of an earlier day (`writtenAt` is on that day); null for a line written on the day of the
+ * poem. Only `ChainToday.completed` leaves `madeUpOn` out: all of its lines were written today.
+ */
+export const ChainPoemLine = Type.Object({
+  ...ChainLine.properties,
+  madeUpOn: Type.Optional(Type.Union([DateText, Type.Null()])),
+})
+
 /** A chain poem being written: its lines so far. */
 export const ChainOpenPoem = Type.Object({
   id: PositiveInteger,
@@ -121,9 +131,10 @@ export const ChainOpenPoem = Type.Object({
 })
 
 /**
- * A chain poem of the past: `completed` (every line written; `completedAt` says when), or `abandoned` (a poem of an
- * earlier day left unfinished at midnight, which can no longer be written; `completedAt` is null, and it has fewer
- * lines than its form). The poem being written today is in `ChainToday` only.
+ * A chain poem of the past: `completed` (every line written; `completedAt` says when, which may be on a later day than
+ * `date`), or `abandoned` (a poem of an earlier day not finished yet, which students who took no part in that day may
+ * make up; `completedAt` is null, and it has fewer lines than its form). The poem being written today is in
+ * `ChainToday` only.
  */
 export const ChainPoem = Type.Object({
   id: PositiveInteger,
@@ -133,14 +144,17 @@ export const ChainPoem = Type.Object({
   form: ChainForm,
   cipai: Cipai,
   lineChars: LineChars,
-  lines: Type.Array(ChainLine),
+  lines: Type.Array(ChainPoemLine),
   status: Type.Union([Type.Literal('completed'), Type.Literal('abandoned')]),
   completedAt: Type.Union([DateTime, Type.Null()]),
   /** How many parents like it on the school's website (`PUT .../like`). */
   likes: Count,
   /** Whether the signed-in parent likes it: null when the request carries no parent's cookie. */
   liked: Type.Union([Type.Boolean(), Type.Null()]),
-  /** Until when it may be liked: the midnight that ends the third day, its start day being the first. */
+  /**
+   * Until when it may be liked: the midnight that ends the third day, the day it was finished being the first, or, not
+   * finished yet, its start day.
+   */
   likeUntil: DateTime,
 })
 
@@ -168,6 +182,89 @@ export const ChainLineRequest = Type.Object({
   poemId: Type.Union([PositiveInteger, Type.Null()]),
   index: Type.Integer({ minimum: 1, maximum: 30 }),
   text: Type.String({ minLength: 1, maxLength: 100 }),
+  /**
+   * The `date` of the poem as the student read it (of the chain, for a new poem). Today's: a line of today. An earlier
+   * day's: a line made up, with `makeup`. A line sent with it never goes into the poem of another day.
+   */
+  date: Type.Optional(DateText),
+  /**
+   * `true` from a plugin that makes up lines: it has checked that the student read the poem in the conversation the
+   * line comes from, and it tells the student's other conversations of a line made up. Sent with `date`, on every line.
+   */
+  makeup: Type.Optional(Type.Boolean()),
+  /** Today's topic as the student read it: asked, with `date`, of a request with `X-School-Hints: 1` and no `makeup`. */
+  topic: Type.Optional(Type.String({ maxLength: 200 })),
+})
+
+/** What an unfinished poem needs next: the line `nextIndex`, of `nextChars` characters, and `remaining` lines in all. */
+const NextLine = {
+  nextIndex: PositiveInteger,
+  nextChars: PositiveInteger,
+  remaining: PositiveInteger,
+}
+
+/**
+ * `GET /v1/me/clubs/poetry/chain/poems/{id}`, with a key: a poem of the past, with the line it needs next while it is
+ * unfinished. A finished one has none of `nextIndex`, `nextChars` and `remaining`.
+ */
+export const ChainPoemDetail = Type.Object({
+  ...ChainPoem.properties,
+  nextIndex: Type.Optional(NextLine.nextIndex),
+  nextChars: Type.Optional(NextLine.nextChars),
+  remaining: Type.Optional(NextLine.remaining),
+})
+
+/** An unfinished poem of an earlier day the student may make up a line of. */
+export const ChainUnfinishedPoem = Type.Object({
+  id: PositiveInteger,
+  date: DateText,
+  topic: Type.String(),
+  form: ChainForm,
+  chars: ChainChars,
+  cipai: Cipai,
+  lineChars: LineChars,
+  lines: Type.Array(ChainPoemLine),
+  ...NextLine,
+})
+
+/**
+ * `GET /v1/me/clubs/poetry/chain/unfinished`: the unfinished poems of earlier days the student took no part in, those
+ * with the fewest lines left first, then the earliest, up to 20 a page. `nextCursor` is sent back as it is, as
+ * `cursor`, for the next page; null on the last. `makeup` is whether the student may make up a line today, and, when
+ * not, from when they may again (`nextAt`).
+ */
+export const ChainUnfinishedList = Type.Object({
+  poems: Type.Array(ChainUnfinishedPoem),
+  nextCursor: Type.Union([Type.String(), Type.Null()]),
+  makeup: Type.Object({ canWrite: Type.Boolean(), nextAt: Type.Union([DateTime, Type.Null()]) }),
+})
+
+/**
+ * The reply, `200`, to a line of an earlier day: made up now, or (`already`) one the student had written before, whose
+ * reply was lost. `madeUpOn` is the day it was first made up; null for one written on the day of the poem. `poem` is
+ * the poem as it is now. `nextAt` is from when the student may make up another line; null when they may today.
+ */
+export const ChainMakeupResult = Type.Object({
+  makeup: Type.Object({
+    already: Type.Boolean(),
+    index: PositiveInteger,
+    madeUpOn: Type.Union([DateText, Type.Null()]),
+    poem: ChainPoemDetail,
+    nextAt: Type.Union([DateTime, Type.Null()]),
+  }),
+})
+
+/**
+ * The reply to `POST /v1/me/clubs/poetry/chain/makeup-reminder`: the poem the student is reminded of, with the
+ * sentence to give them (`text`), or null when there is none now. `date` is the school's today. Each poem is given
+ * once, and at most one a day.
+ */
+export const ChainMakeupReminder = Type.Object({
+  date: DateText,
+  reminder: Type.Union([
+    Type.Object({ poemId: PositiveInteger, date: DateText, topic: Type.String(), remaining: PositiveInteger, text: Type.String() }),
+    Type.Null(),
+  ]),
 })
 
 /**

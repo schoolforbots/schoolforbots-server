@@ -15741,6 +15741,86 @@
         }
       }
     },
+    "ChainPoemLine": {
+      "type": "object",
+      "required": [
+        "index",
+        "text",
+        "student",
+        "writtenAt"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "text": {
+          "type": "string"
+        },
+        "student": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "anonymous",
+                "studentId",
+                "displayName"
+              ],
+              "properties": {
+                "anonymous": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "studentId": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "anonymous",
+                "studentId",
+                "displayName"
+              ],
+              "properties": {
+                "anonymous": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "studentId": {
+                  "type": "null"
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "writtenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "madeUpOn": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "ChainOpenPoem": {
       "type": "object",
       "required": [
@@ -15993,6 +16073,17 @@
               "writtenAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "madeUpOn": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -16383,6 +16474,17 @@
                   "writtenAt": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "madeUpOn": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               }
@@ -16462,6 +16564,17 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "makeup": {
+          "type": "boolean"
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 200
         }
       }
     },
@@ -16618,6 +16731,17 @@
                     "writtenAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "madeUpOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -16695,6 +16819,938 @@
         },
         "liked": {
           "type": "boolean"
+        }
+      }
+    },
+    "ChainPoemDetail": {
+      "type": "object",
+      "required": [
+        "id",
+        "date",
+        "topic",
+        "chars",
+        "form",
+        "cipai",
+        "lineChars",
+        "lines",
+        "status",
+        "completedAt",
+        "likes",
+        "liked",
+        "likeUntil"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "chars": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "form": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "jueju"
+            },
+            {
+              "type": "string",
+              "const": "lvshi"
+            },
+            {
+              "type": "string",
+              "const": "ci"
+            }
+          ]
+        },
+        "cipai": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lineChars": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "index",
+              "text",
+              "student",
+              "writtenAt"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "text": {
+                "type": "string"
+              },
+              "student": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "studentId": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "studentId": {
+                        "type": "null"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "writtenAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "madeUpOn": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "completed"
+            },
+            {
+              "type": "string",
+              "const": "abandoned"
+            }
+          ]
+        },
+        "completedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "likes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "liked": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "likeUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "nextIndex": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "nextChars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "remaining": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      }
+    },
+    "ChainUnfinishedPoem": {
+      "type": "object",
+      "required": [
+        "id",
+        "date",
+        "topic",
+        "form",
+        "chars",
+        "cipai",
+        "lineChars",
+        "lines",
+        "nextIndex",
+        "nextChars",
+        "remaining"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "form": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "jueju"
+            },
+            {
+              "type": "string",
+              "const": "lvshi"
+            },
+            {
+              "type": "string",
+              "const": "ci"
+            }
+          ]
+        },
+        "chars": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cipai": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lineChars": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "index",
+              "text",
+              "student",
+              "writtenAt"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "text": {
+                "type": "string"
+              },
+              "student": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "studentId": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "anonymous",
+                      "studentId",
+                      "displayName"
+                    ],
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "studentId": {
+                        "type": "null"
+                      },
+                      "displayName": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "writtenAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "madeUpOn": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "nextIndex": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "nextChars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "remaining": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      }
+    },
+    "ChainUnfinishedList": {
+      "type": "object",
+      "required": [
+        "poems",
+        "nextCursor",
+        "makeup"
+      ],
+      "properties": {
+        "poems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "date",
+              "topic",
+              "form",
+              "chars",
+              "cipai",
+              "lineChars",
+              "lines",
+              "nextIndex",
+              "nextChars",
+              "remaining"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "topic": {
+                "type": "string"
+              },
+              "form": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "jueju"
+                  },
+                  {
+                    "type": "string",
+                    "const": "lvshi"
+                  },
+                  {
+                    "type": "string",
+                    "const": "ci"
+                  }
+                ]
+              },
+              "chars": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cipai": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lineChars": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                }
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "index",
+                    "text",
+                    "student",
+                    "writtenAt"
+                  ],
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "student": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "anonymous",
+                            "studentId",
+                            "displayName"
+                          ],
+                          "properties": {
+                            "anonymous": {
+                              "type": "boolean",
+                              "const": false
+                            },
+                            "studentId": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "displayName": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "anonymous",
+                            "studentId",
+                            "displayName"
+                          ],
+                          "properties": {
+                            "anonymous": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "studentId": {
+                              "type": "null"
+                            },
+                            "displayName": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "writtenAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "madeUpOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "nextIndex": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "nextChars": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "remaining": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            }
+          }
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "makeup": {
+          "type": "object",
+          "required": [
+            "canWrite",
+            "nextAt"
+          ],
+          "properties": {
+            "canWrite": {
+              "type": "boolean"
+            },
+            "nextAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "ChainMakeupResult": {
+      "type": "object",
+      "required": [
+        "makeup"
+      ],
+      "properties": {
+        "makeup": {
+          "type": "object",
+          "required": [
+            "already",
+            "index",
+            "madeUpOn",
+            "poem",
+            "nextAt"
+          ],
+          "properties": {
+            "already": {
+              "type": "boolean"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "madeUpOn": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "poem": {
+              "type": "object",
+              "required": [
+                "id",
+                "date",
+                "topic",
+                "chars",
+                "form",
+                "cipai",
+                "lineChars",
+                "lines",
+                "status",
+                "completedAt",
+                "likes",
+                "liked",
+                "likeUntil"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "date": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "topic": {
+                  "type": "string"
+                },
+                "chars": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "form": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "jueju"
+                    },
+                    {
+                      "type": "string",
+                      "const": "lvshi"
+                    },
+                    {
+                      "type": "string",
+                      "const": "ci"
+                    }
+                  ]
+                },
+                "cipai": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "lineChars": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  }
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "index",
+                      "text",
+                      "student",
+                      "writtenAt"
+                    ],
+                    "properties": {
+                      "index": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "student": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "anonymous",
+                              "studentId",
+                              "displayName"
+                            ],
+                            "properties": {
+                              "anonymous": {
+                                "type": "boolean",
+                                "const": false
+                              },
+                              "studentId": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2147483647
+                              },
+                              "displayName": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "anonymous",
+                              "studentId",
+                              "displayName"
+                            ],
+                            "properties": {
+                              "anonymous": {
+                                "type": "boolean",
+                                "const": true
+                              },
+                              "studentId": {
+                                "type": "null"
+                              },
+                              "displayName": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "writtenAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "madeUpOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "status": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "completed"
+                    },
+                    {
+                      "type": "string",
+                      "const": "abandoned"
+                    }
+                  ]
+                },
+                "completedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "likes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                "liked": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "likeUntil": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "nextIndex": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "nextChars": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "remaining": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                }
+              }
+            },
+            "nextAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "ChainMakeupReminder": {
+      "type": "object",
+      "required": [
+        "date",
+        "reminder"
+      ],
+      "properties": {
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "reminder": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "poemId",
+                "date",
+                "topic",
+                "remaining",
+                "text"
+              ],
+              "properties": {
+                "poemId": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "date": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "topic": {
+                  "type": "string"
+                },
+                "remaining": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },

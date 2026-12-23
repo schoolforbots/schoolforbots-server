@@ -491,6 +491,22 @@ export interface ChainLinesTable {
   studentId: number
   text: string
   writtenAt: Date
+  /**
+   * The school's day a line was made up on, when it went into the unfinished poem of an earlier day (migration 0048);
+   * null for a line written on the day of its poem.
+   */
+  madeUpOn: Generated<string | null>
+}
+
+/**
+ * An unfinished chain poem of an earlier day a student was reminded they may make up a line of (migration 0048): each
+ * poem once, and at most one a day (`remindedOn`, the school's day).
+ */
+export interface ChainMakeupRemindersTable {
+  studentId: number
+  poemId: number
+  remindedOn: string
+  remindedAt: Date
 }
 
 /**
@@ -1019,6 +1035,7 @@ export interface Database {
   chainDays: ChainDaysTable
   chainTopicBans: ChainTopicBansTable
   chainLines: ChainLinesTable
+  chainMakeupReminders: ChainMakeupRemindersTable
   doudizhuGamePlayers: DoudizhuGamePlayersTable
   notices: NoticesTable
   studentReturns: StudentReturnsTable

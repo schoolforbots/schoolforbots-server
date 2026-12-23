@@ -117,12 +117,18 @@ const PUBLISHED_POETRY = [
   'PoemleDay',
   'ChainForm',
   'ChainLine',
+  'ChainPoemLine',
   'ChainOpenPoem',
   'ChainPoem',
   'ChainToday',
   'ChainLineRequest',
   'ChainPoemList',
   'ChainLikeResult',
+  'ChainPoemDetail',
+  'ChainUnfinishedPoem',
+  'ChainUnfinishedList',
+  'ChainMakeupResult',
+  'ChainMakeupReminder',
 ] as const satisfies readonly (keyof typeof poetry)[]
 
 const PUBLISHED_ACTIVITIES = [

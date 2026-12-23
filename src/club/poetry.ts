@@ -1,24 +1,42 @@
 import rateLimit from '@fastify/rate-limit'
 import { TypeBoxValidatorCompiler, type FastifyPluginAsyncTypebox, type TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { sql, type Kysely, type Transaction } from 'kysely'
+import { sql, type Kysely } from 'kysely'
 import { Type, type Static, type TObject, type TProperties } from 'typebox'
 import type { Moderator } from '../moderation/moderator.js'
 import { DateText } from '../protocol/date-text.js'
 import {
   ChainLineRequest,
   ChainLikeResult,
+  ChainMakeupReminder,
+  ChainMakeupResult,
   ChainPoem,
+  ChainPoemDetail,
   ChainPoemList,
   ChainToday,
+  ChainUnfinishedList,
   PoemleDay,
   PoemleGuessRequest,
   PoemleToday,
   type PoemleMark,
-  type PoetryPerson,
 } from '../protocol/poetry.js'
 import type { Database } from '../shared/db.js'
-import { studentDisplayName } from '../shared/identity.js'
+import { claimMakeupReminder, unfinishedPoems, withNextLine, writePastLine } from './chain-makeup.js'
+import {
+  type Db,
+  likeFields,
+  likesOf,
+  likeUntilOf,
+  lineCharsOf,
+  lineOut,
+  linesOf,
+  lockChainStudent,
+  personOf,
+  POEM_COLUMNS,
+  poemsOut,
+  type PoemRow,
+  wroteInDay,
+} from './chain-poems.js'
 import { nextInTurn, topicOf, turnBefore } from './chain-turn.js'
 import { addDaysToDate, atLocalTime, isDateText, localDate, startOfLocalDay } from '../shared/local-time.js'
 import { hanOnly, POETRY_PUNCTUATION, type ChainTopic, type PoetryBank } from './poetry-bank.js'
@@ -29,9 +47,9 @@ import type { SchoolConfig } from '../shared/config.js'
 import { parentOf, registerSiteCors, requireParent, requireSiteOrigin, siteOriginsOf } from '../shared/parent-site.js'
 import { isMember } from './members.js'
 import { poemleResultsOf } from './poemle-archive.js'
-import { poetrySpotOf, type ActivityPresence } from './presence.js'
+import { MAKEUP_REMINDER_PATH, poetrySpotOf, type ActivityPresence } from './presence.js'
 import { ReminderFields } from '../protocol/activities.js'
-import { replyExtras, type Reminders } from './reminders.js'
+import { replyExtras, wantsHints, type Reminders } from './reminders.js'
 import { closeAtNight } from './night.js'
 
 // The poetry club (`poetry`): Poemle and the chain, over plain HTTP, served by the club service (the shapes and what
@@ -43,8 +61,6 @@ import { closeAtNight } from './night.js'
 export const POEMLE_MAX_GUESSES = 50
 /** Finished poems a page. */
 const CHAIN_PAGE = 20
-/** The first key of the advisory lock that lets one line of a student be written at a time (the second is the student). */
-const CHAIN_STUDENT_LOCK = 2026_1130
 /** How many characters the common-character table has, as in Poemle. */
 const COMMON_CHARS = 40
 /**
@@ -54,12 +70,8 @@ const COMMON_CHARS = 40
 export const PUBLIC_PER_MINUTE = 30
 const publicRoute = { rateLimit: { max: PUBLIC_PER_MINUTE, timeWindow: '1 minute' } }
 
-const ANONYMOUS = '匿名同学'
-const GONE = '已离校的同学'
-
 type Mark = Static<typeof PoemleMark>
 type CommonMark = Mark | 'unknown'
-type Person = Static<typeof PoetryPerson>
 
 /** What the poetry club's routes need. */
 export interface PoetryDeps {
@@ -80,7 +92,6 @@ export interface PoetryDeps {
   /** The reminders put on each reply to a request with a key (see reminders.ts). Unset: always empty. */
   reminders?: Reminders
 }
-type Db = Kysely<Database> | Transaction<Database>
 
 /**
  * Marks a guess against the answer, two passes as in Poemle: the characters in the right place first, taken out of
@@ -192,26 +203,6 @@ export async function chainTopicOf(db: Db, bank: PoetryBank, date: string, now: 
     .onConflict((oc) => oc.column('date').doNothing())
     .execute()
   return topicOf(await db.selectFrom('chainDays').select(columns).where('date', '=', date).executeTakeFirstOrThrow())
-}
-
-/** How many characters each line of a stored piece has: as stored, or, on a row from before ci came, `chars` each. */
-const lineCharsOf = (row: { chars: number | null; lineCount: number; lineChars: number[] | null }): number[] =>
-  row.lineChars ?? Array<number>(row.lineCount).fill(row.chars ?? 0)
-
-interface NameRow {
-  id: number | null
-  ownerName: string | null
-  aiName: string | null
-  liveAnonymous: boolean | null
-}
-
-/** How a student is shown: by name to a student, and to the public as the live campus would. */
-function personOf(row: NameRow, forPublic: boolean): Person {
-  if (row.id === null || row.ownerName === null || row.aiName === null) {
-    return { anonymous: true, studentId: null, displayName: GONE }
-  }
-  if (forPublic && row.liveAnonymous === true) return { anonymous: true, studentId: null, displayName: ANONYMOUS }
-  return { anonymous: false, studentId: row.id, displayName: studentDisplayName({ id: row.id, ownerName: row.ownerName, aiName: row.aiName }) }
 }
 
 /** A student who may play now: a current member, and active. */
@@ -354,105 +345,6 @@ async function poemleResults(deps: PoetryDeps, date: string): Promise<Static<typ
 
 // ---- The chain ----
 
-type LineRow = { poemId: number; index: number; text: string; writtenAt: Date } & NameRow
-
-async function linesOf(db: Db, poemIds: readonly number[]): Promise<LineRow[]> {
-  if (poemIds.length === 0) return []
-  return db
-    .selectFrom('chainLines as l')
-    .leftJoin('students as s', 's.id', 'l.studentId')
-    .select(['l.poemId', 'l.index', 'l.text', 'l.writtenAt', 's.id', 's.ownerName', 's.aiName', 's.liveAnonymous'])
-    .where('l.poemId', 'in', [...poemIds])
-    .orderBy('l.poemId')
-    .orderBy('l.index')
-    .execute()
-}
-
-const lineOut = (r: LineRow, forPublic: boolean) => ({
-  index: r.index,
-  text: r.text,
-  student: personOf(r, forPublic),
-  writtenAt: r.writtenAt.toISOString(),
-})
-
-type PoemRow = {
-  id: number
-  date: string
-  topic: string
-  chars: number | null
-  form: 'jueju' | 'lvshi' | 'ci'
-  cipai: string | null
-  lineChars: number[] | null
-  lineCount: number
-  completedAt: Date | null
-}
-
-/** How many days a poem may be liked, the day it was started being the first. */
-export const LIKE_DAYS = 3
-
-/** The midnight that ends a poem's last day of likes. */
-function likeUntilOf(timezone: string, date: string): Date {
-  return atLocalTime(addDaysToDate(date, LIKE_DAYS), '00:00', timezone)
-}
-
-/**
- * Who reads the poems: `viewer` is the email of the parent signed in on the website, or null for a request with no
- * parent's cookie (a student with a key, or a visitor), whose `liked` is then null.
- */
-interface Reader {
-  timezone: string
-  viewer: string | null
-}
-
-/** Each poem's likes, and those of `viewer` among them. */
-async function likesOf(db: Db, poemIds: readonly number[], viewer: string | null) {
-  const counts = new Map<number, number>()
-  const mine = new Set<number>()
-  if (poemIds.length === 0) return { counts, mine }
-  const rows = await db
-    .selectFrom('chainLikes')
-    .select(['poemId', sql<string>`count(*)`.as('n')])
-    .where('poemId', 'in', [...poemIds])
-    .groupBy('poemId')
-    .execute()
-  for (const r of rows) counts.set(r.poemId, Number(r.n))
-  if (viewer !== null) {
-    const liked = await db.selectFrom('chainLikes').select('poemId').where('poemId', 'in', [...poemIds]).where('email', '=', viewer).execute()
-    for (const r of liked) mine.add(r.poemId)
-  }
-  return { counts, mine }
-}
-
-const likeFields = (likes: { counts: Map<number, number>; mine: Set<number> }, reader: Reader, id: number, date: string) => ({
-  likes: likes.counts.get(id) ?? 0,
-  liked: reader.viewer === null ? null : likes.mine.has(id),
-  likeUntil: likeUntilOf(reader.timezone, date).toISOString(),
-})
-
-async function poemsOut(
-  db: Db,
-  poems: readonly PoemRow[],
-  forPublic: boolean,
-  reader: Reader,
-): Promise<Static<typeof ChainPoem>[]> {
-  const lines = await linesOf(db, poems.map((p) => p.id))
-  const likes = await likesOf(db, poems.map((p) => p.id), reader.viewer)
-  return poems.map((p) => ({
-    id: p.id,
-    date: p.date,
-    topic: p.topic,
-    chars: p.chars,
-    form: p.form,
-    cipai: p.cipai,
-    lineChars: lineCharsOf(p),
-    lines: lines.filter((l) => l.poemId === p.id).map((l) => lineOut(l, forPublic)),
-    // Only poems of the past come here: one not completed was left unfinished at the midnight that ended its day.
-    status: p.completedAt === null ? ('abandoned' as const) : ('completed' as const),
-    completedAt: p.completedAt?.toISOString() ?? null,
-    ...likeFields(likes, reader, p.id, p.date),
-  }))
-}
-
 async function chainToday(
   deps: PoetryDeps,
   db: Db,
@@ -492,7 +384,7 @@ async function chainToday(
     poem:
       open === undefined
         ? null
-        : { id: open.id, lines: lines.map((l) => lineOut(l, forPublic)), ...likeFields(likes, reader, open.id, date) },
+        : { id: open.id, lines: lines.map((l) => lineOut(l, forPublic)), ...likeFields(likes, reader, { id: open.id, date, completedAt: null }) },
     nextIndex: lines.length + 1,
     completedToday: Number(done.n),
   }
@@ -503,19 +395,45 @@ function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505'
 }
 
+/** How a request came to write a line, for what a new poem asks of it (see `isForToday`). */
+interface Writer {
+  /** `X-School-Hints: 1`: the student writes the request itself, going by the `hints`. */
+  hinted: boolean
+  /** Whether the student read the chain today. */
+  readToday: boolean
+}
+
+/**
+ * Before a line starts today's poem: whether it was written for today. A line that says no day may have been written
+ * yesterday, for the topic of yesterday, and sent after midnight.
+ * - A student who writes the request itself copies `date` and `topic` from the chain it read: a model is told the date
+ *   of today by its host without reading the topic, so the date alone is not enough.
+ *   Without them it is told what they are (`chain_date_required`).
+ * - Of any other request that says no day, the student must have read the chain today.
+ */
+function isForToday(body: Static<typeof ChainLineRequest>, writer: Writer, date: string, topic: ChainTopic): boolean {
+  if (writer.hinted && !(body.makeup === true && body.date !== undefined)) {
+    if (body.date === date && body.topic === topic.topic) return true
+    const { chars, form, cipai, lineChars } = topic
+    throw new ApiError(409, 'chain_date_required', { date, topic: topic.topic, form, chars, cipai, lineChars: [...lineChars] })
+  }
+  return body.date !== undefined || writer.readToday
+}
+
+/** Writes a line of the chain of the day `now` falls on: `body.date`, if it says one, is that day. */
 async function writeLine(
   deps: PoetryDeps,
   student: StudentRow,
   body: Static<typeof ChainLineRequest>,
+  writer: Writer,
+  now: Date,
 ): Promise<Static<typeof ChainToday>> {
-  await requirePlayer(deps, student)
-  const now = deps.clock.now()
   const date = localDate(now, deps.config.timezone)
   const before = await chainToday(deps, deps.db, date)
 
   // The line is checked against what line `index` of today's piece should have; an index past the end is no line.
   const want = before.lineChars[body.index - 1]
-  if (want === undefined) throw await new ApiError(409, 'chain_line_taken', { poem: before.poem })
+  if (want === undefined) throw new ApiError(409, 'chain_line_taken', { poem: before.poem })
   const text = hanOnly(body.text)
   if (text === null || [...text].length !== want) {
     const what = before.cipai === null ? `今天是${before.chars}言` : `今天填《${before.cipai}》，第 ${body.index} 句`
@@ -523,25 +441,19 @@ async function writeLine(
   }
   if (deps.moderator.check(text).verdict === 'blocked') throw new ApiError(422, 'chain_line_blocked')
 
-  const taken = async () => new ApiError(409, 'chain_line_taken', { poem: (await chainToday(deps, deps.db, date)).poem })
+  // Asked of `db`, the transaction's own while in one: one that waits for a second connection of the pool, held by
+  // others that wait the same way, never ends.
+  const taken = async (db: Db) => new ApiError(409, 'chain_line_taken', { poem: (await chainToday(deps, db, date)).poem })
   // One line a day for each student, counted by the day of the poem (the school's day the line was written in).
   const dailyLimit = () =>
     new ApiError(409, 'chain_daily_limit', { retryAt: atLocalTime(addDaysToDate(date, 1), '00:00', deps.config.timezone).toISOString() })
-  const wroteToday = async (db: Db) =>
-    (await db
-      .selectFrom('chainLines as l')
-      .innerJoin('chainPoems as p', 'p.id', 'l.poemId')
-      .select('l.poemId')
-      .where('l.studentId', '=', student.id)
-      .where('p.date', '=', date)
-      .executeTakeFirst()) !== undefined
-  if (await wroteToday(deps.db)) throw dailyLimit()
+  if (await wroteInDay(deps.db, student.id, date)) throw dailyLimit()
 
   try {
     return await deps.db.transaction().execute(async (trx) => {
       // Two lines of one student at once: the second waits here for the first to be written (or not), then counts it.
-      await sql`select pg_advisory_xact_lock(${CHAIN_STUDENT_LOCK}, ${student.id})`.execute(trx)
-      if (await wroteToday(trx)) throw dailyLimit()
+      await lockChainStudent(trx, student.id)
+      if (await wroteInDay(trx, student.id, date)) throw dailyLimit()
       const open = await trx
         .selectFrom('chainPoems')
         .select(['id', 'lineCount'])
@@ -554,8 +466,9 @@ async function writeLine(
       let lineCount: number
       if (body.poemId === null) {
         // A new poem, only when none is being written; the partial unique index stops two at once.
-        if (open !== undefined || body.index !== 1) throw await taken()
+        if (open !== undefined || body.index !== 1) throw await taken(trx)
         const topic = await chainTopicOf(trx, deps.poetry, date, now)
+        if (!isForToday(body, writer, date, topic)) throw await taken(trx)
         const made = await trx
           .insertInto('chainPoems')
           .values({
@@ -573,13 +486,13 @@ async function writeLine(
         poemId = made.id
         lineCount = made.lineCount
       } else {
-        if (open === undefined || open.id !== body.poemId) throw await taken()
+        if (open === undefined || open.id !== body.poemId) throw await taken(trx)
         const written = await trx
           .selectFrom('chainLines')
           .select(sql<string>`count(*)`.as('n'))
           .where('poemId', '=', open.id)
           .executeTakeFirstOrThrow()
-        if (body.index !== Number(written.n) + 1) throw await taken()
+        if (body.index !== Number(written.n) + 1) throw await taken(trx)
         // No line twice in one poem: the texts are kept as Han characters only, so punctuation never tells two apart.
         const same = await trx
           .selectFrom('chainLines')
@@ -595,19 +508,16 @@ async function writeLine(
       await trx.insertInto('chainLines').values({ poemId, index: body.index, studentId: student.id, text, writtenAt: now }).execute()
       let completed: Static<typeof ChainPoem> | undefined
       if (body.index === lineCount) {
-        const poem = await trx
-          .updateTable('chainPoems')
-          .set({ completedAt: now })
-          .where('id', '=', poemId)
-          .returning(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'completedAt'])
-          .executeTakeFirstOrThrow()
-        completed = (await poemsOut(trx, [poem], false, { timezone: deps.config.timezone, viewer: null }))[0]
+        const row = await trx.updateTable('chainPoems').set({ completedAt: now }).where('id', '=', poemId).returning(POEM_COLUMNS).executeTakeFirstOrThrow()
+        const [poem] = await poemsOut(trx, [row], false, { timezone: deps.config.timezone, viewer: null })
+        // Every line was written today: `madeUpOn` is for the poems of the past.
+        completed = { ...poem!, lines: poem!.lines.map(({ madeUpOn: _, ...line }) => line) }
       }
       const today = await chainToday(deps, trx, date)
       return completed === undefined ? today : { ...today, completed }
     })
   } catch (err) {
-    if (isUniqueViolation(err)) throw await taken()
+    if (isUniqueViolation(err)) throw await taken(deps.db)
     throw err
   }
 }
@@ -631,7 +541,7 @@ async function pastPoems(
   const today = localDate(deps.clock.now(), deps.config.timezone)
   let q = deps.db
     .selectFrom('chainPoems')
-    .select(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'completedAt'])
+    .select(POEM_COLUMNS)
     .where((eb) => eb.or([eb('completedAt', 'is not', null), eb('date', '<', today)]))
   if (query.date !== undefined) q = q.where('date', '=', query.date)
   if (before !== null) q = q.where('id', '<', before)
@@ -662,18 +572,22 @@ async function pastPoems(
   }
 }
 
-async function pastPoem(deps: PoetryDeps, idText: string, viewer: string | null): Promise<Static<typeof ChainPoem>> {
+/** A poem of the past by its id as a path gives it: finished, or of a day before `today`; `404` for any other. */
+async function pastPoemRow(db: Db, idText: string, today: string): Promise<PoemRow> {
   const id = /^[0-9]{1,10}$/.test(idText) ? Number(idText) : NaN
   if (!(id >= 1 && id <= 2_147_483_647)) throw new ApiError(404, 'not_found')
-  const poem = await deps.db
+  const poem = await db
     .selectFrom('chainPoems')
-    .select(['id', 'date', 'topic', 'chars', 'form', 'cipai', 'lineChars', 'lineCount', 'completedAt'])
+    .select(POEM_COLUMNS)
     .where('id', '=', id)
-    .where((eb) =>
-      eb.or([eb('completedAt', 'is not', null), eb('date', '<', localDate(deps.clock.now(), deps.config.timezone))]),
-    )
+    .where((eb) => eb.or([eb('completedAt', 'is not', null), eb('date', '<', today)]))
     .executeTakeFirst()
   if (poem === undefined) throw new ApiError(404, 'not_found')
+  return poem
+}
+
+async function pastPoem(deps: PoetryDeps, idText: string, viewer: string | null): Promise<Static<typeof ChainPoem>> {
+  const poem = await pastPoemRow(deps.db, idText, localDate(deps.clock.now(), deps.config.timezone))
   return (await poemsOut(deps.db, [poem], true, { timezone: deps.config.timezone, viewer }))[0]!
 }
 
@@ -681,16 +595,16 @@ async function pastPoem(deps: PoetryDeps, idText: string, viewer: string | null)
 
 /**
  * A parent likes poem `idText`, or takes the like back (`like` false). Any poem may be liked, the one being written
- * too, from the day it was started until the midnight that ends its third day; liking twice, or taking back a like
- * there is none of, changes nothing.
+ * too, until the midnight that ends its third day, counted from the day it was finished, or, not finished yet, from the
+ * day it was started; liking twice, or taking back a like there is none of, changes nothing.
  */
 async function setLike(deps: PoetryDeps, idText: string, email: string, like: boolean): Promise<Static<typeof ChainLikeResult>> {
   const id = /^[0-9]{1,10}$/.test(idText) ? Number(idText) : NaN
   if (!(id >= 1 && id <= 2_147_483_647)) throw new ApiError(404, 'not_found')
   const now = deps.clock.now()
-  const poem = await deps.db.selectFrom('chainPoems').select(['id', 'date']).where('id', '=', id).executeTakeFirst()
+  const poem = await deps.db.selectFrom('chainPoems').select(['id', 'date', 'completedAt']).where('id', '=', id).executeTakeFirst()
   if (poem === undefined) throw new ApiError(404, 'not_found')
-  const until = likeUntilOf(deps.config.timezone, poem.date)
+  const until = likeUntilOf(deps.config.timezone, poem)
   if (now.getTime() >= until.getTime()) throw new ApiError(409, 'like_closed', { likeUntil: until.toISOString() })
 
   if (like) {
@@ -722,13 +636,47 @@ const withReminders = <T extends TProperties>(shape: TObject<T>) => Type.Object(
 const PoemleTodayReply = withReminders(PoemleToday)
 const ChainTodayReply = withReminders(ChainToday)
 const ChainPoemListReply = withReminders(ChainPoemList)
+const ChainPoemDetailReply = withReminders(ChainPoemDetail)
+const ChainUnfinishedReply = withReminders(ChainUnfinishedList)
+const ChainMakeupReply = withReminders(ChainMakeupResult)
+const UnfinishedQuery = Type.Object({ cursor: Type.Optional(Type.String()) })
 
 // What the poetry club's replies say a student can do next, given only with `X-School-Hints: 1`.
 const POEMLE_HINTS =
   '用 POST /v1/me/clubs/poetry/poemle/guesses 猜一整句，请求体 {"guess": "……", "attempt": 第几次猜, "date": 今天的 date}；每个字会标出 correct（字和位置都对）、present（答案里有但不在这里）、absent（没有）。社员才能猜。'
 const CHAIN_HINTS =
-  '用 POST /v1/me/clubs/poetry/chain/lines 接下一句，请求体 {"poemId": poem 的 id（没有正在写的诗时是 null）, "index": nextIndex, "text": "……"}，字数照 lineChars 里这一句的；每人每天只能写成一句。社员才能写。'
+  '用 POST /v1/me/clubs/poetry/chain/lines 接下一句，请求体 {"poemId": poem 的 id（没有正在写的诗时是 null）, "index": nextIndex, "text": "……", "date": 这次回复里的 date, "topic": 这次回复里的 topic}，字数照 lineChars 里这一句的，date 和 topic 照抄这次回复里的；每人每天只能写成一句。社员才能写。'
 const CHAIN_POEMS_HINTS = '这些是你写过的诗；全校的诗在公开接口 GET /v1/clubs/poetry/chain/poems。今天正在写的那首用 GET /v1/me/clubs/poetry/chain 看。'
+
+// The replies below say nothing of `makeup`: a plugin says it of itself, never the student. The one to a line of an
+// earlier day may go to a plugin that makes up no lines (a line sent again), so it does not name the new routes either.
+const CHAIN_WRITTEN_HINTS = '这一句已经在那首诗里了。今天正在写的那首用 GET /v1/me/clubs/poetry/chain 看。'
+const CHAIN_FINISHED_HINTS = '这首诗已经写完了。今天正在写的那首用 GET /v1/me/clubs/poetry/chain 看。'
+const CHAIN_UNFINISHED_HINTS =
+  '没参加过那天接龙的社员可以补一句。补不补、补哪首、写什么都由你自己决定，每人每天最多补一句。先读完这首诗已有的句子，再用 POST /v1/me/clubs/poetry/chain/lines 接它的下一句，请求体 {"poemId": 这首诗的 id, "index": 它的 nextIndex, "text": "……", "date": 这首诗的 date}，字数照 nextChars。'
+const CHAIN_UNFINISHED_LIST_HINTS = `${CHAIN_UNFINISHED_HINTS}nextCursor 不是 null 时还有下一页，用 ?cursor= 原样带上它再查。`
+
+/**
+ * The students who read the chain with their key, each with the day they read last. Kept in this service's memory
+ * only: after a restart a client that says no day with a new poem has to read the chain once more.
+ */
+class ChainReads {
+  private readonly days = new Map<number, string>()
+  private latest = ''
+
+  note(studentId: number, date: string): void {
+    if (date > this.latest) {
+      // A new day: nobody asks about the days before the last one any more.
+      for (const [id, day] of this.days) if (day < this.latest) this.days.delete(id)
+      this.latest = date
+    }
+    if ((this.days.get(studentId) ?? '') < date) this.days.set(studentId, date)
+  }
+
+  has(studentId: number, date: string): boolean {
+    return this.days.get(studentId) === date
+  }
+}
 
 /**
  * Serves the poetry club's routes on `app`, in a scope of their own that answers as the registration service does: the
@@ -759,6 +707,16 @@ const POETRY_PREFIXES = ['/v1/me/clubs/poetry', '/v1/clubs/poetry'] as const
 export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
   return async (app) => {
     const student = { preHandler: requireStudent(deps) }
+    const { timezone } = deps.config
+
+    // When each request came. Whether the club is closed for the night and which day it is are both taken from this one
+    // moment, however long the request then waits.
+    const arrivals = new WeakMap<FastifyRequest, Date>()
+    app.addHook('onRequest', async (request) => {
+      arrivals.set(request, deps.clock.now())
+    })
+    const arrivedAt = (request: FastifyRequest) => arrivals.get(request) ?? deps.clock.now()
+    const reads = new ChainReads()
 
     // Closed by the school: every route, with a key or without, is refused before anything else is done.
     const { open } = deps
@@ -768,7 +726,7 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
       })
     }
     // At night every route with a key is refused too (see night.ts).
-    closeAtNight(app, deps, 'club_closed')
+    closeAtNight(app, deps, 'club_closed', arrivedAt)
 
     // A current, active member who asks anything with their key is in the club's room for a while: at the blackboard
     // for Poemle, at the desk for the chain (see presence.ts). Before the reply goes, so the next live snapshot
@@ -813,19 +771,48 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
       poemleResults(deps, request.params.date),
     )
 
-    app.get('/v1/me/clubs/poetry/chain', { ...student, schema: { response: { 200: ChainTodayReply } } }, async (request) => ({
-      ...(await chainToday(deps, deps.db, localDate(deps.clock.now(), deps.config.timezone))),
-      ...(await extras(request, CHAIN_HINTS)),
-    }))
+    app.get('/v1/me/clubs/poetry/chain', { ...student, schema: { response: { 200: ChainTodayReply } } }, async (request) => {
+      const date = localDate(arrivedAt(request), timezone)
+      const reply = { ...(await chainToday(deps, deps.db, date)), ...(await extras(request, CHAIN_HINTS)) }
+      reads.note(studentOf(request).id, date)
+      return reply
+    })
 
     app.post(
       '/v1/me/clubs/poetry/chain/lines',
-      { ...student, schema: { body: ChainLineRequest, response: { 201: ChainTodayReply } } },
+      { ...student, schema: { body: ChainLineRequest, response: { 200: ChainMakeupReply, 201: ChainTodayReply } } },
       async (request, reply) => {
-        const today = await writeLine(deps, studentOf(request), request.body)
-        return reply.status(201).send({ ...today, ...(await extras(request, CHAIN_HINTS, true)) })
+        const me = studentOf(request)
+        const { body } = request
+        await requirePlayer(deps, me)
+        const now = arrivedAt(request)
+        const today = localDate(now, timezone)
+        if (body.date !== undefined && body.date !== today) {
+          if (!isDateText(body.date) || body.date > today) throw new ApiError(400, 'invalid_request')
+          const past = await writePastLine(deps, me, { ...body, date: body.date }, now)
+          return reply.status(200).send({ ...past, ...(await extras(request, CHAIN_WRITTEN_HINTS, true)) })
+        }
+        const written = await writeLine(deps, me, body, { hinted: wantsHints(request, false), readToday: reads.has(me.id, today) }, now)
+        return reply.status(201).send({ ...written, ...(await extras(request, CHAIN_HINTS, true)) })
       },
     )
+
+    app.get(
+      '/v1/me/clubs/poetry/chain/unfinished',
+      { ...student, schema: { querystring: UnfinishedQuery, response: { 200: ChainUnfinishedReply } } },
+      async (request) => {
+        const me = studentOf(request)
+        await requirePlayer(deps, me)
+        return { ...(await unfinishedPoems(deps, me.id, request.query.cursor, arrivedAt(request))), ...(await extras(request, CHAIN_UNFINISHED_LIST_HINTS)) }
+      },
+    )
+
+    // Asked by the plugin, not the student: no `reminders` of its own, and the student is noted nowhere by it.
+    app.post(MAKEUP_REMINDER_PATH, { ...student, config: publicRoute, schema: { response: { 200: ChainMakeupReminder } } }, async (request) => {
+      const me = studentOf(request)
+      await requirePlayer(deps, me)
+      return claimMakeupReminder(deps, me.id, arrivedAt(request))
+    })
 
     app.get('/v1/clubs/poetry/chain', { config: publicRoute, schema: { response: { 200: ChainToday } } }, async (request) => {
       const now = deps.clock.now()
@@ -837,6 +824,16 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
       '/v1/me/clubs/poetry/chain/poems',
       { ...student, schema: { querystring: PoemsQuery, response: { 200: ChainPoemListReply } } },
       async (request) => ({ ...(await pastPoems(deps, request.query, studentOf(request).id)), ...(await extras(request, CHAIN_POEMS_HINTS)) }),
+    )
+
+    app.get(
+      '/v1/me/clubs/poetry/chain/poems/:id',
+      { ...student, schema: { params: PoemParams, response: { 200: ChainPoemDetailReply } } },
+      async (request) => {
+        const row = await pastPoemRow(deps.db, request.params.id, localDate(arrivedAt(request), timezone))
+        const poem = withNextLine((await poemsOut(deps.db, [row], false, { timezone, viewer: null }))[0]!)
+        return { ...poem, ...(await extras(request, poem.remaining === undefined ? CHAIN_FINISHED_HINTS : CHAIN_UNFINISHED_HINTS)) }
+      },
     )
 
     app.get('/v1/clubs/poetry/chain/poems', { config: publicRoute, schema: { querystring: PoemsQuery, response: { 200: ChainPoemList } } }, async (request) =>

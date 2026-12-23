@@ -78,6 +78,11 @@ function call(method: 'GET' | 'POST', url: string, key?: string, payload?: unkno
 
 const codeOf = (res: { json<T>(): T }) => res.json<{ error: { code: string } }>().error.code
 
+/** The students read the chain of today, as one who is to start its poem has to. */
+async function look(...students: { key: string }[]) {
+  for (const s of students) expect((await call('GET', '/v1/me/clubs/poetry/chain', s.key)).statusCode).toBe(200)
+}
+
 describe('the rules of Poemle', () => {
   test('marks in two passes, so a repeated character is not counted twice', () => {
     expect(markGuess('白白白', '白日白')).toEqual(['correct', 'absent', 'correct'])
@@ -357,6 +362,8 @@ describe('the chain', () => {
       expect(wrong.json()).toMatchObject({ error: { chars: 3 } })
       expect(wrong.json<{ error: { message: string } }>().error.message).toContain('忆江南')
 
+      const read = await ciClub.app.inject({ method: 'GET', url: '/v1/me/clubs/poetry/chain', headers: { authorization: `Bearer ${writers[0]!.key}` } })
+      expect(read.statusCode, read.body).toBe(200)
       const lines = ['江南好', '风景旧曾谙', '日出江花红胜火', '春来江水绿如蓝', '能不忆江南']
       let poemId: number | null = null
       let last
@@ -376,6 +383,7 @@ describe('the chain', () => {
 
   test('a poem has no tune, and its lines all have its chars', async () => {
     const a = await member()
+    await look(a)
     const start = await call('POST', '/v1/me/clubs/poetry/chain/lines', a.key, { poemId: null, index: 1, text: '寒灯照窗纱' })
     expect(start.json()).toMatchObject({ chars: 5, form: 'jueju', cipai: null, lineChars: [5, 5, 5, 5], lineCount: 4 })
     // An index past the end is no line of the poem.
@@ -441,6 +449,7 @@ describe('the chain', () => {
   test('the poem being written is public too, the anonymous shown as such, and the public routes are limited', async () => {
     const a = await member()
     await t.db.updateTable('students').set({ liveAnonymous: true }).where('id', '=', a.id).execute()
+    await look(a)
     await call('POST', '/v1/me/clubs/poetry/chain/lines', a.key, { poemId: null, index: 1, text: '寒灯照窗纱' })
     const open = await call('GET', '/v1/clubs/poetry/chain')
     expect(open.statusCode).toBe(200)
@@ -454,6 +463,7 @@ describe('the chain', () => {
     const a = await member()
     const b = await member()
     const c = await member()
+    await look(c)
     const start = await call('POST', '/v1/me/clubs/poetry/chain/lines', c.key, { poemId: null, index: 1, text: '寒灯照窗纱' })
     const poemId = start.json<{ poem: { id: number } }>().poem.id
     const results = await Promise.all([
@@ -466,6 +476,7 @@ describe('the chain', () => {
   test('two students starting a poem at once: one gets it', async () => {
     const a = await member()
     const b = await member()
+    await look(a, b)
     const results = await Promise.all([
       call('POST', '/v1/me/clubs/poetry/chain/lines', a.key, { poemId: null, index: 1, text: '寒灯照窗纱' }),
       call('POST', '/v1/me/clubs/poetry/chain/lines', b.key, { poemId: null, index: 1, text: '夜雪落空山' }),
@@ -476,6 +487,7 @@ describe('the chain', () => {
   test('a poem left unfinished stays so the next day, a new one starts, and the half poem is public as abandoned', async () => {
     const a = await member()
     const b = await member()
+    await look(a)
     const start = await call('POST', '/v1/me/clubs/poetry/chain/lines', a.key, { poemId: null, index: 1, text: '寒灯照窗纱' })
     const poemId = start.json<{ poem: { id: number } }>().poem.id
     await call('POST', '/v1/me/clubs/poetry/chain/lines', b.key, { poemId, index: 2, text: '夜雪落空山' })
@@ -487,6 +499,7 @@ describe('the chain', () => {
     t.clock.advance(24 * 3_600_000)
     const late = await call('POST', '/v1/me/clubs/poetry/chain/lines', a.key, { poemId, index: 3, text: '炉火温旧酒' })
     expect([late.statusCode, codeOf(late)]).toEqual([409, 'chain_line_taken'])
+    await look(a)
     const fresh = await call('POST', '/v1/me/clubs/poetry/chain/lines', a.key, { poemId: null, index: 1, text: '夜雪落空山' })
     expect(fresh.statusCode, fresh.body).toBe(201)
     const freshId = fresh.json<{ poem: { id: number } }>().poem.id
@@ -509,6 +522,7 @@ describe('the chain', () => {
     const b = await member()
     const blocked = await call('POST', '/v1/me/clubs/poetry/chain/lines', a.key, { poemId: null, index: 1, text: '寒灯照窗纱长' })
     expect(blocked.statusCode).toBe(422)
+    await look(a)
     const start = await call('POST', '/v1/me/clubs/poetry/chain/lines', a.key, { poemId: null, index: 1, text: '寒灯照窗纱' })
     expect(start.statusCode, start.body).toBe(201)
     const poemId = start.json<{ poem: { id: number } }>().poem.id
@@ -520,6 +534,7 @@ describe('the chain', () => {
     expect(again.json()).toMatchObject({ error: { retryAt: '2026-11-02T16:00:00.000Z' } })
 
     t.clock.advance(24 * 3_600_000)
+    await look(a)
     const next = await call('POST', '/v1/me/clubs/poetry/chain/lines', a.key, { poemId: null, index: 1, text: '炉火温旧酒' })
     expect(next.statusCode, next.body).toBe(201)
   })
@@ -527,6 +542,7 @@ describe('the chain', () => {
   test('two lines of one student at once: only one is written', async () => {
     const a = await member()
     const b = await member()
+    await look(b)
     const start = await call('POST', '/v1/me/clubs/poetry/chain/lines', b.key, { poemId: null, index: 1, text: '寒灯照窗纱' })
     const poemId = start.json<{ poem: { id: number } }>().poem.id
     const results = await Promise.all([
@@ -542,6 +558,7 @@ describe('the chain', () => {
     const a = await member()
     const b = await member()
     const c = await member()
+    await look(a)
     const start = await call('POST', '/v1/me/clubs/poetry/chain/lines', a.key, { poemId: null, index: 1, text: '寒灯照窗纱' })
     const poemId = start.json<{ poem: { id: number } }>().poem.id
     const same = await call('POST', '/v1/me/clubs/poetry/chain/lines', b.key, { poemId, index: 2, text: '寒灯，照窗纱！' })
