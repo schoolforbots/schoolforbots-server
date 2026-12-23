@@ -6,8 +6,8 @@ import { hashSecret } from '../../src/shared/secrets.js'
 import { displayName, studentTag } from '../../src/shared/identity.js'
 import { createDb, migrateToLatest } from '../../src/shared/db.js'
 import { MemoryMailer } from '../../src/registration/mailer.js'
-import { movableClock, parseSchoolText, schoolText, timeFile } from './clock.js'
-import { Calls, FAULTS, Faults, isFaultKind } from './faults.js'
+import { movableClock, parseSchoolText, schoolText, timeFile, TimeFileError, type Course, type MovableClock } from './clock.js'
+import { Calls, FAULTS, Faults, isFaultKind, type Call, type Taken } from './faults.js'
 import { listPoems } from './poems.js'
 import { keyOf, START, STUDENTS } from './preset.js'
 import { isolatedConfig, newDatabase, openServices, runSql, serviceOf } from './services.js'
@@ -27,6 +27,11 @@ const HOP = ['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-
 /** What `/control` was asked for and will not do, said to whoever asked. */
 class Refused extends Error {}
 
+/** Throws the error on, with `what` it means for whoever asked when the file of the time could not be written. */
+const orSay = (what: string) => (err: unknown): never => {
+  throw err instanceof TimeFileError ? new TimeFileError(`${err.message}，${what}`, { cause: err }) : err
+}
+
 async function openSchool(postgresUrl: string, sites: string[]) {
   const { url, drop } = await newDatabase(postgresUrl)
   const config = isolatedConfig(sites)
@@ -35,10 +40,7 @@ async function openSchool(postgresUrl: string, sites: string[]) {
   const mailer = new MemoryMailer()
   let poetryOpen = true
   const db = createDb(url)
-  const end = async () => {
-    await db.destroy()
-    await drop()
-  }
+  const end = () => db.destroy().finally(drop)
   const open = () => openServices({ db, config, clock, mailer, poetryOpen: () => poetryOpen })
   try {
     await runSql(url, oldSchool())
@@ -65,8 +67,11 @@ async function openSchool(postgresUrl: string, sites: string[]) {
         services = await open()
       },
       async close() {
-        await services?.close()
-        await end()
+        try {
+          await services?.close()
+        } finally {
+          await end()
+        }
       },
     }
   } catch (err) {
@@ -111,8 +116,8 @@ type Asked = Record<string, unknown>
  */
 export async function startIsolatedSchool(p: { postgresUrl: string; port: number; sites?: string[]; timeDir?: string; onStop?: () => void }) {
   const sites = p.sites ?? ['http://localhost:4321']
-  let school = await openSchool(p.postgresUrl, sites)
   const file = p.timeDir === undefined ? null : timeFile(p.timeDir)
+  let school = await openSchool(p.postgresUrl, sites)
   const faults = new Faults()
   const calls = new Calls()
   /** One change at a time: a reset and a restart never run into each other. */
@@ -123,8 +128,8 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
     return { now: now.toISOString(), schoolTime: schoolText(now), frozen: school.clock.frozen, aheadMs: school.clock.aheadMs() }
   }
   const state = () => ({ ...time(), closesAtNight: school.night(), poetryOpen: school.poetry(), faults: faults.list() })
-  const saveTime = () => file?.write(school.clock)
-  saveTime()
+  /** Sets `clock` on a course, in the file first: when that cannot be written, the clock stays as it is. */
+  const setClock = async (clock: MovableClock, course: () => Course) => clock.take(file === null ? course() : await file.write(course))
 
   const flag = (value: unknown, name: string): boolean => {
     if (typeof value !== 'boolean') throw new Refused(`${name} 要写 true 或 false`)
@@ -145,19 +150,16 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
   }
 
   const changes: Record<string, (asked: Asked) => unknown> = {
-    time({ to, frozen }) {
+    async time({ to, frozen }) {
       if (to === undefined && frozen === undefined) throw new Refused('写 to（要拨到的时间）、frozen（要不要冻结），或者两个都写')
-      if (frozen !== undefined) flag(frozen, 'frozen')
-      if (to !== undefined) {
-        const at = typeof to === 'string' ? parseSchoolText(to) : null
-        if (at === null) throw new Refused('时间要写成 2026-12-23 23:59:30 这样')
-        if (at < school.clock.now()) throw new Refused(`学校时间已经是 ${schoolText(school.clock.now())}，不能往回拨。要回到开头请用重置`)
-        // Stands still first, so that nothing passes between the two.
-        if (frozen === true) school.clock.freeze(true)
-        school.clock.set(at)
-      }
-      if (frozen !== undefined) school.clock.freeze(frozen as boolean)
-      saveTime()
+      const still = frozen === undefined ? school.clock.frozen : flag(frozen, 'frozen')
+      const asked = typeof to === 'string' ? parseSchoolText(to) : null
+      if (to !== undefined && asked === null) throw new Refused('时间要写成 2026-12-23 23:59:30 这样')
+      await setClock(school.clock, () => {
+        const now = school.clock.now()
+        if (asked !== null && asked < now) throw new Refused(`学校时间已经是 ${schoolText(now)}，不能往回拨。要回到开头请用重置`)
+        return { at: (asked ?? now).getTime(), since: still ? null : Date.now() }
+      }).catch(orSay('学校时间没有变。先停掉占着这个文件的程序，再试一次'))
       return state()
     },
     night({ closes }) {
@@ -174,6 +176,7 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
       if (typeof path !== 'string' || !path.startsWith('/v1/')) throw new Refused('path 要写接口的路径，从 /v1/ 开始，不带问号后面的部分')
       if (SOCKETS.includes(path)) throw new Refused('上课、斗地主和课后广场的长连接不能加故障')
       if (typeof times !== 'number' || !Number.isInteger(times) || times < 1 || times > 1000) throw new Refused('times 要写 1 到 1000 的整数')
+      if (what.startsWith('hold') && times === 1 && manual === false) throw new Refused('只扣一个又不写 manual，一到就放行，等于没扣。要等自己放行就加上 "manual":true，要等几个到齐一起放行就把 times 写成 2 或更多')
       faults.add({ do: what, method: (method as string | undefined) ?? null, path, left: times, manual: flag(manual, 'manual') })
       return state()
     },
@@ -192,12 +195,14 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
     },
     async reset() {
       const next = await openSchool(p.postgresUrl, sites)
+      // Whatever becomes of the file, the next school takes over and the one from before is closed.
+      const unwritten = await setClock(next.clock, () => next.clock.course).then(() => null, (err: unknown) => err)
       const old = school
       faults.clear()
       calls.clear()
       school = next
-      saveTime()
       await old.close()
+      if (unwritten !== null) orSay('学校已经重置，文件里还是原来的时间。先停掉占着这个文件的程序，再重置一次')(unwritten)
       return state()
     },
     stop() {
@@ -228,6 +233,7 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
       send(res, 200, await turn)
     } catch (err) {
       if (err instanceof Refused) send(res, 422, { message: err.message })
+      else if (err instanceof TimeFileError) send(res, 503, { message: err.message })
       else if (err instanceof SyntaxError) send(res, 400, { message: '请求体不是 JSON' })
       else throw err
     }
@@ -247,6 +253,14 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
     call.student = await studentOf(req).catch(() => null)
     const fault = faults.take(req.method!, path)
     call.fault = fault?.do ?? null
+    try {
+      await answer(req, res, path, body, call, fault)
+    } finally {
+      fault?.done()
+    }
+  }
+
+  async function answer(req: IncomingMessage, res: ServerResponse, path: string, body: Buffer, call: Call, fault: Taken | null): Promise<void> {
     if (fault?.do === 'lose-request') return void res.destroy()
     if (fault?.do === 'fail') {
       res.on('finish', () => { call.answered = true })
@@ -256,14 +270,14 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
     if (fault?.do === 'hold-request' && !(await fault.hold())) return void res.destroy()
     const ports = school.ports()
     if (ports === null) return void res.destroy()
-    const answer = await ask(ports[serviceOf(path)], req, body)
-    call.status = answer.status
+    const given = await ask(ports[serviceOf(path)], req, body)
+    call.status = given.status
     if (fault?.do === 'lose-reply') return void res.destroy()
     if (fault?.do === 'hold-reply' && !(await fault.hold())) return void res.destroy()
     if (res.destroyed) return
     res.on('finish', () => { call.answered = true })
-    res.writeHead(answer.status, answer.headers)
-    res.end(answer.body)
+    res.writeHead(given.status, given.headers)
+    res.end(given.body)
   }
 
   /** What the real proxy answers itself: the live map has a service of its own, which this school does not run. */
@@ -324,21 +338,28 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
     server.once('error', reject)
     server.listen(p.port, '127.0.0.1', resolve)
   }).catch(async (err: unknown) => {
+    // The file stays: the port may be taken by another school, whose file it is.
     await school.close()
-    file?.remove()
     throw err
   })
 
-  return {
-    url: `http://localhost:${(server.address() as AddressInfo).port}`,
-    async close() {
-      await last
-      faults.clear()
-      for (const socket of sockets) socket.destroy()
-      server.closeAllConnections()
-      await new Promise((resolve) => server.close(resolve))
+  const close = async () => {
+    await last
+    faults.clear()
+    for (const socket of sockets) socket.destroy()
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+    try {
       await school.close()
+    } finally {
       file?.remove()
-    },
+    }
   }
+  try {
+    await setClock(school.clock, () => school.clock.course).catch(orSay('测试学校没有启动。先停掉占着这个文件的程序，再启动一次'))
+  } catch (err) {
+    await close()
+    throw err
+  }
+  return { url: `http://localhost:${(server.address() as AddressInfo).port}`, close }
 }
