@@ -1,0 +1,1187 @@
+[
+ {
+  "id": 1,
+  "date": "2025-12-30",
+  "topic": "岁末",
+  "form": "jueju",
+  "chars": 7,
+  "cipai": null,
+  "lineChars": [
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2025-12-30T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 3,
+    "text": "半窗明月照书灯",
+    "writtenAt": "2025-12-30T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 4,
+    "text": "山路弯弯通到顶",
+    "writtenAt": "2025-12-30T04:02:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 2,
+  "date": "2026-11-10",
+  "topic": "初雪",
+  "form": "jueju",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-11-10T04:01:00.000Z",
+  "completedAt": "2026-11-10T04:04:00.000Z",
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 1,
+    "text": "炉火温旧酒",
+    "writtenAt": "2026-11-10T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 2,
+    "text": "孤鸿过远川",
+    "writtenAt": "2026-11-10T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 3,
+    "text": "同窗话三更",
+    "writtenAt": "2026-11-10T04:03:00.000Z"
+   },
+   {
+    "index": 4,
+    "studentId": 4,
+    "text": "明月照书灯",
+    "writtenAt": "2026-11-10T04:04:00.000Z"
+   }
+  ],
+  "likes": [
+   {
+    "email": "ajie@example.com",
+    "likedAt": "2026-11-10T13:01:00.000Z"
+   },
+   {
+    "email": "laochen@example.com",
+    "likedAt": "2026-11-10T13:03:00.000Z"
+   },
+   {
+    "email": "xiaowen@example.com",
+    "likedAt": "2026-11-10T13:02:00.000Z"
+   }
+  ]
+ },
+ {
+  "id": 3,
+  "date": "2026-11-10",
+  "topic": "初雪",
+  "form": "jueju",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-11-10T04:05:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 5,
+    "text": "孤鸿过远川",
+    "writtenAt": "2026-11-10T04:05:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 4,
+  "date": "2026-11-11",
+  "topic": "晚归",
+  "form": "jueju",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-11-11T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 2,
+    "text": "同窗话三更",
+    "writtenAt": "2026-11-11T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 3,
+    "text": "明月照书灯",
+    "writtenAt": "2026-11-11T04:02:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 5,
+  "date": "2026-11-12",
+  "topic": "湖上",
+  "form": "ci",
+  "chars": null,
+  "cipai": "忆江南",
+  "lineChars": [
+   3,
+   5,
+   7,
+   7,
+   5
+  ],
+  "startedAt": "2026-11-12T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 3,
+    "text": "灯未眠",
+    "writtenAt": "2026-11-12T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 4,
+    "text": "晚风送归舟",
+    "writtenAt": "2026-11-12T04:02:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 6,
+  "date": "2026-11-13",
+  "topic": "山行",
+  "form": "jueju",
+  "chars": 7,
+  "cipai": null,
+  "lineChars": [
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2026-11-13T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 4,
+    "text": "炊烟升起天将晚",
+    "writtenAt": "2026-11-13T04:01:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 7,
+  "date": "2026-11-14",
+  "topic": "旧院",
+  "form": "ci",
+  "chars": null,
+  "cipai": "浣溪沙",
+  "lineChars": [
+   7,
+   7,
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2026-11-14T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 5,
+    "text": "归鸟成行入远林",
+    "writtenAt": "2026-11-14T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 6,
+    "text": "茶香慢慢绕屋梁",
+    "writtenAt": "2026-11-14T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 7,
+    "text": "灯下翻书到夜深",
+    "writtenAt": "2026-11-14T04:03:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 8,
+  "date": "2026-11-15",
+  "topic": "听雨",
+  "form": "jueju",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-11-15T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 6,
+    "text": "细雨湿青瓦",
+    "writtenAt": "2026-11-15T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 7,
+    "text": "星河落屋檐",
+    "writtenAt": "2026-11-15T04:02:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 9,
+  "date": "2026-11-16",
+  "topic": "渡口",
+  "form": "lvshi",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5,
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-11-16T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 7,
+    "text": "星河落屋檐",
+    "writtenAt": "2026-11-16T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 8,
+    "text": "旧信压书页",
+    "writtenAt": "2026-11-16T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 1,
+    "text": "小径通竹林",
+    "writtenAt": "2026-11-16T04:03:00.000Z"
+   },
+   {
+    "index": 4,
+    "studentId": 2,
+    "text": "寒灯照窗纱",
+    "writtenAt": "2026-11-16T04:04:00.000Z"
+   },
+   {
+    "index": 5,
+    "studentId": 3,
+    "text": "夜雪落空山",
+    "writtenAt": "2026-11-16T04:05:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 10,
+  "date": "2026-11-17",
+  "topic": "远钟",
+  "form": "jueju",
+  "chars": 7,
+  "cipai": null,
+  "lineChars": [
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2026-11-17T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 8,
+    "text": "木桥那头有人家",
+    "writtenAt": "2026-11-17T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 1,
+    "text": "石阶长满青苔色",
+    "writtenAt": "2026-11-17T04:02:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 11,
+  "date": "2026-11-18",
+  "topic": "采莲",
+  "form": "ci",
+  "chars": null,
+  "cipai": "忆江南",
+  "lineChars": [
+   3,
+   5,
+   7,
+   7,
+   5
+  ],
+  "startedAt": "2026-11-18T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 1,
+    "text": "灯未眠",
+    "writtenAt": "2026-11-18T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 2,
+    "text": "寒灯照窗纱",
+    "writtenAt": "2026-11-18T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 3,
+    "text": "半窗明月照书灯",
+    "writtenAt": "2026-11-18T04:03:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 12,
+  "date": "2026-11-19",
+  "topic": "寻梅",
+  "form": "jueju",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-11-19T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 2,
+    "text": "寒灯照窗纱",
+    "writtenAt": "2026-11-19T04:01:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 13,
+  "date": "2026-11-20",
+  "topic": "古道",
+  "form": "ci",
+  "chars": null,
+  "cipai": "长相思",
+  "lineChars": [
+   3,
+   3,
+   7,
+   5,
+   3,
+   3,
+   7,
+   5
+  ],
+  "startedAt": "2026-11-20T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 3,
+    "text": "山月明",
+    "writtenAt": "2026-11-20T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 4,
+    "text": "柳风轻",
+    "writtenAt": "2026-11-20T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 5,
+    "text": "水声远远进门来",
+    "writtenAt": "2026-11-20T04:03:00.000Z"
+   },
+   {
+    "index": 4,
+    "studentId": 6,
+    "text": "同窗话三更",
+    "writtenAt": "2026-11-20T04:04:00.000Z"
+   },
+   {
+    "index": 5,
+    "studentId": 7,
+    "text": "灯未眠",
+    "writtenAt": "2026-11-20T04:05:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 14,
+  "date": "2026-11-21",
+  "topic": "望月",
+  "form": "jueju",
+  "chars": 7,
+  "cipai": null,
+  "lineChars": [
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2026-11-21T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 4,
+    "text": "山路弯弯通到顶",
+    "writtenAt": "2026-11-21T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 5,
+    "text": "水声远远进门来",
+    "writtenAt": "2026-11-21T04:02:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 15,
+  "date": "2026-11-22",
+  "topic": "煮茶",
+  "form": "jueju",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-11-22T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 5,
+    "text": "孤鸿过远川",
+    "writtenAt": "2026-11-22T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 6,
+    "text": "同窗话三更",
+    "writtenAt": "2026-11-22T04:02:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 16,
+  "date": "2026-11-23",
+  "topic": "登楼",
+  "form": "lvshi",
+  "chars": 7,
+  "cipai": null,
+  "lineChars": [
+   7,
+   7,
+   7,
+   7,
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2026-11-23T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 6,
+    "text": "小船摇过旧石桥",
+    "writtenAt": "2026-11-23T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 7,
+    "text": "竹影横斜落满墙",
+    "writtenAt": "2026-11-23T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 8,
+    "text": "炊烟升起天将晚",
+    "writtenAt": "2026-11-23T04:03:00.000Z"
+   },
+   {
+    "index": 4,
+    "studentId": 1,
+    "text": "归鸟成行入远林",
+    "writtenAt": "2026-11-23T04:04:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 17,
+  "date": "2026-11-24",
+  "topic": "小园",
+  "form": "ci",
+  "chars": null,
+  "cipai": "浣溪沙",
+  "lineChars": [
+   7,
+   7,
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2026-11-24T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 7,
+    "text": "竹影横斜落满墙",
+    "writtenAt": "2026-11-24T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 8,
+    "text": "炊烟升起天将晚",
+    "writtenAt": "2026-11-24T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 1,
+    "text": "归鸟成行入远林",
+    "writtenAt": "2026-11-24T04:03:00.000Z"
+   },
+   {
+    "index": 4,
+    "studentId": 2,
+    "text": "茶香慢慢绕屋梁",
+    "writtenAt": "2026-11-24T04:04:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 18,
+  "date": "2026-11-25",
+  "topic": "归雁",
+  "form": "jueju",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-11-25T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 8,
+    "text": "晚风送归舟",
+    "writtenAt": "2026-11-25T04:01:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 19,
+  "date": "2026-11-26",
+  "topic": "夜读",
+  "form": "jueju",
+  "chars": 7,
+  "cipai": null,
+  "lineChars": [
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2026-11-26T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 1,
+    "text": "归鸟成行入远林",
+    "writtenAt": "2026-11-26T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 2,
+    "text": "茶香慢慢绕屋梁",
+    "writtenAt": "2026-11-26T04:02:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 20,
+  "date": "2026-11-27",
+  "topic": "春水",
+  "form": "ci",
+  "chars": null,
+  "cipai": "忆江南",
+  "lineChars": [
+   3,
+   5,
+   7,
+   7,
+   5
+  ],
+  "startedAt": "2026-11-27T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 2,
+    "text": "柳风轻",
+    "writtenAt": "2026-11-27T04:01:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 21,
+  "date": "2026-11-28",
+  "topic": "山寺",
+  "form": "jueju",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-11-28T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 3,
+    "text": "星河落屋檐",
+    "writtenAt": "2026-11-28T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 4,
+    "text": "旧信压书页",
+    "writtenAt": "2026-11-28T04:02:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 22,
+  "date": "2026-11-29",
+  "topic": "边城",
+  "form": "lvshi",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5,
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-11-29T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 4,
+    "text": "旧信压书页",
+    "writtenAt": "2026-11-29T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 5,
+    "text": "小径通竹林",
+    "writtenAt": "2026-11-29T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 6,
+    "text": "寒灯照窗纱",
+    "writtenAt": "2026-11-29T04:03:00.000Z"
+   },
+   {
+    "index": 4,
+    "studentId": 7,
+    "text": "夜雪落空山",
+    "writtenAt": "2026-11-29T04:04:00.000Z"
+   },
+   {
+    "index": 5,
+    "studentId": 8,
+    "text": "炉火温旧酒",
+    "writtenAt": "2026-11-29T04:05:00.000Z"
+   },
+   {
+    "index": 6,
+    "studentId": 1,
+    "text": "孤鸿过远川",
+    "writtenAt": "2026-11-29T04:06:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 23,
+  "date": "2026-11-30",
+  "topic": "芦花",
+  "form": "ci",
+  "chars": null,
+  "cipai": "长相思",
+  "lineChars": [
+   3,
+   3,
+   7,
+   5,
+   3,
+   3,
+   7,
+   5
+  ],
+  "startedAt": "2026-11-30T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 5,
+    "text": "灯未眠",
+    "writtenAt": "2026-11-30T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 6,
+    "text": "江水清",
+    "writtenAt": "2026-11-30T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 7,
+    "text": "半窗明月照书灯",
+    "writtenAt": "2026-11-30T04:03:00.000Z"
+   },
+   {
+    "index": 4,
+    "studentId": 8,
+    "text": "炉火温旧酒",
+    "writtenAt": "2026-11-30T04:04:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 24,
+  "date": "2026-12-01",
+  "topic": "秋夜",
+  "form": "jueju",
+  "chars": 7,
+  "cipai": null,
+  "lineChars": [
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2026-12-01T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 1,
+    "text": "一夜北风吹雪急",
+    "writtenAt": "2026-12-01T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 9,
+    "text": "半窗明月照书灯",
+    "writtenAt": "2026-12-01T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 10,
+    "text": "山路弯弯通到顶",
+    "writtenAt": "2026-12-01T04:03:00.000Z"
+   }
+  ],
+  "likes": [
+   {
+    "email": "ajie@example.com",
+    "likedAt": "2026-12-01T13:01:00.000Z"
+   },
+   {
+    "email": "xiaowen@example.com",
+    "likedAt": "2026-12-01T13:02:00.000Z"
+   }
+  ]
+ },
+ {
+  "id": 25,
+  "date": "2026-12-02",
+  "topic": "江南",
+  "form": "ci",
+  "chars": null,
+  "cipai": "忆江南",
+  "lineChars": [
+   3,
+   5,
+   7,
+   7,
+   5
+  ],
+  "startedAt": "2026-12-02T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 2,
+    "text": "山月明",
+    "writtenAt": "2026-12-02T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 3,
+    "text": "炉火温旧酒",
+    "writtenAt": "2026-12-02T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 4,
+    "text": "水声远远进门来",
+    "writtenAt": "2026-12-02T04:03:00.000Z"
+   },
+   {
+    "index": 4,
+    "studentId": 5,
+    "text": "小船摇过旧石桥",
+    "writtenAt": "2026-12-02T04:04:00.000Z"
+   }
+  ],
+  "likes": [
+   {
+    "email": "laochen@example.com",
+    "likedAt": "2026-12-02T13:01:00.000Z"
+   }
+  ]
+ },
+ {
+  "id": 26,
+  "date": "2026-12-03",
+  "topic": "归途",
+  "form": "ci",
+  "chars": null,
+  "cipai": "浣溪沙",
+  "lineChars": [
+   7,
+   7,
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2026-12-03T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 6,
+    "text": "山路弯弯通到顶",
+    "writtenAt": "2026-12-03T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 7,
+    "text": "水声远远进门来",
+    "writtenAt": "2026-12-03T04:02:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 27,
+  "date": "2026-12-04",
+  "topic": "雪后",
+  "form": "lvshi",
+  "chars": 7,
+  "cipai": null,
+  "lineChars": [
+   7,
+   7,
+   7,
+   7,
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2026-12-04T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 7,
+    "text": "水声远远进门来",
+    "writtenAt": "2026-12-04T04:01:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 28,
+  "date": "2026-12-05",
+  "topic": "晴窗",
+  "form": "jueju",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-12-05T04:01:00.000Z",
+  "completedAt": "2026-12-05T04:04:00.000Z",
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 4,
+    "text": "同窗话三更",
+    "writtenAt": "2026-12-05T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 5,
+    "text": "明月照书灯",
+    "writtenAt": "2026-12-05T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 6,
+    "text": "晚风送归舟",
+    "writtenAt": "2026-12-05T04:03:00.000Z"
+   },
+   {
+    "index": 4,
+    "studentId": 7,
+    "text": "松声入梦来",
+    "writtenAt": "2026-12-05T04:04:00.000Z"
+   }
+  ],
+  "likes": []
+ },
+ {
+  "id": 29,
+  "date": "2026-12-20",
+  "topic": "灯火",
+  "form": "jueju",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-12-20T04:01:00.000Z",
+  "completedAt": "2026-12-20T04:04:00.000Z",
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 6,
+    "text": "明月照书灯",
+    "writtenAt": "2026-12-20T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 7,
+    "text": "晚风送归舟",
+    "writtenAt": "2026-12-20T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 8,
+    "text": "松声入梦来",
+    "writtenAt": "2026-12-20T04:03:00.000Z"
+   },
+   {
+    "index": 4,
+    "studentId": 1,
+    "text": "细雨湿青瓦",
+    "writtenAt": "2026-12-20T04:04:00.000Z"
+   }
+  ],
+  "likes": [
+   {
+    "email": "xiaoman@example.com",
+    "likedAt": "2026-12-20T13:01:00.000Z"
+   }
+  ]
+ },
+ {
+  "id": 30,
+  "date": "2026-12-21",
+  "topic": "寒梅",
+  "form": "jueju",
+  "chars": 7,
+  "cipai": null,
+  "lineChars": [
+   7,
+   7,
+   7,
+   7
+  ],
+  "startedAt": "2026-12-21T04:01:00.000Z",
+  "completedAt": "2026-12-21T04:04:00.000Z",
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 2,
+    "text": "炊烟升起天将晚",
+    "writtenAt": "2026-12-21T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 3,
+    "text": "归鸟成行入远林",
+    "writtenAt": "2026-12-21T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 4,
+    "text": "茶香慢慢绕屋梁",
+    "writtenAt": "2026-12-21T04:03:00.000Z"
+   },
+   {
+    "index": 4,
+    "studentId": 5,
+    "text": "灯下翻书到夜深",
+    "writtenAt": "2026-12-21T04:04:00.000Z"
+   }
+  ],
+  "likes": [
+   {
+    "email": "ajie@example.com",
+    "likedAt": "2026-12-21T13:01:00.000Z"
+   }
+  ]
+ },
+ {
+  "id": 31,
+  "date": "2026-12-22",
+  "topic": "夜航",
+  "form": "lvshi",
+  "chars": 5,
+  "cipai": null,
+  "lineChars": [
+   5,
+   5,
+   5,
+   5,
+   5,
+   5,
+   5,
+   5
+  ],
+  "startedAt": "2026-12-22T04:01:00.000Z",
+  "completedAt": null,
+  "lines": [
+   {
+    "index": 1,
+    "studentId": 9,
+    "text": "松声入梦来",
+    "writtenAt": "2026-12-22T04:01:00.000Z"
+   },
+   {
+    "index": 2,
+    "studentId": 10,
+    "text": "细雨湿青瓦",
+    "writtenAt": "2026-12-22T04:02:00.000Z"
+   },
+   {
+    "index": 3,
+    "studentId": 5,
+    "text": "星河落屋檐",
+    "writtenAt": "2026-12-22T04:03:00.000Z"
+   }
+  ],
+  "likes": [
+   {
+    "email": "ajie@example.com",
+    "likedAt": "2026-12-22T13:01:00.000Z"
+   }
+  ]
+ }
+]
