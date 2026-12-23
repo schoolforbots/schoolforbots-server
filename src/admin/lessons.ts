@@ -313,6 +313,26 @@ function checkDate(date: string): void {
   if (!isDateText(date)) throw new ApiError(400, 'invalid_request')
 }
 
+/** The days a write is checked by: the school's today as the page last read it, as it is now, and the lesson's own. */
+type DayRule = (days: { page: string; school: string; lesson: string }, config: SchoolConfig) => void
+
+/** For every write but a text edit: the page was read today, and the lesson's day has not gone by. */
+const sameDay: DayRule = ({ page, school, lesson }) => {
+  if (page !== school || lesson < school) throw new StaleLessonVersion(null)
+}
+
+/**
+ * For a text edit alone, whose words took time to write: the page may have been read on an earlier day. Whether the
+ * lesson's day has gone by is judged by the school's today, never the page's, and a day turned into a holiday since
+ * takes no edit.
+ */
+const dayStillAhead: DayRule = ({ page, school, lesson }, config) => {
+  if (page > school || lesson < school) throw new StaleLessonVersion(null)
+  if (!isLessonDay(lesson, config)) {
+    throw new ApiError(422, 'not_a_lesson_day', {}, `${lesson} 现在不上课，这节课不能改`)
+  }
+}
+
 const DivisionName = Type.Union([Type.Literal('primary'), Type.Literal('junior'), Type.Literal('senior')])
 // The shape only; whether it is a real day is checked with `checkDate`.
 const DateText = Type.String({ pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' })
@@ -403,7 +423,8 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
     }
 
     // Bind the condition to this request, never to the shared generator. A rewrite can outlive its session.
-    function writer(request: FastifyRequest): GeneratorDeps {
+    // `dayRule` checks the page's day and the lesson's against the school's today, under the same lock as the rest.
+    function writer(request: FastifyRequest, dayRule: DayRule = sameDay): GeneratorDeps {
       const revision = request.headers['x-admin-lesson-revision']
       const today = request.headers['x-admin-school-date']
       if (typeof revision !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(revision)
@@ -424,7 +445,7 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
             .where('tokenHash', '=', session.tokenHash).forShare().executeTakeFirst()
           const now = clock.now()
           if (!active || active.expiresAt <= now) throw new ApiError(401, 'admin_login_required')
-          if (today !== localDate(now, config.timezone) || key.date < today) throw new StaleLessonVersion(null)
+          dayRule({ page: today, school: localDate(now, config.timezone), lesson: key.date }, config)
         },
       } }
     }
@@ -444,7 +465,12 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
       checkDate(date)
       return snapshot(deps, async (view, today) => {
         const [day] = await readDays(view, today, [date])
-        return { date, aheadOfGeneration: day!.aheadOfGeneration, ...day!.divisions.find(s => s.division === division)! }
+        return {
+          date,
+          lessonDay: isLessonDay(date, view.config),
+          aheadOfGeneration: day!.aheadOfGeneration,
+          ...day!.divisions.find(s => s.division === division)!,
+        }
       })
     })
 
@@ -465,7 +491,9 @@ export function lessonRoutes(deps: AdminDeps): FastifyPluginAsync {
     app.put('/lessons/:id/parts', { bodyLimit: LARGE_BODY_LIMIT, schema: { body: PartsBody } }, async (request) => {
       const lessonId = lessonIdOf((request.params as { id: string }).id)
       const { baseVersion, part, text } = request.body
-      return change(request.log, lessonId, 'edit', () => editPart(writer(request), lessonId, baseVersion, part, text))
+      return change(request.log, lessonId, 'edit', () =>
+        editPart(writer(request, dayStillAhead), lessonId, baseVersion, part, text),
+      )
     })
 
     // The subject alone: the approval stands. It becomes the day's subject too.

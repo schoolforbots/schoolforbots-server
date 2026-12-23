@@ -317,7 +317,7 @@ export const editPart = (lesson: LessonDetail, part: LessonPart, text: string) =
       const value = part.part === 'title' ? content.title : part.part === 'segment' ? content.segments[part.index]?.text
         : part.part === 'gist' ? content.segments[part.index]?.gist : content.callOnQuestions?.[part.part]
       return value === text.trim() ? detail : undefined
-    })
+    }, undefined, anyDay)
 export const rewrite = (lesson: LessonDetail, target: RewriteTarget, reason: string) =>
   writeLesson<LessonDetail>(lesson, 'POST', `${lessonPath(lesson.id)}/rewrite`, { baseVersion: lesson.version, ...target, reason })
 export const restore = (lesson: LessonDetail, toVersion: number) =>
@@ -424,12 +424,15 @@ export class ApiError extends Error {
   readonly status: number
   /** The server's error code, or `network` / `bad_response` when there is no answer from it. */
   readonly code: string
+  /** A write whose answer never came: it may have been saved all the same. */
+  readonly unconfirmed: boolean
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, unconfirmed = false) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.unconfirmed = unconfirmed
   }
 }
 
@@ -445,6 +448,20 @@ export const sameStamp = (a: SlotStamp, b: SlotStamp) => stamped(a) && stamped(b
   && a.schoolToday === b.schoolToday && a.slotRevision === b.slotRevision
 const nextRevision = (before: SlotStamp, after: SlotStamp) => stamped(after) && after.schoolToday === before.schoolToday
   && BigInt(after.slotRevision) === BigInt(before.slotRevision) + 1n
+
+/** How a slot read back after a write is held against the one the write was made from. */
+interface Matching {
+  same: (a: SlotStamp, b: SlotStamp) => boolean
+  next: (before: SlotStamp, after: SlotStamp) => boolean
+}
+const sameDay: Matching = { same: sameStamp, next: nextRevision }
+// For a text edit alone, as the server has it: the school's day may have moved on since the box was opened. Every other
+// write, taking a topic away among them, is stale by the next day.
+const onDayOf = (day: SlotStamp, stamp: SlotStamp) => ({ ...stamp, schoolToday: day.schoolToday })
+const anyDay: Matching = {
+  same: (a, b) => stamped(a) && sameStamp(onDayOf(b, a), b),
+  next: (before, after) => stamped(before) && nextRevision(onDayOf(after, before), after),
+}
 const nullableText = (value: unknown) => value === null || typeof value === 'string'
 const positive = (n: number | null) => n !== null && Number.isSafeInteger(n) && n > 0
 
@@ -473,7 +490,12 @@ export function compatibleQueue(queue: LessonQueue) {
 }
 
 type SlotRef = SlotStamp & { date: string; division: Division }
-export type SingleSlot = QueueSlot & { date: string; aheadOfGeneration: boolean }
+export type SingleSlot = QueueSlot & {
+  date: string
+  aheadOfGeneration: boolean
+  /** Whether lessons are held that day; a server from before it leaves it out. */
+  lessonDay?: boolean
+}
 export const slotPath = (date: string, division: Division) => `api/lessons/slot?date=${date}&division=${division}`
 
 // A failed response can follow a committed transaction. Re-read the original key before offering a retry.
@@ -498,10 +520,11 @@ async function writeLesson<T>(
   key: SlotRef, method: 'PUT' | 'POST', path: string, body: object,
   verify?: (current: ReadBack) => T | undefined,
   validReply?: (saved: T) => boolean,
+  match = sameDay,
 ): Promise<T> {
   if (!stamped(key)) throw incompatible()
   const lookup = slotPath(key.date, key.division)
-  if (uncertain.has(lookup) && !sameStamp((await reconcile(key)).slot, key)) throw stale()
+  if (uncertain.has(lookup) && !match.same((await reconcile(key)).slot, key)) throw stale()
   try {
     const saved = await request<T>(method, path, body, key)
     if (path.startsWith('api/lessons/')) {
@@ -518,15 +541,15 @@ async function writeLesson<T>(
     if (error.status === 401 || error.status === 403 || error.code === 'llm_unavailable') throw error
     if (error.status && error.status < 500 && error.code !== 'bad_response' && error.status !== 408) throw error
     const current = await reconcile(key).catch(() => undefined)
-    if (!current) throw new ApiError(0, 'unknown', '保存结果待核实。请重新读取课程，确认后再试。')
-    if (nextRevision(key, current.slot)) {
+    if (!current) throw new ApiError(0, 'unknown', '保存结果待核实。请重新读取课程，确认后再试。', true)
+    if (match.next(key, current.slot)) {
       const confirmed = verify?.(current)
       if (confirmed !== undefined) return confirmed
     }
-    if (!sameStamp(current.slot, key)) {
-      throw new ApiError(409, 'stale_version', '已读到新的课程安排，请刷新核对内容，勿重复提交。')
+    if (!match.same(current.slot, key)) {
+      throw new ApiError(409, 'stale_version', '已读到新的课程安排，请刷新核对内容，勿重复提交。', true)
     }
-    throw new ApiError(0, 'network', '重新读取后未见本次更改，可以重试。')
+    throw new ApiError(0, 'network', '重新读取后未见本次更改，可以重试。', true)
   }
 }
 

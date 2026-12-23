@@ -4,7 +4,7 @@ import { sql, type Kysely } from 'kysely'
 import type { Llm } from '../llm/client.js'
 import { extractJson, JsonNotFound } from '../llm/json.js'
 import { LlmContentRefused, LlmTruncated, LlmUnavailable } from '../llm/provider.js'
-import { isLessonDay, lessonDaysAhead, schoolDaysUntil } from '../shared/calendar.js'
+import { isBreakWeekday, isLessonDay, lessonDaysAhead, schoolDaysUntil } from '../shared/calendar.js'
 import type { Division, SchoolConfig } from '../shared/config.js'
 import { localDate } from '../shared/local-time.js'
 import type { CallOnKind, Database, LessonContent } from '../shared/schema.js'
@@ -476,8 +476,9 @@ export async function acceptPasted(deps: GeneratorDeps, target: PastedTarget, pa
 
 /**
  * Gives a lesson day after today a topic for one division, or takes it away (`null`; a lesson made with it stays as
- * it is). A topic is refused (`TopicRefused`) for today, a day gone by and a day without lessons. With no lesson yet,
- * the topic waits for the lesson to be made. A lesson already there, unless it has that topic, is made again with it:
+ * it is). A topic is refused (`TopicRefused`) for today, a day gone by and a day without lessons; one given before its
+ * day became a holiday can still be taken away (see `isBreakWeekday`). With no lesson yet, the topic waits for the
+ * lesson to be made. A lesson already there, unless it has that topic, is made again with it:
  * in `api` mode it goes back to review at once (approval cleared, version moved on, content kept until the new one
  * comes) and the model makes it in the background ('regenerating'; a failure is written to `lesson_generation` and
  * retried by `generateMissing`); in `manual` mode the lesson is taken back to waiting for one to be pasted in (its
@@ -496,7 +497,9 @@ export async function setTopic(
   const today = localDate(clock.now(), config.timezone)
   if (date === today) throw new TopicRefused('今天的课已经定了，只能给明天以后的上学日指定题目')
   if (date < today) throw new TopicRefused(`${date} 已经过去了，不能再指定题目`)
-  if (!isLessonDay(date, config)) throw new TopicRefused(`${date} 不上课（周末、放假或还没开学），不能指定题目`)
+  if (!isLessonDay(date, config) && !(text === null && isBreakWeekday(date, config))) {
+    throw new TopicRefused(`${date} 不上课（周末、放假或还没开学），不能${text === null ? '取消' : '指定'}题目`)
+  }
 
   let revision: string | undefined
   const outcome = await db.transaction().execute(async (trx) => {

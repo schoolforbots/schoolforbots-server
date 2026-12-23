@@ -48,6 +48,17 @@ export function isLessonDay(date: string, config: SchoolConfig): boolean {
 }
 
 /**
+ * Whether `date` would be a lesson day but for a break of the calendar: a weekday in one of `calendar.breaks`. Unlike
+ * `isOnBreak`, the days before the opening day are not one, and neither is a weekend in a break. A topic given before
+ * the day became a holiday can still be taken away then.
+ */
+export function isBreakWeekday(date: string, config: SchoolConfig): boolean {
+  const openingDay = config.calendar?.openingDay
+  if (openingDay !== undefined && date < openingDay) return false
+  return breakOn(date, config) !== undefined && isoWeekday(date) <= 5
+}
+
+/**
  * Whether `date` holds a weekend study hall: a school day that is not a lesson day (Saturday or Sunday, with
  * `lesson.weekendStudy`). A weekday study hall (a weekday whose lesson was not approved) is not one: it is a lesson day.
  * Each student may skip these (`students.weekend_study`); the clubs and the square stay open during them.

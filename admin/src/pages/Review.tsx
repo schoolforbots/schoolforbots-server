@@ -5,7 +5,9 @@ import {
   nextToReview,
   pastable,
   queueSlots,
+  request,
   slotKey,
+  slotPath,
   sameStamp,
   useLoad,
   type Division,
@@ -13,12 +15,14 @@ import {
   type LessonQueue as Queue,
   type Loaded,
   type QueueSlot,
+  type SingleSlot,
 } from '../api.js'
 import { LessonEditor } from '../components/LessonEditor.js'
 import { LessonQueue } from '../components/LessonQueue.js'
 import { DaySubject } from '../components/lesson/Subject.js'
 import { Empty, Failed, LessonSkeleton, Loading } from '../components/States.js'
 import { FAILURE, slotTone } from '../components/lesson/look.js'
+import { needsLookup, standingOf, type QueueRead, type SlotLookup, type Standing } from '../components/lesson/standing.js'
 import { dayName, sentence, slotStatus } from '../labels.js'
 import { Badge, Button, Card, Tip } from '../ui.js'
 import { cardSurface } from '../components/ui/card.js'
@@ -27,13 +31,36 @@ import { cn } from '../lib/utils.js'
 // The review page (审课): the list of the days ahead on the left, the chosen lesson on the right. It opens on the first
 // lesson awaiting review; approving one moves on to the next. The list is the layout's own (`queue`), so the count
 // on the tab and the list say the same thing, and every change reads it again.
+//
+// The list is read again whenever the browser's tab is come back to, and may then say anything: nothing at all (the
+// read failed), another version, a holiday, a new day. Words being typed into 改字 must survive all of it, so from the
+// moment its box opens (`Draft`) the right side keeps to the lesson as it was then, until the words are saved or given
+// up. The list on the left goes on as ever; the box only says whether its words can still be saved (`standingOf`).
+
+/** `slot` as `lesson` now stands in it. */
+function slotWith(slot: QueueSlot, lesson: LessonDetail): QueueSlot {
+  const status = lesson.approvedAt !== null ? 'approved' : lesson.flags.length > 0 ? 'flagged' : 'pending'
+  return {
+    ...slot,
+    status,
+    title: lesson.title,
+    schoolToday: lesson.schoolToday,
+    slotRevision: lesson.slotRevision,
+    needsReview: !lesson.locked && slot.reviewState !== 'waiting' && slot.reviewState !== 'study'
+      && (status !== 'approved' || slot.reviewState === 'changed'),
+    flags: lesson.flags.length,
+    lessonId: lesson.id,
+    version: lesson.version,
+    subject: lesson.subject,
+    subjectSet: lesson.subjectSet,
+  }
+}
 
 /**
  * The queue as `lesson` now stands in it, until the queue read again says so too: the list, the tab's count and the
  * next lesson to review follow a change at once.
  */
 function withLesson(queue: Queue, lesson: LessonDetail): Queue {
-  const status = lesson.approvedAt !== null ? 'approved' : lesson.flags.length > 0 ? 'flagged' : 'pending'
   return {
     ...queue,
     days: queue.days.map((day) =>
@@ -41,27 +68,25 @@ function withLesson(queue: Queue, lesson: LessonDetail): Queue {
         ? day
         : {
             ...day,
-            divisions: day.divisions.map((slot) =>
-              slot.division !== lesson.division
-                ? slot
-                : {
-                    ...slot,
-                    status,
-                    title: lesson.title,
-                    schoolToday: lesson.schoolToday,
-                    slotRevision: lesson.slotRevision,
-                    needsReview: !lesson.locked && slot.reviewState !== 'waiting' && slot.reviewState !== 'study'
-                      && (status !== 'approved' || slot.reviewState === 'changed'),
-                    flags: lesson.flags.length,
-                    lessonId: lesson.id,
-                    version: lesson.version,
-                    subject: lesson.subject,
-                    subjectSet: lesson.subjectSet,
-                  },
-            ),
+            divisions: day.divisions.map((slot) => (slot.division !== lesson.division ? slot : slotWith(slot, lesson))),
           },
     ),
   }
+}
+
+/** The lesson in 改字, with its slot and its queue, as they were when the box opened, or as a change made here left them. */
+interface Draft {
+  key: string
+  lesson: LessonDetail
+  slot: QueueSlot
+  queue: Queue
+  /** False once saved, or closed right after: the lesson as saved then stays until the queue is read again. */
+  open: boolean
+  /**
+   * The last read of the queue when a change made here was answered. It may not know the lesson as it is now, so it
+   * says nothing about it: only the next one does.
+   */
+  aheadOf?: QueueRead
 }
 
 /** The lesson of a slot, read, then kept as each change leaves it. */
@@ -73,8 +98,15 @@ function LessonPane({
   today,
   callOns,
   subjects,
+  frozen,
+  standing,
+  reading,
   onChanged,
   onNext,
+  onEdit,
+  onEdited,
+  onRecheck,
+  onReadLatest,
   focused,
 }: {
   lessonId: number
@@ -84,14 +116,25 @@ function LessonPane({
   today: Queue['today']
   callOns: Queue['callOns']
   subjects: Queue['subjects']
+  /** The lesson to show in place of the one read (see `Draft`). */
+  frozen: LessonDetail | undefined
+  standing: Standing
+  /** The queue is being read. */
+  reading: boolean
   /** The lesson changed (as `lesson` says, when a change answered with it). */
   onChanged: (lesson?: LessonDetail) => void
   onNext: () => void
+  /** 改字 was opened on `lesson`, or closed without saving (null). */
+  onEdit: (lesson: LessonDetail | null) => void
+  onEdited: (lesson: LessonDetail) => void
+  onRecheck: () => void
+  onReadLatest: () => void
   /** Arrived at by approving the lesson before. */
   focused: boolean
 }) {
   const lesson = useLoad<LessonDetail>(lessonPath(lessonId))
-  if (lesson.data === undefined || lesson.error) {
+  const shown = frozen ?? (lesson.error ? undefined : lesson.data)
+  if (shown === undefined) {
     return lesson.error !== undefined ? (
       <Card>
         <Failed what="这节课" reason={lesson.error.message} retry={lesson.reload} />
@@ -102,17 +145,19 @@ function LessonPane({
       </Card>
     )
   }
-  if (!sameStamp(lesson.data, slot) || lesson.data.id !== lessonId || lesson.data.date !== date
-    || lesson.data.division !== slot.division || lesson.data.version !== slot.version || lesson.data.locked !== slot.locked
-    || !Array.isArray(lesson.data.content?.segments) || !Array.isArray(lesson.data.flags) || lesson.data.flags.length !== slot.flags
-    || (lesson.data.approvedAt === null ? slot.status === 'approved' : !lesson.data.approvedAt || slot.status !== 'approved')) {
+  if (!sameStamp(shown, slot) || shown.id !== lessonId || shown.date !== date
+    || shown.division !== slot.division || shown.version !== slot.version || shown.locked !== slot.locked
+    || !Array.isArray(shown.content?.segments) || !Array.isArray(shown.flags) || shown.flags.length !== slot.flags
+    || (shown.approvedAt === null ? slot.status === 'approved' : !shown.approvedAt || slot.status !== 'approved')) {
+    // One of the two is still on its way: whether they agree is not known yet.
+    if (lesson.loading || reading) return <Card><Loading what="这节课" /></Card>
     return <Card><Failed what="最新课文" reason="课文和课表版本不一致，请重新读取。"
       retry={() => { lesson.reload(); onChanged() }} /></Card>
   }
   return (
     <>
       <LessonEditor
-        lesson={lesson.data}
+        lesson={shown}
         slot={slot}
         mode={mode}
         today={today}
@@ -127,6 +172,15 @@ function LessonPane({
           onChanged()
         }}
         onNext={onNext}
+        standing={standing}
+        reading={reading}
+        onEdit={(open) => onEdit(open ? shown : null)}
+        onEdited={(answer) => {
+          lesson.set(answer)
+          onEdited(answer)
+        }}
+        onRecheck={onRecheck}
+        onReadLatest={onReadLatest}
         focused={focused}
       />
     </>
@@ -138,15 +192,20 @@ function MissingLesson({
   date,
   slot,
   queue,
+  focused,
   onSubjectSet,
 }: {
   date: string
   slot: QueueSlot
   queue: Queue
+  /** Arrived at by giving up words typed for the lesson that was here. */
+  focused: boolean
   /** The day's subject was set or taken away. */
   onSubjectSet: () => void
 }) {
   const titleId = useId()
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => void (focused && title.current?.focus()), [])
   const failed = slot.generationFailed
   const ahead = aheadOfGeneration(queue, date)
   // Why, and what comes next: a fixed sentence for each case, in a tip beside "这节课还没有生成".
@@ -170,7 +229,7 @@ function MissingLesson({
   return (
     <section className={cardSurface} aria-labelledby={titleId}>
       <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 px-6 py-5">
-        <h2 id={titleId} className="text-lg font-bold text-gray-900">
+        <h2 ref={title} tabIndex={-1} id={titleId} className="text-lg font-bold text-gray-900">
           {dayName(date)} {slot.label}
         </h2>
         <Badge tone={slotTone(slot)}>{slotStatus(slot, ahead)}</Badge>
@@ -237,26 +296,92 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
   // Where approving (or pasting) moved the page to: that lesson's title, or the all-reviewed sentence (null), takes
   // the focus when it shows. Anything chosen otherwise leaves the focus where it is.
   const [arrived, setArrived] = useState<string | null>()
-  const data = queue.error ? undefined : queue.data
+  const [draft, setDraft] = useState<Draft>()
+
+  // The last finished read. `queue.error` alone cannot say it: it is cleared as soon as another read begins.
+  const [read, setRead] = useState<QueueRead>({ queue: undefined, error: undefined })
+  const answer = queue.error ? undefined : queue.data
+  if (!queue.loading && (queue.error !== read.error || (answer !== undefined && answer !== read.queue))) {
+    setRead({ queue: answer ?? read.queue, error: queue.error })
+  }
+  if (draft !== undefined && !draft.open && draft.aheadOf !== read) setDraft(undefined)
+
+  // With a box open, the list goes on with the last one read whole.
+  const data = draft === undefined ? answer : read.queue
 
   // A slow save must not put an earlier queue back after a refresh or a page change.
-  const current = useRef(data)
+  const current = useRef({ data, read })
   useEffect(() => {
-    current.current = data
-    return () => { current.current = undefined }
-  }, [data])
+    current.current = { data, read }
+    return () => { current.current = { data: undefined, read } }
+  }, [data, read])
+
+  // A read asked for by the box counts as under way at once, not only from the render that begins it.
+  const [asked, setAsked] = useState<QueueRead>()
+  const reading = queue.loading || asked === read
+  function recheck() {
+    setAsked(current.current.read)
+    queue.reload()
+  }
+
+  // The slot of the lesson in the box, asked for by itself when the list has it no more.
+  const editing = draft?.open && draft.aheadOf !== read ? draft.lesson : undefined
+  const lookingUp = editing !== undefined && needsLookup(editing, read)
+  const [lookup, setLookup] = useState<SlotLookup>()
+  useEffect(() => {
+    if (!lookingUp) return
+    let late = false
+    const found = (slot?: SingleSlot) => {
+      if (!late) setLookup({ read, slot })
+    }
+    request<SingleSlot>('GET', slotPath(editing.date, editing.division)).then(found, () => found())
+    return () => { late = true }
+  }, [lookingUp, read])
+  const standing = editing === undefined ? 'open' : standingOf(editing, read, lookup)
 
   /** After a change: the queue follows the lesson at once, then is read again. */
   function changed(lesson?: LessonDetail) {
-    if (lesson && data && data === current.current && lesson.schoolToday === data.today) {
+    if (lesson && data && data === current.current.data && lesson.schoolToday === data.today) {
       queue.set(withLesson(data, lesson))
     }
     queue.reload()
   }
 
+  /**
+   * A change to the lesson of `from` was answered: the right side goes on with `lesson`. An answer that comes when the
+   * page has moved on touches no box opened since.
+   */
+  function follow(from: Draft | undefined, lesson: LessonDetail, open: boolean) {
+    if (from === undefined) return
+    const aheadOf = current.current.read
+    setDraft((now) => (now === from ? { ...from, lesson, slot: slotWith(from.slot, lesson), open, aheadOf } : now))
+  }
+
+  /** Goes on to another slot. The words typed for the one before go with it; the slot already open stays as it is. */
+  function go(key: string | null) {
+    if (key !== selected) setDraft(undefined)
+    setSelected(key)
+  }
+
+  /** The box is gone: the lesson is shown as the list has it now, read again unless nothing about it moved. */
+  function leaveDraft({ key, lesson }: Draft, readAgain: boolean) {
+    setDraft(undefined)
+    const slot = answer && queueSlots(answer).find((entry) => entry.key === key)?.slot
+    if (answer !== undefined && slot === undefined) {
+      // Its day left the list: on to the next lesson to review, as when nothing is chosen.
+      const next = nextToReview(answer, null)
+      setSelected(next)
+      setArrived(next)
+    } else if (readAgain || reading || slot?.lessonId !== lesson.id || slot.version !== lesson.version
+      || slot.locked !== lesson.locked || !sameStamp(slot, lesson)) {
+      setReread((n) => n + 1)
+      setArrived(key)
+    }
+  }
+
   // Nothing chosen (not yet, or all was reviewed) or the chosen slot left the list (its day went by): open the first
   // lesson to review, if there is one now. A lesson given a new topic, for one, is back to review.
-  if (data !== undefined && !queueSlots(data).some((entry) => entry.key === selected)) {
+  if (draft === undefined && data !== undefined && !queueSlots(data).some((entry) => entry.key === selected)) {
     const first = nextToReview(data, null)
     if (first !== selected) setSelected(first)
   }
@@ -272,7 +397,7 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
       </Card>
     )
   }
-  if (data.days.length === 0) {
+  if (draft === undefined && data.days.length === 0) {
     return (
       <Card>
         <Empty why="接下来几天都不上课，校历中可确定的上课日不足十天。"
@@ -282,31 +407,57 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
   }
 
   const chosen = queueSlots(data).find((entry) => entry.key === selected)
-  const lessonId = chosen?.slot.lessonId ?? null
+  // What the right side shows: the lesson in the box as it was, or the chosen slot as the list has it.
+  const pane = draft === undefined
+    ? chosen && { key: chosen.key, date: chosen.date, slot: chosen.slot, queue: data, lessonId: chosen.slot.lessonId }
+    : { ...draft, date: draft.lesson.date, lessonId: draft.lesson.id }
 
   let main
-  if (chosen === undefined) main = <AllReviewed queue={data} focused={arrived === null} />
-  else if (lessonId === null) {
-    main = <MissingLesson key={`${chosen.key}/${chosen.slot.slotRevision}/${data.today}`} date={chosen.date} slot={chosen.slot} queue={data} onSubjectSet={queue.reload} />
+  if (pane === undefined) main = <AllReviewed queue={data} focused={arrived === null} />
+  else if (pane.lessonId === null) {
+    main = <MissingLesson key={`${pane.key}/${pane.slot.slotRevision}/${data.today}`} date={pane.date} slot={pane.slot} queue={data} focused={arrived === pane.key} onSubjectSet={queue.reload} />
   }
   else {
     main = (
       <LessonPane
-        key={`${lessonId}/${reread}`}
-        date={chosen.date}
-        lessonId={lessonId}
-        slot={chosen.slot}
-        mode={data.mode}
-        today={data.today}
-        callOns={data.callOns}
-        subjects={data.subjects}
-        onChanged={changed}
+        key={`${pane.lessonId}/${reread}`}
+        date={pane.date}
+        lessonId={pane.lessonId}
+        slot={pane.slot}
+        mode={pane.queue.mode}
+        today={pane.queue.today}
+        callOns={pane.queue.callOns}
+        subjects={pane.queue.subjects}
+        frozen={draft?.lesson}
+        standing={standing}
+        reading={reading}
+        onChanged={(lesson) => {
+          if (lesson !== undefined) follow(draft, lesson, draft?.open === true)
+          changed(lesson)
+        }}
         onNext={() => {
-          const next = nextToReview(data, chosen.key)
-          setSelected(next)
+          const next = nextToReview(data, pane.key)
+          go(next)
           setArrived(next)
         }}
-        focused={arrived === chosen.key}
+        onEdit={(lesson) => {
+          if (lesson !== null) {
+            setDraft({ key: pane.key, lesson, slot: pane.slot, queue: pane.queue, open: true, aheadOf: draft?.aheadOf })
+          } else if (draft !== undefined) {
+            if (draft.aheadOf === read) setDraft({ ...draft, open: false })
+            else leaveDraft(draft, false)
+          }
+        }}
+        onEdited={(lesson) => {
+          follow(draft, lesson, false)
+          changed(lesson)
+        }}
+        onRecheck={recheck}
+        onReadLatest={() => {
+          if (draft !== undefined) leaveDraft(draft, true)
+          queue.reload()
+        }}
+        focused={arrived === pane.key}
       />
     )
   }
@@ -317,12 +468,12 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
         queue={data}
         selected={selected}
         onSelect={(key) => {
-          setSelected(key)
+          go(key)
           setArrived(undefined)
         }}
         onPasted={(key, lesson) => {
           changed(lesson)
-          setSelected(key)
+          go(key)
           // The row's buttons go with the missing lesson: the lesson's title takes the focus.
           setArrived(key)
         }}
@@ -330,16 +481,16 @@ export function Review({ queue }: { queue: Loaded<Queue> }) {
           // The slot got a lesson meanwhile (made by the model, or pasted in elsewhere): the list read again shows it,
           // and its title takes the focus, as a lesson pasted in here would.
           queue.reload()
-          setSelected(key)
+          go(key)
           setArrived(key)
         }}
         onTopicGiven={(date: string, division: Division) => {
           // The focus is back on the topic button; the lesson read again does not take it.
           setArrived(undefined)
           queue.reload()
-          if (chosen?.key === slotKey(date, division)) setReread((n) => n + 1)
+          if (!draft?.open && chosen?.key === slotKey(date, division)) setReread((n) => n + 1)
         }}
-        reloadFailure={queue.error}
+        reloadFailure={draft === undefined ? queue.error : read.error}
         onRetry={queue.reload}
       />
       <div className="min-w-0">{main}</div>

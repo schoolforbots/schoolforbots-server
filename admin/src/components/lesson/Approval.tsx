@@ -21,7 +21,7 @@ const beingRemade = (slot: QueueSlot, lesson: LessonDetail) => slot.topic !== nu
 
 /** The bottom of the lesson: approve it and go on to the next lesson to review. */
 export function Approval({ slot, onNext }: { slot: QueueSlot; onNext: () => void }) {
-  const { lesson, writing, isToday } = useEditing()
+  const { lesson, writing, held, isToday } = useEditing()
   const action = useAction()
   const button = useRef<HTMLButtonElement>(null)
   const reasonId = useId()
@@ -30,7 +30,9 @@ export function Approval({ slot, onNext }: { slot: QueueSlot; onNext: () => void
   if (lesson.approvedAt !== null) {
     return (
       <footer className={FOOT}>
-        <Button onClick={onNext}>审下一节</Button>
+        <Button onClick={onNext} disabled={held}>
+          审下一节
+        </Button>
         <p className="flex items-center gap-2 text-sm text-gray-700">
           <Badge tone="green">已通过</Badge>
           <Tip about="已通过">这节课已经通过。再改的话，要重新通过。</Tip>

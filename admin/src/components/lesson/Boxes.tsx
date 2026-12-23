@@ -1,10 +1,11 @@
 import { Button, TextArea, Tip } from '../../ui.js'
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { editPart, restore, rewrite, sameStamp, type LessonPart, type PromptTarget, type RewriteTarget } from '../../api.js'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { editPart, restore, rewrite, sameStamp, type ApiError, type LessonPart, type PromptTarget, type RewriteTarget } from '../../api.js'
 import { CopyPrompt } from '../CopyPrompt.js'
 import { PasteDialog } from '../PasteDialog.js'
 import { Refusal, useAction, useEditing } from './Editing.js'
-import { BOX, BOX_ACTIONS, HINT, LABEL, REFUSAL } from './look.js'
+import { BOX, BOX_ACTIONS, HINT, LABEL, NOTICE, REFUSAL } from './look.js'
+import { standingNote } from './standing.js'
 
 // The boxes a change to the lesson is made in, opened under what they change: 改字 for one part, a reason for a
 // rewrite, and after a rewrite, the way back to the version before it.
@@ -18,20 +19,59 @@ const closeOnEscape = (busy: boolean, close: () => void) => (event: KeyboardEven
   close()
 }
 
+/**
+ * Refusals that say the lesson can no longer be changed as it was, or is there no more, and a save whose answer never
+ * came: the timetable, read again, tells what happened.
+ */
+const settledByReading = (error: ApiError) =>
+  error.unconfirmed || ['stale_version', 'lesson_locked', 'not_a_lesson_day', 'not_found'].includes(error.code)
+
+/**
+ * 改字: one part's words. The lesson under it is the one the box was opened on, whatever the timetable has become since
+ * (see `Review`), so the words stay until they are saved or given up; `standing` says whether they can be saved.
+ */
 export function EditBox({ part, text, labelId }: { part: LessonPart; text: string; labelId: string }) {
-  const { lesson, writing, open } = useEditing()
+  const { lesson, sending, standing, held, reading, open, onEdited, onRecheck, onReadLatest } = useEditing()
   const [draft, setDraft] = useState(text)
-  const [original] = useState(lesson)
-  const outdated = !sameStamp(original, lesson) || original.version !== lesson.version
+  const [maybeSaved, setMaybeSaved] = useState(false)
   const action = useAction()
   const field = useRef<TextAreaRef>(null)
+  const note = useRef<HTMLDivElement>(null)
+  const retried = useRef(false)
+  const unsettled = action.error !== undefined && settledByReading(action.error)
+  // Not saved, and the timetable that says why not read yet: not to be sent again meanwhile.
+  const waiting = unsettled && reading
+
+  let why: string | undefined
+  if (standing !== 'open') why = standingNote(standing, maybeSaved)
+  else if (waiting) {
+    why = (action.error?.unconfirmed ? '没有收到保存结果' : '这次没有保存成功') + '，正在读取最新课表核对。你改的字还在。'
+  } else if (unsettled) why = '这次没有保存成功。最新课表里这节课没有变，可以再保存一次。'
+
+  // The button that sent the words was disabled meanwhile and lost the focus. A note that comes by itself takes none:
+  // the reader may be typing.
+  useEffect(() => {
+    if (unsettled) note.current?.focus()
+  }, [action.error])
+  // 重新读取 goes once the timetable is read, and the focus it had goes back to the words.
+  useEffect(() => {
+    if (retried.current && document.activeElement === document.body) field.current?.focus()
+    retried.current = false
+  }, [standing])
 
   async function save() {
-    if (!outdated && await action.run(() => editPart(original, part, draft))) open(null)
+    if (held || waiting) return
+    await action.run(() => editPart(lesson, part, draft), {
+      done: onEdited,
+      refused: (error) => {
+        if (error.unconfirmed) setMaybeSaved(true)
+        if (settledByReading(error)) onRecheck()
+      },
+    })
   }
 
   return (
-    <div className={BOX} onKeyDown={closeOnEscape(writing, () => open(null))}>
+    <div className={BOX} onKeyDown={closeOnEscape(sending, () => open(null))}>
       <TextArea
         ref={field}
         aria-labelledby={labelId}
@@ -41,15 +81,46 @@ export function EditBox({ part, text, labelId }: { part: LessonPart; text: strin
         autoSize={{ minRows: 2, maxRows: 12 }}
       />
       <div className={BOX_ACTIONS}>
-        <Button type="primary" size="small" onClick={save} disabled={writing || outdated}>
+        <Button type="primary" size="small" onClick={save} disabled={sending || held || waiting}>
           保存改动
         </Button>
-        <Button size="small" onClick={() => open(null)} disabled={writing}>
+        <Button size="small" onClick={() => open(null)} disabled={sending}>
           不改了
         </Button>
       </div>
-      {outdated && <p role="status" className={HINT}>课文已更新。可先复制输入的文字，关闭后对照新课文重新编辑。</p>}
-      <Refusal action={action} back={field} />
+      {/* Always there, so that what comes into it is read out. */}
+      <div ref={note} tabIndex={-1} role="status" className="rounded-md">
+        {why !== undefined && (
+          <div className={`${NOTICE} mt-3 flex flex-wrap items-center gap-x-3 gap-y-2`}>
+            <p>{why}</p>
+            {standing === 'unread' && (
+              <Button
+                key="again"
+                size="small"
+                onClick={() => {
+                  retried.current = true
+                  onRecheck()
+                }}
+              >
+                {reading ? '正在读取' : '重新读取'}
+              </Button>
+            )}
+            {standing === 'changed' && (
+              <Button
+                key="latest"
+                size="small"
+                // The second click of a double click on 重新读取 may land here, and would throw the words away.
+                onClick={(event) => {
+                  if (event.detail < 2) onReadLatest()
+                }}
+              >
+                读取最新内容
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      {why === undefined && <Refusal action={action} back={field} />}
     </div>
   )
 }

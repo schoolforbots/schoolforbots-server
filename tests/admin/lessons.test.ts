@@ -1065,3 +1065,165 @@ describe('lesson slot conditions', () => {
     expect(await review()).toMatchObject({ status: 'pending', reviewState: 'changed', needsReview: true, version: 1 })
   })
 })
+
+describe('a page read before midnight, or before a holiday was added', () => {
+  // A Monday, just before midnight; the lesson of a Monday two weeks on, and the one of the day after.
+  const now = new Date('2027-02-01T23:50:00+08:00')
+  const YESTERDAY = '2027-01-31'
+  const TODAY = '2027-02-01'
+  const TOMORROW = '2027-02-02'
+  const AFTER = '2027-02-03'
+  const date = '2027-02-15'
+  const NOT_NOW = { error: { code: 'not_a_lesson_day', message: `${date} 现在不上课，这节课不能改` } }
+
+  /** A write under the conditions of a page: the school's day as it read it, and the slot's revision. */
+  const write = (page: string, revision: string, method: 'PUT' | 'POST', path: string, payload: object, who = cookie) =>
+    t.app.inject({
+      method, url: t.url(`api/${path}`), payload,
+      headers: { ...CSRF, cookie: who, 'x-admin-school-date': page, 'x-admin-lesson-revision': revision },
+    })
+  const edit = (page: string, revision: string, id: number, text = '改过的标题', baseVersion = 1, who = cookie) =>
+    write(page, revision, 'PUT', `lessons/${id}/parts`, { baseVersion, part: { part: 'title' }, text }, who)
+  const slot = async (on = date) => (await api('GET', `lessons/slot?date=${on}&division=junior`)).json()
+  /** Past midnight, with a session of the new day. */
+  async function nextDay(): Promise<void> {
+    t.clock.advance(20 * 60_000)
+    cookie = await t.sessionAs(['teach'], 'nextday')
+  }
+  const holiday = (from: string, reopensOn: string) => { t.config.calendar = { breaks: [{ from, reopensOn }] } }
+
+  test('a text edited over midnight is saved, as one new version to review again', async () => {
+    await start({ now })
+    const id = await draft(date, 'junior')
+    await approve(store(), id, 1)
+    expect(await slot()).toMatchObject({ slotRevision: '2', schoolToday: TODAY, status: 'approved' })
+    await nextDay()
+    const res = await edit(TODAY, '2', id)
+    expect(res.statusCode, res.body).toBe(200)
+    expect(res.json()).toMatchObject({ version: 2, slotRevision: '3', schoolToday: TOMORROW, approvedAt: null, content: { title: '改过的标题' } })
+    // The other conditions stand over midnight too: the revision and the version it was read at.
+    expect((await edit(TODAY, '2', id, '迟交', 2)).json()).toEqual(STALE)
+    expect((await edit(TODAY, '3', id, '迟交', 1)).json()).toEqual(STALE)
+    expect(await slot()).toMatchObject({ title: '改过的标题', version: 2, slotRevision: '3', status: 'pending' })
+  })
+
+  test("yesterday's page cannot edit yesterday's lesson, but can edit today's while no class has begun it", async () => {
+    await start({ now })
+    const past = await draft(TODAY, 'junior')
+    const current = await draft(TOMORROW, 'junior')
+    await nextDay()
+    // By the page's own day the lesson is today's; by the school's it has gone by.
+    expect((await edit(TODAY, '1', past)).json()).toEqual(STALE)
+    expect((await edit(TOMORROW, '1', past)).json()).toEqual(STALE)
+    expect(await slot(TODAY)).toMatchObject({ title: '光的折射', version: 1, slotRevision: '1' })
+
+    expect((await edit(TODAY, '1', current)).statusCode).toBe(200)
+    await begin(current, TOMORROW, 'junior')
+    const locked = await edit(TODAY, '2', current, '开课以后', 2)
+    expect([locked.statusCode, locked.json()]).toEqual([409, LOCKED])
+    expect(await slot(TOMORROW)).toMatchObject({ title: '改过的标题', version: 2, locked: true })
+  })
+
+  test('a day ahead of the school\'s, no conditions at all, or no right to teach is refused', async () => {
+    await start({ now })
+    const id = await draft(date, 'junior')
+    expect((await edit(TOMORROW, '1', id)).json()).toEqual(STALE)
+    const bare = await t.app.inject({ method: 'PUT', url: t.url(`api/lessons/${id}/parts`), headers: { ...CSRF, cookie },
+      payload: { baseVersion: 1, part: { part: 'title' }, text: '没有条件' } })
+    expect(bare.statusCode).toBe(428)
+    const helper = await t.sessionAs(['cs'], 'helper')
+    expect((await edit(YESTERDAY, '1', id, '没有权限', 1, helper)).statusCode).toBe(403)
+    expect((await edit(YESTERDAY, '1', id, '没有登录', 1, 'sfb_admin=none')).statusCode).toBe(401)
+    expect(await slot()).toMatchObject({ title: '光的折射', version: 1, slotRevision: '1' })
+  })
+
+  test('a lesson whose day became a holiday takes no edit, and takes it again when the holiday is taken back', async () => {
+    await start({ now })
+    const id = await draft(date, 'junior')
+    expect(await slot()).toMatchObject({ lessonDay: true })
+    holiday(date, '2027-02-22')
+    expect(await slot()).toMatchObject({ lessonDay: false, title: '光的折射' })
+    for (const page of [TODAY, YESTERDAY]) {
+      const res = await edit(page, '1', id)
+      expect([res.statusCode, res.json()], page).toEqual([422, NOT_NOW])
+    }
+    expect(await slot()).toMatchObject({ title: '光的折射', version: 1, slotRevision: '1' })
+    // A day gone by is said to be stale, holiday or not.
+    const past = await draft(YESTERDAY, 'junior')
+    expect((await edit(YESTERDAY, '1', past)).json()).toEqual(STALE)
+    t.config.calendar = { breaks: [] }
+    expect((await edit(YESTERDAY, '1', id)).statusCode).toBe(200)
+    expect(await slot()).toMatchObject({ lessonDay: true, title: '改过的标题' })
+    // Neither a weekend nor a day before the opening holds a lesson.
+    expect(await slot('2027-02-13')).toMatchObject({ lessonDay: false })
+    t.config.calendar = { openingDay: '2027-02-16', breaks: [] }
+    expect(await slot()).toMatchObject({ lessonDay: false })
+  })
+
+  test('every other write is refused over midnight, and nothing changes', async () => {
+    // A rewrite is refused once the model has written it, when it comes to be saved; then the one that is taken.
+    await start({ now, llm: scripted([lessonReply('过期的重写'), lessonReply('重写的一课')]).llm })
+    // One lesson with a word to mark and a question to confirm, and a day without a lesson.
+    const id = await draft(date, 'junior', content(`${WORD}的故事`))
+    await replaceContent(store(), id, 1, content(`${WORD}的故事`), {
+      change: 'rewrite_segment', reason: '例子', segmentIndex: 1, flagCallOns: ['review'],
+    })
+    const before = (await api('GET', `lessons/${id}`)).json()
+    expect(before).toMatchObject({ version: 2, slotRevision: '2' })
+    expect(before).toMatchObject({ callOnChecks: ['review'], flags: [{ rule: WORD }] })
+    const empty = '2027-02-16'
+    const base = { baseVersion: 2 }
+    const writes: [string, 'PUT' | 'POST', string, object, string?][] = [
+      ['mark a false positive', 'POST', `lessons/${id}/false-positive`, { ...base, rule: WORD }],
+      ['confirm a question', 'POST', `lessons/${id}/call-on-ok`, { ...base, callOn: 'review' }],
+      ['approve', 'POST', `lessons/${id}/approve`, base],
+      ['change the subject', 'PUT', `lessons/${id}/subject`, { ...base, subject: '人文' }],
+      ['restore a version', 'POST', `lessons/${id}/restore`, { ...base, toVersion: 1 }],
+      ['rewrite', 'POST', `lessons/${id}/rewrite`, { ...base, kind: 'rewrite_lesson', reason: '例子' }],
+      ['paste a rewrite', 'POST', 'lessons/paste', { ...base, date, division: 'junior', lessonId: id, kind: 'rewrite_lesson', reason: '例子', pasted: lessonReply() }],
+      ['give a topic', 'PUT', `topics/${empty}/junior`, { topic: '冬至' }, '0'],
+      ['paste a lesson', 'POST', 'lessons/paste', { date: empty, division: 'junior', kind: 'generate', pasted: lessonReply() }, '0'],
+      ['take a topic away', 'PUT', `topics/${date}/junior`, { topic: null }],
+      ["set the day's subject", 'PUT', `subjects/${date}/junior`, { subject: '自然' }],
+    ]
+    await nextDay()
+    for (const [name, method, path, payload, revision = '2'] of writes) {
+      const res = await write(TODAY, revision, method, path, payload)
+      expect([res.statusCode, res.json()], name).toEqual([409, STALE])
+    }
+    expect((await api('GET', `lessons/${id}`)).json()).toEqual({ ...before, schoolToday: TOMORROW })
+    expect(await slot(empty)).toMatchObject({ status: 'missing', topic: null, slotRevision: '0' })
+
+    // The same requests from a page read today are taken: it was the day that refused them.
+    let version = 2
+    for (const [name, method, path, payload] of writes) {
+      const res = await api(method, path, 'baseVersion' in payload ? { ...payload, baseVersion: version } : payload)
+      expect(res.statusCode, `${name}: ${res.body}`).toBe(200)
+      version = (await api('GET', `lessons/${id}`)).json().version
+    }
+  })
+
+  test('the topic of a day that became a holiday is taken away, by an old page too, and by nobody without the right', async () => {
+    await start({ now })
+    const path = `topics/${date}/junior`
+    expect((await api('PUT', path, { topic: '冬至' })).statusCode).toBe(200)
+    expect((await api('PUT', `topics/${date}/primary`, { topic: '冬至' })).statusCode).toBe(200)
+    holiday(TOMORROW, '2027-02-22')
+    // No lesson day is left in the queue, and the topic is still listed.
+    expect((await queue()).days.map((d) => d.date).filter((d) => d <= date && d !== TODAY)).toEqual([])
+    expect((await api('GET', 'topics')).json().topics).toHaveLength(2)
+
+    expect((await write(TODAY, '1', 'PUT', path, { topic: null }, await t.sessionAs(['cs'], 'helper'))).statusCode).toBe(403)
+    const given = await write(TODAY, '1', 'PUT', path, { topic: '立春' })
+    expect([given.statusCode, given.json().error.message]).toEqual([422, `${date} 不上课（周末、放假或还没开学），不能指定题目`])
+    // What the page of before the holiday sends: the slot as it was then.
+    const res = await write(TODAY, '1', 'PUT', path, { topic: null })
+    expect([res.statusCode, res.json()]).toEqual([200, { result: 'stored' }])
+    expect((await write(TODAY, '1', 'PUT', path, { topic: null })).json()).toEqual(STALE)
+    expect((await api('GET', 'topics')).json().topics).toEqual([{ date, division: 'primary', topic: '冬至' }])
+
+    t.config.calendar = { breaks: [] }
+    expect(await slot()).toMatchObject({ topic: null, status: 'missing', lessonDay: true })
+    expect(await slot(AFTER)).toMatchObject({ lessonDay: true })
+  })
+})
