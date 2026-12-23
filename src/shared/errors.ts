@@ -42,6 +42,10 @@ export type ErrorCode =
   | 'chain_line_taken'
   | 'chain_line_repeated'
   | 'chain_daily_limit'
+  | 'chain_day_over'
+  | 'chain_took_part'
+  | 'chain_makeup_limit'
+  | 'chain_date_required'
   | 'activity_closed'
   | 'wall_note_invalid'
   | 'wall_note_blocked'
@@ -122,6 +126,10 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   chain_line_taken: '这一句已经有人写了，或者这首诗已经变了，请先看一下最新的诗再写。',
   chain_line_repeated: '这首诗里已经有一模一样的一句了，请换一句。',
   chain_daily_limit: '今天已经写过一句了，一天只能写一句，明天再来。',
+  chain_day_over: '那天的接龙已经过去了，这一句没有写进去，也不占次数。今天是新的一天，请先看一下今天的接龙再写。',
+  chain_took_part: '你参加过那天的接龙，不能再补那天的诗。这一句没有写进去。',
+  chain_makeup_limit: '今天已经补写过一句了，一天只能补一句。',
+  chain_date_required: '没有写入，不占次数。先看今天的题目，再照抄回复里的 date 和 topic 重新交。',
   activity_closed: '这个课外活动暂时关闭了，什么时候开放另行通知。',
   wall_note_invalid: '留言要有 1 到 100 个字。',
   wall_note_blocked: '这句留言没有通过审核，没有贴上墙，请换一句。',
@@ -158,7 +166,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   poetry_files_unreadable: '古诗词社的题库文件读不出来，现在排不了题目。改好服务器上的题库文件，再重启报名服务。',
   not_logged_in: '还没有登录，或者登录已经过期，请用报名邮箱重新登录。',
   forbidden_origin: '这个请求只能从学校网站发出。',
-  like_closed: '这首诗的点赞已经截止了：只能在它开写那天起的 3 天内点赞。',
+  like_closed: '这首诗的点赞已经截止了：写完的诗从写完那天起 3 天内能点，没写完的从开写那天算起。',
   llm_unavailable: '大模型暂时调不通，稍后再试，或者改用手动粘贴。',
 }
 

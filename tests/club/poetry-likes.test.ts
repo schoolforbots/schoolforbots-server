@@ -60,6 +60,9 @@ async function signIn(email: string): Promise<string> {
 
 /** Writes a poem of `count` lines, one line by each of `writers` in turn; returns its id. */
 async function poem(writers: { key: string }[], count = 4): Promise<number> {
+  // The first one reads the chain, as one who is to start its poem has to.
+  const headers = { authorization: `Bearer ${writers[0]!.key}` }
+  expect((await club.app.inject({ method: 'GET', url: '/v1/me/clubs/poetry/chain', headers })).statusCode).toBe(200)
   let poemId: number | null = null
   for (let i = 0; i < count; i++) {
     const res: LightMyRequestResponse = await club.app.inject({
@@ -120,7 +123,7 @@ describe('likes on chain poems', () => {
     expect(preflight.headers['access-control-allow-methods']).toBe('GET, POST, PUT, DELETE')
   })
 
-  test('3 days from the day a poem was started, finished or not; then like_closed', async () => {
+  test('3 days from the day a poem was finished, or, not finished, started; then like_closed', async () => {
     const writers = [await member('a@example.com'), await member('b@example.com'), await member('c@example.com'), await member('d@example.com')]
     const done = await poem(writers)
     // Half a poem, by two who have not written today: abandoned at midnight.
@@ -144,6 +147,37 @@ describe('likes on chain poems', () => {
     const closed = await like('PUT', done, mum)
     expect([closed.statusCode, codeOf(closed)]).toEqual([409, 'like_closed'])
     expect(codeOf(await like('DELETE', half, mum))).toBe('like_closed')
+  })
+
+  test('a half poem finished later is open again for 3 days from that day, with the likes it had', async () => {
+    const id = await poem([await member('a@example.com'), await member('b@example.com')], 2)
+    const [mum, dad] = [await signIn('a@example.com'), await signIn('b@example.com')]
+    expect((await like('PUT', id, mum)).json()).toEqual({ likes: 1, liked: true })
+    const makeUp = async (email: string, index: number) => {
+      const s = await member(email)
+      const res = await club.app.inject({
+        method: 'POST',
+        url: '/v1/me/clubs/poetry/chain/lines',
+        headers: { authorization: `Bearer ${s.key}` },
+        payload: { poemId: id, index, text: LINES[index - 1], date: '2026-11-02', makeup: true },
+      })
+      expect(res.statusCode, res.body).toBe(200)
+    }
+
+    // Made up in part: closed as before.
+    t.clock.set(new Date('2026-11-23T12:00:00+08:00'))
+    await makeUp('c@example.com', 3)
+    expect(codeOf(await like('PUT', id, dad))).toBe('like_closed')
+    await makeUp('d@example.com', 4)
+    const mine = await club.app.inject({ method: 'GET', url: `/v1/clubs/poetry/chain/poems/${id}`, headers: { cookie: mum, origin: SITE } })
+    expect(mine.json()).toMatchObject({ status: 'completed', likes: 1, liked: true, likeUntil: new Date('2026-11-26T00:00:00+08:00').toISOString() })
+    expect((await like('PUT', id, mum)).json()).toEqual({ likes: 1, liked: true })
+    expect((await like('PUT', id, dad)).json()).toEqual({ likes: 2, liked: true })
+
+    t.clock.set(new Date('2026-11-25T23:59:59+08:00'))
+    expect((await like('DELETE', id, mum)).json()).toEqual({ likes: 1, liked: false })
+    t.clock.set(new Date('2026-11-26T00:00:00+08:00'))
+    for (const method of ['PUT', 'DELETE'] as const) expect(codeOf(await like(method, id, dad))).toBe('like_closed')
   })
 
   test('a day by likes: most first, then the one finished first, the half poems last; all on one page', async () => {

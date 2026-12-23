@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { ApiError } from '../shared/errors.js'
@@ -33,16 +33,18 @@ export function nightClosing(
 /**
  * Refuses the scope's routes with a key at night with `503 <code>`. Added after the scope's own switch, so a club or
  * activity the school has switched off says so instead (with no `reopensAt`: the night ending does not open it).
+ * `arrivedAt` is when a request came, for a scope that goes by one moment all through it; unset, now.
  */
 export function closeAtNight(
   app: FastifyInstance,
   deps: { config: SchoolConfig; clock: Clock },
   code: 'club_closed' | 'activity_closed',
+  arrivedAt: (request: FastifyRequest) => Date = () => deps.clock.now(),
 ): void {
   app.addHook('onRequest', async (request) => {
     // `routeOptions.url` is the route's own path; a path that is no route has none and is answered `404` as before.
     if (!(request.routeOptions.url ?? '').startsWith(WITH_KEY)) return
-    const closing = nightClosing(deps, code)
+    const closing = nightClosing(deps, code, arrivedAt(request))
     if (closing !== null) throw closing
   })
 }

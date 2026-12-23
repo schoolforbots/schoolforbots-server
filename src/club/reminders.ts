@@ -49,14 +49,20 @@ const DAILY_ACTIVITIES = [
   {
     club: 'poetry',
     what: '今天的诗乐还没猜',
-    done: (db: Kysely<Database>, studentId: number, today: string, _dayStart: Date) =>
+    done: (db: Kysely<Database>, studentId: number, today: string) =>
       db.selectFrom('poemleAttempts').select('studentId').where('studentId', '=', studentId).where('date', '=', today),
   },
   {
     club: 'poetry',
     what: '今天的诗词接龙还没写',
-    done: (db: Kysely<Database>, studentId: number, _today: string, dayStart: Date) =>
-      db.selectFrom('chainLines').select('poemId').where('studentId', '=', studentId).where('writtenAt', '>=', dayStart),
+    // A line in a poem of today: one made up today, in a poem of an earlier day, does not count.
+    done: (db: Kysely<Database>, studentId: number, today: string) =>
+      db
+        .selectFrom('chainLines as l')
+        .innerJoin('chainPoems as p', 'p.id', 'l.poemId')
+        .select('l.poemId')
+        .where('l.studentId', '=', studentId)
+        .where('p.date', '=', today),
   },
 ] as const
 /** Past this many students kept, the ones whose reminders are out of date are dropped. */
@@ -117,7 +123,7 @@ export async function remindersOf(deps: RemindersDeps, student: StudentRow, now:
           eb
             .and([
               eb.exists(currentMembers(db, a.club).select('m.studentId').where('m.studentId', '=', student.id)),
-              eb.not(eb.exists(a.done(db, student.id, today, dayStart))),
+              eb.not(eb.exists(a.done(db, student.id, today))),
             ])
             .as(`left${i}`),
         ),

@@ -59,9 +59,15 @@ export class ActivityPresence {
   }
 }
 
-/** Which place of the poetry club's room a keyed poetry route puts a student in, by its URL; null for one that does not. */
+/** The route a plugin asks for the make-up reminder, by itself after the student did something elsewhere. */
+export const MAKEUP_REMINDER_PATH = '/v1/me/clubs/poetry/chain/makeup-reminder'
+
+/**
+ * Which place of the poetry club's room a keyed poetry route puts a student in, by its URL; null for one that does not
+ * (asking for the make-up reminder is the plugin's doing: the student stays where they were).
+ */
 export function poetrySpotOf(url: string | undefined): 'jielong' | 'poemle' | null {
-  if (url === undefined) return null
+  if (url === undefined || url === MAKEUP_REMINDER_PATH) return null
   if (url.startsWith('/v1/me/clubs/poetry/poemle')) return 'poemle'
   if (url.startsWith('/v1/me/clubs/poetry/chain')) return 'jielong'
   return null

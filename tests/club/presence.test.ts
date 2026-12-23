@@ -65,6 +65,9 @@ describe('the poetry club on the live campus', () => {
     expect(poetrySpotOf('/v1/me/clubs/poetry/chain')).toBe('jielong')
     expect(poetrySpotOf('/v1/me/clubs/poetry/chain/lines')).toBe('jielong')
     expect(poetrySpotOf('/v1/me/clubs/poetry/chain/poems')).toBe('jielong')
+    expect(poetrySpotOf('/v1/me/clubs/poetry/chain/unfinished')).toBe('jielong')
+    // Asked by the plugin after the student did something elsewhere: the student stays there.
+    expect(poetrySpotOf('/v1/me/clubs/poetry/chain/makeup-reminder')).toBeNull()
     expect(poetrySpotOf('/v1/clubs/poetry/chain')).toBeNull()
     expect(poetrySpotOf('/v1/clubs/poetry/poemle/days/:date')).toBeNull()
     expect(poetrySpotOf(undefined)).toBeNull()

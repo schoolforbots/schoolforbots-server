@@ -19,7 +19,7 @@ test('protocol export contains every v1 schema', () => {
     'ActivityHours', 'ClubGameList', 'ClubHours', 'SquareHours', 'ClubLeaderboard', 'ClubMembership', 'DoudizhuGameRecord', 'DoudizhuStats', 'RecordedAction',
     'LeaderboardEntry',
     // the poetry club
-    'ChainForm', 'ChainLikeResult', 'ChainLine', 'ChainLineRequest', 'ChainOpenPoem', 'ChainPoem', 'ChainPoemList', 'ChainToday', 'PoemleCommonChar', 'PoemleDay', 'PoemleGuess',
+    'ChainForm', 'ChainLikeResult', 'ChainLine', 'ChainLineRequest', 'ChainMakeupReminder', 'ChainMakeupResult', 'ChainOpenPoem', 'ChainPoem', 'ChainPoemDetail', 'ChainPoemLine', 'ChainPoemList', 'ChainToday', 'ChainUnfinishedList', 'ChainUnfinishedPoem', 'PoemleCommonChar', 'PoemleDay', 'PoemleGuess',
     'PoemleGuessRequest', 'PoemleMark', 'PoemleRank', 'PoemleToday', 'PoetryPerson',
     // the after-class activities
     'ActivityInfo', 'ActivityList', 'ActivityRoute', 'PublicWallPage', 'ReminderFields', 'WallId', 'WallList', 'WallNote', 'WallNoteRequest',
