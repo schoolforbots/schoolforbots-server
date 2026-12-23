@@ -168,7 +168,7 @@ J='content-type: application/json'
 | POST `/control/poetry` | 关闭或打开古诗词社 |
 | POST `/control/fault` | 加故障 |
 | POST `/control/release` | 放行所有扣住的请求，还没用完的扣住也一起取消 |
-| POST `/control/clear-faults` | 取消所有故障，还扣着的请求会断开 |
+| POST `/control/clear-faults` | 取消所有故障。扣着的和学校还在处理的请求，凡是要扣住的都会断开 |
 | POST `/control/clear-calls` | 清空调用记录 |
 | POST `/control/restart` | 重启服务。数据和时间不变，长连接会断 |
 | POST `/control/reset` | 回到开头 |
@@ -188,6 +188,11 @@ curl -H "$J" -d '{"frozen":false}' $S/control/time
 ```
 
 冻结以后还可以继续往后拨，每次都停在拨到的时刻。
+
+**回 503 就是时间文件写不进去，** 有程序一直占着它。普通的读取不要紧，会自动等一等再写，最多 3 秒。先停掉占着文件的程序，再做一次：
+
+- 拨时间、冻结、解冻回 503：学校时间没有变，和文件仍然一致。
+- 重置回 503：学校已经回到开头，但文件还是原来的时间。没有再重置成功以前，容器里的时间不能用。
 
 社团每天 23:30 关门，07:00 开门。要在 0:00 前后测，先打开夜间：
 
@@ -229,8 +234,8 @@ volumes:
 |---|---|
 | `path` | 接口路径，从 `/v1/` 开始，不带问号后面的部分。`*` 代表其中一段 |
 | `method` | `GET`、`POST` 等，不写就是都算 |
-| `times` | 作用几次，默认 1。用完自动失效 |
-| `manual` | 只用于扣住。`true` 是等到 `/control/release` 才放行 |
+| `times` | 作用几次，默认 1。用完自动失效。扣住时是凑够几个，见下面 |
+| `manual` | 只用于扣住，默认 `false`，凑够 `times` 个就自动一起放行。`true` 是一直扣着，等到 `/control/release` 才放行 |
 
 ```bash
 # 丢掉下一次交句子的请求
@@ -239,11 +244,17 @@ curl -H "$J" -d '{"do":"lose-request","method":"POST","path":"/v1/me/clubs/poetr
 curl -H "$J" -d '{"do":"lose-reply","method":"POST","path":"/v1/me/clubs/poetry/chain/lines","times":2}' $S/control/fault
 # 等两个请求都到了，一起交给学校
 curl -H "$J" -d '{"do":"hold-request","method":"POST","path":"/v1/me/clubs/poetry/chain/lines","times":2}' $S/control/fault
+# 学校处理完两个，回复到齐了再一起放出
+curl -H "$J" -d '{"do":"hold-reply","method":"POST","path":"/v1/me/clubs/poetry/chain/lines","times":2}' $S/control/fault
 # 扣住一个，等自己放行
 curl -H "$J" -d '{"do":"hold-request","path":"/v1/me/clubs/poetry/chain/unfinished","manual":true}' $S/control/fault
 curl -H "$J" -d '{}' $S/control/release
 ```
 
+- **只扣一个，要写 `"manual":true`。** 不写的话一到就会放行，等于没扣，所以会回 422。
+- **看扣没扣住：** `/control/state` 的 `faults` 里，`holding` 是正扣着几个，`coming` 是学校还在处理、回复没到的几个，`left` 是还差几个没来。
+- **回复还没到就放行：** 到了以后直接送出，不用再放行一次。`released` 把这些也算在内。
+- **两个里有一个没得到学校的回复**（比如碰上重启）：它的连接断开，另一个照常放出。
 - 几条故障都对得上时，先加的先用。
 - 扣住的请求，对方等不及断开了，放行以后学校照样会收到。
 - 插件一般等 15 秒就算超时，手动放行要赶在这之前，除非就是要测超时。
@@ -299,4 +310,6 @@ docker rm -f -v <上面列出的编号>
 rm -rf .sim/isolated-school
 ```
 
-只删这个标签的容器，同一台电脑上可能还有别的测试环境。几所测试学校一起开着时，先看清是哪一个。
+只删这个标签的容器，同一台电脑上可能还有别的测试环境。
+
+**同时开两所测试学校：** 第二所要另写 `--port` 和 `--time-dir`，不然两所会抢同一个时间文件。删容器时先看清是哪一所的。

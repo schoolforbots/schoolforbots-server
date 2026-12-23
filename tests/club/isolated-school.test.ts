@@ -1,16 +1,31 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, inject, test } from 'vitest'
+import pg from 'pg'
+import { afterEach, beforeEach, expect, inject, test, vi } from 'vitest'
 import WebSocket from 'ws'
-import type { Call } from '../isolated-school/faults.js'
+import { Faults, type Call } from '../isolated-school/faults.js'
 import { differences, type ListedPoem } from '../isolated-school/poems.js'
 import { BLOCKED_LINES, GOOD_LINES, keyOf, OLD_LINES, STUDENTS } from '../isolated-school/preset.js'
 import { oldPoems, startIsolatedSchool } from '../isolated-school/school.js'
 import { isolatedModerator } from '../isolated-school/services.js'
 
 // The school for trying the plugins and the website with (tests/isolated-school) does what its README says.
+
+/** How many times more a file is not put in the place of another, as on Windows while somebody reads that one. */
+const busy = vi.hoisted(() => ({ times: 0 }))
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>()
+  const renameSync: typeof fs.renameSync = (from, to) => {
+    if (busy.times > 0) {
+      busy.times--
+      throw Object.assign(new Error(`EPERM: operation not permitted, rename '${String(from)}'`), { code: 'EPERM' })
+    }
+    fs.renameSync(from, to)
+  }
+  return { ...fs, renameSync }
+})
 
 const CHAIN = '/v1/me/clubs/poetry/chain'
 const LINES = `${CHAIN}/lines`
@@ -21,6 +36,7 @@ const [DSH_A, DSH_B, ASTRBOT_A, ASTRBOT_B] = [16, 17, 20, 21]
 let school: Awaited<ReturnType<typeof startIsolatedSchool>>
 let timeDir: string
 beforeEach(async () => {
+  busy.times = 0
   timeDir = await mkdtemp(join(tmpdir(), 'isolated-school-'))
   school = await startIsolatedSchool({ postgresUrl: inject('pgUrl'), port: 0, timeDir })
 })
@@ -110,15 +126,13 @@ test('starts with everyone and every poem there should be, upgraded without a ch
 })
 
 test('the clock is set, stands still and goes on, and the nights and the club are switched', async () => {
-  const time = async () => (await ask('GET', '/control/time')).body
-  const file = async () => (await readFile(join(timeDir, 'faketime'), 'utf8')).trim()
   expect((await time()).schoolTime).toMatch(/^2026-12-23 09:00:/)
-  expect(await file()).toMatch(/^[+-]\d+\.\d{3}$/)
+  expect(await fileText()).toMatch(/^[+-]\d+\.\d{3}$/)
 
   const poem = await halfOf('2026-12-01')
   await control('time', { to: '2026-12-23 23:29:59', frozen: true })
   expect(await time()).toMatchObject({ schoolTime: '2026-12-23 23:29:59', frozen: true, aheadMs: null })
-  expect(await file()).toBe('2026-12-23 23:29:59')
+  expect(await fileText()).toBe('2026-12-23 23:29:59')
   expect((await ask('GET', CHAIN, { student: DSH_A })).status).toBe(200)
   await control('time', { to: '2026-12-23 23:30:00' })
   expect((await makeUp(DSH_A, poem, GOOD_LINES[7]![0]!)).body.error).toMatchObject({ code: 'club_closed', reopensAt: '2026-12-23T23:00:00.000Z' })
@@ -133,7 +147,7 @@ test('the clock is set, stands still and goes on, and the nights and the club ar
 
   await control('time', { to: '2026-12-24 07:00:00', frozen: false })
   expect((await time()).schoolTime).toMatch(/^2026-12-24 07:00:0/)
-  expect(await file()).toMatch(/^[+-]\d+\.\d{3}$/)
+  expect(await fileText()).toMatch(/^[+-]\d+\.\d{3}$/)
   await control('poetry', { open: false })
   expect((await ask('GET', CHAIN, { student: DSH_A })).body.error.code).toBe('club_closed')
   await control('poetry', { open: true })
@@ -203,6 +217,150 @@ test('requests are lost, failed and held as told, and every call is listed witho
   for (const asked of [{ do: 'explode', path: LINES }, { do: 'fail' }, { do: 'fail', path: '/v1/class' }, { do: 'fail', path: LINES, times: 0 }]) {
     expect((await control('fault', asked)).status, JSON.stringify(asked)).toBe(422)
   }
+})
+
+/** The databases of the schools that are open, one each. */
+async function databases(): Promise<number> {
+  const db = new pg.Client({ connectionString: inject('pgUrl') })
+  await db.connect()
+  try {
+    return (await db.query(`select 1 from pg_database where datname like 'isolated\\_%'`)).rows.length
+  } finally {
+    await db.end()
+  }
+}
+const time = async () => (await ask('GET', '/control/time')).body
+const fileText = async () => (await readFile(join(timeDir, 'faketime'), 'utf8')).trim()
+/** What the file has to say for the school's time as it is. */
+async function schoolSays(): Promise<string> {
+  const { frozen, schoolTime, aheadMs } = await time()
+  return frozen ? schoolTime : `${aheadMs < 0 ? '-' : '+'}${(Math.abs(aheadMs) / 1000).toFixed(3)}`
+}
+
+test('the time is set while somebody reads the file for a moment', async () => {
+  busy.times = 5
+  expect((await control('time', { to: '2026-12-23 23:29:50' })).status).toBe(200)
+  expect([busy.times, (await time()).schoolTime.slice(0, 18)]).toEqual([0, '2026-12-23 23:29:5'])
+  expect(await fileText()).toBe(await schoolSays())
+  busy.times = 5
+  expect((await control('time', { frozen: true })).body.frozen).toBe(true)
+  expect(await fileText()).toBe(await schoolSays())
+})
+
+test('the time stays as it is when the file cannot be written', async () => {
+  await control('time', { to: '2026-12-23 23:29:50', frozen: true })
+  const before = await time()
+  for (const asked of [{ to: '2026-12-24 00:00:00' }, { to: '2026-12-24 00:00:00', frozen: false }]) {
+    busy.times = Infinity
+    const refused = await control('time', asked)
+    expect([await time(), await fileText()]).toEqual([before, '2026-12-23 23:29:50'])
+    expect([refused.status, refused.body.message]).toEqual([503, expect.stringContaining('学校时间没有变')])
+  }
+  busy.times = 0
+  expect((await control('time', { to: '2026-12-24 00:00:00' })).body.schoolTime).toBe('2026-12-24 00:00:00')
+  expect(await fileText()).toBe('2026-12-24 00:00:00')
+})
+
+test('a reset closes the school from before, with the file written and without', async () => {
+  const open = await databases()
+  await control('time', { to: '2026-12-24 08:00:00' })
+  const old = await fileText()
+  busy.times = Infinity
+  const half = await control('reset')
+  busy.times = 0
+  expect(await databases()).toBe(open)
+  expect([half.status, half.body.message]).toEqual([503, expect.stringContaining('已经重置')])
+  expect([await fileText(), (await time()).schoolTime.slice(0, 17)]).toEqual([old, '2026-12-23 09:00:'])
+  // As the message says: once more, and the two agree.
+  busy.times = 5
+  expect((await control('reset')).status).toBe(200)
+  expect([await databases(), await fileText()]).toEqual([open, await schoolSays()])
+})
+
+test('a school that cannot write the file at the start leaves nothing behind', async () => {
+  const open = await databases()
+  const dir = await mkdtemp(join(tmpdir(), 'isolated-school-'))
+  busy.times = Infinity
+  await expect(startIsolatedSchool({ postgresUrl: inject('pgUrl'), port: 0, timeDir: dir })).rejects.toThrow()
+  busy.times = 0
+  expect(await databases()).toBe(open)
+  await expect(readdir(dir)).rejects.toThrow('ENOENT')
+})
+
+test('a second school on the port of the first leaves its file alone', async () => {
+  const before = await fileText()
+  await expect(startIsolatedSchool({ postgresUrl: inject('pgUrl'), port: Number(new URL(school.url).port), timeDir })).rejects.toThrow('EADDRINUSE')
+  expect(await fileText()).toBe(before)
+})
+
+/** Rules by themselves, for replies the school gives when the test says so. */
+function heldReplies(times: number, manual: boolean) {
+  const faults = new Faults()
+  faults.add({ do: 'hold-reply', method: null, path: LINES, left: times, manual })
+  return { faults, take: () => faults.take('POST', LINES)! }
+}
+const outcome = (hold: Promise<boolean>) => Promise.race([hold, new Promise((resolve) => setTimeout(resolve, 20, 'held'))])
+
+test('a reply let go before it is there is not held any more', async () => {
+  const { faults, take } = heldReplies(1, true)
+  const early = take()
+  const released = faults.release()
+  expect(await outcome(early.hold())).toBe(true)
+  expect([released, faults.list()]).toEqual([1, []])
+})
+
+test('a reply forgotten before it is there is dropped, and seen until then', async () => {
+  const { faults, take } = heldReplies(1, true)
+  const early = take()
+  const seen = faults.list()
+  faults.clear()
+  expect(await outcome(early.hold())).toBe(false)
+  expect([seen, faults.list()]).toEqual([[expect.objectContaining({ left: 0, holding: 0, coming: 1 })], []])
+})
+
+test('two replies go on together, once both are there', async () => {
+  const { faults, take } = heldReplies(2, false)
+  const [first, second] = [take(), take()]
+  const one = first.hold()
+  expect(await outcome(one)).toBe('held')
+  expect(faults.list()).toMatchObject([{ left: 0, holding: 1, coming: 1 }])
+  expect([await outcome(second.hold()), await outcome(one)]).toEqual([true, true])
+  expect(faults.list()).toEqual([])
+})
+
+test('a reply does not wait for one that never comes', async () => {
+  const { take } = heldReplies(2, false)
+  const [answered, never] = [take(), take()]
+  const waiting = answered.hold()
+  expect(await outcome(waiting)).toBe('held')
+  never.done()
+  expect(await outcome(waiting)).toBe(true)
+
+  // In the school: the second one comes once the services are closed for a restart, and its connection breaks.
+  await control('fault', { do: 'hold-reply', path: CHAIN, times: 2 })
+  const held = ask('GET', CHAIN, { student: DSH_A })
+  await expect.poll(async () => (await ask('GET', '/control/state')).body.faults).toMatchObject([{ left: 1, holding: 1, coming: 0 }])
+  let over = false
+  const restarted = control('restart').finally(() => { over = true })
+  const answers = () => ask('GET', '/v1/me', { student: DSH_A }).then(() => true, () => false)
+  while (!over && await answers());
+  await ask('GET', CHAIN, { student: DSH_B }).catch(() => null)
+  expect([(await held).status, (await restarted).status]).toEqual([200, 200])
+})
+
+test('two replies of the school go on together', async () => {
+  await control('fault', { do: 'hold-reply', path: CHAIN, times: 2 })
+  const both = await Promise.all([ask('GET', CHAIN, { student: DSH_A }), ask('GET', CHAIN, { student: DSH_B })])
+  expect(both.map((r) => r.status)).toEqual([200, 200])
+  expect((await calls(CHAIN)).map((c) => [c.fault, c.answered])).toEqual([['hold-reply', true], ['hold-reply', true]])
+})
+
+test('holding one request without `manual`, which holds nothing, is refused', async () => {
+  for (const what of ['hold-request', 'hold-reply']) {
+    const refused = await control('fault', { do: what, path: LINES })
+    expect([refused.status, refused.body.message]).toEqual([422, expect.stringContaining('manual')])
+  }
+  expect((await ask('GET', '/control/state')).body.faults).toEqual([])
 })
 
 test('the plugins from before play the chain of the day together', async () => {

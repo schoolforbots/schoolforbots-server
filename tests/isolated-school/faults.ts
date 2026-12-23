@@ -30,21 +30,29 @@ export interface FaultRule {
 
 interface Rule extends FaultRule {
   matches: RegExp
+  /** How many it took that are to be held and are not yet: the school still works on their replies. */
+  coming: number
   /** Goes on with each request held, or, told false, drops it. */
   held: ((goOn: boolean) => void)[]
+  /** Set once it holds no more: what becomes of those still coming, to go on or be dropped. */
+  over: boolean | null
 }
 
 export interface Taken {
   do: FaultKind
   /** Waits until the request, or the reply, goes on; false when it never will. */
   hold(): Promise<boolean>
+  /** The request is dealt with: one that was not held will not be, and nobody waits for it. */
+  done(): void
 }
+
+const holds = (kind: FaultKind) => kind === 'hold-request' || kind === 'hold-reply'
 
 export class Faults {
   private rules: Rule[] = []
 
   add(rule: FaultRule): void {
-    this.rules.push({ ...rule, matches: pathPattern(rule.path), held: [] })
+    this.rules.push({ ...rule, matches: pathPattern(rule.path), coming: 0, held: [], over: null })
   }
 
   /** The first rule still waiting for a request like this one, which counts as one of those it takes. */
@@ -52,40 +60,58 @@ export class Faults {
     const rule = this.rules.find((r) => r.left > 0 && (r.method === null || r.method === method) && r.matches.test(path))
     if (rule === undefined) return null
     rule.left--
+    let coming = holds(rule.do)
+    if (coming) rule.coming++
+    const arrive = () => {
+      if (coming) rule.coming--
+      coming = false
+    }
+    const goOnIfAll = () => {
+      if (rule.over === null && !rule.manual && rule.left === 0 && rule.coming === 0) this.letGo(rule, true)
+    }
     return {
       do: rule.do,
       hold: () =>
         new Promise((resolve) => {
+          arrive()
+          if (rule.over !== null) return resolve(rule.over)
           rule.held.push(resolve)
-          if (!rule.manual && rule.left === 0) this.letGo(rule, true)
+          goOnIfAll()
         }),
+      done() {
+        arrive()
+        goOnIfAll()
+      },
     }
   }
 
-  /** Lets everything held go on, all at the same moment, and holds no more. Returns how many there were. */
+  /**
+   * Lets everything held go on, all at the same moment, and holds no more: a reply still coming goes on when it is
+   * there. Returns how many there were of both.
+   */
   release(): number {
-    const holding = this.rules.filter((r) => r.do.startsWith('hold'))
-    const count = holding.reduce((n, r) => n + r.held.length, 0)
-    for (const rule of holding) {
-      rule.left = 0
-      this.letGo(rule, true)
-    }
+    const holding = this.rules.filter((r) => holds(r.do))
+    const count = holding.reduce((n, r) => n + r.held.length + r.coming, 0)
+    for (const rule of holding) this.letGo(rule, true)
+    this.rules = this.rules.filter((r) => !holding.includes(r))
     return count
   }
 
-  /** Forgets every rule; whatever is held never goes on. */
+  /** Forgets every rule; whatever is held, or still coming to be, never goes on. */
   clear(): void {
     for (const rule of this.rules) this.letGo(rule, false)
     this.rules = []
   }
 
-  list(): (FaultRule & { holding: number })[] {
+  list(): (FaultRule & { holding: number; coming: number })[] {
     return this.rules
-      .filter((r) => r.left > 0 || r.held.length > 0)
-      .map(({ matches: _, held, ...rule }) => ({ ...rule, holding: held.length }))
+      .filter((r) => r.left > 0 || r.held.length > 0 || r.coming > 0)
+      .map(({ matches: _, over: __, held, ...rule }) => ({ ...rule, holding: held.length }))
   }
 
   private letGo(rule: Rule, goOn: boolean): void {
+    rule.left = 0
+    rule.over = goOn
     for (const resolve of rule.held.splice(0)) resolve(goOn)
   }
 }
