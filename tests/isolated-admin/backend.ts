@@ -59,7 +59,7 @@ function runningClock(start: Date): Clock & { set(to: Date): void } {
 }
 
 /** The example prompts, even where the school's own lie next to them: those are not shown here. */
-function examplePrompts(): GeneratorDeps['prompts'] {
+export function examplePrompts(): GeneratorDeps['prompts'] {
   const from = fromRoot('data/prompts')
   const dir = mkdtempSync(join(tmpdir(), 'example-prompts-'))
   try {
@@ -73,7 +73,7 @@ function examplePrompts(): GeneratorDeps['prompts'] {
 }
 
 /** The poetry club's example files, for its part of the planning page. */
-function examplePoetry(): AdminDeps['poetry'] {
+export function examplePoetry(): AdminDeps['poetry'] {
   const read = (name: string) => readFileSync(fromRoot(`data/poetry/${name}`), 'utf8')
   const cipai = parseCipai(read('cipai.example.txt'), 'cipai.example.txt')
   return {

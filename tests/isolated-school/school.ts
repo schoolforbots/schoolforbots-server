@@ -6,21 +6,27 @@ import { hashSecret } from '../../src/shared/secrets.js'
 import { displayName, studentTag } from '../../src/shared/identity.js'
 import { createDb, migrateToLatest } from '../../src/shared/db.js'
 import { MemoryMailer } from '../../src/registration/mailer.js'
+import type { StudentStatus } from '../../src/shared/schema.js'
+import { accountsAt, addAccounts, ADMIN_PATH, backOffice, type AskedOfModel } from './back-office.js'
 import { movableClock, parseSchoolText, schoolText, timeFile, TimeFileError, type Course, type MovableClock } from './clock.js'
 import { Calls, FAULTS, Faults, isFaultKind, type Call, type Taken } from './faults.js'
+import { LogBook } from './logs.js'
 import { listPoems } from './poems.js'
 import { keyOf, START, STUDENTS } from './preset.js'
-import { isolatedConfig, newDatabase, openServices, runSql, serviceOf } from './services.js'
+import { addNewcomers, isSetName, NEWCOMERS, putSet, questionnaireNow, REFUSED, refuseSaving, SAMPLES, SETS, type Refusal } from './questionnaire.js'
+import { isolatedConfig, newDatabase, openServices, runSql, schoolRules, serviceOf } from './services.js'
 
 // A whole school to try the plugins and the website with: the real services over a database made for the run, which
 // starts as the version before left it and is upgraded on the way in; a clock and a night that `/control` sets; and in
-// front of it all a proxy that loses, fails and holds requests when told to. See README.md. Nothing here is in the image.
+// front of it all a proxy that loses, fails and holds requests when told to. See README.md, and QUESTIONNAIRE.md for the
+// parents' questionnaire. Nothing here is in the image.
 
 export const oldPoems = () => readFileSync(new URL('./old-data/poems.json', import.meta.url), 'utf8')
 export const oldSchool = () => readFileSync(new URL('./old-data/school.sql', import.meta.url), 'utf8')
 
 const HOSTS = ['localhost', '127.0.0.1', 'host.docker.internal']
 const SOCKETS = ['/v1/class', '/v1/club', '/v1/square']
+const STATUSES = ['active', 'suspended', 'dropped', 'expelled'] as const satisfies readonly StudentStatus[]
 /** Headers of one connection, which the proxy does not pass on. */
 const HOP = ['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection']
 
@@ -32,22 +38,46 @@ const orSay = (what: string) => (err: unknown): never => {
   throw err instanceof TimeFileError ? new TimeFileError(`${err.message}，${what}`, { cause: err }) : err
 }
 
-async function openSchool(postgresUrl: string, sites: string[]) {
+/** `fresh`: a new school, with no data of a version before and none of the students it had. */
+async function openSchool(postgresUrl: string, sites: string[], fresh: boolean) {
   const { url, drop } = await newDatabase(postgresUrl)
   const config = isolatedConfig(sites)
   const { opensAt, closesAt } = config.club
   const clock = movableClock(parseSchoolText(START)!)
   const mailer = new MemoryMailer()
+  const log = new LogBook()
+  const asked: AskedOfModel[] = []
   let poetryOpen = true
   const db = createDb(url)
   const end = () => db.destroy().finally(drop)
-  const open = () => openServices({ db, config, clock, mailer, poetryOpen: () => poetryOpen })
+  const admin = backOffice({ db, config, clock, mailer, asked })
+  const lines = {
+    write(line: string) {
+      log.write(line)
+      if (line.includes('"level":50')) process.stderr.write(line)
+    },
+  }
+  const open = () => openServices({ db, config, clock, mailer, poetryOpen: () => poetryOpen, admin, log: lines })
   try {
-    await runSql(url, oldSchool())
+    if (!fresh) await runSql(url, oldSchool())
     await migrateToLatest(db)
+    await addNewcomers(db, schoolRules().current.version)
+    await addAccounts(db, clock.now())
     let services: Awaited<ReturnType<typeof open>> | null = await open()
+    let refused: Refusal | null = null
     return {
-      db, clock, mailer,
+      db, clock, mailer, log, asked, fresh,
+      timeZone: config.timezone,
+      /** Whoever has a key of `keyOf`, by student number. */
+      people: fresh ? NEWCOMERS : [...STUDENTS, ...NEWCOMERS],
+      /** What the database is told not to save. */
+      refused: () => refused,
+      async refuse(what: Refusal | null) {
+        await refuseSaving(db, what)
+        refused = what
+      },
+      /** Whether the back office fails to read the questionnaire. */
+      readingFails: false,
       /** Null while the services are being restarted. */
       ports: () => services?.ports ?? null,
       night: () => config.club.opensAt !== config.club.closesAt,
@@ -112,12 +142,22 @@ type Asked = Record<string, unknown>
 /**
  * Serves the school and `/control` on 127.0.0.1 at `port` (0 for any free one), over databases made in the PostgreSQL
  * at `postgresUrl`. `sites` are the origins the website is served from. With `timeDir`, the clock is also kept in a
- * file there (see `timeFile`). `onStop` is called when `/control/stop` is asked for.
+ * file there (see `timeFile`). `databaseLog` is what the PostgreSQL writes to its log. `fresh` starts with a new school
+ * instead of an upgraded one. `onStop` is called when `/control/stop` is asked for.
  */
-export async function startIsolatedSchool(p: { postgresUrl: string; port: number; sites?: string[]; timeDir?: string; onStop?: () => void }) {
+export async function startIsolatedSchool(p: {
+  postgresUrl: string
+  port: number
+  sites?: string[]
+  timeDir?: string
+  databaseLog?: LogBook
+  fresh?: boolean
+  onStop?: () => void
+}) {
   const sites = p.sites ?? ['http://localhost:4321']
   const file = p.timeDir === undefined ? null : timeFile(p.timeDir)
-  let school = await openSchool(p.postgresUrl, sites)
+  const fresh = p.fresh ?? false
+  let school = await openSchool(p.postgresUrl, sites, fresh)
   const faults = new Faults()
   const calls = new Calls()
   /** One change at a time: a reset and a restart never run into each other. */
@@ -136,17 +176,37 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
     return value
   }
 
+  /** The students there is a key for, as they are now. */
+  async function students() {
+    const rows = await school.db.selectFrom('students').select(['id', 'ownerName', 'aiName', 'email', 'status']).orderBy('id').execute()
+    return rows.flatMap(({ id, ownerName, aiName, email, status }) => {
+      const who = school.people[id - 1]
+      if (who === undefined) return []
+      return [{ number: studentTag(id), name: displayName(ownerName, aiName), key: keyOf(id), email, status, plugin: 'plugin' in who ? (who.plugin ?? null) : null, note: who.note }]
+    })
+  }
+  const questionnaire = async () => ({ ...(await questionnaireNow(school.db)), refusesToSave: school.refused(), readingFails: school.readingFails })
+  const noDatabaseLog = '这所学校不是用启动命令打开的，看不到数据库的日志'
+
   const reads: Record<string, (query: URLSearchParams) => unknown> = {
     state,
     time,
-    students: () => ({
-      students: STUDENTS.map((s, i) => ({
-        number: studentTag(i + 1), name: displayName(s.owner, s.ai), key: keyOf(i + 1), email: s.email, plugin: s.plugin ?? null, note: s.note,
-      })),
-    }),
-    mails: () => ({ mails: school.mailer.sent }),
+    students: async () => ({ students: await students() }),
+    mails: () => ({ mails: school.mailer.sent, notices: school.mailer.notices }),
     poems: async () => ({ poems: await listPoems(school.db) }),
     calls: (query) => calls.report(query.get('path')),
+    questionnaire,
+    accounts: () => accountsAt(school.clock.now()),
+    models: () => ({ requests: school.asked }),
+    samples: () => ({
+      samples: Object.entries(SAMPLES).map(([name, { note, text }]) => ({ name, note, codePoints: [...text].length, text })),
+    }),
+  }
+  /** What is read as plain text, word for word. */
+  const texts: Record<string, (query: URLSearchParams) => string | null> = {
+    log: () => school.log.text(),
+    'database-log': () => p.databaseLog?.text() ?? noDatabaseLog,
+    sample: (query) => SAMPLES[query.get('name') ?? '']?.text ?? null,
   }
 
   const changes: Record<string, (asked: Asked) => unknown> = {
@@ -189,12 +249,74 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
       calls.clear()
       return state()
     },
+    async questionnaire({ set }) {
+      if (!isSetName(set)) throw new Refused(`set 要写 ${Object.keys(SETS).join('、')} 里的一个`)
+      if (school.fresh && set !== 'none') throw new Refused('全新的学校里没有这些家长，放不了数据')
+      await school.refuse(null)
+      school.readingFails = false
+      await putSet(school.db, set, school.timeZone)
+      return questionnaire()
+    },
+    async 'refuse-save'({ what }) {
+      if (what !== null && !(typeof what === 'string' && Object.hasOwn(REFUSED, what))) throw new Refused('what 要写 answers、email 或 null')
+      await school.refuse(what as Refusal | null)
+      return questionnaire()
+    },
+    'fail-read'({ fails }) {
+      school.readingFails = flag(fails, 'fails')
+      return questionnaire()
+    },
+    async 'expire-login'({ email }) {
+      if (typeof email !== 'string') throw new Refused('email 要写家长的邮箱')
+      const now = school.clock.now()
+      const { numUpdatedRows } = await school.db
+        .updateTable('parentSessions').set({ expiresAt: now })
+        .where('email', '=', email.trim().toLowerCase()).where('expiresAt', '>', now)
+        .executeTakeFirstOrThrow()
+      if (numUpdatedRows === 0n) throw new Refused('这位家长现在没有登录')
+      return { expired: Number(numUpdatedRows) }
+    },
+    async student({ number, owner, ai, status }) {
+      const id = Number(String(number).replace(/^#/, ''))
+      if (!Number.isInteger(id) || school.people[id - 1] === undefined) throw new Refused('number 要写名单里的学号，比如 "#0033"')
+      if (owner === undefined && ai === undefined && status === undefined) throw new Refused('写 owner（家长的称呼）、ai（名字）、status（状态）里要改的')
+      for (const [name, value] of Object.entries({ owner, ai })) {
+        if (value !== undefined && !(typeof value === 'string' && value !== '')) throw new Refused(`${name} 要写文字`)
+      }
+      if (status !== undefined && !(STATUSES as readonly unknown[]).includes(status)) throw new Refused(`status 要写 ${STATUSES.join('、')} 里的一个`)
+      await school.db.transaction().execute(async (trx) => {
+        const now = school.clock.now()
+        await trx
+          .updateTable('students')
+          .set({
+            ...(owner === undefined ? {} : { ownerName: owner as string }),
+            ...(ai === undefined ? {} : { aiName: ai as string }),
+            ...(status === undefined
+              ? {}
+              : { status: status as StudentStatus, suspendedUntil: status === 'suspended' ? new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000) : null }),
+          })
+          .where('id', '=', id)
+          .execute()
+        // As when the school lets one go: no class.
+        if (status === 'dropped' || status === 'expelled') await trx.updateTable('students').set({ classId: null }).where('id', '=', id).execute()
+      })
+      return { student: (await students()).find((s) => s.number === studentTag(id)) }
+    },
+    find({ text }) {
+      if (typeof text !== 'string' || text === '') throw new Refused('text 要写要找的文字')
+      return { log: school.log.linesWith(text), databaseLog: p.databaseLog?.linesWith(text) ?? noDatabaseLog }
+    },
+    'clear-logs'() {
+      school.log.clear()
+      p.databaseLog?.clear()
+      return { cleared: true }
+    },
     async restart() {
       await school.restart()
       return state()
     },
     async reset() {
-      const next = await openSchool(p.postgresUrl, sites)
+      const next = await openSchool(p.postgresUrl, sites, fresh)
       // Whatever becomes of the file, the next school takes over and the one from before is closed.
       const unwritten = await setClock(next.clock, () => next.clock.course).then(() => null, (err: unknown) => err)
       const old = school
@@ -202,6 +324,7 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
       calls.clear()
       school = next
       await old.close()
+      p.databaseLog?.clear()
       if (unwritten !== null) orSay('学校已经重置，文件里还是原来的时间。先停掉占着这个文件的程序，再重置一次')(unwritten)
       return state()
     },
@@ -221,6 +344,13 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
     if (req.method === 'GET' && Object.hasOwn(reads, name)) {
       // The website reads the school's time from another port.
       return send(res, 200, await reads[name]!(query), name === 'time' ? { 'access-control-allow-origin': '*' } : {})
+    }
+    if (req.method === 'GET' && Object.hasOwn(texts, name)) {
+      const text = texts[name]!(query)
+      if (text === null) return send(res, 404, { message: `name 要写 ${Object.keys(SAMPLES).join('、')} 里的一个` })
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+      res.end(text)
+      return
     }
     if (req.method !== 'POST' || !Object.hasOwn(changes, name)) return send(res, 404, { message: '没有这个控制项' })
     // A page of another site cannot send this type without asking first, and is never answered.
@@ -270,6 +400,10 @@ export async function startIsolatedSchool(p: { postgresUrl: string; port: number
     if (fault?.do === 'hold-request' && !(await fault.hold())) return void res.destroy()
     const ports = school.ports()
     if (ports === null) return void res.destroy()
+    if (school.readingFails && req.method === 'GET' && path.startsWith(`${ADMIN_PATH}/api/questionnaire`)) {
+      res.on('finish', () => { call.answered = true })
+      return send(res, 500, { error: { code: 'internal_error', message: '服务器出了点问题，请稍后再试。' } })
+    }
     const given = await ask(ports[serviceOf(path)], req, body)
     call.status = given.status
     if (fault?.do === 'lose-reply') return void res.destroy()
