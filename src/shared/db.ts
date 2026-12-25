@@ -50,6 +50,7 @@ import * as m0046 from './migrations/0046_lesson_revisions.js'
 import * as m0047 from './migrations/0047_observer.js'
 import * as m0048 from './migrations/0048_chain_makeup.js'
 import * as m0049 from './migrations/0049_parent_questionnaire.js'
+import * as m0050 from './migrations/0050_portraits.js'
 import type { Database } from './schema.js'
 
 export type { Database, StudentStatus } from './schema.js'
@@ -144,6 +145,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0047_observer': m0047,
   '0048_chain_makeup': m0048,
   '0049_parent_questionnaire': m0049,
+  '0050_portraits': m0050,
 }
 
 /** The names of `MIGRATIONS`, oldest first. */

@@ -24,6 +24,7 @@ import type { RegistrationDeps } from './app.js'
 import { ApiError, DAILY_MAIL_CAP_MESSAGE } from '../shared/errors.js'
 import { isMailServiceFault, mailErrorKind } from './mail-errors.js'
 import { childrenOf } from './parent-replays.js'
+import { arePortraitsOpen, keepsPortraits } from './portrait-store.js'
 import { isQuestionnaireOpen } from './questionnaire.js'
 import { codeMatches, fail, normalizeEmail, type Outcome } from './verification.js'
 
@@ -135,8 +136,13 @@ export function parentLoginRoutes(deps: RegistrationDeps): FastifyPluginAsyncTyp
 
     app.get('/v1/parent/me', { schema: { response: { 200: ParentMe } } }, async (request) => {
       const parent = await parentOf(deps.db, request, deps.clock.now())
-      // Told to a visitor not signed in too: the questionnaire's page says whether signing in leads anywhere.
-      if (parent === null) throw new ApiError(401, 'not_logged_in', { questionnaire: await questionnaireOf(deps) })
+      // Told to a visitor not signed in too: the pages of both say whether signing in leads anywhere.
+      if (parent === null) {
+        throw new ApiError(401, 'not_logged_in', {
+          questionnaire: await questionnaireOf(deps),
+          portraits: { open: await arePortraitsOpen(deps.db) },
+        })
+      }
       return meOf(deps, parent)
     })
 
@@ -153,6 +159,7 @@ async function meOf(deps: RegistrationDeps, parent: Parent): Promise<Static<type
     expiresAt: parent.expiresAt.toISOString(),
     children: await childrenOf(deps.db, deps.config, parent.email),
     questionnaire: await questionnaireOf(deps),
+    portraits: { open: await arePortraitsOpen(deps.db), kept: await keepsPortraits(deps.db, parent.email) },
   }
 }
 

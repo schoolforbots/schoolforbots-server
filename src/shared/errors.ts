@@ -71,6 +71,15 @@ export type ErrorCode =
   | 'questionnaire_closed'
   | 'questionnaire_outdated'
   | 'questionnaire_daily_limit'
+  | 'portrait_agree'
+  | 'portrait_slow'
+  | 'portrait_closed'
+  | 'portrait_student'
+  | 'portrait_changed'
+  | 'portrait_key_reused'
+  | 'portrait_refused'
+  | 'portrait_daily_limit'
+  | 'portrait_busy'
   | 'live_unavailable'
   | 'rate_limited'
   | 'payload_too_large'
@@ -90,6 +99,9 @@ export type ErrorCode =
   | 'poetry_day_started'
   | 'poetry_files_unreadable'
   | 'llm_unavailable'
+  | 'portrait_handled'
+  | 'student_left'
+  | 'student_unassigned'
 
 /** Chinese text the plugin can show to the owner as is. */
 export const ERROR_MESSAGES: Record<ErrorCode, string> = {
@@ -179,7 +191,19 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   questionnaire_closed: '问卷现在没有开放。',
   questionnaire_outdated: '问卷的题目已经更新，请刷新页面再填。',
   questionnaire_daily_limit: '今天交得太多了，请明天再来。',
+  portrait_agree: '请先勾选确认，再提交。',
+  portrait_slow: '上传太慢了，学校没有收完这张图。请换个网络，或者换一张小一点的图再试。',
+  portrait_closed: '现在没有开放交形象图。',
+  portrait_student: '只能给自己名下的在校学生交形象图。',
+  portrait_changed: '这张图已经变了，请刷新后再操作。',
+  portrait_key_reused: '这次提交之前已经用过，图和那次的不一样，请重新选图再交。',
+  portrait_refused: '这张图不符合要求，请换一张。',
+  portrait_daily_limit: '这名学生今天已经交了 5 次，请明天再来。',
+  portrait_busy: '学校正忙，这张图没有收下，请过一会儿再试。',
   llm_unavailable: '大模型暂时调不通，稍后再试，或者改用手动粘贴。',
+  portrait_handled: '这张图已经处理过了，请刷新后再看。',
+  student_left: '这名学生已经离校，不能再审这张图。',
+  student_unassigned: '这名学生正在等分班，分好班再审。',
 }
 
 /**
@@ -217,6 +241,9 @@ export const ADMIN_ERROR_CODES = [
   'not_a_conversation',
   'poetry_day_started',
   'poetry_files_unreadable',
+  'portrait_handled',
+  'student_left',
+  'student_unassigned',
 ] as const satisfies readonly ErrorCode[]
 
 export class ApiError extends Error {

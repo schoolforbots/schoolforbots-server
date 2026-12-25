@@ -6,6 +6,7 @@ import * as poetry from './poetry.js'
 import * as clubHttp from './registration/club-http.js'
 import * as registrationHttp from './registration/http.js'
 import * as parent from './registration/parent.js'
+import * as portraits from './registration/portraits.js'
 import * as questionnaire from './registration/questionnaire.js'
 import * as square from './square.js'
 import * as ws from './ws.js'
@@ -110,6 +111,9 @@ const PUBLISHED_PARENT = [
 
 /** Every schema questionnaire.ts exports: the questionnaire for parents. */
 const PUBLISHED_QUESTIONNAIRE = Object.keys(questionnaire) as (keyof typeof questionnaire)[]
+
+/** Every schema portraits.ts exports: the school's group picture and the pictures parents hand in for it. */
+const PUBLISHED_PORTRAITS = Object.keys(portraits) as (keyof typeof portraits)[]
 
 const PUBLISHED_POETRY = [
   'PoetryPerson',
@@ -217,6 +221,7 @@ export function exportProtocol(): { version: 'v1'; $defs: Record<string, unknown
       ...PUBLISHED_CLUB_HTTP.map((name) => [name, clubHttp[name]]),
       ...PUBLISHED_PARENT.map((name) => [name, parent[name]]),
       ...PUBLISHED_QUESTIONNAIRE.map((name) => [name, questionnaire[name]]),
+      ...PUBLISHED_PORTRAITS.map((name) => [name, portraits[name]]),
       ...PUBLISHED_POETRY.map((name) => [name, poetry[name]]),
       ...PUBLISHED_ACTIVITIES.map((name) => [name, activities[name]]),
     ]),

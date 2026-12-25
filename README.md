@@ -261,6 +261,35 @@ npm run lesson:import -- <课程文件.json> --approve  # 存好并审批，班�
 - 打开、关闭、导出和显示完整邮箱都写进操作记录，只写家长编号，不写邮箱和答案。
 - 题目写在 `src/registration/questionnaire-form.ts` 里，网站、后台和导出都用这一份。改题目要加一个版本号。
 
+### 首页大合照
+
+学校网站首页的大合照由学生的形象图拼成。登录的家长在网站上给在校的学生交一张剪好的透明背景图，学校审核通过后才展示。接口见[接口文档](docs/api.md#get-v1parentportraits)。
+
+- 默认关闭。数据库的 `switches` 表里没有 `portraits` 这一行就是关着，不看配置文件，也不在“开关”页里。关闭以后不收新图，也不展示；已经交的都留着，家长照样能撤。
+- 只展示在校、没有匿名、图片通过了审核的学生，每 10 秒对一次数据库；不到 6 人时一个也不展示。学生退学、被开除或者设了匿名，不用再去取下图片。
+- 原文件不保存。图片由一个单独的子进程处理（`src/registration/portrait-worker.ts`），一次一张，它出错或者内存不够时只影响这一张，报名服务照常。
+- 处理好的图存在 `portrait_files` 表里，跟着数据库一起备份。被换下、撤回、没通过或取下时，图马上删除，只留状态和原因；离校学生的图，报名服务在启动时和之后每 10 分钟删一次。备份里的图到备份过期才消失。
+- 图片的公开地址不写进服务和 Caddy 的访问日志。
+
+**上线和回退：** 上线要用 `deploy/deploy.sh` 更新整套服务，不能只更新报名服务：`Caddyfile` 和依赖都变了。回退到还没有大合照的版本时，数据库不用动，旧版本不认识这两张新表，照常启动；网站上的大合照和入口会自己消失。**但旧版本不会删离校学生的图。** 如果要在旧版本上停留超过 24 小时，回退后和之后每天，由运营者在 `deploy/` 里手动运行一次下面的命令。它会永久删除离校学生的图，在正式环境运行以前，要先得到学校负责人的批准：
+
+```bash
+docker compose exec -T postgres psql -U school -d school -v ON_ERROR_STOP=1 <<'SQL'
+begin;
+with gone as (
+  update portraits p set status = 'left', ended_at = now(), token = null
+  from students s
+  where s.id = p.student_id and p.status in ('waiting', 'shown')
+    and (s.status in ('dropped', 'expelled') or p.received_at < s.queued_at)
+  returning p.id
+)
+delete from portrait_files f using gone where f.portrait_id = gone.id;
+commit;
+SQL
+```
+
+`DELETE` 后面的数字是删掉的文件数，一张图有 4 份。换回新版本以后不用再手动运行。
+
 ### 运行时开关
 
 这些开关不用重启就能改变学校的做法：老师用不用大模型，老师的话、同学之间的消息和课后广场上的消息过不过第二层审核，以及课后广场和每个社团开不开。开关的状态存在数据库里：配置里的 `switchDefaults` 只在某个开关第一次在“开关”页切换之前，对这个开关有效；广场和社团的三个开关在 `switchDefaults` 里可以不写，不写就是开着；`secondLayerSquare` 也可以不写，不写就是关着。报名、上课和社团三个服务每隔 `switchRefreshSeconds`（示例配置是 5 秒）读一次，所以切换几秒内生效，正在上的课也一样。每次切换都会记下来，数据页的图上会标出来。

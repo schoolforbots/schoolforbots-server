@@ -15,6 +15,8 @@ test('protocol export contains every v1 schema', () => {
     'ParentLoginCodeRequest', 'ParentLoginCodeSent', 'ParentLoginRequest', 'ParentMe', 'ParentChild', 'ParentNotLoggedInError',
     // the questionnaire for parents
     'ParentQuestionnaire', 'QuestionnaireAnswers', 'QuestionnaireChoice', 'QuestionnaireForm', 'QuestionnaireLatest', 'QuestionnaireSubmitRequest', 'QuestionnaireSubmitResult', 'QuestionnaireText',
+    // the group picture and the pictures parents hand in for it
+    'ParentPortraits', 'PortraitEnded', 'PortraitReason', 'PortraitRefusal', 'PortraitRefusedError', 'PortraitResult', 'PortraitStudent', 'SchoolCrowd',
     // what parents may watch again
     'ClassReplay', 'ClassReplayList', 'ClassReplaySession', 'DoudizhuReplay', 'DoudizhuReplayList', 'FootballReplay', 'FootballReplayList', 'ReplayClassEvent', 'ReplayPerson', 'ReplaySeat',
     // the club's HTTP replies

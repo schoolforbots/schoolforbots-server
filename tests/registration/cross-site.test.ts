@@ -18,6 +18,8 @@ const CROSS_SITE = [
   '/v1/next-school-day',
   '/v1/timetable',
   '/v1/school/stats',
+  '/v1/school/crowd',
+  '/v1/school/crowd/:token/:size.webp',
   '/v1/school/residents',
 ]
 
@@ -47,8 +49,8 @@ function expectNotReadableFromAnotherSite(res: LightMyRequestResponse) {
   expect(Object.keys(res.headers).filter((name) => name.startsWith('access-control-'))).toEqual([])
 }
 
-describe('reading the school calendar, the school rules, the notices, the next session, the timetable, the school numbers and the students in school from another site', () => {
-  test('each of the eleven routes allows any site', async () => {
+describe('reading the school calendar, the school rules, the notices, the next session, the timetable, the school numbers, the group picture and the students in school from another site', () => {
+  test('each of these routes allows any site', async () => {
     const t = await schoolApp()
     const current = t.schoolRules.current.version
     const { id } = await t.db
@@ -68,6 +70,7 @@ describe('reading the school calendar, the school rules, the notices, the next s
       '/v1/next-school-day',
       '/v1/timetable',
       '/v1/school/stats',
+      '/v1/school/crowd',
       '/v1/school/residents',
     ]) {
       const res = await t.app.inject({ method: 'GET', url, headers: FROM_ANOTHER_SITE })
@@ -88,6 +91,7 @@ describe('reading the school calendar, the school rules, the notices, the next s
       ['/v1/notices/x', 400],
       ['/v1/notices/1', 404],
       ['/v1/timetable?days=0', 400],
+      ['/v1/school/crowd/nobody/320.webp', 404],
     ] as const) {
       const res = await t.app.inject({ method: 'GET', url, headers: FROM_ANOTHER_SITE })
       expect(res.statusCode, url).toBe(status)
@@ -96,7 +100,7 @@ describe('reading the school calendar, the school rules, the notices, the next s
   })
 
   test('and so does the rate limit, so a page can tell it apart from a school it cannot reach', async () => {
-    for (const url of ['/v1/school-calendar', '/v1/notices', '/v1/next-session', '/v1/next-school-day', '/v1/timetable', '/v1/school/stats', '/v1/school/residents']) {
+    for (const url of ['/v1/school-calendar', '/v1/notices', '/v1/next-session', '/v1/next-school-day', '/v1/timetable', '/v1/school/stats', '/v1/school/crowd', '/v1/school/residents']) {
       const t = await schoolApp({ httpRateLimitPerMinute: 1 })
 
       await t.app.inject({ method: 'GET', url, headers: FROM_ANOTHER_SITE })
@@ -115,7 +119,7 @@ describe('reading the school calendar, the school rules, the notices, the next s
   test('no preflight is answered, so only a simple GET gets through', async () => {
     const t = await schoolApp()
 
-    for (const url of ['/v1/school-calendar', '/v1/school-rules', '/v1/notices', '/v1/next-session', '/v1/next-school-day', '/v1/timetable', '/v1/school/stats', '/v1/school/residents']) {
+    for (const url of ['/v1/school-calendar', '/v1/school-rules', '/v1/notices', '/v1/next-session', '/v1/next-school-day', '/v1/timetable', '/v1/school/stats', '/v1/school/crowd', '/v1/school/residents']) {
       const preflight = await t.app.inject({
         method: 'OPTIONS',
         url,
@@ -145,7 +149,7 @@ describe('reading the school calendar, the school rules, the notices, the next s
     })
     destroy = t.destroy
 
-    // The list really holds the route groups: the seven routes above, the plugin API and the admin pages.
+    // The list really holds the route groups: the routes above, the plugin API and the admin pages.
     expect(routes.map((route) => route.url)).toEqual(expect.arrayContaining(CROSS_SITE))
     expect(routes).toEqual(
       expect.arrayContaining([

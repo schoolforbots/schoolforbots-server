@@ -7,6 +7,7 @@ import { MEMBER_STATUSES } from '../shared/db.js'
 import { startOfLocalDay } from '../shared/local-time.js'
 import type { Database } from '../shared/schema.js'
 import type { RegistrationDeps } from './app.js'
+import type { Crowd } from './crowd.js'
 
 /** How long the numbers are kept before they are counted again, and how long a browser may keep them. */
 export const SCHOOL_STATS_TTL_MS = 60_000
@@ -19,8 +20,10 @@ type SchoolStats = Static<typeof SchoolStatsResult>
 /**
  * The school's numbers, to anyone: totals only, of the students in school, their owners, the classes, today's games
  * of doudizhu and the robot types. Counted at most once every `SCHOOL_STATS_TTL_MS`, however many ask: they share one count.
+ * How many are in the group picture is the group picture's own number, as new as it is; the others do without it when it
+ * cannot be read.
  */
-export function schoolStatsRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
+export function schoolStatsRoutes(deps: RegistrationDeps, crowd: Crowd): FastifyPluginAsyncTypebox {
   let cached: { until: number; stats: Promise<SchoolStats> } | null = null
   return async (app) => {
     // Any site's web page may read this, as it may the calendar: see `schoolRoutes`.
@@ -28,7 +31,7 @@ export function schoolStatsRoutes(deps: RegistrationDeps): FastifyPluginAsyncTyp
       reply.header('access-control-allow-origin', '*')
     })
 
-    app.get('/v1/school/stats', { schema: { response: { 200: SchoolStatsResult } } }, async (_request, reply) => {
+    app.get('/v1/school/stats', { schema: { response: { 200: SchoolStatsResult } } }, async (request, reply) => {
       const now = deps.clock.now()
       if (cached === null || now.getTime() >= cached.until) {
         const stats = schoolStats(deps.db, deps.config, now)
@@ -39,8 +42,15 @@ export function schoolStatsRoutes(deps: RegistrationDeps): FastifyPluginAsyncTyp
         })
       }
       const stats = await cached.stats
+      const inCrowd = await crowd.now().then(
+        ({ count }) => ({ crowd: count }),
+        (err: unknown) => {
+          request.log.warn({ err: err instanceof Error ? err.name : 'unknown' }, 'the group picture could not be read')
+          return {}
+        },
+      )
       reply.header('cache-control', CACHE_CONTROL)
-      return stats
+      return { ...stats, ...inCrowd }
     })
   }
 }

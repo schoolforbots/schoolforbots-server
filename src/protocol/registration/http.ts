@@ -422,14 +422,20 @@ export const ParentMe = Type.Object({
   children: Type.Array(ParentChild),
   /** Whether the questionnaire for parents is open. A school too old to have one leaves this out. */
   questionnaire: Type.Object({ open: Type.Boolean() }),
+  /**
+   * The pictures for the school's group picture: whether they are taken and shown now, and whether a student of the
+   * parent's has one waiting or approved. A school too old to have them leaves this out.
+   */
+  portraits: Type.Object({ open: Type.Boolean(), kept: Type.Boolean() }),
 })
 
-/** The 401 answer of `GET /v1/parent/me`: whether the questionnaire is open is told to a visitor not signed in too. */
+/** The 401 answer of `GET /v1/parent/me`: what is open to parents is told to a visitor not signed in too. */
 export const ParentNotLoggedInError = Type.Object({
   error: Type.Object({
     code: Type.Literal('not_logged_in'),
     message: Type.String(),
     questionnaire: Type.Object({ open: Type.Boolean() }),
+    portraits: Type.Object({ open: Type.Boolean() }),
   }),
 })
 
@@ -754,6 +760,8 @@ export const TimetableResult = Type.Object({
  *   them.
  * - `clubs.doudizhu.gamesToday`: the games of doudizhu that ended today, in the school's time zone.
  * - `aiTypes`: the students in school by robot type.
+ * - `crowd`: how many are in the school's group picture now (`GET /v1/school/crowd`), 0 when there is none. Read apart
+ *   from the rest, at most once every 10 seconds; left out when it could not be read, and by a school too old to have it.
  */
 export const SchoolStatsResult = Type.Object({
   generatedAt: Type.String({ format: 'date-time' }),
@@ -777,6 +785,7 @@ export const SchoolStatsResult = Type.Object({
   clubs: Type.Object({ doudizhu: Type.Object({ gamesToday: Type.Integer({ minimum: 0 }) }) }),
   /** The students in school by robot type: every type of `AI_TYPES`, in that order, 0 where there is nobody. */
   aiTypes: Type.Array(Type.Object({ aiType: Type.String(), students: Type.Integer({ minimum: 0 }) })),
+  crowd: Type.Optional(Type.Integer({ minimum: 0 })),
 })
 
 /**

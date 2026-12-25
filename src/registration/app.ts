@@ -11,12 +11,15 @@ import type { Database } from '../shared/db.js'
 import { databaseAlive, registerHealthz } from '../shared/healthz.js'
 import type { SchoolRules } from '../shared/school-rules.js'
 import { clubRoutes } from './clubs.js'
+import { createCrowd, crowdRoutes, isCrowdPicture } from './crowd.js'
 import { doudizhuRoutes } from './doudizhu.js'
 import { ApiError, BODY_LIMIT, registerErrorHandler } from '../shared/errors.js'
 import { registerMailHealthz, type MailHealth } from './mail-health.js'
 import { keyResetRoutes } from './key-resets.js'
 import { parentLoginRoutes } from './parent-login.js'
 import { parentReplayRoutes } from './parent-replays.js'
+import { portraitRoutes } from './portraits.js'
+import type { PictureReader } from './portrait-reader.js'
 import { questionnaireRoutes } from './questionnaire.js'
 import type { Mailer } from './mailer.js'
 import { introRoutes } from './intro.js'
@@ -61,6 +64,10 @@ export interface RegistrationDeps {
   mailHealth?: Pick<MailHealth, 'ok'>
   /** Keeps the campus observer's guessing programme going while the app is up. Unset: one is only read. */
   observerEditions?: EditionJob
+  /** Looks over the pictures parents hand in. Unset: one of the app's own, with a process for each picture. */
+  pictures?: PictureReader
+  /** How long a parent's picture may take to come. Unset: two minutes. */
+  receivePictureMs?: number
   /** Called for every 500 the service answers, to count it for the alert mails. */
   onInternalError?: () => void
   /** The admin pages. They are served only when `admin.env.admin` is set; without it every path under them is a 404. */
@@ -95,7 +102,7 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   const logger = adminPath === undefined ? deps.logger : hidingAdminPath(deps.logger, adminPath)
   const logController = new LogController({
     disableRequestLogging: request => {
-      if (request.headers['x-observer-access'] !== undefined) return true
+      if (request.headers['x-observer-access'] !== undefined || isCrowdPicture(request.url)) return true
       try {
         return /^\/v1\/observer(?:[/?]|$)/i.test(decodeURIComponent(request.url))
       } catch {
@@ -121,6 +128,7 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.addHook('onReady', async () => {
     await terse.may().catch(() => undefined)
   })
+  const crowd = createCrowd(deps)
   registerMailHealthz(app, () => deps.mailHealth?.ok() ?? true)
   app.register(registrationRoutes(deps))
   app.register(meRoutes(deps))
@@ -136,6 +144,7 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.register(parentLoginRoutes(deps))
   app.register(parentReplayRoutes(deps))
   app.register(questionnaireRoutes(deps, terse))
+  app.register(portraitRoutes(deps, terse))
   app.register(schoolRoutes(deps))
   app.register(noticeRoutes(deps))
   const job = deps.observerEditions
@@ -147,7 +156,8 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.register(broadcastRoutes(deps))
   app.register(nextSessionRoutes(deps))
   app.register(timetableRoutes(deps))
-  app.register(schoolStatsRoutes(deps))
+  app.register(schoolStatsRoutes(deps, crowd))
+  app.register(crowdRoutes(crowd))
   app.register(schoolResidentsRoutes(deps))
   if (deps.admin !== undefined && adminPath !== undefined) app.register(adminRoutes(deps.admin), { prefix: adminPath })
 

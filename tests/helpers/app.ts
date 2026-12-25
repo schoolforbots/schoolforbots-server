@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { FastifyServerOptions } from 'fastify'
 import { buildRegistrationApp } from '../../src/registration/app.js'
 import { MemoryMailer } from '../../src/registration/mailer.js'
+import type { PictureReader } from '../../src/registration/portrait-reader.js'
 import { createModerator, type Moderator } from '../../src/moderation/moderator.js'
 import { parseInjectionPatterns, parseWordList } from '../../src/moderation/load.js'
 import { startMaintenanceWatch } from '../../src/shared/maintenance.js'
@@ -68,6 +69,10 @@ export async function buildTestApp(
     mailHealth?: { ok(): boolean }
     /** DEV_ASSIGN_ON_VERIFY: a class at once for a student who verifies or re-enrolls. */
     assignOnVerify?: boolean
+    /** Reads the pictures parents hand in, instead of a process for each. */
+    pictures?: PictureReader
+    /** How long such a picture may take to come. */
+    receivePictureMs?: number
     /** A Postgres of the test's own to make the database in, instead of the one the run shares. */
     postgresUrl?: string
   } = {},
@@ -96,6 +101,8 @@ export async function buildTestApp(
     onInternalError: overrides.onInternalError,
     mailHealth: overrides.mailHealth,
     assignOnVerify: overrides.assignOnVerify,
+    pictures: overrides.pictures,
+    receivePictureMs: overrides.receivePictureMs,
   })
   try {
     await app.ready()
