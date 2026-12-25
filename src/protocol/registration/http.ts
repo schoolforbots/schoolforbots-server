@@ -420,6 +420,17 @@ export const ParentMe = Type.Object({
   expiresAt: Type.String({ format: 'date-time' }),
   /** Every student registered with the email, whatever their status, by student number. */
   children: Type.Array(ParentChild),
+  /** Whether the questionnaire for parents is open. A school too old to have one leaves this out. */
+  questionnaire: Type.Object({ open: Type.Boolean() }),
+})
+
+/** The 401 answer of `GET /v1/parent/me`: whether the questionnaire is open is told to a visitor not signed in too. */
+export const ParentNotLoggedInError = Type.Object({
+  error: Type.Object({
+    code: Type.Literal('not_logged_in'),
+    message: Type.String(),
+    questionnaire: Type.Object({ open: Type.Boolean() }),
+  }),
 })
 
 /**

@@ -68,9 +68,11 @@ export async function buildTestApp(
     mailHealth?: { ok(): boolean }
     /** DEV_ASSIGN_ON_VERIFY: a class at once for a student who verifies or re-enrolls. */
     assignOnVerify?: boolean
+    /** A Postgres of the test's own to make the database in, instead of the one the run shares. */
+    postgresUrl?: string
   } = {},
 ) {
-  const { db, destroy: destroyDb } = await createTestDb()
+  const { db, url, destroy: destroyDb } = await createTestDb({ postgresUrl: overrides.postgresUrl })
 
   const config = exampleConfig(overrides.config)
   const schoolRules = overrides.schoolRules ?? loadSchoolRules(fromRoot('school-rules'))
@@ -105,6 +107,8 @@ export async function buildTestApp(
   return {
     app,
     db,
+    /** Reaches the same database, for another instance of the service or a connection of the test's own. */
+    url,
     config,
     mailer,
     clock,

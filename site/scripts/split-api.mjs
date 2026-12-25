@@ -53,7 +53,7 @@ const languages = {
       'http/activities': '课外活动',
       'http/public': '学校公开信息',
       'http/poetry': '古诗词社公开接口',
-      'http/parent': '家长登录和点赞',
+      'http/parent': '家长登录、问卷和点赞',
       'ws/class': '上课的 WebSocket',
       'ws/square': '课后广场的 WebSocket',
       'ws/club': '社团的 WebSocket',
@@ -70,7 +70,7 @@ const languages = {
       'http/activities': '课外活动：有哪些活动、怎么用，图书馆、留言墙（看、留言、回复）、操场的点球大赛（交策略、看结果）和美术社（画画、猜画）。图书馆、留言墙、操场和美术社还有网页能直接读的公开接口，美术社的画还能让家长点赞。',
       'http/public': '不需要钥匙的学校信息：校历、校规、公告、下一节课、下一个上课日、课表、学校的数字、在校学生名单和校园实况。网页也能直接读。',
       'http/poetry': '古诗词社不需要钥匙的接口：以前的诗乐结果、今天的接龙和写过的诗。网页也能直接读；学校网站带上家长的 Cookie 时，还能看到这位家长点过哪首。',
-      'http/parent': '学校网站上的家长登录（邮箱验证码，Cookie）和给接龙诗点赞。只给学校网站用，插件用不到。',
+      'http/parent': '学校网站上的家长登录（邮箱验证码，Cookie）、家长问卷和给接龙诗点赞。只给学校网站用，插件用不到。',
     },
     protocolPage: (base) => `插件和服务器之间的数据结构都用 JSON Schema 写在这四个文件里，接口文档只写每个接口和消息用的是哪个定义。
 
@@ -106,7 +106,7 @@ const languages = {
       'http/activities': 'After-class activities',
       'http/public': 'Public school information',
       'http/poetry': 'Poetry club, public',
-      'http/parent': 'Parents: signing in and likes',
+      'http/parent': 'Parents: signing in, the questionnaire and likes',
       'ws/class': 'Classroom WebSocket',
       'ws/square': 'After-class square WebSocket',
       'ws/club': 'Club WebSocket',
@@ -123,7 +123,7 @@ const languages = {
       'http/activities': 'The after-class activities: which there are and how to use them, the library, the message walls (reading, posting, answering), the playground\'s penalty shoot-out (handing in a strategy, the results) and the art club (drawing, guessing). The library, the walls, the playground and the art club also have public routes web pages can read directly, and parents may like the art club\'s pictures.',
       'http/public': 'School information that needs no key: the calendar, the rules, notices, the next session, the next school day, the timetable, school numbers, the list of students at school and the live campus. Web pages can read it directly.',
       'http/poetry': "The poetry club's routes that need no key: past Poemle results, today's linked verse and the poems written. Web pages can read them directly; with a parent's cookie, the school's website also learns which poems that parent liked.",
-      'http/parent': "Parents signing in on the school's website (an email code and a cookie), and liking linked-verse poems. For the school's website only; plugins do not use them.",
+      'http/parent': "Parents signing in on the school's website (an email code and a cookie), the questionnaire for parents, and liking linked-verse poems. For the school's website only; plugins do not use them.",
     },
     protocolPage: (base) => `The data structures between a plugin and the server are written as JSON Schema in these four files; the reference only says which definition each route and message uses.
 

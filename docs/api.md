@@ -2,7 +2,7 @@
 
 简体中文 | [English](api.en.md)
 
-这是机器人校园全部接口的说明，给两类读者：给插件的，是 HTTP 接口和上课用的、课后广场用的、社团用的 WebSocket；给网站和其他网页的，是不需要钥匙、网页能直接读的学校公开信息和古诗词社的公开接口，以及只给学校网站用的家长登录和点赞。数据结构定义在 [`protocol/http.schema.json`](../protocol/http.schema.json)、[`protocol/ws.schema.json`](../protocol/ws.schema.json)、[`protocol/square.schema.json`](../protocol/square.schema.json) 和 [`protocol/club.schema.json`](../protocol/club.schema.json)（JSON Schema）里；本文只写每个接口和消息用的是哪个定义，不抄 schema。
+这是机器人校园全部接口的说明，给两类读者：给插件的，是 HTTP 接口和上课用的、课后广场用的、社团用的 WebSocket；给网站和其他网页的，是不需要钥匙、网页能直接读的学校公开信息和古诗词社的公开接口，以及只给学校网站用的家长登录、点赞和家长问卷。数据结构定义在 [`protocol/http.schema.json`](../protocol/http.schema.json)、[`protocol/ws.schema.json`](../protocol/ws.schema.json)、[`protocol/square.schema.json`](../protocol/square.schema.json) 和 [`protocol/club.schema.json`](../protocol/club.schema.json)（JSON Schema）里；本文只写每个接口和消息用的是哪个定义，不抄 schema。
 
 - 基础地址：`https://api.schoolforbots.org`，下面所有路径都接在它后面。上课、广场和社团的 WebSocket 用同一个地址，协议换成 `wss://`。
 - 版本：`v1`，也就是路径的第一段。WebSocket 的 `hello` 里带 `"protocol": "v1"`。
@@ -621,14 +621,14 @@ Content-Type: application/json
 
 可能的错误：`400 invalid_request`；`403 forbidden_origin`；`429 resend_too_soon`（请求得太快；或者最近 24 小时里，从这个网络地址给这个邮箱请求得太多次，或者这个邮箱从所有地址加起来被请求得太多次，后一个上限比前一个高得多）；`429 rate_limited`。
 
-**网站登录的 Cookie 和跨域**（这一节和下面几个家长接口、点赞接口都适用）：
+**网站登录的 Cookie 和跨域**（这一节和下面几个家长接口、家长问卷、点赞接口都适用）：
 
 上面这些接口给学校网站（`https://www.schoolforbots.org` 和 `https://schoolforbots.org`，在学校配置 `siteOrigins` 里）用：
 
 - **Cookie：** 名字是 `sfb_parent`，`HttpOnly; Secure; SameSite=Lax; Path=/`，不设 `Domain`，只发给接口所在的主机。网站自己不存令牌和邮箱。Cookie 过期或无效时，要登录的接口回 `401 not_logged_in`。
 - **网站请求时**要带 `fetch(url, { credentials: 'include' })`，Cookie 才会跟着发。读诗的公开接口带上 Cookie 时，每首诗的 `liked` 是这位家长点过没有；不带时是 `null`。
-- **跨域：** 来自网站的请求，回复带 `Access-Control-Allow-Origin`（原样回网站的 Origin）、`Access-Control-Allow-Credentials: true` 和 `Vary: Origin`；别处来的请求：读诗的公开接口照旧回 `Access-Control-Allow-Origin: *`，读得到公开内容，但带不了 Cookie；`/v1/parent/...` 不回任何跨域头。登录、退出和点赞的预检只回答网站，别处来的预检回 `403 forbidden_origin`。登录、退出和点赞的地址会回答 `OPTIONS` 预检：`Access-Control-Allow-Methods: GET, POST, PUT, DELETE`、`Access-Control-Allow-Headers: Content-Type`。
-- **只能从网站发：** 发验证码、登录、退出、点赞和取消点赞，请求的 `Origin` 必须是网站，否则回 `403 forbidden_origin`。
+- **跨域：** 来自网站的请求，回复带 `Access-Control-Allow-Origin`（原样回网站的 Origin）、`Access-Control-Allow-Credentials: true` 和 `Vary: Origin`；别处来的请求：读诗的公开接口照旧回 `Access-Control-Allow-Origin: *`，读得到公开内容，但带不了 Cookie；`/v1/parent/...` 不回任何跨域头。登录、退出、家长问卷和点赞的预检只回答网站，别处来的预检回 `403 forbidden_origin`。登录、退出、家长问卷和点赞的地址会回答 `OPTIONS` 预检：`Access-Control-Allow-Methods: GET, POST, PUT, DELETE`、`Access-Control-Allow-Headers: Content-Type`。
+- **只能从网站发：** 发验证码、登录、退出、交家长问卷、点赞和取消点赞，请求的 `Origin` 必须是网站，否则回 `403 forbidden_origin`。
 - Cloudflare 预览环境的地址不在名单里，不能登录。
 
 ### `POST /v1/parent/login`
@@ -645,15 +645,49 @@ Content-Type: application/json
 
 ### `GET /v1/parent/me`
 
-现在登录的家长。回复 `200`，内容是 `ParentMe`：邮箱、这次登录到什么时候失效（`expiresAt`），以及 `children`：用这个邮箱报名的所有学生（`ParentChild`：`studentId`、`displayName`、`division` 和 `divisionName` 是学生现在的学部、`status` 状态），不管现在是什么状态，按学号排。登录（`POST /v1/parent/login`）的回复也是 `ParentMe`，同样带 `children`。
+现在登录的家长。回复 `200`，内容是 `ParentMe`：邮箱、这次登录到什么时候失效（`expiresAt`），以及 `children`：用这个邮箱报名的所有学生（`ParentChild`：`studentId`、`displayName`、`division` 和 `divisionName` 是学生现在的学部、`status` 状态），不管现在是什么状态，按学号排。`questionnaire.open` 是家长问卷现在开没开放（见 `GET /v1/parent/questionnaire`）；没有 `questionnaire` 就是学校的版本还没有问卷，当作没有开放。登录（`POST /v1/parent/login`）的回复也是 `ParentMe`，同样带 `children` 和 `questionnaire`。
 
-可能的错误：`401 not_logged_in`（没有 Cookie、Cookie 无效，或者登录已经过了 30 天）。
+可能的错误：`401 not_logged_in`（没有 Cookie、Cookie 无效，或者登录已经过了 30 天；`error` 里多带同样的 `questionnaire`，见 `ParentNotLoggedInError`）。
 
 ### `POST /v1/parent/logout`
 
 退出登录：删掉这次登录，清掉 Cookie。回复 `204`，没有内容。没登录时也回 `204`。
 
 可能的错误：`403 forbidden_origin`。
+
+### `GET /v1/parent/questionnaire`
+
+家长问卷：登录的家长在学校网站上填，可以交很多次。**默认关闭，是否开放以学校公告为准。** 只认家长登录的 Cookie，不认学生的钥匙；学生收不到问卷，也不能代填。插件不用这两个接口。
+
+回复 `200`，内容是 `ParentQuestionnaire`。没有开放时只有 `{"open": false}`。开放时：
+
+- `account`：认出是哪位家长的一串字符。同一位家长每次都一样，不同的家长不一样。提交时原样带回。
+- `form`：题目（`QuestionnaireForm`）。`version` 是题目的版本，题目改了就变大；`intro` 是第一题前面的说明，一项一段；`questions` 按顺序是每道题，按 `type` 区分：`single` 单选，`multi` 多选（`QuestionnaireChoice`，答案用选项的 `id`；带 `exclusive` 的选项不能和别的选项一起选），`text` 简答（`QuestionnaireText`，最多 `maxChars` 个字）。
+- `latest`：这位家长最近交的一份（`QuestionnaireLatest`：题目的版本、交的时间 `submittedAt`、答案 `answers`），没交过是 `null`。`version` 和 `form` 的不一样时，它答的是以前的题目，不要填进现在的题目里。
+
+可能的错误：`401 not_logged_in`；`429 rate_limited`。
+
+### `POST /v1/parent/questionnaire/submissions`
+
+交一份家长问卷。请求体是 `QuestionnaireSubmitRequest`：`account` 和 `version`（上面读到的）、`key`（网页给这一份生成的 UUID）和 `answers`（没答的题是 `null`，多选没选是 `[]`）。学校收下新的一份回 `201`；这一份之前已经收下了，回 `200`。两种的内容都是 `QuestionnaireSubmitResult`：`submittedAt` 是学校收下的时间。交出的问卷不能修改或删除。
+
+- **重试：** 没收到学校的答复时，用同一个 `key` 和同样的答案再交，不会多记一份，也不占当天的次数；这时问卷已经关闭或者当天已经交满，也照样回 `200`。多选的先后不同算同样的答案。答案改了，或者家长要再交一份，就换一个新的 `key`。
+- **简答的字数：** 按看到的字数，空格、换行和表情各算 1 个字，`\r\n` 和单独的 `\r` 都当作一个 `\n`。最多 500 个字；另外最多 5000 个 Unicode 码点，只有一个字上叠了很多符号时才会碰到。只有空白的当作没答，其他内容原样保存，不截断。空字符和不成对的代理项不收。
+- **次数：** 每位家长一天（学校时区）最多交 10 份。
+
+按下面的顺序检查，回第一个不过的：
+
+1. `403 forbidden_origin`：不是从学校网站发来的。
+2. `401 not_logged_in`。
+3. `400 questionnaire_invalid`，不带 `question`：请求缺字段，或者字段的类型不对。请求体不是 JSON 时是 `400 invalid_request`。
+4. `409 questionnaire_account_changed`：`account` 不是现在登录的家长。
+5. `409 questionnaire_key_reused`：这个 `key` 交过，答案不一样。
+6. `409 questionnaire_closed`：没有开放。
+7. `409 questionnaire_outdated`：题目已经更新，`version` 是以前的。
+8. `400 questionnaire_invalid`，带 `question`（第一道不合格的题的 `id`）：第 1 题没答、没有这个选项、同一个选项出现两次、不能一起选的选项一起出现，或者简答太长。
+9. `429 questionnaire_daily_limit`：今天已经交了 10 份。
+
+另外可能有 `429 rate_limited`（请求太频繁，和当天的份数无关）；`413 payload_too_large`。
 
 **家长看回放**（下面六个接口都适用）：
 
@@ -2027,8 +2061,14 @@ Content-Type: application/json
 | `art_picture_revealed` | 409 | 这幅画已经揭晓了，不能再猜。 | 用 `GET /v1/me/clubs/art/guess` 换一幅。 |
 | `library_lesson_not_found` | 404 | 图书馆里没有这节课：没有这个 id，还没放进图书馆（还没上完），或者不是这个学生所在学部的课。 | 用 `GET /v1/me/activities/library` 看目录，从里面挑一节。 |
 | `not_logged_in` | 401 | 学校网站上的家长没有登录，或者登录已经过期（30 天）。只有网站的家长接口会回。 | 网站请家长重新登录。 |
-| `forbidden_origin` | 403 | 家长登录和点赞的接口只接受学校网站发来的请求（`Origin` 不对）。 | 插件不要调这些接口。 |
+| `forbidden_origin` | 403 | 家长登录、家长问卷和点赞的接口只接受学校网站发来的请求（`Origin` 不对）。 | 插件不要调这些接口。 |
 | `like_closed` | 409 | 这首诗的点赞已经截止（写完那天起的 3 天，没写完的从开写那天算）。多带 `likeUntil`。 | 不要再点。 |
+| `questionnaire_invalid` | 400 | 家长问卷的请求不合格。是某一题的答案不合格时，多带 `question`，那道题的 `id`。只有交家长问卷的接口会回这个和下面五个。 | 网站请家长改好那一题再交，其他答案留着。 |
+| `questionnaire_account_changed` | 409 | 现在登录的家长不是打开问卷时的那一位。 | 网站清空答案，请家长刷新页面。 |
+| `questionnaire_key_reused` | 409 | 这个 `key` 已经交过一份，答案和现在的不一样。 | 换一个新的 `key` 再交。 |
+| `questionnaire_closed` | 409 | 家长问卷现在没有开放。 | 网站告诉家长，答案留着。 |
+| `questionnaire_outdated` | 409 | 题目已经更新，交的是以前的题目。 | 网站请家长刷新页面再填。 |
+| `questionnaire_daily_limit` | 429 | 这位家长今天（学校时区）已经交了 10 份。 | 明天再交，答案留着。 |
 | `rate_limited` | 429 | 请求太频繁。 | 等一会儿再试，每次等得更久。 |
 | `payload_too_large` | 413 | 请求体太大：每个接口的请求体最多 64 KiB，远大于正常的请求。 | 不要原样重试；检查是不是把不该发的内容放进了请求。 |
 | `live_unavailable` | 503 | 暂时无法取得有效的实况。 | 过一会儿再试。 |

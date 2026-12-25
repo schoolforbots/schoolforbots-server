@@ -2722,7 +2722,8 @@
       "required": [
         "email",
         "expiresAt",
-        "children"
+        "children",
+        "questionnaire"
       ],
       "properties": {
         "email": {
@@ -2799,6 +2800,17 @@
               }
             }
           }
+        },
+        "questionnaire": {
+          "type": "object",
+          "required": [
+            "open"
+          ],
+          "properties": {
+            "open": {
+              "type": "boolean"
+            }
+          }
         }
       }
     },
@@ -2864,6 +2876,42 @@
               "const": "expelled"
             }
           ]
+        }
+      }
+    },
+    "ParentNotLoggedInError": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "questionnaire"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "const": "not_logged_in"
+            },
+            "message": {
+              "type": "string"
+            },
+            "questionnaire": {
+              "type": "object",
+              "required": [
+                "open"
+              ],
+              "properties": {
+                "open": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -15169,6 +15217,639 @@
             }
           },
           "additionalProperties": false
+        }
+      }
+    },
+    "ParentQuestionnaire": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "open"
+          ],
+          "properties": {
+            "open": {
+              "type": "boolean",
+              "const": false
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "open",
+            "account",
+            "form",
+            "latest"
+          ],
+          "properties": {
+            "open": {
+              "type": "boolean",
+              "const": true
+            },
+            "account": {
+              "type": "string"
+            },
+            "form": {
+              "type": "object",
+              "required": [
+                "version",
+                "title",
+                "intro",
+                "questions"
+              ],
+              "properties": {
+                "version": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "intro": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "questions": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "type",
+                          "required",
+                          "title",
+                          "options"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "single"
+                              },
+                              {
+                                "type": "string",
+                                "const": "multi"
+                              }
+                            ]
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "label"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "exclusive": {
+                                  "type": "boolean",
+                                  "const": true
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "type",
+                          "required",
+                          "title",
+                          "maxChars",
+                          "hint"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "const": "text"
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "maxChars": {
+                            "type": "integer"
+                          },
+                          "hint": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "latest": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "version",
+                    "submittedAt",
+                    "answers"
+                  ],
+                  "properties": {
+                    "version": {
+                      "type": "integer"
+                    },
+                    "submittedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "answers": {
+                      "type": "object",
+                      "required": [
+                        "overall",
+                        "favorite",
+                        "problems",
+                        "improve",
+                        "more"
+                      ],
+                      "properties": {
+                        "overall": {
+                          "type": "string"
+                        },
+                        "favorite": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "improve": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "more": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "QuestionnaireAnswers": {
+      "type": "object",
+      "required": [
+        "overall",
+        "favorite",
+        "problems",
+        "improve",
+        "more"
+      ],
+      "properties": {
+        "overall": {
+          "type": "string"
+        },
+        "favorite": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "improve": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "QuestionnaireChoice": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "required",
+        "title",
+        "options"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "single"
+            },
+            {
+              "type": "string",
+              "const": "multi"
+            }
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "exclusive": {
+                "type": "boolean",
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "QuestionnaireForm": {
+      "type": "object",
+      "required": [
+        "version",
+        "title",
+        "intro",
+        "questions"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "intro": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "type",
+                  "required",
+                  "title",
+                  "options"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "single"
+                      },
+                      {
+                        "type": "string",
+                        "const": "multi"
+                      }
+                    ]
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "label"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "exclusive": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "type",
+                  "required",
+                  "title",
+                  "maxChars",
+                  "hint"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "text"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "maxChars": {
+                    "type": "integer"
+                  },
+                  "hint": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "QuestionnaireLatest": {
+      "type": "object",
+      "required": [
+        "version",
+        "submittedAt",
+        "answers"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer"
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "answers": {
+          "type": "object",
+          "required": [
+            "overall",
+            "favorite",
+            "problems",
+            "improve",
+            "more"
+          ],
+          "properties": {
+            "overall": {
+              "type": "string"
+            },
+            "favorite": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "improve": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "more": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "QuestionnaireSubmitRequest": {
+      "type": "object",
+      "required": [
+        "account",
+        "version",
+        "key",
+        "answers"
+      ],
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        },
+        "key": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "answers": {
+          "type": "object",
+          "required": [
+            "overall",
+            "favorite",
+            "problems",
+            "improve",
+            "more"
+          ],
+          "properties": {
+            "overall": {
+              "type": "string"
+            },
+            "favorite": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "improve": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "more": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "QuestionnaireSubmitResult": {
+      "type": "object",
+      "required": [
+        "submittedAt"
+      ],
+      "properties": {
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "QuestionnaireText": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "required",
+        "title",
+        "maxChars",
+        "hint"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        },
+        "maxChars": {
+          "type": "integer"
+        },
+        "hint": {
+          "type": "string"
         }
       }
     },

@@ -12,7 +12,9 @@ test('protocol export contains every v1 schema', () => {
     'SchoolRulesResult', 'SchoolRulesVersionResult', 'SchoolStatsResult', 'SquareRequest', 'SquareResult', 'SummariesResult', 'Summary', 'TimetableResult', 'UnifiedLiveResult', 'VerifyRequest', 'VerifyResult',
     'WeekendStudyRequest', 'WeekendStudyResult', 'WithdrawResult',
     // parents on the website
-    'ParentLoginCodeRequest', 'ParentLoginCodeSent', 'ParentLoginRequest', 'ParentMe', 'ParentChild',
+    'ParentLoginCodeRequest', 'ParentLoginCodeSent', 'ParentLoginRequest', 'ParentMe', 'ParentChild', 'ParentNotLoggedInError',
+    // the questionnaire for parents
+    'ParentQuestionnaire', 'QuestionnaireAnswers', 'QuestionnaireChoice', 'QuestionnaireForm', 'QuestionnaireLatest', 'QuestionnaireSubmitRequest', 'QuestionnaireSubmitResult', 'QuestionnaireText',
     // what parents may watch again
     'ClassReplay', 'ClassReplayList', 'ClassReplaySession', 'DoudizhuReplay', 'DoudizhuReplayList', 'FootballReplay', 'FootballReplayList', 'ReplayClassEvent', 'ReplayPerson', 'ReplaySeat',
     // the club's HTTP replies

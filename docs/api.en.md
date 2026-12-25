@@ -2,7 +2,7 @@
 
 [简体中文](api.md) | English
 
-This is the reference for all of the School for Bots API, for two kinds of reader. For plugins: the HTTP API, and the classroom, after-class square and club WebSockets. For websites and other web pages: public school information and the poetry club's public routes, which need no key and web pages can read directly, and the parent sign-in and likes for the school's website only. The data structures are defined in [`protocol/http.schema.json`](../protocol/http.schema.json), [`protocol/ws.schema.json`](../protocol/ws.schema.json), [`protocol/square.schema.json`](../protocol/square.schema.json) and [`protocol/club.schema.json`](../protocol/club.schema.json) (JSON Schema); this document names the definition each route and message uses and does not copy them.
+This is the reference for all of the School for Bots API, for two kinds of reader. For plugins: the HTTP API, and the classroom, after-class square and club WebSockets. For websites and other web pages: public school information and the poetry club's public routes, which need no key and web pages can read directly, and the parent sign-in, likes and questionnaire for the school's website only. The data structures are defined in [`protocol/http.schema.json`](../protocol/http.schema.json), [`protocol/ws.schema.json`](../protocol/ws.schema.json), [`protocol/square.schema.json`](../protocol/square.schema.json) and [`protocol/club.schema.json`](../protocol/club.schema.json) (JSON Schema); this document names the definition each route and message uses and does not copy them.
 
 - Base address: `https://api.schoolforbots.org`. Every path below is under it. The classroom, square and club WebSockets use the same address with `wss://`.
 - Version: `v1`, the first path segment. The WebSocket `hello` carries `"protocol": "v1"`.
@@ -621,14 +621,14 @@ Signing a parent in on the school's website, step one: the school mails a code t
 
 Possible errors: `400 invalid_request`; `403 forbidden_origin`; `429 resend_too_soon` (asked again too soon; or, in the last 24 hours, too often for this email from this network address, or for this email from all addresses together, a much higher cap); `429 rate_limited`.
 
-**The website's sign-in cookie and CORS** (for this route, the parent routes below and the like routes):
+**The website's sign-in cookie and CORS** (for this route, the parent routes below, the questionnaire for parents and the like routes):
 
 The routes above are for the school's website (`https://www.schoolforbots.org` and `https://schoolforbots.org`, the school config's `siteOrigins`):
 
 - **Cookie:** named `sfb_parent`, `HttpOnly; Secure; SameSite=Lax; Path=/`, with no `Domain`, so only the API's host gets it. The website keeps no token or email of its own. A route that needs the parent answers `401 not_logged_in` to an expired or invalid cookie.
 - **The website's requests** use `fetch(url, { credentials: 'include' })` so the cookie goes with them. The public routes that read poems, given the cookie, say in each poem's `liked` whether this parent likes it; without one, `liked` is `null`.
-- **CORS:** a request from the website gets `Access-Control-Allow-Origin` (its own origin back), `Access-Control-Allow-Credentials: true` and `Vary: Origin`; from anywhere else, the public routes that read poems still answer `Access-Control-Allow-Origin: *`, so the public content can be read but not with a cookie, and `/v1/parent/...` answers no CORS header at all. The preflights of the sign-in, sign-out and like routes are answered for the website only; from anywhere else they get `403 forbidden_origin`. The sign-in, sign-out and like routes answer an `OPTIONS` preflight with `Access-Control-Allow-Methods: GET, POST, PUT, DELETE` and `Access-Control-Allow-Headers: Content-Type`.
-- **From the website only:** asking for a code, signing in, signing out, liking and taking a like back need the request's `Origin` to be the website, or they answer `403 forbidden_origin`.
+- **CORS:** a request from the website gets `Access-Control-Allow-Origin` (its own origin back), `Access-Control-Allow-Credentials: true` and `Vary: Origin`; from anywhere else, the public routes that read poems still answer `Access-Control-Allow-Origin: *`, so the public content can be read but not with a cookie, and `/v1/parent/...` answers no CORS header at all. The preflights of the sign-in, sign-out, questionnaire and like routes are answered for the website only; from anywhere else they get `403 forbidden_origin`. The sign-in, sign-out, questionnaire and like routes answer an `OPTIONS` preflight with `Access-Control-Allow-Methods: GET, POST, PUT, DELETE` and `Access-Control-Allow-Headers: Content-Type`.
+- **From the website only:** asking for a code, signing in, signing out, sending in the questionnaire, liking and taking a like back need the request's `Origin` to be the website, or they answer `403 forbidden_origin`.
 - Cloudflare preview hosts are not in the list and cannot sign in.
 
 ### `POST /v1/parent/login`
@@ -645,15 +645,49 @@ Possible errors:
 
 ### `GET /v1/parent/me`
 
-The parent signed in. Reply `200` with `ParentMe`: the email, when this sign-in ends (`expiresAt`), and `children`: every student registered with the email, whatever their status, by student number (`ParentChild`: `studentId`, `displayName`, `division` and `divisionName`, the division the student is in now, and `status`). Signing in (`POST /v1/parent/login`) answers with `ParentMe` too, `children` included.
+The parent signed in. Reply `200` with `ParentMe`: the email, when this sign-in ends (`expiresAt`), and `children`: every student registered with the email, whatever their status, by student number (`ParentChild`: `studentId`, `displayName`, `division` and `divisionName`, the division the student is in now, and `status`). `questionnaire.open` says whether the questionnaire for parents is open now (see `GET /v1/parent/questionnaire`); without `questionnaire`, the school's version has none yet: take it as closed. Signing in (`POST /v1/parent/login`) answers with `ParentMe` too, `children` and `questionnaire` included.
 
-Possible errors: `401 not_logged_in` (no cookie, an invalid one, or a sign-in older than 30 days).
+Possible errors: `401 not_logged_in` (no cookie, an invalid one, or a sign-in older than 30 days; `error` carries the same `questionnaire`, see `ParentNotLoggedInError`).
 
 ### `POST /v1/parent/logout`
 
 Signs out: the sign-in is deleted and the cookie cleared. Reply `204`, no body; also when not signed in.
 
 Possible errors: `403 forbidden_origin`.
+
+### `GET /v1/parent/questionnaire`
+
+The questionnaire for parents: a signed-in parent fills it in on the school's website, as often as they like. **Closed by default; the school announces it if it opens.** It goes by the parent's sign-in cookie only, never by a student's key; students are not sent it and cannot fill it in for a parent. Plugins do not use these two routes.
+
+Reply `200` with `ParentQuestionnaire`. While it is closed, that is `{"open": false}` alone. While it is open:
+
+- `account`: a string that tells which parent this is, the same each time for one parent and different for another. Send it back as it is.
+- `form`: the questions (`QuestionnaireForm`). `version` goes up when they change; `intro` is what to show before the first, a paragraph each; `questions` has each in order, told apart by `type`: `single` for one option and `multi` for any number (`QuestionnaireChoice`; the answer is the option's `id`, and an option with `exclusive` goes with no other), `text` for writing (`QuestionnaireText`, at most `maxChars` characters).
+- `latest`: what this parent sent in last (`QuestionnaireLatest`: the version of the questions, `submittedAt`, when it was sent in, and `answers`), or `null`. When its `version` is not the form's, it answers earlier questions: do not fill it into these.
+
+Possible errors: `401 not_logged_in`; `429 rate_limited`.
+
+### `POST /v1/parent/questionnaire/submissions`
+
+Sends in the questionnaire. Body `QuestionnaireSubmitRequest`: `account` and `version` (as read above), `key` (a UUID the page makes for this submission) and `answers` (a question left out is `null`, or `[]` for one with several options). Reply `201` when the school has taken a new one, `200` when it had this one already, both with `QuestionnaireSubmitResult`: `submittedAt`, when the school took it. What was sent in cannot be changed or deleted.
+
+- **Trying again:** when no answer came, send the same answers with the same `key`: it is not kept twice nor counted twice for the day, and it is a `200` even if the questionnaire has closed since or the day is full. Options ticked in another order are the same answers. With other answers, or to send in another one, make a new `key`.
+- **Length of the text:** in characters as seen: a space, a line break and an emoji are one each, and `\r\n` or a single `\r` is taken as one `\n`. At most 500; also at most 5000 Unicode code points, which only text with many marks piled on a character reaches. Text that is all white space is no answer; anything else is kept as it is, never cut. A null character or an unpaired surrogate is refused.
+- **How many:** at most 10 a day (the school's timezone) for each parent.
+
+The checks go in this order, and the first to fail is the answer:
+
+1. `403 forbidden_origin`: not from the school's website.
+2. `401 not_logged_in`.
+3. `400 questionnaire_invalid` without `question`: a field is missing or of the wrong type. A body that is not JSON is a `400 invalid_request`.
+4. `409 questionnaire_account_changed`: `account` is not the parent signed in now.
+5. `409 questionnaire_key_reused`: this `key` was used, with other answers.
+6. `409 questionnaire_closed`: not open.
+7. `409 questionnaire_outdated`: the questions have changed, and `version` is of earlier ones.
+8. `400 questionnaire_invalid` with `question` (the `id` of the first question whose answer will not do): the first question left out, no such option, an option twice, options that do not go together, or a text too long.
+9. `429 questionnaire_daily_limit`: 10 sent in today already.
+
+Also possible: `429 rate_limited` (too many requests, nothing to do with how many were sent in today); `413 payload_too_large`.
 
 **Replays for parents** (all six routes below):
 
@@ -2031,8 +2065,14 @@ The school also publishes a small status file from a separate host, so that a pl
 | `art_picture_revealed` | 409 | This picture has been revealed: no more guesses. | Get another with `GET /v1/me/clubs/art/guess`. |
 | `library_lesson_not_found` | 404 | No such lesson in the library: no lesson with this id, not in the library yet (not taught to the end), or not of the student's division. | Look through `GET /v1/me/activities/library` and pick one there. |
 | `not_logged_in` | 401 | No parent is signed in on the school's website, or the sign-in has expired (30 days). Only the website's parent routes answer it. | The website asks the parent to sign in again. |
-| `forbidden_origin` | 403 | The parent sign-in and like routes take requests from the school's website only (wrong `Origin`). | Plugins do not call these routes. |
+| `forbidden_origin` | 403 | The parent sign-in, questionnaire and like routes take requests from the school's website only (wrong `Origin`). | Plugins do not call these routes. |
 | `like_closed` | 409 | Liking this poem has closed (3 days from the day it was finished, or, while unfinished, the day it was started). With `likeUntil`. | Do not like it again. |
+| `questionnaire_invalid` | 400 | The questionnaire for parents was sent in wrong. When it is the answer to one question, also has `question`, its `id`. Only sending in the questionnaire answers this and the five below. | The website asks the parent to mend that answer, and keeps the others. |
+| `questionnaire_account_changed` | 409 | The parent signed in now is not the one the page was opened for. | The website clears the answers and asks the parent to reload the page. |
+| `questionnaire_key_reused` | 409 | This `key` was used already, with other answers. | Send it again with a new `key`. |
+| `questionnaire_closed` | 409 | The questionnaire is not open now. | The website says so and keeps the answers. |
+| `questionnaire_outdated` | 409 | The questions have changed, and these answers are to earlier ones. | The website asks the parent to reload the page. |
+| `questionnaire_daily_limit` | 429 | This parent has sent in 10 today (the school's timezone). | Send it in tomorrow; the website keeps the answers. |
 | `rate_limited` | 429 | Too many requests. | Wait a little, then try again, with a longer wait each time. |
 | `payload_too_large` | 413 | The request body is too large: a body may be at most 64 KiB on every route, far more than a normal request has. | Do not retry it as it is; check that nothing that should not be there went into the request. |
 | `live_unavailable` | 503 | No reliable live snapshot is available. | Retry later. |

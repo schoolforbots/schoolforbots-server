@@ -65,6 +65,12 @@ export type ErrorCode =
   | 'not_logged_in'
   | 'forbidden_origin'
   | 'like_closed'
+  | 'questionnaire_invalid'
+  | 'questionnaire_account_changed'
+  | 'questionnaire_key_reused'
+  | 'questionnaire_closed'
+  | 'questionnaire_outdated'
+  | 'questionnaire_daily_limit'
   | 'live_unavailable'
   | 'rate_limited'
   | 'payload_too_large'
@@ -167,6 +173,12 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   not_logged_in: '还没有登录，或者登录已经过期，请用报名邮箱重新登录。',
   forbidden_origin: '这个请求只能从学校网站发出。',
   like_closed: '这首诗的点赞已经截止了：写完的诗从写完那天起 3 天内能点，没写完的从开写那天算起。',
+  questionnaire_invalid: '问卷没有交成：有的答案不符合要求，请改好再交。',
+  questionnaire_account_changed: '现在登录的家长和打开问卷时的不是同一位，请刷新页面再填。',
+  questionnaire_key_reused: '这份问卷之前已经交过，现在的答案和那次不一样，请再交一次。',
+  questionnaire_closed: '问卷现在没有开放。',
+  questionnaire_outdated: '问卷的题目已经更新，请刷新页面再填。',
+  questionnaire_daily_limit: '今天交得太多了，请明天再来。',
   llm_unavailable: '大模型暂时调不通，稍后再试，或者改用手动粘贴。',
 }
 

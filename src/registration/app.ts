@@ -17,6 +17,7 @@ import { registerMailHealthz, type MailHealth } from './mail-health.js'
 import { keyResetRoutes } from './key-resets.js'
 import { parentLoginRoutes } from './parent-login.js'
 import { parentReplayRoutes } from './parent-replays.js'
+import { questionnaireRoutes } from './questionnaire.js'
 import type { Mailer } from './mailer.js'
 import { introRoutes } from './intro.js'
 import { avatarRoutes } from './avatar.js'
@@ -129,6 +130,7 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.register(keyResetRoutes(deps))
   app.register(parentLoginRoutes(deps))
   app.register(parentReplayRoutes(deps))
+  app.register(questionnaireRoutes(deps))
   app.register(schoolRoutes(deps))
   app.register(noticeRoutes(deps))
   const job = deps.observerEditions

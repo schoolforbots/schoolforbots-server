@@ -13,7 +13,7 @@ import { lock, type Database } from '../shared/db.js'
 import {
   endParentSession,
   registerSiteCors,
-  requireParent,
+  parentOf,
   requireSiteOrigin,
   siteOriginsOf,
   startParentSession,
@@ -24,6 +24,7 @@ import type { RegistrationDeps } from './app.js'
 import { ApiError, DAILY_MAIL_CAP_MESSAGE } from '../shared/errors.js'
 import { isMailServiceFault, mailErrorKind } from './mail-errors.js'
 import { childrenOf } from './parent-replays.js'
+import { isQuestionnaireOpen } from './questionnaire.js'
 import { codeMatches, fail, normalizeEmail, type Outcome } from './verification.js'
 
 // Parents signing in to the school's website with their registration email: a six-digit code is mailed, and entering
@@ -132,9 +133,12 @@ export function parentLoginRoutes(deps: RegistrationDeps): FastifyPluginAsyncTyp
       },
     )
 
-    app.get('/v1/parent/me', { schema: { response: { 200: ParentMe } } }, async (request) =>
-      meOf(deps, await requireParent(deps.db, request, deps.clock.now())),
-    )
+    app.get('/v1/parent/me', { schema: { response: { 200: ParentMe } } }, async (request) => {
+      const parent = await parentOf(deps.db, request, deps.clock.now())
+      // Told to a visitor not signed in too: the questionnaire's page says whether signing in leads anywhere.
+      if (parent === null) throw new ApiError(401, 'not_logged_in', { questionnaire: await questionnaireOf(deps) })
+      return meOf(deps, parent)
+    })
 
     app.post('/v1/parent/logout', fromSite, async (request, reply) => {
       await endParentSession(deps.db, request, reply)
@@ -144,8 +148,15 @@ export function parentLoginRoutes(deps: RegistrationDeps): FastifyPluginAsyncTyp
 }
 
 async function meOf(deps: RegistrationDeps, parent: Parent): Promise<Static<typeof ParentMe>> {
-  return { email: parent.email, expiresAt: parent.expiresAt.toISOString(), children: await childrenOf(deps.db, deps.config, parent.email) }
+  return {
+    email: parent.email,
+    expiresAt: parent.expiresAt.toISOString(),
+    children: await childrenOf(deps.db, deps.config, parent.email),
+    questionnaire: await questionnaireOf(deps),
+  }
 }
+
+const questionnaireOf = async (deps: RegistrationDeps) => ({ open: await isQuestionnaireOpen(deps.db) })
 
 async function requestCode(
   deps: RegistrationDeps,
