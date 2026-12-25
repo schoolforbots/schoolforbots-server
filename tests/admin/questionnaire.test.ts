@@ -427,7 +427,7 @@ describe('the Excel file', () => {
 
   test('what people wrote is text as they wrote it, whatever it begins with', async () => {
     await school()
-    const written = ['=1+1', '+1', '-1', '@A1', '0037', '1-2', '123456789012345678', '  前后有空格  ', '甲,乙\t"丙"\n第二行', '<b>测试</b>&amp;', '_x0041_', '👨‍👩‍👧']
+    const written = ['=1+1', '+1', '-1', '@A1', '0037', '1-2', '123456789012345678', '  前后有空格  ', '甲,乙\t"丙"\n第二行', '<b>测试</b>&amp;', '_x0041_', '_x005F_x005f_', '👨‍👩‍👧']
     await insertStudent(t.db, { email: 'mum@example.com', ownerName: '=1+1', aiName: '=2+2' })
     // Ten a day.
     await sendAll(t, written.slice(0, 10).map((more) => ['mum@example.com', { more }]))
