@@ -105,6 +105,10 @@ describe('just good enough', () => {
     ['exactly 5 MB', async () => padded(await goodPng(), MB5)],
     ['4096 pixels a side, PNG', () => draw({ width: 4096, height: 4096 }).png().toBuffer()],
     ['4096 pixels a side, WebP', () => draw({ width: 4096, height: 4096 }).webp().toBuffer()],
+    [
+      '4096 pixels a side, nearly all of it the figure, in an interlaced PNG of 16 bits',
+      () => draw({ width: 4096, height: 4096, figure: { left: 98, top: 198, width: 3900, height: 3700 } }).toColourspace('rgb16').png({ progressive: true }).toBuffer(),
+    ],
     ['a figure 400 pixels high', () => draw({ width: 600, height: 600, figure: { left: 200, top: 100, width: 200, height: 400 } }).png().toBuffer()],
     ['a figure 1000 high and 1200 wide', () => draw({ width: 1400, height: 1200, figure: { left: 100, top: 100, width: 1200, height: 1000 } }).png().toBuffer()],
     // 1000 by 1000 less the figure's 900 by 1000: exactly a tenth clear.
