@@ -65,6 +65,15 @@ export const withChunk = (png: Buffer, type: string, body: Buffer) => Buffer.con
 /** The PNG made exactly `bytes` long, by a chunk that readers skip. */
 export const padded = (png: Buffer, bytes: number) => withChunk(png, 'prVt', Buffer.alloc(bytes - png.length - 12, 1))
 
+/** Programs in the place of the one that reads a picture, which end without an answer. */
+export const ENDING = {
+  // Not `process.abort()`: Linux may save what a process held when it aborts, which has taken it 12 seconds.
+  crashes: "process.kill(process.pid, 'SIGKILL')",
+  // V8 aborts when it has no memory left, so this one does take that long: give it `ENDING_MS`.
+  outOfMemory: 'const hold = []; for (;;) hold.push(new Array(1e6).fill(hold.length))',
+}
+export const ENDING_MS = 60_000
+
 // ---- The parent's page ----
 
 /** Opens or closes the group picture: a row of `switches`. */
