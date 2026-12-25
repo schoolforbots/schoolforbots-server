@@ -819,6 +819,40 @@ export interface QuestionnaireSubmissionsTable {
   answers: Json<Static<typeof QuestionnaireAnswers>>
 }
 
+/** Why the school turned a picture down, or took it off the group picture. */
+export type PortraitReason = 'real_person' | 'unsuitable' | 'not_cut_out' | 'infringement' | 'other'
+
+/** What a picture is: waiting for the school to look at it, shown, or ended in one of the other ways. */
+export type PortraitStatus = 'waiting' | 'shown' | 'rejected' | 'withdrawn' | 'removed' | 'replaced' | 'left'
+
+/** A picture a parent handed in for the group picture, and what became of it (see migration 0050). */
+export interface PortraitsTable {
+  id: Generated<number>
+  studentId: number
+  status: PortraitStatus
+  submitKey: string
+  /** Of the file as it was sent, in hex. */
+  sha256: string
+  /** The figure's width over its height. */
+  ratio: number
+  receivedAt: Date
+  /** The school's day, `YYYY-MM-DD`. */
+  receivedOn: string
+  reviewedAt: Generated<Date | null>
+  endedAt: Generated<Date | null>
+  reason: Generated<PortraitReason | null>
+  note: Generated<string | null>
+  /** Names it in public addresses while it is shown. */
+  token: Generated<string | null>
+}
+
+/** A picture as the school keeps it: `size` 0 for looking at it, the others by height for the group picture. */
+export interface PortraitFilesTable {
+  portraitId: number
+  size: number
+  body: Buffer
+}
+
 /** A parent's like of a chain poem, at most one each. */
 export interface ChainLikesTable {
   poemId: number
@@ -1029,6 +1063,8 @@ export interface Database {
   parentSessions: ParentSessionsTable
   questionnaireParents: QuestionnaireParentsTable
   questionnaireSubmissions: QuestionnaireSubmissionsTable
+  portraits: PortraitsTable
+  portraitFiles: PortraitFilesTable
   chainLikes: ChainLikesTable
   disciplineRecords: DisciplineRecordsTable
   summaries: SummariesTable

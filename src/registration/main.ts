@@ -22,6 +22,7 @@ import { reportSends, startMailHealth } from './mail-health.js'
 import { ConsoleMailer, createSmtpMailer, withMailFailures, type Mailer } from './mailer.js'
 import { isWeeklyReviewDay, startDailyJob, startHourlyJob, startPeriodicJob } from './scheduler.js'
 import { editionJob } from './observer-editions.js'
+import { clearPortraits } from './portrait-store.js'
 import { createTencentSesMailer } from './tencent-ses.js'
 
 async function main(): Promise<void> {
@@ -219,12 +220,27 @@ async function main(): Promise<void> {
     (err) => app.log.error({ err: err instanceof Error ? err.name : 'unknown' }, 'alert check failed'),
   )
 
+  // The pictures of students who have left: out of the school's storage every ten minutes, and at every start.
+  const portraitClearing = startPeriodicJob(
+    async () => {
+      const cleared = await clearPortraits(db, systemClock.now)
+      if (cleared > 0) app.log.info({ cleared }, 'portraits of students who left cleared')
+    },
+    10,
+    (err) => {
+      app.log.error({ err: err instanceof Error ? err.name : 'unknown' }, 'clearing portraits failed')
+      noteEvent('job_failed')
+    },
+  )
+  void portraitClearing.runNow()
+
   const shutdown = createShutdown(async (signal) => {
     app.log.info({ signal }, 'shutting down')
     dailyJob.stop()
     hourlyAssignment.stop()
     lessonGeneration.stop()
     alerts.stop()
+    portraitClearing.stop()
     mailHealth.stop()
     switches.stop()
     maintenance.stop()

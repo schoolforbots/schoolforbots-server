@@ -51,7 +51,7 @@ describe('parents signing in on the website', () => {
     const login = await post('/v1/parent/login', { email: 'mum@example.com', code: t.mailer.sent[0]!.code })
     expect(login.statusCode, login.body).toBe(200)
     const expiresAt = new Date(t.clock.now().getTime() + 30 * 24 * 3_600_000).toISOString()
-    expect(login.json()).toEqual({ email: 'mum@example.com', expiresAt, children, questionnaire: { open: false } })
+    expect(login.json()).toEqual({ email: 'mum@example.com', expiresAt, children, questionnaire: { open: false }, portraits: { open: false, kept: false } })
     const { pair, line } = cookieOf(login)
     expect(line).toMatch(new RegExp(`^${PARENT_COOKIE}=[A-Za-z0-9_-]{40,}; Max-Age=2592000; Path=/; HttpOnly; Secure; SameSite=Lax$`))
     expect(line).not.toMatch(/Domain/i)

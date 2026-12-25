@@ -29,6 +29,9 @@
 	log_skip @observerHeader
 	log_name @observer observer
 	log_skip @observer
+	# The pictures of the group picture: up to 300 requests for each visitor who looks at it.
+	@crowdPicture path /v1/school/crowd/*
+	log_skip @crowdPicture
 	handle /v1/observer/environment {
 		header >Cache-Control "private, no-store"
 		@environmentEnabled file {

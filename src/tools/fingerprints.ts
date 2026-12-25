@@ -58,7 +58,8 @@ const tools = (dist: string) =>
 export const LAYOUT: Layout = {
   services: {
     // The tools run in the registration container: deploy.sh runs class-busy there, and the operator the others.
-    registration: (dist) => ['registration/main.js', 'registration/run-daily-job.js', ...tools(dist)],
+    // The registration service starts portrait-worker.js itself, for each picture a parent hands in.
+    registration: (dist) => ['registration/main.js', 'registration/run-daily-job.js', 'registration/portrait-worker.js', ...tools(dist)],
     class: () => ['class/main.js', 'tools/healthcheck.js'],
     club: () => ['club/main.js', 'tools/healthcheck.js', 'tools/class-busy.js'],
     gateway: () => ['gateway/main.js', 'tools/healthcheck.js'],
@@ -73,6 +74,9 @@ export const LAYOUT: Layout = {
     // Reads the file SCHOOL_CONFIG names; the example is what a trial on one machine uses.
     'shared/config.js': ['config/school.example.json'],
     'shared/school-rules.js': ['school-rules'],
+    // Starts the program next to it, which reads what it is sent.
+    'registration/portrait-reader.js': ['dist/registration/portrait-worker.js'],
+    'registration/portrait-worker.js': [],
     // Read nothing the image ships: the disk's free space, the path of the program, or files the operator names.
     'ops/alerts.js': [],
     'tools/entry-point.js': [],

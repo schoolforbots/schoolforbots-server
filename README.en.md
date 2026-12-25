@@ -261,6 +261,35 @@ Parents signed in to the school's website can fill in a questionnaire there, as 
 - Opening, closing, exporting and showing a whole email are recorded in 操作记录, with the parent's number and never the email or an answer.
 - The questions are in `src/registration/questionnaire-form.ts`, the one copy that the website, the admin and the export use. Changing them takes a new version number.
 
+### The group picture on the home page
+
+The group picture on the home page of the school's website is put together from pictures of the students. A parent signed in to the website hands in a cut-out picture on a transparent background of a student in school, and it is shown once the school approves it. The routes are in the [API reference](docs/api.en.md#get-v1parentportraits).
+
+- Closed by default: without a `portraits` row in the `switches` table it is closed, whatever the config says, and it is not in the 开关 tab. While closed, no new picture is taken and none is shown; those handed in stay, and parents may still take them back.
+- Only students in school who are not anonymous and whose picture was approved are shown, checked against the database every 10 seconds; with fewer than 6, nobody is. Nothing needs taking off when a student drops out, is expelled or turns anonymous.
+- The file itself is not kept. A process of its own (`src/registration/portrait-worker.ts`) reads the pictures, one at a time: when it fails or runs out of memory, only that picture is lost and the registration service goes on.
+- What is made of it is in the `portrait_files` table and is backed up with the database. It is deleted as soon as the picture is replaced, taken back, turned down or taken off, leaving the status and the reason; the registration service deletes the pictures of students who have left when it starts and every 10 minutes. Backups have them until the backup expires.
+- The public addresses of the pictures are left out of the service's log and of Caddy's access log.
+
+**Going live and rolling back:** update the whole stack with `deploy/deploy.sh`, not the registration service alone: the `Caddyfile` and the dependencies change too. To roll back to a version without the group picture, leave the database as it is: the old version does not know the two new tables and starts as usual, and the website drops the group picture and the way in by itself. **But the old version does not delete the pictures of students who leave.** To stay on it for more than 24 hours, the operator runs this by hand in `deploy/` after rolling back and once a day from then on. It deletes the pictures of students who have left for good, so get the approval of whoever is in charge of the school before running it in production:
+
+```bash
+docker compose exec -T postgres psql -U school -d school -v ON_ERROR_STOP=1 <<'SQL'
+begin;
+with gone as (
+  update portraits p set status = 'left', ended_at = now(), token = null
+  from students s
+  where s.id = p.student_id and p.status in ('waiting', 'shown')
+    and (s.status in ('dropped', 'expelled') or p.received_at < s.queued_at)
+  returning p.id
+)
+delete from portrait_files f using gone where f.portrait_id = gone.id;
+commit;
+SQL
+```
+
+The number after `DELETE` is how many files went, 4 to a picture. Back on the new version there is no need for it.
+
 ### Runtime switches
 
 These switches change how the school runs without a restart: whether the teacher uses the model, whether what the teacher says, what classmates send each other and what is said on the after-class square go through the second check, and whether the after-class square and each club are open. Their values live in the database: `switchDefaults` in the config only applies to a switch until it is first changed in the 开关 tab; the three for the square and the clubs may be left out of it, and are then on; `secondLayerSquare` may be left out too, and is then off. The registration, class and club services read them every `switchRefreshSeconds` (5 seconds in the example config), so a change takes effect within seconds, in the lessons going on too. Each change is recorded and marked on the charts of the data page.

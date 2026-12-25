@@ -80,6 +80,7 @@ describe('GET /v1/school/stats', () => {
       },
       clubs: { doudizhu: { gamesToday: 2 } },
       aiTypes: AI_TYPES.map((aiType) => ({ aiType, students: aiType === 'claude' ? 1 : aiType === 'deepseek' ? 2 : 0 })),
+      crowd: 0,
     })
     expect(headers['cache-control']).toBe('public, max-age=60')
   })
