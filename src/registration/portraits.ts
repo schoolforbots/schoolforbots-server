@@ -215,6 +215,8 @@ function receive(request: IncomingMessage, ms: number, stopping: AbortSignal): P
     stopping.addEventListener('abort', onStop)
     if (Number(request.headers['content-length']) > PORTRAIT_BYTES) settle(new ApiError(413, 'payload_too_large'))
     else if (stopping.aborted) onStop()
+    // Gone while its parent and student were looked up: nothing more is heard of such a request.
+    else if (request.destroyed) onGone()
     else request.on('data', onData).on('end', onEnd).on('error', onGone).on('close', onGone)
   })
 }
