@@ -224,7 +224,7 @@ export async function startNetwork(p: { port: number; to: number; key: Buffer; c
     paidAt = now
     for (let went = true; went; ) {
       went = false
-      for (const line of lines) {
+      for (const line of [...lines]) {
         const piece = line.pieces[0]
         if (piece === undefined || !line.takes(piece)) continue
         if (uploadKb !== null && piece.cost > 0) {
@@ -234,6 +234,8 @@ export async function startNetwork(p: { port: number; to: number; key: Buffer; c
         line.pieces.shift()
         line.send(piece)
         went = true
+        // It goes to the back: on a slow line there is one piece to go at a time, and the first would have them all.
+        if (lines.delete(line)) lines.add(line)
       }
     }
   }
