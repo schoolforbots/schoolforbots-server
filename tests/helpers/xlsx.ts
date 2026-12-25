@@ -21,7 +21,10 @@ function unzip(file: Buffer): Map<string, string> {
 
 const ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', amp: '&' }
 
-/** The rows of a workbook's sheet, every cell of which must be kept as text; `_x005F_` read as Excel reads it. */
+/**
+ * The rows of a workbook's sheet, every cell of which must be kept as text, read as Excel reads them: `_x0041_` is the
+ * character of that number, so one somebody wrote comes out as they did only if the file gives its `_` as `_x005F_`.
+ */
 export function rowsOf(file: Buffer): string[][] {
   const sheet = unzip(file).get('xl/worksheets/sheet1.xml')!
   return [...sheet.matchAll(/<row [^>]*>(.*?)<\/row>/gs)].map(([, row]) =>
@@ -29,7 +32,7 @@ export function rowsOf(file: Buffer): string[][] {
       expect(attributes).toContain('t="inlineStr"')
       const text = /^<is><t xml:space="preserve">([^<>]*)<\/t><\/is>$/.exec(cell!)
       expect(text, cell).not.toBeNull()
-      return text![1]!.replace(/&(\w+);/g, (_, name: string) => ENTITIES[name]!).replaceAll('_x005F_', '_')
+      return text![1]!.replace(/&(\w+);/g, (_, name: string) => ENTITIES[name]!).replace(/_x([0-9A-Fa-f]{4})_/g, (_, code: string) => String.fromCharCode(parseInt(code, 16)))
     }),
   )
 }
