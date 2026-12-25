@@ -34,13 +34,13 @@ export async function connectTo(url: string): Promise<pg.Client> {
 
 /**
  * Creates a fresh database with a random name inside the test container, migrated unless `migrate` is false. Its
- * connections have the service's default timeouts, or `timeouts`. `url` reaches the same database, for a connection
- * of a test's own.
+ * connections have the service's default timeouts, or `timeouts`. `postgresUrl` makes it in another Postgres. `url`
+ * reaches the same database, for a connection of a test's own.
  */
 export async function createTestDb(
-  options: { timeouts?: DatabaseTimeouts; migrate?: boolean } = {},
+  options: { timeouts?: DatabaseTimeouts; migrate?: boolean; postgresUrl?: string } = {},
 ): Promise<{ db: Kysely<Database>; url: string; destroy(): Promise<void> }> {
-  const adminUrl = inject('pgUrl')
+  const adminUrl = options.postgresUrl ?? inject('pgUrl')
   const name = `t_${randomBytes(8).toString('hex')}`
   await runAdmin(adminUrl, `create database ${name}`)
 

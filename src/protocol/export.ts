@@ -6,6 +6,7 @@ import * as poetry from './poetry.js'
 import * as clubHttp from './registration/club-http.js'
 import * as registrationHttp from './registration/http.js'
 import * as parent from './registration/parent.js'
+import * as questionnaire from './registration/questionnaire.js'
 import * as square from './square.js'
 import * as ws from './ws.js'
 
@@ -41,6 +42,7 @@ const PUBLISHED_HTTP = [
   'ParentLoginRequest',
   'ParentMe',
   'ParentChild',
+  'ParentNotLoggedInError',
   'LivePerson',
   'LiveRequest',
   'LiveResult',
@@ -105,6 +107,9 @@ const PUBLISHED_PARENT = [
   'FootballReplayList',
   'FootballReplay',
 ] as const satisfies readonly (keyof typeof parent)[]
+
+/** Every schema questionnaire.ts exports: the questionnaire for parents. */
+const PUBLISHED_QUESTIONNAIRE = Object.keys(questionnaire) as (keyof typeof questionnaire)[]
 
 const PUBLISHED_POETRY = [
   'PoetryPerson',
@@ -211,6 +216,7 @@ export function exportProtocol(): { version: 'v1'; $defs: Record<string, unknown
       ...PUBLISHED_HTTP.map((name) => [name, http[name]]),
       ...PUBLISHED_CLUB_HTTP.map((name) => [name, clubHttp[name]]),
       ...PUBLISHED_PARENT.map((name) => [name, parent[name]]),
+      ...PUBLISHED_QUESTIONNAIRE.map((name) => [name, questionnaire[name]]),
       ...PUBLISHED_POETRY.map((name) => [name, poetry[name]]),
       ...PUBLISHED_ACTIVITIES.map((name) => [name, activities[name]]),
     ]),

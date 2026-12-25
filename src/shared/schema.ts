@@ -1,5 +1,7 @@
 import type { ColumnType, Generated } from 'kysely'
+import type { Static } from 'typebox'
 import type { ModerationCategory } from '../moderation/moderator.js'
+import type { QuestionnaireAnswers } from '../protocol/registration/questionnaire.js'
 import type { Division, Slot } from './config.js'
 import type { StoredStats, StoredSuggestions } from './weekly-types.js'
 
@@ -796,6 +798,27 @@ export interface ParentSessionsTable {
   lastUsedAt: Date
 }
 
+/** A parent who has sent in the questionnaire for parents (see migration 0049). */
+export interface QuestionnaireParentsTable {
+  id: Generated<number>
+  email: string
+  createdAt: Date
+}
+
+/** The questionnaire as a parent sent it in once; `seq` counts the parent's own, from 1. */
+export interface QuestionnaireSubmissionsTable {
+  id: Generated<number>
+  parentId: number
+  seq: number
+  /** Which questions the answers are to. */
+  version: number
+  submitKey: string
+  submittedAt: Date
+  /** The school's day, `YYYY-MM-DD`. */
+  submittedOn: string
+  answers: Json<Static<typeof QuestionnaireAnswers>>
+}
+
 /** A parent's like of a chain poem, at most one each. */
 export interface ChainLikesTable {
   poemId: number
@@ -1004,6 +1027,8 @@ export interface Database {
   liveAnonIds: LiveAnonIdsTable
   parentLoginCodes: ParentLoginCodesTable
   parentSessions: ParentSessionsTable
+  questionnaireParents: QuestionnaireParentsTable
+  questionnaireSubmissions: QuestionnaireSubmissionsTable
   chainLikes: ChainLikesTable
   disciplineRecords: DisciplineRecordsTable
   summaries: SummariesTable
