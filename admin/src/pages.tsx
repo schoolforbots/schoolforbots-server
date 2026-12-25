@@ -6,6 +6,7 @@ import { Broadcasts } from './pages/Broadcasts.js'
 import { Clubs } from './pages/Clubs.js'
 import { Data } from './pages/Data.js'
 import { Notices } from './pages/Notices.js'
+import { Portraits } from './pages/Portraits.js'
 import { Questionnaire } from './pages/Questionnaire.js'
 import { Review } from './pages/Review.js'
 import { Schedule } from './pages/Schedule.js'
@@ -99,6 +100,8 @@ export const PAGES: AdminPage[] = [
   { key: 'students', name: '查学生', group: 'students', editing: false, render: ({ rest }) => <Students studentId={rest[0]} /> },
   { key: 'notices', name: '公告', group: 'publishing', editing: true, render: () => <Notices /> },
   { key: 'broadcasts', name: '广播', group: 'publishing', editing: true, render: () => <Broadcasts /> },
+  // Looked at on a phone too, as the questionnaire is.
+  { key: 'portraits', name: '大合照', group: 'publishing', editing: false, render: () => <Portraits /> },
   { key: 'accounts', name: '账号管理', group: 'system', editing: true, render: () => <Accounts /> },
   { key: 'actions', name: '操作记录', group: 'system', editing: false, render: () => <Actions /> },
 ]

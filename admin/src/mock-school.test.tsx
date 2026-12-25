@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LessonDetail, LessonQueue, NoticeView, PoetryPlan, StudentSearch } from './api.js'
+import type { ActionRecord, LessonDetail, LessonQueue, NoticeView, PoetryPlan, PortraitsPage, StudentSearch } from './api.js'
 import { answer } from '../mock/school.js'
 
 // The pretend school of `npm run admin:mock` answers as the server does, so the pages can be worked on against it.
@@ -99,5 +99,21 @@ describe('the mock school accounts', () => {
     const made = answer('POST', 'accounts', { name: 'teach2', roles: ['teach'] }).body as { credentials: { password: string } }
     expect(made.credentials.password).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/)
     expect(answer('POST', 'accounts', { name: 'teach2', roles: ['teach'] }).status).toBe(409)
+  })
+})
+
+describe('the mock school pictures', () => {
+  it('pages the waiting, shows one approved in place of the old, and records it on the student', () => {
+    answer('POST', 'login', { password: 'x', code: '123456' })
+    const first = answer('GET', 'portraits?state=waiting').body as PortraitsPage
+    const second = answer('GET', `portraits?state=waiting&after=${first.nextAfter}`).body as PortraitsPage
+    expect(new Set([...first.portraits, ...second.portraits].map((one) => one.id)).size).toBe(first.totals.waiting)
+    const change = first.portraits.find((one) => one.hasOther)!
+    expect(answer('GET', `portraits/${change.id}/image`)).toMatchObject({ status: 200, type: 'image/svg+xml' })
+    expect(answer('POST', `portraits/${change.id}/approve`)).toEqual({ status: 200, body: { totals: { waiting: first.totals.waiting - 1, shown: first.totals.shown } } })
+    expect(answer('POST', `portraits/${change.id}/approve`)).toMatchObject({ status: 409, body: { error: { code: 'portrait_handled' } } })
+    expect(answer('POST', `portraits/${change.id}/remove`, { reason: 'other', note: ' ' }).status).toBe(400)
+    const { actions } = answer('GET', 'actions').body as { actions: ActionRecord[] }
+    expect(actions[0]).toMatchObject({ text: '通过了学生的形象图', target: { kind: 'student', id: String(change.studentId) } })
   })
 })

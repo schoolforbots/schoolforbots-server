@@ -8,6 +8,7 @@ import type {
   MessageKind,
   NoticeKind,
   NoticeStatus,
+  PortraitReason,
   QueueSlot,
   RuleKind,
   Slot,
@@ -65,6 +66,15 @@ export const VIEW_REASON_NAMES: Record<ViewReason, string> = {
   violation: '处理违规',
   safety: '安全问题',
   fault: '排查故障',
+}
+
+/** Why a picture for the group picture is turned down or taken off. */
+export const PORTRAIT_REASON_NAMES: Record<PortraitReason, string> = {
+  real_person: '真人照片',
+  unsuitable: '内容不合适',
+  not_cut_out: '没有剪好',
+  infringement: '可能侵权',
+  other: '其他',
 }
 
 export const MESSAGE_KIND_NAMES: Record<MessageKind, string> = {

@@ -36,6 +36,7 @@ import { type AdminPoetry, poetryPlanRoutes } from './poetry.js'
 import { wallRoutes } from './walls.js'
 import { artRoutes } from './art.js'
 import { questionnaireRoutes } from './questionnaire.js'
+import { portraitRoutes } from './portraits.js'
 import { weeklyRoutes } from './weekly.js'
 
 export interface AdminDeps {
@@ -63,7 +64,7 @@ export interface AdminDeps {
  */
 export type AdminApiRoutes = (deps: AdminDeps) => FastifyPluginAsync
 
-const API_ROUTES: AdminApiRoutes[] = [switchRoutes, maintenanceRoutes, statsRoutes, lessonRoutes, weeklyRoutes, studentRoutes, conversationRoutes, noticeRoutes, broadcastRoutes, clubRoutes, wallRoutes, artRoutes, questionnaireRoutes, poetryPlanRoutes, accountRoutes, actionRoutes]
+const API_ROUTES: AdminApiRoutes[] = [switchRoutes, maintenanceRoutes, statsRoutes, lessonRoutes, weeklyRoutes, studentRoutes, conversationRoutes, noticeRoutes, broadcastRoutes, clubRoutes, wallRoutes, artRoutes, questionnaireRoutes, portraitRoutes, poetryPlanRoutes, accountRoutes, actionRoutes]
 
 export const SESSION_COOKIE = 'sfb_admin'
 const SESSION_HOURS = 12

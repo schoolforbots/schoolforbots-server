@@ -70,6 +70,26 @@ describe('操作记录', () => {
   })
 })
 
+describe('the records of the group picture', () => {
+  it('names the student of a picture, and the group picture itself for its switch', async () => {
+    fakeServer({
+      'GET api/actions': ok({
+        actions: [
+          record(3, { action: 'open_portraits', text: '打开了首页大合照', target: { kind: 'portraits', id: 'switch' } }),
+          record(2, { action: 'remove_portrait', text: '取下了学生的形象图', target: { kind: 'student', id: '37' }, detail: { portraitId: 5, reason: 'other' } }),
+        ],
+        nextBefore: null,
+      }),
+    })
+    show(<Actions />)
+    const rows = within(await screen.findByRole('table', { name: '操作记录' })).getAllByRole('row').slice(1)
+    expect(rows.map((row) => row.textContent)).toEqual([
+      '2026 年 12 月 2 日 10:00admin打开了首页大合照首页大合照',
+      '2026 年 12 月 2 日 10:00admin取下了学生的形象图学号 37',
+    ])
+  })
+})
+
 describe('a student named on another page', () => {
   it('is a link to 查学生 for who may open it, and the name alone for another', async () => {
     const { StudentLink } = await import('../components/StudentLink.js')

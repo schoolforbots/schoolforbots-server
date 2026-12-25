@@ -43,6 +43,14 @@ export const ROUTE_ROLES: Record<string, readonly AdminRole[] | typeof ANY> = {
   'POST /questionnaire/export': ['ops', 'cs'],
   'PUT /questionnaire/open': [],
   'POST /questionnaire/parents/:id/reveal': [],
+  // 大合照: the pictures go on the home page for everyone to see, so all of it is the admin's.
+  'GET /portraits': [],
+  'GET /portraits/:id/image': [],
+  'POST /portraits/:id/approve': [],
+  'POST /portraits/:id/reject': [],
+  'POST /portraits/:id/remove': [],
+  'GET /portraits/switch': [],
+  'PUT /portraits/switch': [],
 
   'GET /lessons/slot': ['teach'],
   'GET /lessons/queue': ['teach'],

@@ -48,6 +48,10 @@ import type {
   QuestionnaireParent,
   QuestionnaireQuestion,
   QuestionnaireSubmission,
+  Portrait,
+  PortraitState,
+  PortraitSwitch,
+  PortraitTotals,
 } from '../src/api.js'
 import {
   clubDay,
@@ -65,6 +69,8 @@ import {
 export interface MockReply {
   status: number
   body: unknown
+  /** The kind of the body when it is not JSON but a text of its own: a picture's `image/svg+xml`. */
+  type?: string
 }
 
 const TIME_ZONE = 'Asia/Shanghai'
@@ -86,6 +92,7 @@ const MESSAGES: Record<string, string> = {
   lesson_has_flags: '这节课还有红笔标记，改掉或标为误伤以后才能通过。',
   subject_refused: '这个科目不能用，或者这一天不能设科目。',
   poetry_day_started: '这一天已经有人开始写或者猜了，不能再改。',
+  portrait_handled: '这张图已经处理过了，请刷新后再看。',
 }
 
 const ok = (body: unknown): MockReply => ({ status: 200, body })
@@ -1157,11 +1164,16 @@ const ACTION_TEXTS: Record<string, string> = {
   open_questionnaire: '打开了家长问卷',
   close_questionnaire: '关闭了家长问卷',
   reveal_parent_email: '看了家长的完整邮箱',
+  approve_portrait: '通过了学生的形象图',
+  reject_portrait: '没通过学生的形象图',
+  remove_portrait: '取下了学生的形象图',
+  open_portraits: '打开了首页大合照',
+  close_portraits: '关闭了首页大合照',
 }
 let actionId = 0
 const actions: ActionRecord[] = []
 /** What the logged-in account did, newest first, as the server records it. */
-function noteAction(action: string, kind: 'student' | 'message' | 'account' | 'wall_note' | 'lesson' | 'lesson_day' | 'questionnaire' | 'questionnaire_parent', id: number | string, detail: Record<string, unknown> = {}) {
+function noteAction(action: string, kind: 'student' | 'message' | 'account' | 'wall_note' | 'lesson' | 'lesson_day' | 'questionnaire' | 'questionnaire_parent' | 'portraits', id: number | string, detail: Record<string, unknown> = {}) {
   actions.unshift({ id: String(++actionId), at: new Date().toISOString(), account: account.name, action, text: ACTION_TEXTS[action] ?? action, target: { kind, id: String(id) }, detail })
 }
 
@@ -1263,6 +1275,109 @@ const submissionView = (one: (typeof sentIn)[number]): QuestionnaireSubmission =
   answers: Object.fromEntries(questionnaireForm.questions.map((question) => [question.id, answerWords(question, one.picked[question.id] ?? [])])),
 })
 const questionnaireOverview = () => ({ ...questionnaire, parents: PARENTS, submissions: sentIn.length, form: questionnaireForm })
+// ---------------------------------------------------------------------------------------------------------------------
+// The group picture on the home page
+
+const portraitSwitch: PortraitSwitch = { open: false, changedAt: null }
+interface MockPortrait {
+  id: number
+  studentId: number
+  status: PortraitState | 'rejected' | 'removed' | 'replaced'
+  receivedAt: string
+  reviewedAt: string | null
+}
+/** In the order they were handed in: 12 shown, then 30 waiting, some of them to take the place of one shown. */
+const portraits: MockPortrait[] = []
+/** The student whose parent takes the picture back while it is looked at. */
+const TAKEN_BACK = 20
+
+function setUpPortraits() {
+  const inClass = [...students.values()].filter((one) => one.status === 'active' || one.status === 'suspended').map((one) => one.id)
+  const hand = (studentId: number, status: PortraitState) => {
+    const id = portraits.length + 1
+    portraits.push({ id, studentId, status, receivedAt: hoursAgo(90 - id * 2), reviewedAt: status === 'shown' ? hoursAgo(89 - id * 2) : null })
+  }
+  for (const id of inClass.slice(0, 12)) hand(id, 'shown')
+  for (const id of inClass.slice(4)) hand(id, 'waiting')
+}
+setUpPortraits()
+
+const portraitsIn = (state: PortraitState) => portraits.filter((one) => one.status === state)
+const portraitTotals = (): PortraitTotals => ({ waiting: portraitsIn('waiting').length, shown: portraitsIn('shown').length })
+const portraitView = (one: MockPortrait): Portrait => ({
+  id: one.id,
+  studentId: one.studentId,
+  // One with markup in the name, which the page shows as it is.
+  aiName: one.studentId === 6 ? '<b>"小鱼"</b>' : (students.get(one.studentId)?.aiName ?? '机器人'),
+  receivedAt: one.receivedAt,
+  reviewedAt: one.reviewedAt,
+  anonymous: one.studentId % 11 === 0,
+  hasOther: portraits.some((other) => other.studentId === one.studentId && other.id !== one.id && (other.status === 'waiting' || other.status === 'shown')),
+})
+
+/** A robot cut out on a transparent background: some wide, some tall, some light, some dark, as parents' are. */
+function robot({ id, studentId }: MockPortrait): string {
+  const [width, height] = id % 5 === 0 ? [480, 300] : id % 3 === 0 ? [240, 480] : [360, 420]
+  const body = studentId % 4 === 0 ? '#ffffff' : studentId % 4 === 1 ? '#22303c' : `hsl(${(studentId * 47) % 360} 55% 60%)`
+  const [w, h] = [width - 80, height - 120]
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width * 2}" height="${height * 2}">` +
+    `<path d="M${width / 2} 70V24" stroke="#8a97a3" stroke-width="8"/><circle cx="${width / 2}" cy="20" r="14" fill="#f2a33a"/>` +
+    `<rect x="40" y="66" width="${w}" height="${h}" rx="44" fill="${body}" stroke="#8a97a3" stroke-width="6"/>` +
+    `<circle cx="${width / 2 - w / 5}" cy="${66 + h * 0.4}" r="18" fill="#3bb3c3"/><circle cx="${width / 2 + w / 5}" cy="${66 + h * 0.4}" r="18" fill="#3bb3c3"/>` +
+    `<path d="M${width / 2 - 36} ${66 + h * 0.65}q36 30 72 0" fill="none" stroke="#3bb3c3" stroke-width="8" stroke-linecap="round"/></svg>`
+  )
+}
+
+/** What the page asks for of the pictures, all the admin's alone. */
+function portraitAnswer(route: string, n: number, url: URL, body: Record<string, unknown>): MockReply {
+  if (!account.roles.includes('admin')) return fail(403, 'admin_forbidden')
+  const one = portraits.find((portrait) => portrait.id === n)
+  switch (route) {
+    case 'GET /portraits': {
+      const after = Number(url.searchParams.get('after') ?? 0)
+      const all = portraitsIn(url.searchParams.get('state') === 'shown' ? 'shown' : 'waiting').filter((portrait) => portrait.id > after)
+      const page = all.slice(0, 20)
+      return ok({ portraits: page.map(portraitView), nextAfter: all.length > 20 ? page[19]!.id : null, totals: portraitTotals() })
+    }
+    case 'GET /portraits/:n/image':
+      if (one === undefined || (one.status !== 'waiting' && one.status !== 'shown')) return fail(404, 'not_found')
+      return { status: 200, body: robot(one), type: 'image/svg+xml' }
+    case 'GET /portraits/switch':
+      return ok(portraitSwitch)
+    case 'PUT /portraits/switch':
+      if (portraitSwitch.open !== body.open) {
+        Object.assign(portraitSwitch, { open: body.open === true, changedAt: new Date().toISOString() })
+        noteAction(portraitSwitch.open ? 'open_portraits' : 'close_portraits', 'portraits', 'switch')
+      }
+      return ok(portraitSwitch)
+    case 'POST /portraits/:n/approve':
+    case 'POST /portraits/:n/reject':
+    case 'POST /portraits/:n/remove': {
+      const verb = url.pathname.split('/').pop()!
+      if (one === undefined) return fail(404, 'not_found')
+      if (one.studentId === TAKEN_BACK && one.status === 'waiting') {
+        one.status = 'replaced'
+        return fail(409, 'portrait_changed', '图片已变化：家长把这张图撤回了。这次操作没有生效。')
+      }
+      if (one.status !== (verb === 'remove' ? 'shown' : 'waiting')) return fail(409, 'portrait_handled')
+      const note = String(body.note ?? '').trim()
+      if (verb !== 'approve' && body.reason === 'other' && note === '') return fail(400, 'invalid_request', '选“其他”时要写说明。')
+      if ([...note].length > 100) return fail(400, 'invalid_request', '说明最多 100 个字。')
+      if (verb === 'approve') {
+        for (const old of portraitsIn('shown')) if (old.studentId === one.studentId) old.status = 'replaced'
+        Object.assign(one, { status: 'shown', reviewedAt: new Date().toISOString() })
+      } else {
+        one.status = verb === 'reject' ? 'rejected' : 'removed'
+      }
+      noteAction(`${verb}_portrait`, 'student', one.studentId, { portraitId: one.id, ...(verb === 'approve' ? {} : { reason: body.reason }) })
+      return ok({ totals: portraitTotals() })
+    }
+    default:
+      return fail(404, 'not_found')
+  }
+}
+
 setUpNotices()
 setUpBroadcasts()
 
@@ -1286,6 +1401,8 @@ export function answer(method: string, path: string, body: Record<string, unknow
   if (!loggedIn) return fail(401, 'admin_login_required')
   // A topic is any words, so the route is matched by its start.
   if (method === 'DELETE' && parts.length === 4 && route.startsWith('DELETE /clubs/poetry/topic-bans/')) return restoreTopic(decodeURIComponent(parts[3]!))
+
+  if (parts[0] === 'portraits') return portraitAnswer(route, n, url, body)
 
   switch (route) {
     case 'GET /session':
