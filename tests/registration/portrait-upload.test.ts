@@ -12,7 +12,7 @@ import { afterAll, afterEach, describe, expect, test } from 'vitest'
 import { createPictureReader } from '../../src/registration/portrait-reader.js'
 import { buildTestApp } from '../helpers/app.js'
 import { insertStudent } from '../helpers/factories.js'
-import { anyPicture, goodPng, handIn, keptOf, outcome, setPortraitsOpen, signIn, SITE } from '../helpers/portraits.js'
+import { anyPicture, ENDING, ENDING_MS, goodPng, handIn, keptOf, outcome, setPortraitsOpen, signIn, SITE } from '../helpers/portraits.js'
 
 // A parent's picture coming in over a real connection, as slowly as the test likes.
 
@@ -191,14 +191,14 @@ describe('the school goes on, and takes the next picture, when the program that 
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
   test.each([
-    ['runs out of memory', 'const hold = []; for (;;) hold.push(new Array(1e6).fill(hold.length))'],
+    ['runs out of memory', ENDING.outOfMemory],
     ['hangs', 'setInterval(() => {}, 1000)'],
-    ['crashes', 'process.abort()'],
-  ])('%s', async (name, source) => {
+    ['crashes', ENDING.crashes],
+  ])('%s', { timeout: 3 * ENDING_MS }, async (name, source) => {
     const program = join(dir, `${name.replaceAll(' ', '-')}.mjs`)
     writeFileSync(program, source)
     const good = createPictureReader()
-    const bad = createPictureReader({ worker: pathToFileURL(program), workMs: name === 'hangs' ? 1000 : 15_000 })
+    const bad = createPictureReader({ worker: pathToFileURL(program), workMs: name === 'hangs' ? 1000 : ENDING_MS })
     let reader = bad
     const { id, cookie } = await start({ pictures: { read: (file) => reader.read(file), close: () => (good.close(), bad.close()) } })
     const file = await goodPng()

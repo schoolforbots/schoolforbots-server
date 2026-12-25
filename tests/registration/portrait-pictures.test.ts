@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import sharp, { type Sharp } from 'sharp'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { createPictureReader, type Picture, type PictureReader } from '../../src/registration/portrait-reader.js'
-import { draw, goodPng, goodWebp, padded, withChunk } from '../helpers/portraits.js'
+import { draw, ENDING, ENDING_MS, goodPng, goodWebp, padded, withChunk } from '../helpers/portraits.js'
 
 // What the school makes of a picture a parent hands in, and which it does not take, by the very program that reads them
 // (portrait-worker.ts); and that whatever happens to that program happens to it alone.
@@ -248,13 +248,13 @@ describe('the process that reads them', () => {
   }
 
   test.each([
-    ['runs out of memory', 'const hold = []; for (;;) hold.push(new Array(1e6).fill(hold.length))', /ended with/],
-    ['crashes', 'process.abort()', /ended with/],
+    ['runs out of memory', ENDING.outOfMemory, /ended with/],
+    ['crashes', ENDING.crashes, /ended with/],
     ['hangs', 'setInterval(() => {}, 1000)', /too long/],
     ['does not stop talking', "const a = Buffer.alloc(65536); const go = () => process.stdout.write(a, go); go()", /too long/],
     ['says something else', "process.stdout.write('hello')", /could not be read/],
-  ])('one that %s is no answer, and the next picture is read', async (_name, source, why) => {
-    const bad = createPictureReader({ worker: program(source), workMs: source.includes('hold') ? 15_000 : 1500 })
+  ])('one that %s is no answer, and the next picture is read', { timeout: 3 * ENDING_MS }, async (name, source, why) => {
+    const bad = createPictureReader({ worker: program(source), workMs: name === 'hangs' ? 1500 : ENDING_MS })
     await expect(bad.read(await goodPng())).rejects.toThrow(why)
     // Its turn is over: another one gets to run, and fails the same way rather than wait for ever.
     await expect(bad.read(await goodPng())).rejects.toThrow(why)
