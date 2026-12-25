@@ -6,6 +6,7 @@ import { Broadcasts } from './pages/Broadcasts.js'
 import { Clubs } from './pages/Clubs.js'
 import { Data } from './pages/Data.js'
 import { Notices } from './pages/Notices.js'
+import { Questionnaire } from './pages/Questionnaire.js'
 import { Review } from './pages/Review.js'
 import { Schedule } from './pages/Schedule.js'
 import { Students } from './pages/Students.js'
@@ -90,6 +91,8 @@ export const PAGES: AdminPage[] = [
   { key: 'clubs', name: '社团数据', group: 'operations', editing: false, render: () => <Clubs /> },
   // Operations look after the walls and take notes down; customer service may read them.
   { key: 'walls', name: '留言墙', group: 'operations', editing: true, alsoFor: ['cs'], render: () => <Walls /> },
+  // Read on a phone too; only its switch, the admin's, asks for a computer.
+  { key: 'questionnaire', name: '家长问卷', group: 'operations', editing: false, alsoFor: ['cs'], render: () => <Questionnaire /> },
   { key: 'switches', name: '开关和维护', group: 'upkeep', editing: true, render: () => <Switches /> },
   { key: 'schedule', name: '排课', group: 'teaching', editing: true, render: ({ queue }) => <Schedule queue={queue} /> },
   { key: 'review', name: '审课', group: 'teaching', editing: true, render: ({ queue }) => <Review queue={queue} /> },

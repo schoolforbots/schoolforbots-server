@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Detail, Input, InputNumber, Tip, type Tone } from '../ui.js'
+import { Badge, Button, Card, Detail, Input, InputNumber, Tip } from '../ui.js'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   getMessages,
@@ -30,9 +30,10 @@ import { Confirm } from '../components/Confirm.js'
 import { Masked } from '../components/Masked.js'
 import { ConversationDialog } from '../components/ConversationDialog.js'
 import { Empty, Failed, Loading } from '../components/States.js'
+import { StudentStatusBadge } from '../components/StudentStatus.js'
 import { CELL, DataTable } from '../components/Tables.js'
 import { useFocusOnMount } from '../focus.js'
-import { BLOCK_NAMES, count, MESSAGE_KIND_NAMES, moment, STATUS_NAMES, weekMoment } from '../labels.js'
+import { BLOCK_NAMES, count, MESSAGE_KIND_NAMES, moment, weekMoment } from '../labels.js'
 import { useSchoolZone } from '../zone.js'
 import { cardSurface } from '../components/ui/card.js'
 import { cn } from '../lib/utils.js'
@@ -60,16 +61,6 @@ function Done({ text }: { text: string }) {
   )
 }
 
-/** The colour of a status's badge: in class green, suspended yellow, expelled red, the rest grey. */
-const STATUS_TONES: Record<Student['status'], Tone> = {
-  pending: 'gray',
-  waitlisted: 'gray',
-  active: 'green',
-  suspended: 'yellow',
-  dropped: 'gray',
-  expelled: 'red',
-}
-
 /** What follows the status's name: until when, for a suspension or a withdrawal that bars coming back. */
 function statusMore(student: Student, zone: string): string {
   if (student.suspendedUntil === null) return ''
@@ -85,7 +76,7 @@ function statusMore(student: Student, zone: string): string {
 function Status({ student, zone }: { student: Student; zone: string }) {
   return (
     <>
-      <Badge tone={STATUS_TONES[student.status]}>{STATUS_NAMES[student.status]}</Badge>
+      <StudentStatusBadge status={student.status} />
       {statusMore(student, zone)}
     </>
   )
@@ -318,9 +309,7 @@ function Profile({ student, onChanged }: { student: Student; onChanged: (student
             {`学号 ${student.id} · ${student.ownerName}家的 AI · ${student.className ?? '不在班里'}`}
           </p>
         </div>
-        <Badge tone={STATUS_TONES[student.status]} className="px-3 py-1 text-sm">
-          {STATUS_NAMES[student.status]}
-        </Badge>
+        <StudentStatusBadge status={student.status} className="px-3 py-1 text-sm" />
       </div>
       <div className="grid grid-cols-1 gap-x-10 px-4 py-3 md:grid-cols-2 md:px-6">
         {facts.map((column, k) => (
@@ -692,7 +681,7 @@ function Results({ q, onOpen }: { q: string; onOpen: (studentId: number) => void
                     {sameEmail ? <span className="text-gray-400">同一个邮箱</span> : student.email}
                   </td>
                   <td className={`${CELL} whitespace-nowrap`}>
-                    <Badge tone={STATUS_TONES[student.status]}>{STATUS_NAMES[student.status]}</Badge>
+                    <StudentStatusBadge status={student.status} />
                   </td>
                   <td className={CELL}>{student.className ?? '还没分班'}</td>
                   <td className={`${CELL} whitespace-nowrap`}>{moment(student.registeredAt, zone)}</td>

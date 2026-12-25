@@ -32,6 +32,10 @@ export const ACTION_NAMES = {
   set_day_subject: '设了某一天的科目',
   clear_day_subject: '取消了某一天设的科目',
   change_lesson_subject: '改了一节课的科目',
+  open_questionnaire: '打开了家长问卷',
+  close_questionnaire: '关闭了家长问卷',
+  export_questionnaire: '导出了家长问卷',
+  reveal_parent_email: '看了家长的完整邮箱',
 } as const
 
 export type ActionName = keyof typeof ACTION_NAMES
@@ -47,7 +51,7 @@ export async function recordAction(
   at: Date,
   action: ActionName,
   target: {
-    kind: 'student' | 'message' | 'account' | 'wall_note' | 'art_picture' | 'lesson' | 'lesson_day'
+    kind: 'student' | 'message' | 'account' | 'wall_note' | 'art_picture' | 'lesson' | 'lesson_day' | 'questionnaire' | 'questionnaire_parent'
     id: string | number
   },
   detail: Record<string, unknown> = {},

@@ -201,7 +201,7 @@ async function logsTersely(db: Kysely<Database>): Promise<boolean> {
 }
 
 /** A failure to read or save a questionnaire, as it may be logged: what kind, and where in the schema. */
-class QuestionnaireFailure extends Error {
+export class QuestionnaireFailure extends Error {
   override readonly name = 'QuestionnaireFailure'
   readonly kind: string
   readonly code: unknown

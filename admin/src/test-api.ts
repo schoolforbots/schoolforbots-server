@@ -16,7 +16,7 @@ export interface Call {
   body: unknown
 }
 
-export type Reply = { status: number; body?: unknown; raw?: string } | { networkError: true } | { pending: true }
+export type Reply = { status: number; body?: unknown; raw?: string; type?: string } | { networkError: true } | { pending: true }
 /** A promised reply holds its answer back until the test lets it go. */
 export type Route = Reply | ((call: Call) => Reply | Promise<Reply>)
 
@@ -49,7 +49,7 @@ export function fakeServer(routes: Record<string, Route>) {
     const text = reply.raw ?? (reply.body === undefined ? null : JSON.stringify(reply.body))
     return new Response(text, {
       status: reply.status,
-      headers: { 'content-type': reply.raw === undefined ? 'application/json' : 'text/html' },
+      headers: { 'content-type': reply.type ?? (reply.raw === undefined ? 'application/json' : 'text/html') },
     })
   })
   vi.stubGlobal('fetch', fetch)

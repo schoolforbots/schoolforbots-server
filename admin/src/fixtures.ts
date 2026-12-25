@@ -17,6 +17,7 @@ import type {
   SwitchState,
   MaintenanceState,
   NoticeView,
+  QuestionnaireOverview,
   WeeklyPage,
   WeeklyStats,
 } from './api.js'
@@ -384,4 +385,33 @@ export function doudizhuPage(days: number, page: Partial<DoudizhuPage> = {}): Do
     today,
     ...page,
   }
+}
+
+/** A questionnaire with a question of each kind; the school's own questions are the server's alone. */
+export const questionnaireForm: QuestionnaireOverview['form'] = {
+  version: 1,
+  title: '家长问卷',
+  questions: [
+    {
+      id: 'mood',
+      type: 'single',
+      title: '示例单选：最近怎么样？',
+      options: [
+        { id: 'good', label: '很好' },
+        { id: 'fair', label: '还行' },
+        { id: 'poor', label: '不太好' },
+      ],
+    },
+    {
+      id: 'wishes',
+      type: 'multi',
+      title: '示例多选：想多做哪些事？',
+      options: [
+        { id: 'read', label: '看书' },
+        { id: 'draw', label: '画画' },
+        { id: 'play', label: '下棋' },
+      ],
+    },
+    { id: 'words', type: 'text', title: '示例文字：还想说什么？' },
+  ],
 }
