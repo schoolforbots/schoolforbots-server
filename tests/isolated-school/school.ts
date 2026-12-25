@@ -3,6 +3,7 @@ import { createServer, request, type ClientRequest, type IncomingMessage, type O
 import { connect, type AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { hashSecret } from '../../src/shared/secrets.js'
+import { BODY_LIMIT, LARGE_BODY_LIMIT } from '../../src/shared/errors.js'
 import { displayName, studentTag } from '../../src/shared/identity.js'
 import { createDb, migrateToLatest } from '../../src/shared/db.js'
 import { MemoryMailer } from '../../src/registration/mailer.js'
@@ -145,18 +146,34 @@ interface Given {
   body: Buffer
 }
 
-/** Asks the service at `port` what `req` asked, with a connection of its own, and reads the whole answer. `write` sends the body. */
+/** The longest body the school takes at `path`: a longer one it refuses by its length, without reading it. */
+const longestAt = (path: string) => (uploadFor('POST', path) !== null ? PORTRAIT_BYTES : path.startsWith(ADMIN_PATH) ? LARGE_BODY_LIMIT : BODY_LIMIT)
+/** How long the school has for that. It never takes nearly as long. */
+const REFUSED_BY_LENGTH_MS = 5000
+
+/**
+ * Asks the service at `port` what `req` asked, with a connection of its own, and reads the whole answer. `write` sends the body.
+ *
+ * The service may answer before it has all of the body. If it closed the connection with that answer, the answer would
+ * be lost while more of the body is being written. So it is asked to keep the connection, which is closed here instead.
+ * It closes the connection all the same when a body is too long: such a one is not sent before there was time to answer.
+ */
 function asking(port: number, req: IncomingMessage, headers: OutgoingHttpHeaders, write: (out: ClientRequest, stop: (err: Error) => void) => void): Promise<Given> {
   return new Promise((resolve, reject) => {
-    const out = request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers, agent: false }, (res) => {
+    const out = request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers: { ...headers, connection: 'keep-alive' }, agent: false }, (res) => {
       readAll(res).then((answer) => {
+        out.destroy()
         const back = passedOn(res.headers)
         if (answer.length > 0) back['content-length'] = answer.length
         resolve({ status: res.statusCode!, headers: back, body: answer })
       }, reject)
     })
     out.on('error', reject)
-    write(out, reject)
+    const { pathname } = new URL(req.url ?? '/', 'http://localhost')
+    if (!(Number(headers['content-length']) > longestAt(pathname))) return write(out, reject)
+    out.flushHeaders()
+    const late = setTimeout(() => write(out, reject), REFUSED_BY_LENGTH_MS)
+    out.on('close', () => clearTimeout(late)).on('response', () => clearTimeout(late))
   })
 }
 
@@ -164,35 +181,31 @@ function ask(port: number, req: IncomingMessage, body: Buffer): Promise<Given> {
   return asking(port, req, { ...passedOn(req.headers), ...(body.length > 0 ? { 'content-length': body.length } : {}) }, (out) => out.end(body))
 }
 
-/** How long the school has to turn a file away by its length, before the file itself follows. */
-const REFUSED_BY_LENGTH_MS = 500
-
 /** `ask` with the body as it comes. Once there is an answer the rest of it goes nowhere, but is still taken in. */
 function stream(port: number, req: IncomingMessage): Promise<Given> {
+  req.pause()
   return asking(port, req, passedOn(req.headers), (out, stop) => {
     let answered = false
-    out.on('response', () => {
-      answered = true
-      req.resume()
-    })
-    if (Number(req.headers['content-length']) > PORTRAIT_BYTES) {
-      // The school closes the connection with its answer, which would be lost with it while the file is being written.
-      out.flushHeaders()
-      req.pause()
-      setTimeout(() => req.resume(), REFUSED_BY_LENGTH_MS)
-    }
+    out.on('response', () => { answered = true })
+    let left = PORTRAIT_BYTES + 1
     req.on('data', (chunk: Buffer) => {
-      if (answered || out.destroyed || out.write(chunk)) return
+      // Without a length to go by, the school refuses it at the first byte too many: it does not get any after that.
+      const part = chunk.subarray(0, left)
+      left -= part.length
+      if (answered || out.destroyed || part.length === 0 || out.write(part)) return
       req.pause()
       out.once('drain', () => req.resume())
     })
-    req.on('end', () => out.end())
+    req.on('end', () => {
+      if (!answered) out.end()
+    })
     req.on('close', () => {
       if (req.complete || answered) return
       out.destroy()
       stop(new Error('whoever sent it went away'))
     })
-  })
+    req.resume()
+  }).finally(() => req.resume())
 }
 
 type Asked = Record<string, unknown>

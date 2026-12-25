@@ -256,8 +256,32 @@ export async function measure(body: Buffer) {
 
 const sha256 = (body: Buffer | string) => createHash('sha256').update(body).digest('hex')
 
-/** What the standard asks of the pictures of a kind, each in a sentence when one is not so. */
-function wrongWith(p: PackedPicture): string | null {
+/** What a picture of its own is made for, to the pixel or the byte: one off, and it tries something else. */
+const EXACT: Readonly<Record<string, Partial<Pick<PackedPicture, 'bytes' | 'width' | 'height' | 'figureWidth' | 'figureHeight' | 'clearPercent'>>>> = {
+  'B03-05-over-5MB.png': { bytes: MAX_BYTES + 1 },
+  'B03-06-4097-wide.png': { width: 4097, height: 1000 },
+  'B03-06-4097-high.png': { width: 1000, height: 4097 },
+  'B03-07-figure-399.png': { figureWidth: 220, figureHeight: 399 },
+  'B03-08-figure-1210x1000.png': { figureWidth: 1210, figureHeight: 1000 },
+  'B03-11-clear-9.9.png': { clearPercent: 9.9 },
+  'B03-12-all-clear.png': { clearPercent: 100 },
+  'B04-5MB.png': { bytes: MAX_BYTES },
+  'B04-4096.png': { width: 4096, height: 4096 },
+  'B04-figure-400.png': { figureWidth: 220, figureHeight: 400 },
+  'B04-figure-1200x1000.png': { figureWidth: 1200, figureHeight: 1000 },
+  'B04-clear-10.png': { clearPercent: 10 },
+  'J5-halo.png': { figureWidth: 500, figureHeight: 900 },
+  'J11-250KB.png': { bytes: 250 * KB },
+  'J11-1MB.png': { bytes: KB * KB },
+}
+const MEASURED = { bytes: '字节数', width: '宽', height: '高', figureWidth: '形象宽', figureHeight: '形象高', clearPercent: '完全透明的百分比' } as const
+
+/** What the standard asks of the pictures of a kind, and of those made for one size, in a sentence when one is not so. */
+export function wrongWith(p: PackedPicture): string | null {
+  const exact = EXACT[p.file] ?? {}
+  for (const [what, name] of Object.entries(MEASURED) as [keyof typeof MEASURED, string][]) {
+    if (exact[what] !== undefined && p[what] !== exact[what]) return `${name}应该是 ${exact[what]}，量出来是 ${p[what]}`
+  }
   const [w, h] = [p.figureWidth ?? 0, p.figureHeight ?? 0]
   if (p.file.startsWith('plain/')) return w === PLAIN.width && h === PLAIN.height && p.width === w && p.height === h ? null : '不是占满 400×800'
   if (p.file.startsWith('coloured/')) return h >= 800 && h <= 1600 && w >= h * 0.4 && w <= h * 0.8 ? null : '形象不在 800～1600 像素高、0.4～0.8 倍宽以内'
@@ -331,6 +355,7 @@ export async function makePack({ pack = PACK_DIR, made = MADE_DIR, most = Infini
   }
 
   const pictures = await each(await special(), at, add)
+  for (const file of Object.keys(EXACT)) if (!pictures.some((p) => p.file === file)) wrong.push(`${file}：没有这张图`)
   for (const kind of Object.keys(KINDS) as Kind[]) {
     const numbersOf = Array.from({ length: Math.min(most, KINDS[kind]) }, (_, i) => i + 1)
     pictures.push(...(await each(numbersOf, at, async (n, worker) => add(await drawnOf(kind, n), worker))))
