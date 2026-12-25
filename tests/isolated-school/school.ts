@@ -1,32 +1,41 @@
 import { readFileSync } from 'node:fs'
-import { createServer, request, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http'
+import { createServer, request, type ClientRequest, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http'
 import { connect, type AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { hashSecret } from '../../src/shared/secrets.js'
 import { displayName, studentTag } from '../../src/shared/identity.js'
 import { createDb, migrateToLatest } from '../../src/shared/db.js'
 import { MemoryMailer } from '../../src/registration/mailer.js'
+import { clearPortraits } from '../../src/registration/portrait-store.js'
+import { PORTRAIT_BYTES } from '../../src/registration/portraits.js'
 import type { StudentStatus } from '../../src/shared/schema.js'
 import { accountsAt, addAccounts, ADMIN_PATH, backOffice, type AskedOfModel } from './back-office.js'
 import { movableClock, parseSchoolText, schoolText, timeFile, TimeFileError, type Course, type MovableClock } from './clock.js'
 import { Calls, FAULTS, Faults, isFaultKind, type Call, type Taken } from './faults.js'
+import type { Https } from './https.js'
 import { LogBook } from './logs.js'
+import { isKind, KINDS, openPack, type Pack } from './picture-pack.js'
 import { listPoems } from './poems.js'
+import { addPortraitPeople, fits, isPortraitSet, personOf, picturesIn, PORTRAIT_SETS, portraitsNow, putPortraits, putStatus, storedFile, type Numbers } from './portraits.js'
 import { keyOf, START, STUDENTS } from './preset.js'
 import { addNewcomers, isSetName, NEWCOMERS, putSet, questionnaireNow, REFUSED, refuseSaving, SAMPLES, SETS, type Refusal } from './questionnaire.js'
 import { isolatedConfig, newDatabase, openServices, runSql, schoolRules, serviceOf } from './services.js'
+import { uploadFor, Uploads } from './uploads.js'
 
 // A whole school to try the plugins and the website with: the real services over a database made for the run, which
 // starts as the version before left it and is upgraded on the way in; a clock and a night that `/control` sets; and in
-// front of it all a proxy that loses, fails and holds requests when told to. See README.md, and QUESTIONNAIRE.md for the
-// parents' questionnaire. Nothing here is in the image.
+// front of it all a proxy that loses, fails and holds requests when told to. See README.md, QUESTIONNAIRE.md for the
+// parents' questionnaire, and PORTRAITS.md for the group picture. Nothing here is in the image.
 
 export const oldPoems = () => readFileSync(new URL('./old-data/poems.json', import.meta.url), 'utf8')
 export const oldSchool = () => readFileSync(new URL('./old-data/school.sql', import.meta.url), 'utf8')
 
 const HOSTS = ['localhost', '127.0.0.1', 'host.docker.internal']
 const SOCKETS = ['/v1/class', '/v1/club', '/v1/square']
-const STATUSES = ['active', 'suspended', 'dropped', 'expelled'] as const satisfies readonly StudentStatus[]
+const STATUSES = ['active', 'suspended', 'pending', 'waitlisted', 'dropped', 'expelled'] as const satisfies readonly StudentStatus[]
+/** What the back office can be made to fail to read, and where it reads it. */
+const READ = { questionnaire: `${ADMIN_PATH}/api/questionnaire`, portraits: `${ADMIN_PATH}/api/portraits` } as const
+type Readable = keyof typeof READ
 /** Headers of one connection, which the proxy does not pass on. */
 const HOP = ['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection']
 
@@ -65,19 +74,29 @@ async function openSchool(postgresUrl: string, sites: string[], fresh: boolean) 
     await addAccounts(db, clock.now())
     let services: Awaited<ReturnType<typeof open>> | null = await open()
     let refused: Refusal | null = null
+    let numbers: Numbers | null = null
+    /** Whoever has a key of `keyOf`, by student number. */
+    const people = new Map((fresh ? NEWCOMERS : [...STUDENTS, ...NEWCOMERS]).map((who, i) => [i + 1, who]))
     return {
       db, clock, mailer, log, asked, fresh,
       timeZone: config.timezone,
-      /** Whoever has a key of `keyOf`, by student number. */
-      people: fresh ? NEWCOMERS : [...STUDENTS, ...NEWCOMERS],
+      people,
+      /** The student numbers of those the sets of pictures are about, who come when this is first asked for. */
+      async portraitPeople(): Promise<Numbers> {
+        if (numbers === null) {
+          numbers = await addPortraitPeople(db, schoolRules().current.version)
+          for (const id of numbers) people.set(id, personOf(numbers, id)!)
+        }
+        return numbers
+      },
       /** What the database is told not to save. */
       refused: () => refused,
       async refuse(what: Refusal | null) {
         await refuseSaving(db, what)
         refused = what
       },
-      /** Whether the back office fails to read the questionnaire. */
-      readingFails: false,
+      /** What the back office fails to read. */
+      unread: new Set<Readable>(),
       /** Null while the services are being restarted. */
       ports: () => services?.ports ?? null,
       night: () => config.club.opensAt !== config.club.closesAt,
@@ -120,11 +139,15 @@ function passedOn(headers: IncomingMessage['headers']): OutgoingHttpHeaders {
   return Object.fromEntries(Object.entries(headers).filter(([name]) => !HOP.includes(name)))
 }
 
-/** Asks the service at `port` what `req` asked, with a connection of its own, and reads the whole answer. */
-function ask(port: number, req: IncomingMessage, body: Buffer): Promise<{ status: number; headers: OutgoingHttpHeaders; body: Buffer }> {
+interface Given {
+  status: number
+  headers: OutgoingHttpHeaders
+  body: Buffer
+}
+
+/** Asks the service at `port` what `req` asked, with a connection of its own, and reads the whole answer. `write` sends the body. */
+function asking(port: number, req: IncomingMessage, headers: OutgoingHttpHeaders, write: (out: ClientRequest, stop: (err: Error) => void) => void): Promise<Given> {
   return new Promise((resolve, reject) => {
-    const headers = passedOn(req.headers)
-    if (body.length > 0) headers['content-length'] = body.length
     const out = request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers, agent: false }, (res) => {
       readAll(res).then((answer) => {
         const back = passedOn(res.headers)
@@ -133,7 +156,42 @@ function ask(port: number, req: IncomingMessage, body: Buffer): Promise<{ status
       }, reject)
     })
     out.on('error', reject)
-    out.end(body)
+    write(out, reject)
+  })
+}
+
+function ask(port: number, req: IncomingMessage, body: Buffer): Promise<Given> {
+  return asking(port, req, { ...passedOn(req.headers), ...(body.length > 0 ? { 'content-length': body.length } : {}) }, (out) => out.end(body))
+}
+
+/** How long the school has to turn a file away by its length, before the file itself follows. */
+const REFUSED_BY_LENGTH_MS = 500
+
+/** `ask` with the body as it comes. Once there is an answer the rest of it goes nowhere, but is still taken in. */
+function stream(port: number, req: IncomingMessage): Promise<Given> {
+  return asking(port, req, passedOn(req.headers), (out, stop) => {
+    let answered = false
+    out.on('response', () => {
+      answered = true
+      req.resume()
+    })
+    if (Number(req.headers['content-length']) > PORTRAIT_BYTES) {
+      // The school closes the connection with its answer, which would be lost with it while the file is being written.
+      out.flushHeaders()
+      req.pause()
+      setTimeout(() => req.resume(), REFUSED_BY_LENGTH_MS)
+    }
+    req.on('data', (chunk: Buffer) => {
+      if (answered || out.destroyed || out.write(chunk)) return
+      req.pause()
+      out.once('drain', () => req.resume())
+    })
+    req.on('end', () => out.end())
+    req.on('close', () => {
+      if (req.complete || answered) return
+      out.destroy()
+      stop(new Error('whoever sent it went away'))
+    })
   })
 }
 
@@ -153,6 +211,8 @@ export async function startIsolatedSchool(p: {
   databaseLog?: LogBook
   fresh?: boolean
   onStop?: () => void
+  /** Where the pictures of the sets are, when not where they are made (picture-pack.ts). */
+  pack?: { pack: string; made: string }
 }) {
   const sites = p.sites ?? ['http://localhost:4321']
   const file = p.timeDir === undefined ? null : timeFile(p.timeDir)
@@ -160,6 +220,10 @@ export async function startIsolatedSchool(p: {
   let school = await openSchool(p.postgresUrl, sites, fresh)
   const faults = new Faults()
   const calls = new Calls()
+  const uploads = new Uploads()
+  /** The HTTPS in front of this school, when there is one. */
+  let front: Https | null = null
+  let pack: Pack | null = null
   /** One change at a time: a reset and a restart never run into each other. */
   let last: Promise<unknown> = Promise.resolve()
 
@@ -178,14 +242,27 @@ export async function startIsolatedSchool(p: {
 
   /** The students there is a key for, as they are now. */
   async function students() {
-    const rows = await school.db.selectFrom('students').select(['id', 'ownerName', 'aiName', 'email', 'status']).orderBy('id').execute()
-    return rows.flatMap(({ id, ownerName, aiName, email, status }) => {
-      const who = school.people[id - 1]
+    const rows = await school.db.selectFrom('students').select(['id', 'ownerName', 'aiName', 'email', 'status', 'liveAnonymous']).orderBy('id').execute()
+    return rows.flatMap(({ id, ownerName, aiName, email, status, liveAnonymous }) => {
+      const who = school.people.get(id)
       if (who === undefined) return []
-      return [{ number: studentTag(id), name: displayName(ownerName, aiName), key: keyOf(id), email, status, plugin: 'plugin' in who ? (who.plugin ?? null) : null, note: who.note }]
+      return [{ number: studentTag(id), name: displayName(ownerName, aiName), key: keyOf(id), email, status, anonymous: liveAnonymous, plugin: 'plugin' in who ? (who.plugin ?? null) : null, note: who.note }]
     })
   }
-  const questionnaire = async () => ({ ...(await questionnaireNow(school.db)), refusesToSave: school.refused(), readingFails: school.readingFails })
+  const questionnaire = async () => ({ ...(await questionnaireNow(school.db)), refusesToSave: school.refused(), readingFails: school.unread.has('questionnaire') })
+  const portraits = async (student?: number) => ({
+    ...(await portraitsNow(school.db, student)), refusesToSave: school.refused(), readingFails: school.unread.has('portraits'), pack: pack?.fingerprint ?? null,
+  })
+  const network = () => {
+    if (front === null) throw new Refused('学校没有用 --https 启动，管不了网速。见 PORTRAITS.md')
+    return front.network.now()
+  }
+  /** The student number that was asked for, `#0044` or `44`; throws when there is none like it. */
+  const numberOf = (text: unknown): number => {
+    const id = Number(String(text).replace(/^#/, ''))
+    if (!Number.isInteger(id) || !school.people.has(id)) throw new Refused('学号要写名单里有的，比如 "#0033"')
+    return id
+  }
   const noDatabaseLog = '这所学校不是用启动命令打开的，看不到数据库的日志'
 
   const reads: Record<string, (query: URLSearchParams) => unknown> = {
@@ -196,6 +273,10 @@ export async function startIsolatedSchool(p: {
     poems: async () => ({ poems: await listPoems(school.db) }),
     calls: (query) => calls.report(query.get('path')),
     questionnaire,
+    portraits: (query) => portraits(query.has('student') ? numberOf(query.get('student')) : undefined),
+    uploads: () => ({ uploads: uploads.list() }),
+    network,
+    https: () => (front === null ? { https: null } : { https: { ...front.addresses, browserArgs: front.certificate.args } }),
     accounts: () => accountsAt(school.clock.now()),
     models: () => ({ requests: school.asked }),
     samples: () => ({
@@ -253,18 +334,49 @@ export async function startIsolatedSchool(p: {
       if (!isSetName(set)) throw new Refused(`set 要写 ${Object.keys(SETS).join('、')} 里的一个`)
       if (school.fresh && set !== 'none') throw new Refused('全新的学校里没有这些家长，放不了数据')
       await school.refuse(null)
-      school.readingFails = false
+      school.unread.clear()
       await putSet(school.db, set, school.timeZone)
       return questionnaire()
     },
-    async 'refuse-save'({ what }) {
-      if (what !== null && !(typeof what === 'string' && Object.hasOwn(REFUSED, what))) throw new Refused('what 要写 answers、email 或 null')
-      await school.refuse(what as Refusal | null)
-      return questionnaire()
+    async portraits({ set, pictures = 'coloured', open }) {
+      if (!isPortraitSet(set)) throw new Refused(`set 要写 ${PORTRAIT_SETS.join('、')} 里的一个`)
+      if (!isKind(pictures)) throw new Refused(`pictures 要写 ${Object.keys(KINDS).join('、')} 里的一个`)
+      if (!fits(set, pictures)) throw new Refused(`${pictures} 只有 ${KINDS[pictures]} 张，不够这一套用`)
+      const opened = open === undefined ? set !== 'none' : flag(open, 'open')
+      // Looked at each time: it may have been made since.
+      pack = openPack(p.pack)
+      if (pack === null && set !== 'none') throw new Refused('还没有图片包，或者它是用另一个版本生成的。先运行 npx tsx tests/isolated-school/pictures.ts')
+      await school.refuse(null)
+      school.unread.clear()
+      await putPortraits(school.db, { set, pictures, open: opened, pack, numbers: await school.portraitPeople(), timeZone: school.timeZone, now: school.clock.now() })
+      const { pictures: _, ...now } = await portraits()
+      return { set, kind: picturesIn(set) > 0 || set === 'appendix' ? pictures : null, ...now }
     },
-    'fail-read'({ fails }) {
-      school.readingFails = flag(fails, 'fails')
-      return questionnaire()
+    'clear-portraits': async () => ({ cleared: await clearPortraits(school.db, () => school.clock.now()) }),
+    'clear-uploads'() {
+      uploads.clear()
+      return { uploads: [] }
+    },
+    network({ uploadKb, offline }) {
+      network()
+      if (uploadKb === undefined && offline === undefined) throw new Refused('写 uploadKb（每秒最多上传多少 KB，不限就写 null）、offline（要不要断网），或者两个都写')
+      if (uploadKb !== undefined && uploadKb !== null && !(typeof uploadKb === 'number' && uploadKb >= 1 && uploadKb <= 100_000)) throw new Refused('uploadKb 要写 1 到 100000 的数，或 null')
+      front!.network.set({
+        ...(uploadKb === undefined ? {} : { uploadKb: uploadKb as number | null }),
+        ...(offline === undefined ? {} : { offline: flag(offline, 'offline') }),
+      })
+      return network()
+    },
+    async 'refuse-save'({ what }) {
+      if (what !== null && !(typeof what === 'string' && Object.hasOwn(REFUSED, what))) throw new Refused(`what 要写 ${Object.keys(REFUSED).join('、')} 或 null`)
+      await school.refuse(what as Refusal | null)
+      return what === 'portrait' ? portraits() : questionnaire()
+    },
+    'fail-read'({ fails, what = 'questionnaire' }) {
+      if (typeof what !== 'string' || !Object.hasOwn(READ, what)) throw new Refused(`what 要写 ${Object.keys(READ).join('、')} 里的一个`)
+      if (flag(fails, 'fails')) school.unread.add(what as Readable)
+      else school.unread.delete(what as Readable)
+      return what === 'portraits' ? portraits() : questionnaire()
     },
     async 'expire-login'({ email }) {
       if (typeof email !== 'string') throw new Refused('email 要写家长的邮箱')
@@ -276,29 +388,24 @@ export async function startIsolatedSchool(p: {
       if (numUpdatedRows === 0n) throw new Refused('这位家长现在没有登录')
       return { expired: Number(numUpdatedRows) }
     },
-    async student({ number, owner, ai, status }) {
-      const id = Number(String(number).replace(/^#/, ''))
-      if (!Number.isInteger(id) || school.people[id - 1] === undefined) throw new Refused('number 要写名单里的学号，比如 "#0033"')
-      if (owner === undefined && ai === undefined && status === undefined) throw new Refused('写 owner（家长的称呼）、ai（名字）、status（状态）里要改的')
+    async student({ number, owner, ai, status, anonymous }) {
+      const id = numberOf(number)
+      if (owner === undefined && ai === undefined && status === undefined && anonymous === undefined) {
+        throw new Refused('写 owner（家长的称呼）、ai（名字）、status（状态）、anonymous（是不是匿名）里要改的')
+      }
       for (const [name, value] of Object.entries({ owner, ai })) {
         if (value !== undefined && !(typeof value === 'string' && value !== '')) throw new Refused(`${name} 要写文字`)
       }
       if (status !== undefined && !(STATUSES as readonly unknown[]).includes(status)) throw new Refused(`status 要写 ${STATUSES.join('、')} 里的一个`)
+      const hidden = anonymous === undefined ? undefined : flag(anonymous, 'anonymous')
+      const names = {
+        ...(owner === undefined ? {} : { ownerName: owner as string }),
+        ...(ai === undefined ? {} : { aiName: ai as string }),
+        ...(hidden === undefined ? {} : { liveAnonymous: hidden }),
+      }
       await school.db.transaction().execute(async (trx) => {
-        const now = school.clock.now()
-        await trx
-          .updateTable('students')
-          .set({
-            ...(owner === undefined ? {} : { ownerName: owner as string }),
-            ...(ai === undefined ? {} : { aiName: ai as string }),
-            ...(status === undefined
-              ? {}
-              : { status: status as StudentStatus, suspendedUntil: status === 'suspended' ? new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000) : null }),
-          })
-          .where('id', '=', id)
-          .execute()
-        // As when the school lets one go: no class.
-        if (status === 'dropped' || status === 'expelled') await trx.updateTable('students').set({ classId: null }).where('id', '=', id).execute()
+        if (Object.keys(names).length > 0) await trx.updateTable('students').set(names).where('id', '=', id).execute()
+        if (status !== undefined) await putStatus(trx, id, status as StudentStatus, school.clock.now())
       })
       return { student: (await students()).find((s) => s.number === studentTag(id)) }
     },
@@ -322,6 +429,8 @@ export async function startIsolatedSchool(p: {
       const old = school
       faults.clear()
       calls.clear()
+      uploads.clear()
+      front?.network.set({ uploadKb: null, offline: false })
       school = next
       await old.close()
       p.databaseLog?.clear()
@@ -342,8 +451,20 @@ export async function startIsolatedSchool(p: {
 
   async function control(req: IncomingMessage, res: ServerResponse, name: string, query: URLSearchParams): Promise<void> {
     if (req.method === 'GET' && Object.hasOwn(reads, name)) {
-      // The website reads the school's time from another port.
-      return send(res, 200, await reads[name]!(query), name === 'time' ? { 'access-control-allow-origin': '*' } : {})
+      try {
+        // The website reads the school's time from another port.
+        return send(res, 200, await reads[name]!(query), name === 'time' ? { 'access-control-allow-origin': '*' } : {})
+      } catch (err) {
+        if (err instanceof Refused) return send(res, 422, { message: err.message })
+        throw err
+      }
+    }
+    if (req.method === 'GET' && name === 'portrait-file') {
+      const body = await storedFile(school.db, Number(query.get('id') ?? NaN), Number(query.get('size') ?? 0)).catch(() => null)
+      if (body === null) return send(res, 404, { message: '学校没有这个文件。id 和 size 照 /control/portraits 里的写' })
+      res.writeHead(200, { 'content-type': 'image/webp', 'content-length': body.length, 'cache-control': 'no-store' })
+      res.end(body)
+      return
     }
     if (req.method === 'GET' && Object.hasOwn(texts, name)) {
       const text = texts[name]!(query)
@@ -379,12 +500,43 @@ export async function startIsolatedSchool(p: {
 
   async function pass(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
     const call = calls.note(school.clock.now(), req.method!, path)
+    const student = uploadFor(req.method!, path)
+    if (student !== null) return void (await upload(req, res, path, student, call))
     const body = await readAll(req)
     call.student = await studentOf(req).catch(() => null)
     const fault = faults.take(req.method!, path)
     call.fault = fault?.do ?? null
     try {
       await answer(req, res, path, body, call, fault)
+    } finally {
+      fault?.done()
+    }
+  }
+
+  /**
+   * A picture goes on to the school as it comes: how slowly it does is the school's to judge, which may answer before
+   * all of it is there. Only when the school is not to get it, or not yet, is it all taken in first.
+   */
+  async function upload(req: IncomingMessage, res: ServerResponse, path: string, student: string, call: Call): Promise<void> {
+    const length = Number(req.headers['content-length'] ?? NaN)
+    const file = uploads.note(school.clock.now(), student, Number.isInteger(length) ? length : null)
+    req.on('data', (chunk: Buffer) => file.came(chunk.length))
+    req.on('end', file.whole)
+    req.on('close', file.cut)
+    const fault = faults.take('POST', path)
+    call.fault = fault?.do ?? null
+    try {
+      if (fault !== null && fault.do !== 'lose-reply' && fault.do !== 'hold-reply') {
+        await answer(req, res, path, await readAll(req), call, fault)
+        if (call.status !== null) file.answered(call.status)
+        return
+      }
+      const ports = school.ports()
+      if (ports === null) return void res.destroy()
+      const given = await stream(ports[serviceOf(path)], req)
+      call.status = given.status
+      file.answered(given.status)
+      await giveBack(res, given, call, fault)
     } finally {
       fault?.done()
     }
@@ -400,12 +552,16 @@ export async function startIsolatedSchool(p: {
     if (fault?.do === 'hold-request' && !(await fault.hold())) return void res.destroy()
     const ports = school.ports()
     if (ports === null) return void res.destroy()
-    if (school.readingFails && req.method === 'GET' && path.startsWith(`${ADMIN_PATH}/api/questionnaire`)) {
+    if (req.method === 'GET' && [...school.unread].some((what) => path.startsWith(READ[what]))) {
       res.on('finish', () => { call.answered = true })
       return send(res, 500, { error: { code: 'internal_error', message: '服务器出了点问题，请稍后再试。' } })
     }
     const given = await ask(ports[serviceOf(path)], req, body)
     call.status = given.status
+    await giveBack(res, given, call, fault)
+  }
+
+  async function giveBack(res: ServerResponse, given: Given, call: Call, fault: Taken | null): Promise<void> {
     if (fault?.do === 'lose-reply') return void res.destroy()
     if (fault?.do === 'hold-reply' && !(await fault.hold())) return void res.destroy()
     if (res.destroyed) return
@@ -495,5 +651,12 @@ export async function startIsolatedSchool(p: {
     await close()
     throw err
   }
-  return { url: `http://localhost:${(server.address() as AddressInfo).port}`, close }
+  return {
+    url: `http://localhost:${(server.address() as AddressInfo).port}`,
+    close,
+    /** Tells it of the HTTPS put in front of it, for `/control/network` and `/control/https`. */
+    behind(https: Https) {
+      front = https
+    },
+  }
 }

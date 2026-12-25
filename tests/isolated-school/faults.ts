@@ -133,28 +133,36 @@ export interface Call {
 }
 
 const MOST_CALLS = 5000
+const CROWD_PICTURE = /^\/v1\/school\/crowd\/[^/]+\/[^/]+$/
 
 export class Calls {
   private calls: Call[] = []
+  /** Kept apart: a home page asks for up to 300 of them, and the others are not to be pushed out by that. */
+  private pictures: Call[] = []
 
   note(now: Date, method: string, path: string): Call {
     const call: Call = { schoolTime: schoolText(now), at: new Date().toISOString(), method, path, student: null, fault: null, status: null, answered: false }
-    this.calls.push(call)
-    if (this.calls.length > MOST_CALLS) this.calls.shift()
+    const list = CROWD_PICTURE.test(path) ? this.pictures : this.calls
+    list.push(call)
+    if (list.length > MOST_CALLS) list.shift()
     return call
   }
 
   clear(): void {
     this.calls = []
+    this.pictures = []
   }
 
-  /** The calls of `path` (all of them without one), and how often each route was called: numbers in a path count as one route. */
+  /**
+   * The calls of `path` (all of them without one), and how often each route was called: numbers in a path count as one
+   * route, and so do the names of the pictures. Those of the pictures come last.
+   */
   report(path: string | null) {
     const pattern = path === null ? null : pathPattern(path)
-    const calls = this.calls.filter((c) => pattern === null || pattern.test(c.path))
+    const calls = [...this.calls, ...this.pictures].filter((c) => pattern === null || pattern.test(c.path))
     const routes = new Map<string, { route: string; count: number; first: string; last: string }>()
     for (const c of calls) {
-      const route = `${c.method} ${c.path.replace(/\/\d+(?=\/|$)/g, '/*')}`
+      const route = `${c.method} ${CROWD_PICTURE.test(c.path) ? '/v1/school/crowd/*/*' : c.path.replace(/\/\d+(?=\/|$)/g, '/*')}`
       const seen = routes.get(route)
       if (seen === undefined) routes.set(route, { route, count: 1, first: c.schoolTime, last: c.schoolTime })
       else Object.assign(seen, { count: seen.count + 1, last: c.schoolTime })

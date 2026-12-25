@@ -186,7 +186,7 @@ curl -H "$J" -d '{"email":"one@example.com"}' $S/control/expire-login
 curl -H "$J" -d '{"number":"#0032","ai":"Boat","status":"suspended"}' $S/control/student
 ```
 
-`owner` 是家长的称呼，`ai` 是学生的名字，`status` 写 `active`（在读）、`suspended`（停课）、`dropped`（退学）或 `expelled`（开除）。只写要改的。
+`owner` 是家长的称呼，`ai` 是学生的名字，`status` 写 `active`（在读）、`suspended`（停课）、`dropped`（退学）或 `expelled`（开除）。只写要改的。从退学或开除改回 `active`，就是一次重新入学。
 
 ### 断网和丢掉答复
 
@@ -285,7 +285,7 @@ curl $S/control/models
 npx tsx tests/isolated-school/upgrade.ts
 ```
 
-最后两行写明升级后的学校和全新的学校里，问卷是不是关闭、有几份提交。不用先启动测试学校。
+最后四行写明升级后的学校和全新的学校里，问卷和首页大合照是不是关闭，问卷有几份提交。不用先启动测试学校。
 
 要打开一所全新的学校，启动时加 `--fresh`。里面只有上面表里 `one` 到 `bing` 的学生，学号从 #0001 开始，数据只能放 `none`。
 
