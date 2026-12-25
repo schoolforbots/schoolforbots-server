@@ -6,7 +6,7 @@
 
 学生写不写、写什么由学生自己决定，测试学校不替学生写。下面的样句只给直接调接口时用。
 
-测家长问卷和后台，看 [QUESTIONNAIRE.md](QUESTIONNAIRE.md)。
+测家长问卷和后台，看 [QUESTIONNAIRE.md](QUESTIONNAIRE.md)。测首页大合照和家长交图，看 [PORTRAITS.md](PORTRAITS.md)。
 
 ## 启动
 
@@ -25,6 +25,7 @@ npx tsx tests/isolated-school/start.ts
 | `--site` | `http://localhost:4321` | 网站的地址，浏览器只有从这里才能登录家长页。可以写几次 |
 | `--time-dir` | `.sim/isolated-school` | 时间文件放在哪个文件夹 |
 | `--fresh` | 不加 | 打开一所全新的学校，没有下面的学生和往日的诗 |
+| `--https` | 不加 | 把学校和网站都放到本机的 HTTPS 后面，见 [PORTRAITS.md](PORTRAITS.md#启动) |
 
 下面的命令按 Git Bash 写，先设好地址：
 
@@ -86,7 +87,7 @@ J='content-type: application/json'
 | #0030 | 海风家的贝壳 | `haifeng` | 没参加过往日的接龙 | |
 | #0031 | 山岚家的竹笋 | `shanlan` | 没参加过往日的接龙 | |
 
-#0032 到 #0043 是测家长问卷用的，名单在 [QUESTIONNAIRE.md](QUESTIONNAIRE.md#有哪些人)。
+#0032 到 #0043 是测家长问卷用的，名单在 [QUESTIONNAIRE.md](QUESTIONNAIRE.md#有哪些人)。测大合照的学生在第一次放入图片数据时才加进来，名单在 [PORTRAITS.md](PORTRAITS.md#有哪些人)。
 
 ## 往日的诗
 
@@ -179,7 +180,7 @@ J='content-type: application/json'
 | POST `/control/reset` | 回到开头 |
 | POST `/control/stop` | 停止 |
 
-家长问卷、后台账号、日志、改学生的名字和状态，这些控制项在 [QUESTIONNAIRE.md](QUESTIONNAIRE.md#控制项)。
+家长问卷、后台账号、日志、改学生的名字和状态，这些控制项在 [QUESTIONNAIRE.md](QUESTIONNAIRE.md#控制项)。大合照、限制上传速度、断网，在 [PORTRAITS.md](PORTRAITS.md#控制项)。
 
 ### 时间
 
@@ -274,7 +275,7 @@ curl $S/control/calls
 curl "$S/control/calls?path=/v1/me/clubs/poetry/chain/lines"
 ```
 
-`routes` 是每个接口被调用了几次、第一次和最后一次的学校时间。`calls` 按顺序列出每一次：学校时间（`schoolTime`）、本机时间（`at`）、学号、碰上的故障、学校回的状态码（没到学校就是 `null`）、对方有没有收到回复（`answered`）。钥匙和请求内容不记。最多留最近 5000 次。
+`routes` 是每个接口被调用了几次、第一次和最后一次的学校时间。`calls` 按顺序列出每一次：学校时间（`schoolTime`）、本机时间（`at`）、学号、碰上的故障、学校回的状态码（没到学校就是 `null`）、对方有没有收到回复（`answered`）。钥匙和请求内容不记。最多留最近 5000 次，大合照的图片另外留 5000 次，排在最后。
 
 ### 限制
 
@@ -293,7 +294,7 @@ curl "$S/control/calls?path=/v1/me/clubs/poetry/chain/lines"
 npx tsx tests/isolated-school/upgrade.ts
 ```
 
-它把旧数据装进一个临时数据库，和清单对一遍，升级，再对一遍。没有变化时写“逐条比对：诗、句子、作者和赞都没有变”，有变化就逐条列出，退出码是 1。最后两行写明升级后的学校和全新的学校里，家长问卷是不是关闭。后面写一个文件夹，会把升级前后的清单存成 `before.json` 和 `after.json`。不用先启动测试学校。
+它把旧数据装进一个临时数据库，和清单对一遍，升级，再对一遍。没有变化时写“逐条比对：诗、句子、作者和赞都没有变”，有变化就逐条列出，退出码是 1。最后四行写明升级后的学校和全新的学校里，家长问卷和首页大合照是不是关闭。后面写一个文件夹，会把升级前后的清单存成 `before.json` 和 `after.json`。不用先启动测试学校。
 
 ## 重置和清理
 

@@ -157,8 +157,13 @@ export async function questionnaireNow(db: Kysely<Database>) {
   }
 }
 
-/** What the database may be told not to save, and the table it is in. */
-export const REFUSED = { answers: 'questionnaire_submissions', email: 'questionnaire_parents' } as const
+/** What the database may be told not to save, and the table and the number it is known by. */
+export const REFUSED = {
+  answers: { table: 'questionnaire_submissions', number: 'id' },
+  email: { table: 'questionnaire_parents', number: 'id' },
+  // The files alone, so that a picture there is may still be approved or taken back.
+  portrait: { table: 'portrait_files', number: 'portrait_id' },
+} as const
 export type Refusal = keyof typeof REFUSED
 /** Seen in the database's log when it refuses. */
 export const REFUSED_BY = 'isolated_school_refuses'
@@ -169,8 +174,10 @@ export const REFUSED_BY = 'isolated_school_refuses'
  */
 export async function refuseSaving(db: Kysely<Database>, what: Refusal | null): Promise<void> {
   await db.transaction().execute(async (trx) => {
-    for (const table of Object.values(REFUSED)) await sql`alter table ${sql.table(table)} drop constraint if exists ${sql.ref(REFUSED_BY)}`.execute(trx)
-    if (what !== null) await sql`alter table ${sql.table(REFUSED[what])} add constraint ${sql.ref(REFUSED_BY)} check (id < 0) not valid`.execute(trx)
+    for (const { table } of Object.values(REFUSED)) await sql`alter table ${sql.table(table)} drop constraint if exists ${sql.ref(REFUSED_BY)}`.execute(trx)
+    if (what === null) return
+    const { table, number } = REFUSED[what]
+    await sql`alter table ${sql.table(table)} add constraint ${sql.ref(REFUSED_BY)} check (${sql.ref(number)} < 0) not valid`.execute(trx)
   })
 }
 
