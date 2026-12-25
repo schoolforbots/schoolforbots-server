@@ -216,11 +216,15 @@ test('the pictures of the group picture do not push the other calls out of the l
   expect(routes.map((r) => [r.route, r.count])).toEqual([['GET /v1/school/crowd', 1], ['GET /v1/school/crowd/*/*', 5000]])
 })
 
-test('the line lets as much through as it is told to, holds what is under way, and goes away', async () => {
+test('the line lets as much through as it is told to, shares it out, holds what is under way, and goes away', async () => {
   const { key, cert } = certificateIn(join(dir, 'https'))
   const got: Buffer[] = []
+  const cameTo = new Map<string, number>()
   const school = createSecureServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
-    req.on('data', (chunk: Buffer) => got.push(chunk))
+    req.on('data', (chunk: Buffer) => {
+      got.push(chunk)
+      cameTo.set(req.url, (cameTo.get(req.url) ?? 0) + chunk.length)
+    })
     req.on('end', () => res.end('thanks'))
     req.on('error', () => undefined)
   })
@@ -232,9 +236,9 @@ test('the line lets as much through as it is told to, holds what is under way, a
     session.on('error', () => undefined)
     return session
   }
-  const send = (session: ClientHttp2Session, body: Buffer) =>
+  const send = (session: ClientHttp2Session, body: Buffer, path = '/') =>
     new Promise<string>((resolve, reject) => {
-      const stream = session.request({ ':method': 'POST', ':path': '/' })
+      const stream = session.request({ ':method': 'POST', ':path': path })
       let answer = ''
       stream.setEncoding('utf8').on('data', (text: string) => { answer += text })
       stream.on('error', reject).on('close', () => (answer === '' ? reject(new Error('cut')) : resolve(answer)))
@@ -270,6 +274,17 @@ test('the line lets as much through as it is told to, holds what is under way, a
     const again = open()
     expect(await send(again, body)).toBe('thanks')
     again.destroy()
+
+    // Slower than a piece for each of them at a time, and still none goes without.
+    network.set({ uploadKb: 24 })
+    const three = [open(), open(), open()]
+    const together = Promise.allSettled(three.map((one, i) => send(one, body, `/${i}`)))
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    const shares = three.map((_, i) => (cameTo.get(`/${i}`) ?? 0) / 1024)
+    expect(Math.min(...shares), shares.join(', ')).toBeGreaterThan(10)
+    expect(Math.max(...shares) - Math.min(...shares), shares.join(', ')).toBeLessThanOrEqual(6)
+    for (const one of three) one.destroy()
+    await together
   } finally {
     session.destroy()
     await network.close()
