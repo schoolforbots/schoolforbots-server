@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { createServer, request, type ClientRequest, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http'
+import { Agent, createServer, request, type ClientRequest, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http'
 import { connect, type AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { hashSecret } from '../../src/shared/secrets.js'
@@ -152,17 +152,25 @@ const longestAt = (path: string) => (uploadFor('POST', path) !== null ? PORTRAIT
 const REFUSED_BY_LENGTH_MS = 5000
 
 /**
- * Asks the service at `port` what `req` asked, with a connection of its own, and reads the whole answer. `write` sends the body.
+ * The connections that whatever is only read shares. A page asks for 300 pictures at once, and Windows refuses a
+ * connection when some 200 are waiting to be taken.
+ */
+const reading = new Agent({ keepAlive: true, maxSockets: 64 })
+
+/**
+ * Asks the service at `port` what `req` asked and reads the whole answer. `write` sends the body. Whatever is not only
+ * read has a connection of its own.
  *
  * The service may answer before it has all of the body. If it closed the connection with that answer, the answer would
  * be lost while more of the body is being written. So it is asked to keep the connection, which is closed here instead.
  * It closes the connection all the same when a body is too long: such a one is not sent before there was time to answer.
  */
 function asking(port: number, req: IncomingMessage, headers: OutgoingHttpHeaders, write: (out: ClientRequest, stop: (err: Error) => void) => void): Promise<Given> {
+  const agent = req.method === 'GET' && !('content-length' in headers) ? reading : false
   return new Promise((resolve, reject) => {
-    const out = request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers: { ...headers, connection: 'keep-alive' }, agent: false }, (res) => {
+    const out = request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers: { ...headers, connection: 'keep-alive' }, agent }, (res) => {
       readAll(res).then((answer) => {
-        out.destroy()
+        if (agent === false) out.destroy()
         const back = passedOn(res.headers)
         if (answer.length > 0) back['content-length'] = answer.length
         resolve({ status: res.statusCode!, headers: back, body: answer })

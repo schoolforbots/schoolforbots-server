@@ -106,6 +106,11 @@ function caddyfile(p: HttpsOptions): string {
 	${tls}
 	encode zstd gzip
 	reverse_proxy host.docker.internal:${p.school} {
+		# A page asks for 300 pictures at once. Where the school really runs, a connection too many waits until it is taken;
+		# Windows refuses it, so it is tried again here. Only that: a request the school has had is never sent twice.
+		lb_try_duration 10s
+		lb_try_interval 50ms
+		lb_retry_match method NONE
 		transport http {
 			read_timeout 200s
 		}

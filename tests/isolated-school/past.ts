@@ -12,7 +12,11 @@ const fail = (why: string): never => {
   process.exit(1)
 }
 
-const running = docker(['ps', '--quiet', '--filter', 'label=schoolforbots.isolated-school=true']).split('\n').filter((id) => id !== '')
+// The HTTPS in front of a school has the label too.
+const running = docker(['ps', '--format', '{{.ID}} {{.Image}}', '--filter', 'label=schoolforbots.isolated-school=true']).split('\n').flatMap((line) => {
+  const [id, image] = line.split(' ')
+  return image?.startsWith('postgres:') === true ? [id!] : []
+})
 if (running.length === 0) fail('没有正在运行的测试学校，先启动一所')
 if (running.length > 1 && values.container === undefined) fail(`有几所测试学校在运行，用 --container 写明是哪一所：${running.join('、')}`)
 const container = values.container === undefined ? running[0]! : (running.find((id) => id.startsWith(values.container!) || values.container!.startsWith(id)) ?? fail('这不是正在运行的测试学校'))
