@@ -287,6 +287,19 @@ test('what the school answers before it has the whole picture always arrives', a
   expect(await counted()).toMatchObject({ waiting: 0, shown: 0, ended: 0 })
 }, 60_000)
 
+test('the back office says when something is too long, and still takes a whole lesson', async () => {
+  const asks = await admin()
+  const long = 'x'.repeat(900_000)
+  for (let i = 0; i < 6; i++) {
+    const { status, body } = await asks('POST', '/portraits/1/reject', { reason: long })
+    expect([i, status, body.error?.code]).toEqual([i, 413, 'payload_too_large'])
+  }
+  for (const [method, route, body] of [['POST', '/lessons/paste', { text: long }], ['PUT', '/lessons/1/parts', { parts: long }]] as const) {
+    expect((await asks(method, route, body)).status, route).not.toBe(413)
+    expect((await asks(method, route, { long: long + long })).status, route).toBe(413)
+  }
+}, 60_000)
+
 test('the back office fails to read the pictures alone, and there is no line to slow down without HTTPS', async () => {
   const asks = await admin()
   await control('fail-read', { what: 'portraits', fails: true })

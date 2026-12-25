@@ -146,8 +146,10 @@ interface Given {
   body: Buffer
 }
 
+/** Where a whole lesson comes in, in the back office (see src/admin/lessons.ts). */
+const LESSON = new RegExp(`^${ADMIN_PATH}/api/lessons/(?:[^/]+/parts|paste)$`)
 /** The longest body the school takes at `path`: a longer one it refuses by its length, without reading it. */
-const longestAt = (path: string) => (uploadFor('POST', path) !== null ? PORTRAIT_BYTES : path.startsWith(ADMIN_PATH) ? LARGE_BODY_LIMIT : BODY_LIMIT)
+const longestAt = (path: string) => (uploadFor('POST', path) !== null ? PORTRAIT_BYTES : LESSON.test(path) ? LARGE_BODY_LIMIT : BODY_LIMIT)
 /** How long the school has for that. It never takes nearly as long. */
 const REFUSED_BY_LENGTH_MS = 5000
 
