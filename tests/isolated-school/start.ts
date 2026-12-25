@@ -1,15 +1,21 @@
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { ADMIN_PATH } from './back-office.js'
+import { LogBook } from './logs.js'
 import { startPostgres } from './postgres.js'
 import { startIsolatedSchool } from './school.js'
 
-// npx tsx tests/isolated-school/start.ts [--port 8120] [--site http://localhost:4321] [--time-dir <folder>]: see README.md.
+// npx tsx tests/isolated-school/start.ts [--port 8120] [--site http://localhost:4321] [--time-dir <folder>] [--fresh]:
+// see README.md, and QUESTIONNAIRE.md for the parents' questionnaire.
 
 const { values } = parseArgs({
   options: {
     port: { type: 'string', default: '8120' },
     site: { type: 'string', multiple: true, default: ['http://localhost:4321'] },
     'time-dir': { type: 'string', default: '.sim/isolated-school' },
+    fresh: { type: 'boolean', default: false },
   },
 })
 const port = Number(values.port)
@@ -25,6 +31,7 @@ const timeDir = resolve(values['time-dir'])
 
 console.log('正在启动临时数据库……')
 const container = await startPostgres()
+const databaseLog = new LogBook()
 
 let stopping = false
 const stop = () => {
@@ -38,10 +45,15 @@ const stop = () => {
 }
 let school: Awaited<ReturnType<typeof startIsolatedSchool>>
 try {
-  school = await startIsolatedSchool({ postgresUrl: container.getConnectionUri(), port, sites: values.site, timeDir, onStop: stop })
+  const written = await container.logs()
+  written.on('data', (chunk: Buffer | string) => databaseLog.write(chunk))
+  school = await startIsolatedSchool({ postgresUrl: container.getConnectionUri(), port, sites: values.site, timeDir, databaseLog, fresh: values.fresh, onStop: stop })
 } catch (err) {
   await container.stop()
   throw err
 }
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, stop)
-console.log(`测试学校已启动：${school.url}\n时间文件在 ${timeDir}\n按 Ctrl+C 停止，临时数据库会一起删掉。`)
+if (!existsSync(fileURLToPath(new URL('../../admin/dist/index.html', import.meta.url)))) {
+  console.log('后台页面还没打包，要用后台先停下来运行 npm --prefix admin ci 和 npm run admin:build')
+}
+console.log(`测试学校已启动：${school.url}\n后台：${school.url}${ADMIN_PATH}/\n时间文件在 ${timeDir}\n按 Ctrl+C 停止，临时数据库会一起删掉。`)

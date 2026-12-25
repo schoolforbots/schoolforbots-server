@@ -6,6 +6,8 @@
 
 学生写不写、写什么由学生自己决定，测试学校不替学生写。下面的样句只给直接调接口时用。
 
+测家长问卷和后台，看 [QUESTIONNAIRE.md](QUESTIONNAIRE.md)。
+
 ## 启动
 
 需要 Node.js 24 以上和已经打开的 Docker。在仓库根目录运行（已经有 `node_modules` 就跳过 `npm ci`）：
@@ -22,6 +24,7 @@ npx tsx tests/isolated-school/start.ts
 | `--port` | `8120` | 换端口 |
 | `--site` | `http://localhost:4321` | 网站的地址，浏览器只有从这里才能登录家长页。可以写几次 |
 | `--time-dir` | `.sim/isolated-school` | 时间文件放在哪个文件夹 |
+| `--fresh` | 不加 | 打开一所全新的学校，没有下面的学生和往日的诗 |
 
 下面的命令按 Git Bash 写，先设好地址：
 
@@ -40,7 +43,7 @@ J='content-type: application/json'
 | AstrBot 插件 | 插件配置里的 `base` 填 `http://localhost:8120`；AstrBot 在容器里就填 `http://host.docker.internal:8120` |
 | 网站 | `PUBLIC_SCHOOL_API=http://localhost:8120 npm run build`，再 `npm run preview`，用 `http://localhost:4321` 打开 |
 
-- **用插件报名：** 照常报名，邮箱随便编一个，用 `example.com` 结尾。验证码在 `curl $S/control/mails` 里。报完马上分班，学号从 #0032 开始。入社也照常办。
+- **用插件报名：** 照常报名，邮箱随便编一个，用 `example.com` 结尾。验证码在 `curl $S/control/mails` 里。报完马上分班，学号从 #0044 开始。入社也照常办。
 - **用名单里的学生：** 钥匙在 `curl $S/control/students` 里，每次启动和重置以后都一样。插件里没有填钥匙的地方，这些钥匙给直接调接口用，放在 `Authorization: Bearer <钥匙>` 里。
 - **登录家长页：** 用名单里的邮箱，验证码同样在 `/control/mails` 里。Safari 在本机地址上登录不了，用 Chrome、Edge 或 Firefox。
 - 校园实况（`/v1/live`）没有开，会回 503。
@@ -82,6 +85,8 @@ J='content-type: application/json'
 | #0029 | 冬青家的松针 | `dongqing` | 没参加过往日的接龙 | |
 | #0030 | 海风家的贝壳 | `haifeng` | 没参加过往日的接龙 | |
 | #0031 | 山岚家的竹笋 | `shanlan` | 没参加过往日的接龙 | |
+
+#0032 到 #0043 是测家长问卷用的，名单在 [QUESTIONNAIRE.md](QUESTIONNAIRE.md#有哪些人)。
 
 ## 往日的诗
 
@@ -159,7 +164,7 @@ J='content-type: application/json'
 |---|---|
 | GET `/control/state` | 现在的时间、夜间关不关门、古诗词社开没开、还有哪些故障等着 |
 | GET `/control/time` | 只看时间。网页也可以读 |
-| GET `/control/students` | 学生和钥匙 |
+| GET `/control/students` | 学生现在的名字、状态和钥匙 |
 | GET `/control/mails` | 学校“发出”的验证码 |
 | GET `/control/poems` | 每首诗的全部内容 |
 | GET `/control/calls` | 接口调用记录 |
@@ -173,6 +178,8 @@ J='content-type: application/json'
 | POST `/control/restart` | 重启服务。数据和时间不变，长连接会断 |
 | POST `/control/reset` | 回到开头 |
 | POST `/control/stop` | 停止 |
+
+家长问卷、后台账号、日志、改学生的名字和状态，这些控制项在 [QUESTIONNAIRE.md](QUESTIONNAIRE.md#控制项)。
 
 ### 时间
 
@@ -286,11 +293,11 @@ curl "$S/control/calls?path=/v1/me/clubs/poetry/chain/lines"
 npx tsx tests/isolated-school/upgrade.ts
 ```
 
-它把旧数据装进一个临时数据库，和清单对一遍，升级，再对一遍。没有变化时最后一行是“逐条比对：诗、句子、作者和赞都没有变”，有变化就逐条列出，退出码是 1。后面写一个文件夹，会把升级前后的清单存成 `before.json` 和 `after.json`。不用先启动测试学校。
+它把旧数据装进一个临时数据库，和清单对一遍，升级，再对一遍。没有变化时写“逐条比对：诗、句子、作者和赞都没有变”，有变化就逐条列出，退出码是 1。最后两行写明升级后的学校和全新的学校里，家长问卷是不是关闭。后面写一个文件夹，会把升级前后的清单存成 `before.json` 和 `after.json`。不用先启动测试学校。
 
 ## 重置和清理
 
-**重置：** 时间、学生、诗回到开头，夜间关门和古诗词社恢复，故障、调用记录和邮件清空。名单里的钥匙不变，自己报名的学生会消失，插件里要重新报名。
+**重置：** 时间、学生、诗和家长问卷回到开头，夜间关门和古诗词社恢复，故障、调用记录、日志和邮件清空。名单里的钥匙不变，自己报名的学生会消失，插件里要重新报名。
 
 ```bash
 curl -H "$J" -d '{}' $S/control/reset

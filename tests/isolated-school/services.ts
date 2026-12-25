@@ -2,9 +2,10 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify'
 import type { Kysely } from 'kysely'
 import pg from 'pg'
+import type { AdminDeps } from '../../src/admin/app.js'
 import { createClassService, startClassService } from '../../src/class/service.js'
 import { parseArtWords } from '../../src/club/art-words.js'
 import { doudizhuGame } from '../../src/club/doudizhu-game.js'
@@ -21,15 +22,17 @@ import { loadSchoolConfig, type SchoolConfig } from '../../src/shared/config.js'
 import { startMaintenanceWatch } from '../../src/shared/maintenance.js'
 import type { Database } from '../../src/shared/schema.js'
 import { loadSchoolRules } from '../../src/shared/school-rules.js'
-import { switchDefaults } from '../../src/shared/switches.js'
+import { startSwitches, type SwitchName } from '../../src/shared/switches.js'
 import { EXTRA_BLOCKED_WORDS } from './preset.js'
 
 // The three services of the school as they run for real, each on a port of its own that only this computer reaches,
-// on one database and one clock. No model, no mail that leaves, no jobs at night, and only the example files, even
-// where the school's own lie next to them.
+// on one database and one clock. No model that answers, no mail that leaves, no jobs at night, and only the example
+// files, even where the school's own lie next to them.
 
 const fromRoot = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url))
 const example = (path: string) => readFileSync(fromRoot(path), 'utf8')
+
+export const schoolRules = () => loadSchoolRules(fromRoot('school-rules'))
 
 /** The example config, with room for a day of trying things out from one address. `sites` are the website's origins. */
 export function isolatedConfig(sites: string[]): SchoolConfig {
@@ -102,16 +105,21 @@ export async function openServices(p: {
   config: SchoolConfig
   clock: Clock
   mailer: MemoryMailer
-  /** The switch of the poetry club. */
+  /** Closes the poetry club when false, whatever its own switch says. */
   poetryOpen: () => boolean
+  /** The back office, left out without it. */
+  admin?: Omit<AdminDeps, 'moderator' | 'switches' | 'maintenance'>
+  /** Where the services write their log, at the level the real ones have; without it, only errors, to the terminal. */
+  log?: { write(line: string): void }
 }): Promise<Services> {
   const { db, config, clock } = p
   const moderator = isolatedModerator()
-  const logger = { level: 'error' }
-  const defaults = switchDefaults(config)
-  const switches = { isOn: (name: keyof typeof defaults) => (name === 'clubPoetry' ? p.poetryOpen() : defaults[name]) }
+  // The real lines name the computer.
+  const logger = p.log === undefined ? { level: 'error' } : { level: 'info', stream: p.log, base: { pid: process.pid, hostname: 'isolated-school' } }
+  const set = await startSwitches({ db, config, clock })
+  const switches = { isOn: (name: SwitchName) => set.isOn(name) && (name !== 'clubPoetry' || p.poetryOpen()) }
   const maintenance = await startMaintenanceWatch({ db, config, clock })
-  const closing: (() => unknown)[] = [() => maintenance.stop()]
+  const closing: (() => unknown)[] = [() => maintenance.stop(), () => set.stop()]
   const close = async () => {
     for (const step of closing.splice(0).reverse()) await step()
   }
@@ -119,9 +127,10 @@ export async function openServices(p: {
   try {
     const registration = buildRegistrationApp({
       db, config, moderator, mailer: p.mailer, clock, maintenance, logger, trustProxy: false,
-      schoolRules: loadSchoolRules(fromRoot('school-rules')),
+      schoolRules: schoolRules(),
       // No job places the students who wait, so whoever registers is in a class at once.
       assignOnVerify: true,
+      ...(p.admin === undefined ? {} : { admin: { ...p.admin, moderator, switches: set, maintenance } }),
     })
     closing.push(() => registration.close())
     await registration.listen({ port: 0, host: HOST })
@@ -135,7 +144,9 @@ export async function openServices(p: {
       classes.disconnectAll()
     })
 
-    const log = { info() {}, error: (obj: unknown, msg?: string) => console.error(msg, obj) }
+    // What the club does besides answering goes through the service's log, made with the service below.
+    let clubLog: FastifyBaseLogger | undefined
+    const log = { info: (obj: unknown, msg?: string) => clubLog?.info(obj, msg), error: (obj: unknown, msg?: string) => clubLog?.error(obj, msg) }
     const recorder = createRecorder({ db, clock, log })
     const club = createClubService({
       db, config, clock, logger, maintenance, switches,
@@ -150,6 +161,7 @@ export async function openServices(p: {
       activities: { moderator, artBank: parseArtWords(example('data/art/words.example.txt'), 'words.example.txt') },
       square: { moderator },
     })
+    clubLog = club.app.log
     closing.push(() => club.app.close())
     const clubTicker = await startClubService(club, { port: 0, host: HOST })
     closing.push(async () => {
