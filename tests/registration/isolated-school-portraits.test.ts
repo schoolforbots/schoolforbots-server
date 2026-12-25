@@ -1,16 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { request } from 'node:http'
 import { connect, createSecureServer, type ClientHttp2Session } from 'node:http2'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import sharp from 'sharp'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { Calls } from '../isolated-school/faults.js'
 import { certificateIn } from '../isolated-school/https.js'
 import { startNetwork, UNDER_WAY } from '../isolated-school/network.js'
 import { apart, plainColours } from '../isolated-school/pack-drawings.js'
-import { makePack, TRACES, type PackedPicture } from '../isolated-school/picture-pack.js'
+import { makePack, measure, TRACES, wrongWith, type PackedPicture } from '../isolated-school/picture-pack.js'
 import { startPostgres } from '../isolated-school/postgres.js'
 import { startIsolatedSchool } from '../isolated-school/school.js'
 
@@ -99,6 +101,21 @@ test('the pack has a picture of every kind, and the school takes and refuses tho
   const colours = plainColours()
   expect(colours).toHaveLength(300)
   expect(Math.min(...colours.flatMap((a, i) => colours.slice(0, i).map((b) => apart(a, b))))).toBeGreaterThanOrEqual(40)
+})
+
+test('a picture made for one size is found out when it is a pixel off', async () => {
+  for (const [name, says] of [
+    ['B03-07-figure-399.png', '形象高应该是 399，量出来是 398'], ['B04-figure-400.png', '形象高应该是 400，量出来是 399'],
+    ['B03-08-figure-1210x1000.png', '形象高应该是 1000，量出来是 999'], ['B04-figure-1200x1000.png', '形象高应该是 1000，量出来是 999'],
+  ] as const) {
+    const listed = made.pictures.find((p) => p.file === name)!
+    expect(wrongWith(listed)).toBeNull()
+    // Without the last row of the figure.
+    const { width, height, figureHeight } = listed
+    const top = (height! - figureHeight!) / 2
+    const shorter = await sharp(file(name)).extract({ left: 0, top: 0, width: width!, height: top + figureHeight! - 1 }).png().toBuffer()
+    expect(wrongWith({ ...listed, ...(await measure(shorter)) })).toBe(says)
+  }
 })
 
 test('starts closed, and every set takes the place of the one before', async () => {
@@ -195,6 +212,50 @@ test('a picture is handed in through lost answers, a school that cannot save, an
   expect(stored.bytes).toHaveLength(picture.files[0].bytes)
   expect((await ask('GET', `/control/portrait-file?id=${picture.id}&size=7`)).status).toBe(404)
 })
+
+test('what the school answers before it has the whole picture always arrives', async () => {
+  await control('portraits', { set: 'none', open: true })
+  const cookie = await parent('a@example.com')
+  const headers = { origin: SITE, 'content-type': 'application/octet-stream' }
+  const path = (agreed = true) => `/v1/parent/students/44/portraits?key=${randomUUID()}${agreed ? '&agreed=true' : ''}`
+  // As fast as it goes: most of a large picture is still on its way when the school answers.
+  const often = async (status: number, code: string, p: { cookie?: string; origin?: string; agreed?: boolean } = {}) => {
+    for (const name of ['J11-1MB.png', 'J11-250KB.png']) {
+      for (let i = 0; i < 6; i++) {
+        const res = await ask('POST', path(p.agreed), { cookie: p.cookie ?? cookie, headers: { ...headers, origin: p.origin ?? SITE }, body: file(name) }).catch(() => null)
+        expect([name, i, res?.status, res?.body.error.code]).toEqual([name, i, status, code])
+      }
+    }
+  }
+  await often(401, 'not_logged_in', { cookie: 'none=1' })
+  await often(403, 'forbidden_origin', { origin: 'http://127.0.0.1:4329' })
+  await often(400, 'portrait_agree', { agreed: false })
+
+  // Another of the same parent's is still coming.
+  const slow = request(school.url + path(), { method: 'POST', headers: { ...headers, cookie, 'content-length': 1000 } })
+  slow.on('error', () => undefined)
+  slow.write(Buffer.alloc(10))
+  await expect.poll(async () => (await look('uploads')).uploads.at(-1)?.received).toBe(10)
+  await often(503, 'portrait_busy')
+  slow.destroy()
+  await expect.poll(async () => (await look('uploads')).uploads.filter((u: Body) => u.state === 'cut')).toHaveLength(1)
+
+  await control('portraits', { set: 'none', open: false })
+  await often(409, 'portrait_closed')
+  // These the school refuses by their length and closes the connection, also when it gets one late or it is no picture.
+  await control('portraits', { set: 'none', open: true })
+  expect((await handIn(cookie, 44, 'B03-05-over-5MB.png')).body.error.code).toBe('payload_too_large')
+  await control('fault', { do: 'hold-request', method: 'POST', path: '/v1/parent/students/*/portraits', manual: true })
+  const late = handIn(cookie, 44, 'B03-05-over-5MB.png')
+  await expect.poll(async () => (await look('state')).faults[0]?.holding).toBe(1)
+  await control('release')
+  expect((await late).body.error.code).toBe('payload_too_large')
+  expect((await ask('POST', '/v1/parent/login/code', { headers: { origin: SITE }, body: { email: 'x'.repeat(3_000_000) } })).status).toBe(413)
+
+  const { calls } = await look(`calls?path=${encodeURIComponent('/v1/parent/students/*/portraits')}`)
+  expect(calls.filter((c: Body) => c.status === null)).toHaveLength(1)
+  expect(await counted()).toMatchObject({ waiting: 0, shown: 0, ended: 0 })
+}, 60_000)
 
 test('the back office fails to read the pictures alone, and there is no line to slow down without HTTPS', async () => {
   const asks = await admin()
