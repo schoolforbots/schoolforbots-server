@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { request, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -6,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as nap } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
+import { sql } from 'kysely'
 import { afterAll, afterEach, describe, expect, test } from 'vitest'
 import { createPictureReader } from '../../src/registration/portrait-reader.js'
 import { buildTestApp } from '../helpers/app.js'
@@ -18,11 +20,24 @@ let t: Awaited<ReturnType<typeof buildTestApp>>
 afterEach(() => t.destroy())
 
 async function start(overrides: Parameters<typeof buildTestApp>[0] = {}) {
-  t = await buildTestApp({ pictures: anyPicture(), ...overrides })
+  t = await buildTestApp({ pictures: anyPicture(), config: { codeRouteRateLimitPerMinute: 100, httpRateLimitPerMinute: 10_000 }, ...overrides })
   await setPortraitsOpen(t.db, true)
   await t.app.listen({ port: 0, host: '127.0.0.1' })
-  const { id } = await insertStudent(t.db, { email: 'mum@example.com', status: 'active', createdAt: new Date('2026-10-01T12:00:00+08:00') })
-  return { id, cookie: await signIn(t, 'mum@example.com') }
+  return parent('mum@example.com')
+}
+
+/** Five parents: one more than are taken in at once. */
+async function five() {
+  const parents: Awaited<ReturnType<typeof parent>>[] = []
+  // One after the other: the code to sign in with is that of the last mail.
+  for (const n of [1, 2, 3, 4, 5]) parents.push(await parent(`parent${n}@example.com`))
+  return parents
+}
+
+/** A parent signed in, and their student. */
+async function parent(email: string) {
+  const { id } = await insertStudent(t.db, { email, status: 'active', createdAt: new Date('2026-10-01T12:00:00+08:00') })
+  return { id, cookie: await signIn(t, email) }
 }
 
 /** A picture on its way: `length` promised, or none, and what comes of it. */
@@ -119,6 +134,43 @@ describe('a picture on its way', () => {
     req.destroy()
     await expect.poll(async () => outcome(await handIn(t.app, cookie, id))).toEqual([201])
     expect(await keptOf(t.db, id)).toHaveLength(1)
+  })
+
+  test.each([0, 2, 5, 20, 100])('that breaks off %i ms after its beginning holds up nobody: neither its parent nor another', async (ms) => {
+    await start()
+    const parents = await five()
+    await Promise.all(
+      parents.slice(0, 4).map(async ({ id, cookie }) => {
+        const { req } = upload(id, cookie, 1000)
+        req.write('abc')
+        await once(req, 'socket').then(([socket]) => (socket.connecting ? once(socket, 'connect') : undefined))
+        await nap(ms)
+        req.destroy()
+      }),
+    )
+    for (const { id, cookie } of [...parents].reverse()) {
+      await expect.poll(async () => outcome(await handIn(t.app, cookie, id)), { timeout: 2000 }).toEqual([201])
+    }
+  })
+
+  test('that breaks off while its student is looked up holds up nobody', async () => {
+    await start()
+    const parents = await five()
+    // Nothing is read of the students until every one of the four has gone.
+    const gone: Promise<unknown>[] = []
+    t.app.server.on('request', (request: IncomingMessage) => gone.push(new Promise((resolve) => request.on('close', resolve))))
+    await t.db.transaction().execute(async (trx) => {
+      await sql`lock table students in access exclusive mode`.execute(trx)
+      const sent = parents.slice(0, 4).map(({ id, cookie }) => upload(id, cookie, 1000).req)
+      for (const req of sent) req.write('abc')
+      await expect.poll(() => gone.length).toBe(4)
+      await nap(200)
+      for (const req of sent) req.destroy()
+      await Promise.all(gone)
+    })
+    for (const { id, cookie } of [...parents].reverse()) {
+      await expect.poll(async () => outcome(await handIn(t.app, cookie, id)), { timeout: 2000 }).toEqual([201])
+    }
   })
 
   test('does not hold up a stop of the service: its page is told to try again', async () => {
