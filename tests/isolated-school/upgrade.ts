@@ -1,14 +1,16 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isQuestionnaireOpen } from '../../src/registration/questionnaire.js'
 import { createDb, migrateToLatest } from '../../src/shared/db.js'
 import { differences, listPoems, type ListedPoem } from './poems.js'
 import { startPostgres } from './postgres.js'
+import { portraitsNow } from './portraits.js'
 import { questionnaireNow } from './questionnaire.js'
 import { oldPoems, oldSchool } from './school.js'
 import { newDatabase, runSql } from './services.js'
 
 // npx tsx tests/isolated-school/upgrade.ts [folder]: upgrades the old data once, compares every poem, and looks whether
-// the parents' questionnaire is closed, there and in a new school; see README.md.
+// the parents' questionnaire and the group picture are closed, there and in a new school; see README.md.
 
 const count = (poems: ListedPoem[]) =>
   `${poems.length} 首诗，${poems.reduce((n, p) => n + p.lines.length, 0)} 句，${poems.reduce((n, p) => n + p.likes.length, 0)} 个赞`
@@ -32,9 +34,15 @@ try {
   try {
     await migrateToLatest(fresh)
     for (const [what, of] of [['升级后', db], ['全新的学校', fresh]] as const) {
-      const { open, switched, submissions } = await questionnaireNow(of)
-      console.log(`${what}：家长问卷${open ? '开放' : '关闭'}，开关${switched ? '动过' : '没动过'}，${submissions} 份提交`)
-      if (open || switched || submissions > 0) closed = false
+      // Whether they are open is for the school's own code to say: what it makes of a switch nobody touched is looked at.
+      const say = (name: string, open: boolean, switched: boolean, kept: number, unit: string) => {
+        console.log(`${what}：${name}${open ? '开放' : '关闭'}，开关${switched ? '动过' : '没动过'}，${kept} ${unit}`)
+        if (open || switched || kept > 0) closed = false
+      }
+      const { switched, submissions } = await questionnaireNow(of)
+      say('家长问卷', await isQuestionnaireOpen(of), switched, submissions, '份提交')
+      const portraits = await portraitsNow(of)
+      say('首页大合照', portraits.open, portraits.switched, portraits.pictures.length, '张图')
     }
   } finally {
     await fresh.destroy()

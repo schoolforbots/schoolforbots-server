@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>另一个网站（测试用）</title>
+<style>
+  body { max-width: 640px; margin: 32px auto; padding: 0 16px; font: 16px/1.7 system-ui, sans-serif; }
+  label { display: block; margin: 12px 0; }
+  input[type=text] { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; }
+  button { font: inherit; padding: 6px 14px; margin: 4px 8px 4px 0; }
+  pre { padding: 12px; border: 1px solid #999; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 3em; }
+</style>
+</head>
+<body>
+<h1>另一个网站</h1>
+<p>这一页不是学校的网站。它会带上浏览器里已有的登录，向学校发请求，用来看学校拒不拒绝。</p>
+<label>学校接口 <input type="text" id="school" value="https://localhost:8443"></label>
+<label>学号（只写数字） <input type="text" id="student" inputmode="numeric" placeholder="44"></label>
+<label>图片 <input type="file" id="file" accept="image/png,image/webp"></label>
+<label>图片编号（撤回用） <input type="text" id="portrait" inputmode="numeric" placeholder="1"></label>
+<p>
+  <button data-do="send">交图</button>
+  <button data-do="plain">交图，不先询问</button>
+  <button data-do="withdraw">撤回</button>
+  <button data-do="read">读这位家长的图</button>
+</p>
+<pre id="result" aria-live="polite">还没有发请求</pre>
+<script>
+const of = (id) => document.getElementById(id)
+const requests = {
+  send: () => [handIn(), { method: 'POST', body: file(), headers: { 'content-type': 'application/octet-stream' } }],
+  // A type a browser sends to another site without asking it first.
+  plain: () => [handIn(), { method: 'POST', body: new Blob([file()], { type: 'text/plain' }), mode: 'no-cors' }],
+  withdraw: () => [`/v1/parent/portraits/${of('portrait').value}`, { method: 'DELETE' }],
+  read: () => ['/v1/parent/portraits', {}],
+}
+const handIn = () => `/v1/parent/students/${of('student').value}/portraits?key=${crypto.randomUUID()}&agreed=true`
+function file() {
+  const picked = of('file').files[0]
+  if (!picked) throw new Error('先选一张图片')
+  return picked
+}
+document.querySelectorAll('button').forEach((button) => button.addEventListener('click', async () => {
+  const say = (text) => { of('result').textContent = `${button.textContent}：${text}` }
+  try {
+    const [path, init] = requests[button.dataset.do]()
+    say('请求中……')
+    const res = await fetch(of('school').value + path, { credentials: 'include', ...init })
+    say(res.type === 'opaque' ? '已发出，浏览器不让这一页看答复。用 /control/calls 看学校回了什么' : `${res.status} ${await res.text()}`)
+  } catch (err) {
+    say(err instanceof TypeError ? '浏览器拦住了，这一页拿不到答复。用 /control/calls 看学校收没收到' : err.message)
+  }
+}))
+</script>
+</body>
+</html>
