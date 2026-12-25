@@ -94,7 +94,7 @@ interface Box {
   height: number
 }
 
-/** Where the figure is, by the alpha of every pixel, once the background is found to be clear. (Lets go of the alphas.) */
+/** Where the figure is, by the alpha of every pixel, once the background is found to be clear. */
 async function findFigure(open: () => Sharp): Promise<{ box: Box; width: number; height: number }> {
   const { data: alpha, info } = await decoding(
     open().toColourspace('srgb').ensureAlpha().extractChannel('alpha').raw({ depth: 'uchar' }).toBuffer({ resolveWithObject: true }),
@@ -126,6 +126,9 @@ async function findFigure(open: () => Sharp): Promise<{ box: Box; width: number;
   const corners = [0, width - 1, (height - 1) * width, height * width - 1]
   if (corners.some((at) => alpha[at] !== 0) || clear * 10 < width * height) refuse('not_transparent')
   if (top < 0) refuse('empty')
+  // Given back now, not whenever memory is next collected: the picture is decoded again next, which takes the most.
+  const memory = alpha.buffer as ArrayBuffer & { transfer(size: number): ArrayBuffer }
+  memory.transfer(0)
   return { box: { left, top, width: right - left + 1, height: bottom - top + 1 }, width, height }
 }
 
