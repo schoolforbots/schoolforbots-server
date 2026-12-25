@@ -36,6 +36,11 @@ export const ACTION_NAMES = {
   close_questionnaire: '关闭了家长问卷',
   export_questionnaire: '导出了家长问卷',
   reveal_parent_email: '看了家长的完整邮箱',
+  approve_portrait: '通过了学生的形象图',
+  reject_portrait: '没通过学生的形象图',
+  remove_portrait: '取下了学生的形象图',
+  open_portraits: '打开了首页大合照',
+  close_portraits: '关闭了首页大合照',
 } as const
 
 export type ActionName = keyof typeof ACTION_NAMES
@@ -51,7 +56,7 @@ export async function recordAction(
   at: Date,
   action: ActionName,
   target: {
-    kind: 'student' | 'message' | 'account' | 'wall_note' | 'art_picture' | 'lesson' | 'lesson_day' | 'questionnaire' | 'questionnaire_parent'
+    kind: 'student' | 'message' | 'account' | 'wall_note' | 'art_picture' | 'lesson' | 'lesson_day' | 'questionnaire' | 'questionnaire_parent' | 'portraits'
     id: string | number
   },
   detail: Record<string, unknown> = {},

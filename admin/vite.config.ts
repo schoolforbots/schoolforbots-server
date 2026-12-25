@@ -27,8 +27,8 @@ function mockSchool(): Plugin {
           const closesArt = request.method === 'PUT' && request.url === '/switches/clubArt' && body.on === false
           setTimeout(() => {
             response.statusCode = reply.status
-            response.setHeader('content-type', 'application/json')
-            response.end(JSON.stringify(reply.body))
+            response.setHeader('content-type', reply.type ?? 'application/json')
+            response.end(reply.type === undefined ? JSON.stringify(reply.body) : String(reply.body))
           }, closesArt ? 2250 : 150 + Math.random() * 250)
         })
       })

@@ -5,8 +5,10 @@ import type { AdminRole } from '../../src/shared/schema.js'
 import type { Llm } from '../../src/llm/client.js'
 import { buildRegistrationApp } from '../../src/registration/app.js'
 import { MemoryMailer } from '../../src/registration/mailer.js'
+import type { PictureReader } from '../../src/registration/portrait-reader.js'
 import { startMaintenanceWatch, type MaintenanceWatch } from '../../src/shared/maintenance.js'
 import { loadEnv, type SchoolConfig } from '../../src/shared/config.js'
+import { createDb } from '../../src/shared/db.js'
 import { loadSchoolRules } from '../../src/shared/school-rules.js'
 import { createTestClock } from './clock.js'
 import { createTestDb } from './db.js'
@@ -51,13 +53,17 @@ export async function buildAdminTestApp(
     now?: Date
     /** The poetry club's bank and tunes; the example files by default. */
     poetry?: AdminDeps['poetry']
+    /** What reads the pictures parents hand in; a real process by default. */
+    pictures?: PictureReader
+    /** Makes the database in another Postgres. */
+    postgresUrl?: string
     /** Called for each route as the app loads, admin pages included. */
     onRoute?: (route: RouteOptions) => void
     /** Called before the app loads, to add hooks of its own. */
     prepare?: (app: FastifyInstance) => void
   } = {},
 ) {
-  const { db, destroy: destroyDb } = await createTestDb()
+  const { db, url: databaseUrl, destroy: destroyDb } = await createTestDb({ postgresUrl: opts.postgresUrl })
   const config = opts.config ?? exampleConfig()
   const clock = createTestClock(opts.now ?? new Date('2026-11-02T12:00:00+08:00'))
   const mailer = new MemoryMailer()
@@ -74,7 +80,7 @@ export async function buildAdminTestApp(
   )
   const switches = opts.switches ?? fixedSwitches()
   const maintenance = opts.maintenance ?? (await startMaintenanceWatch({ db, config }, { refreshMs: 3_600_000 }))
-  const app = buildRegistrationApp({
+  const build = (db: AdminDeps['db']) => buildRegistrationApp({
     db,
     config,
     moderator,
@@ -84,6 +90,7 @@ export async function buildAdminTestApp(
     schoolRules: loadSchoolRules(fileURLToPath(new URL('../../school-rules', import.meta.url))),
     trustProxy: false,
     logger: opts.logger,
+    pictures: opts.pictures,
     admin:
       opts.admin === false
         ? undefined
@@ -102,6 +109,7 @@ export async function buildAdminTestApp(
             distDir: opts.distDir,
           },
   })
+  const app = build(db)
   // Routes are registered when the app loads, after buildRegistrationApp has returned, so the hook sees all of them.
   if (opts.onRoute !== undefined) app.addHook('onRoute', opts.onRoute)
   opts.prepare?.(app)
@@ -196,8 +204,23 @@ export async function buildAdminTestApp(
     return `sfb_admin=${res.cookies[0]?.value}`
   }
 
+  /** Another instance of the service on the same database, with connections of its own. A login holds on both. */
+  const others: (() => Promise<void>)[] = []
+  async function another(): Promise<FastifyInstance> {
+    const otherDb = createDb(databaseUrl)
+    const other = build(otherDb)
+    others.push(async () => {
+      await other.close()
+      await otherDb.destroy()
+    })
+    await other.ready()
+    return other
+  }
+
   return {
     app,
+    another,
+    databaseUrl,
     db,
     config,
     clock,
@@ -213,6 +236,7 @@ export async function buildAdminTestApp(
     async destroy() {
       restoreDateNow?.()
       maintenance.stop()
+      for (const close of others) await close()
       await app.close()
       await destroyDb()
     },

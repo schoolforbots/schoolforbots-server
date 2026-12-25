@@ -23,6 +23,7 @@ import {
 import { Confirm } from '../components/Confirm.js'
 import { Done } from '../components/Done.js'
 import { Masked } from '../components/Masked.js'
+import { OpenSwitch } from '../components/OpenSwitch.js'
 import { Empty, Failed, Loading, Reading } from '../components/States.js'
 import { StudentLink } from '../components/StudentLink.js'
 import { StudentStatusBadge } from '../components/StudentStatus.js'
@@ -42,68 +43,37 @@ const SCOPES: { value: QuestionnaireScope; label: string }[] = [
   { value: 'all', label: '所有提交' },
 ]
 
-/** Whether parents may fill it in now, and the admin's button for it: a second click, on a computer. */
+/** Whether parents may fill it in now, and the admin's button for it. */
 function OpenCard({ overview, onChanged }: { overview: QuestionnaireOverview; onChanged: (next: QuestionnaireOverview) => void }) {
-  const zone = useSchoolZone()
-  const mayChange = useMay()
-  const onComputer = useMedia(DESKTOP)
-  const [asking, setAsking] = useState(false)
-  const [done, setDone] = useState<{ text: string; n: number }>()
-  const opener = useRef<HTMLButtonElement>(null)
   const { open, changedAt } = overview
-
   return (
-    <Card
-      title="是否开放"
-      actions={
-        mayChange &&
-        onComputer && (
-          <Button ref={opener} onClick={() => setAsking(true)}>
-            {open ? '关闭问卷' : '打开问卷'}
-          </Button>
-        )
-      }
-    >
-      <div className="mt-4 space-y-3 text-sm text-gray-700">
-        <p className="flex flex-wrap items-center gap-2">
-          <Badge tone={open ? 'green' : 'gray'}>{open ? '现在开放' : '现在关闭'}</Badge>
-          <span>{open ? '家长登录学校网站后能看到问卷，也能提交。' : '家长现在看不到题目，也不能提交。已经交的都留着。'}</span>
-        </p>
-        <p className="text-xs text-gray-600">
-          {changedAt === null ? '还没有打开过。' : `最近一次${open ? '打开' : '关闭'}：${moment(changedAt, zone)}。`}
-          {!mayChange ? '只有管理员能打开和关闭。' : !onComputer && '打开和关闭请在电脑上操作。'}
-        </p>
-        {done !== undefined && <Done key={done.n} text={done.text} />}
-      </div>
-      {asking && (
-        <Confirm
-          title={open ? '关闭家长问卷？' : '打开家长问卷？'}
-          confirm={open ? '关闭问卷' : '打开问卷'}
-          busy={open ? '正在关闭' : '正在打开'}
-          cancel={open ? '先不关' : '先不开'}
-          onCancel={() => {
-            setAsking(false)
-            opener.current?.focus()
-          }}
-          onConfirm={async () => {
-            const next = await setQuestionnaireOpen(!open)
-            onChanged(next)
-            setAsking(false)
-            setDone((last) => ({ text: next.open ? '已打开，家长现在就能填。' : '已关闭，家长现在不能再提交。', n: (last?.n ?? 0) + 1 }))
-          }}
-        >
-          {open ? (
-            <p>关闭以后，家长马上看不到题目，正在填的也交不了。已经交的都留着，这一页照样能看、能导出。</p>
-          ) : (
-            <>
-              <p className="font-medium text-gray-900">校规补充发布、主人同意后才能打开。</p>
-              <p>打开以后，所有登录学校网站的家长马上能看到问卷、能提交。</p>
-            </>
-          )}
-          <p>这次改动会记进操作记录。</p>
-        </Confirm>
-      )}
-    </Card>
+    <OpenSwitch
+      open={open}
+      changedAt={changedAt}
+      means={open ? '家长登录学校网站后能看到问卷，也能提交。' : '家长现在看不到题目，也不能提交。已经交的都留着。'}
+      opening={{
+        button: '打开问卷',
+        title: '打开家长问卷？',
+        busy: '正在打开',
+        cancel: '先不开',
+        will: (
+          <>
+            <p className="font-medium text-gray-900">校规补充发布、主人同意后才能打开。</p>
+            <p>打开以后，所有登录学校网站的家长马上能看到问卷、能提交。</p>
+          </>
+        ),
+        done: '已打开，家长现在就能填。',
+      }}
+      closing={{
+        button: '关闭问卷',
+        title: '关闭家长问卷？',
+        busy: '正在关闭',
+        cancel: '先不关',
+        will: <p>关闭以后，家长马上看不到题目，正在填的也交不了。已经交的都留着，这一页照样能看、能导出。</p>,
+        done: '已关闭，家长现在不能再提交。',
+      }}
+      change={async (next) => onChanged(await setQuestionnaireOpen(next))}
+    />
   )
 }
 

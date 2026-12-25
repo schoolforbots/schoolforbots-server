@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { act } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Role } from './api.js'
 import { Layout } from './Layout.js'
 import {
   dailyStats,
@@ -47,7 +48,7 @@ describe('the layout', () => {
       ['运营数据', ['今天', '每周复盘', '审核', '花费和插件', '社团数据', '留言墙', '家长问卷']],
       ['教学', ['排课', '审课']],
       ['学生', ['查学生']],
-      ['发布', ['公告', '广播']],
+      ['发布', ['公告', '广播', '大合照']],
       ['系统维护', ['开关和维护']],
       ['系统', ['账号管理', '操作记录']],
     ])
@@ -214,6 +215,17 @@ describe('the layout', () => {
     window.history.replaceState(null, '', '/#/notices')
     act(() => window.dispatchEvent(new HashChangeEvent('hashchange')))
     expect(screen.getByRole('link', { name: '公告' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it.each<Role>(['board', 'ops', 'teach', 'cs', 'maintain'])('has no 大合照 for %s, in the sidebar or by its address', async (role) => {
+    const server = fakeServer({})
+    window.history.replaceState(null, '', '/#/portraits')
+    show(<Layout onLoggedOut={vi.fn()} account={{ name: `${role}1`, roles: [role] }} />)
+
+    expect(sidebar().flatMap(([, pages]) => pages)).not.toContain('大合照')
+    expect(await screen.findByRole('heading', { level: 1 })).not.toHaveTextContent('大合照')
+    expect(window.location.hash).not.toBe('#/portraits')
+    expect(server.calls.filter((call) => call.path.startsWith('api/portraits'))).toEqual([])
   })
 
   it('gives maintenance the switches alone, and the teaching team its two pages', async () => {

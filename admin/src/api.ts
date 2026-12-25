@@ -813,6 +813,59 @@ export const revealParentEmail = (id: number) =>
 /** Every submission as an Excel file: recorded. */
 export const exportQuestionnaire = () => request<Blob>('POST', QUESTIONNAIRE_EXPORT_PATH)
 
+/** A picture a parent handed in for the group picture (大合照): waiting to be looked at, or approved and shown. */
+export interface Portrait {
+  id: number
+  studentId: number
+  aiName: string
+  receivedAt: string
+  /** When it was approved; null while it waits. */
+  reviewedAt: string | null
+  /** The student is anonymous: not shown, though approved. */
+  anonymous: boolean
+  /** The student has one in the other list too: this one would take the place of one shown, or a new one waits. */
+  hasOther: boolean
+}
+
+/** Which list of them. */
+export type PortraitState = 'waiting' | 'shown'
+/** How many each list has. */
+export type PortraitTotals = Record<PortraitState, number>
+/** Why one is turned down or taken off, as the parent reads it. */
+export type PortraitReason = 'real_person' | 'unsuitable' | 'not_cut_out' | 'infringement' | 'other'
+export interface PortraitVerdict {
+  reason: PortraitReason
+  /** For the parent too; `other` needs it. */
+  note?: string
+}
+
+export interface PortraitsPage {
+  portraits: Portrait[]
+  /** Where the next page starts; null on the last. */
+  nextAfter: number | null
+  totals: PortraitTotals
+}
+
+export interface PortraitSwitch {
+  open: boolean
+  changedAt: string | null
+}
+
+const PORTRAITS_PATH = 'api/portraits'
+export const portraitsPath = (state: PortraitState, after: number | null) =>
+  `${PORTRAITS_PATH}?state=${state}${after === null ? '' : `&after=${after}`}`
+/** The picture itself, for an `<img>`. */
+export const portraitImagePath = (id: number) => `${PORTRAITS_PATH}/${id}/image`
+export const approvePortrait = (id: number) => request<{ totals: PortraitTotals }>('POST', `${PORTRAITS_PATH}/${id}/approve`)
+/** Turns down one that waits. */
+export const rejectPortrait = (id: number, verdict: PortraitVerdict) =>
+  request<{ totals: PortraitTotals }>('POST', `${PORTRAITS_PATH}/${id}/reject`, verdict)
+/** Takes off one that is shown. */
+export const removePortrait = (id: number, verdict: PortraitVerdict) =>
+  request<{ totals: PortraitTotals }>('POST', `${PORTRAITS_PATH}/${id}/remove`, verdict)
+export const PORTRAIT_SWITCH_PATH = `${PORTRAITS_PATH}/switch`
+export const setPortraitsOpen = (open: boolean) => request<PortraitSwitch>('PUT', PORTRAIT_SWITCH_PATH, { open })
+
 export const actionsPath = (before: string | null, account: string) => {
   const query = new URLSearchParams()
   if (before !== null) query.set('before', before)
