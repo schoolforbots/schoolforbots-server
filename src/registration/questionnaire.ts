@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
-import { sql, type Kysely } from 'kysely'
+import type { Kysely } from 'kysely'
 import { Type, type Static } from 'typebox'
 import { Value } from 'typebox/value'
 import { ParentQuestionnaire, QuestionnaireLatest, QuestionnaireSubmitResult } from '../protocol/registration/questionnaire.js'
@@ -11,6 +11,7 @@ import { localDate } from '../shared/local-time.js'
 import { registerSiteCors, requireParent, requireSiteOrigin, siteOriginsOf, type Parent } from '../shared/parent-site.js'
 import type { RegistrationDeps } from './app.js'
 import { QUESTIONNAIRE, readAnswers } from './questionnaire-form.js'
+import { FailureWithoutContents, keepTerse, withoutContents as withoutContentsOf, type TerseLog } from './terse-log.js'
 
 // The questionnaire a parent signed in on the school's website may fill in, as often as they like. Parents only: it
 // goes by the website's cookie and never by a student's key, and nothing a student is sent or can ask for mentions it.
@@ -19,8 +20,8 @@ import { QUESTIONNAIRE, readAnswers } from './questionnaire-form.js'
 // the database refuses, so:
 //   - what the database would refuse is refused before it is asked (`readAnswers`, the shape of the request);
 //   - answers and emails go to the database as parameters, never in the text of a statement, which it logs;
-//   - the database leaves the row out of what it logs about the transaction that saves (`log_error_verbosity`);
-//   - a failure is thrown on without its message and details (`withoutContents`).
+//   - the database leaves the row out of what it logs about the transaction that saves, and a failure is thrown on
+//     without its message and details (terse-log.ts).
 
 const PATHS = ['/v1/parent/questionnaire', '/v1/parent/questionnaire/submissions'] as const
 
@@ -44,28 +45,11 @@ export async function isQuestionnaireOpen(db: Kysely<Database>): Promise<boolean
   return row?.on ?? false
 }
 
-export function questionnaireRoutes(deps: RegistrationDeps): FastifyPluginAsyncTypebox {
+export function questionnaireRoutes(deps: RegistrationDeps, terse: TerseLog): FastifyPluginAsyncTypebox {
   return async (app) => {
     const origins = siteOriginsOf(deps.config)
     registerSiteCors(app, origins, PATHS, { anySite: false })
     const fromSite = requireSiteOrigin(origins)
-
-    let terse: Promise<boolean> | undefined
-    /** Asked once; a failure is not an answer, so it is asked again. */
-    const mayLogTersely = () =>
-      (terse ??= logsTersely(deps.db).then(
-        (may) => {
-          if (!may) app.log.warn('the database user may not set log_error_verbosity: when a questionnaire cannot be saved, the database may log its answers')
-          return may
-        },
-        (err: unknown) => {
-          terse = undefined
-          throw err
-        },
-      ))
-    app.addHook('onReady', async () => {
-      await mayLogTersely().catch(() => undefined)
-    })
 
     app.get('/v1/parent/questionnaire', { schema: { response: { 200: ParentQuestionnaire } } }, async (request, reply) => {
       const parent = await requireParent(deps.db, request, deps.clock.now())
@@ -92,7 +76,7 @@ export function questionnaireRoutes(deps: RegistrationDeps): FastifyPluginAsyncT
         const body: unknown = request.body
         if (!Value.Check(SubmissionShape, body)) throw new ApiError(400, 'questionnaire_invalid')
         const { email } = request.questionnaireParent!
-        const { added, submittedAt } = await withoutContents(async () => submit(deps, email, body, await mayLogTersely()))
+        const { added, submittedAt } = await withoutContents(async () => submit(deps, email, body, await terse.may()))
         return reply.status(added ? 201 : 200).send({ submittedAt: submittedAt.toISOString() })
       },
     )
@@ -140,7 +124,7 @@ async function submit(
   terse: boolean,
 ): Promise<{ added: boolean; submittedAt: Date }> {
   return deps.db.transaction().execute(async (trx) => {
-    if (terse) await sql`set local log_error_verbosity = 'terse'`.execute(trx)
+    if (terse) await keepTerse(trx)
     await lock(trx, `questionnaire:${email}`)
     const now = deps.clock.now()
     if (sent.account !== accountOf(email)) throw new ApiError(409, 'questionnaire_account_changed')
@@ -194,35 +178,13 @@ async function addParent(trx: Kysely<Database>, email: string, now: Date): Promi
   return row.id
 }
 
-/** Whether this service's database user may choose how much the database logs about an error: a superuser may. */
-async function logsTersely(db: Kysely<Database>): Promise<boolean> {
-  const { rows } = await sql<{ may: boolean }>`select has_parameter_privilege('log_error_verbosity', 'SET') as may`.execute(db)
-  return rows[0]!.may
-}
-
-/** A failure to read or save a questionnaire, as it may be logged: what kind, and where in the schema. */
-export class QuestionnaireFailure extends Error {
+/** A failure to read or save a questionnaire, as it may be logged. */
+export class QuestionnaireFailure extends FailureWithoutContents {
   override readonly name = 'QuestionnaireFailure'
-  readonly kind: string
-  readonly code: unknown
-  readonly table: unknown
-  readonly constraint: unknown
 
   constructor(err: unknown) {
-    super('a questionnaire could not be read or saved')
-    this.kind = err instanceof Error ? err.constructor.name : typeof err
-    const { code, table, constraint } = (err ?? {}) as Record<string, unknown>
-    this.code = code
-    this.table = table
-    this.constraint = constraint
+    super('a questionnaire could not be read or saved', err)
   }
 }
 
-/** Runs `work`; what it throws besides the answers meant for the parent is thrown on as a `QuestionnaireFailure`. */
-async function withoutContents<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work()
-  } catch (err) {
-    throw err instanceof ApiError ? err : new QuestionnaireFailure(err)
-  }
-}
+const withoutContents = <T>(work: () => Promise<T>) => withoutContentsOf(work, (err) => new QuestionnaireFailure(err))

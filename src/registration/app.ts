@@ -35,6 +35,7 @@ import { squareSettingRoutes } from './square-setting.js'
 import { weekendStudySettingRoutes } from './weekend-study-setting.js'
 import { schoolResidentsRoutes } from './school-residents.js'
 import { schoolStatsRoutes } from './school-stats.js'
+import { terseLog } from './terse-log.js'
 import { timetableRoutes } from './timetable.js'
 
 export interface RegistrationDeps {
@@ -116,6 +117,10 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
     allowList: (request) => isAdminApiRequest(request),
   })
   registerHealthz(app, () => databaseAlive(deps.db))
+  const terse = terseLog(deps.db, (message) => app.log.warn(message))
+  app.addHook('onReady', async () => {
+    await terse.may().catch(() => undefined)
+  })
   registerMailHealthz(app, () => deps.mailHealth?.ok() ?? true)
   app.register(registrationRoutes(deps))
   app.register(meRoutes(deps))
@@ -130,7 +135,7 @@ export function buildRegistrationApp(deps: RegistrationDeps): FastifyInstance {
   app.register(keyResetRoutes(deps))
   app.register(parentLoginRoutes(deps))
   app.register(parentReplayRoutes(deps))
-  app.register(questionnaireRoutes(deps))
+  app.register(questionnaireRoutes(deps, terse))
   app.register(schoolRoutes(deps))
   app.register(noticeRoutes(deps))
   const job = deps.observerEditions
