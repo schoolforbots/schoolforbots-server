@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { subscribe, unsubscribe } from 'node:diagnostics_channel'
 import { request } from 'node:http'
 import { connect, createSecureServer, type ClientHttp2Session } from 'node:http2'
-import type { AddressInfo } from 'node:net'
+import { connect as connectTo, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
@@ -147,6 +148,35 @@ test('starts closed, and every set takes the place of the one before', async () 
   await control('portraits', { set: 'none' })
   expect(await counted()).toEqual({ open: false, switched: false, waiting: 0, shown: 0, ended: 0 })
   expect(await control('portraits', { set: 'none', open: true })).toMatchObject({ open: true, stored: { files: 0, bytes: 0 } })
+}, 60_000)
+
+test('all 300 pictures come when they are asked for at the same moment', async () => {
+  await control('portraits', { set: '300' })
+  const students = await crowd()
+  expect(students).toHaveLength(300)
+  // Over connections that are there already, so that it is the school's own that all begin at once.
+  const { port } = new URL(school.url)
+  const sockets: Socket[] = []
+  for (let i = 0; i < 300; i += 50) {
+    const more = Array.from({ length: 50 }, () => connectTo(Number(port), '127.0.0.1'))
+    await Promise.all(more.map((socket) => new Promise((resolve, reject) => { socket.once('connect', resolve).once('error', reject) })))
+    sockets.push(...more)
+  }
+  let begun = 0
+  const count = () => { begun++ }
+  subscribe('net.client.socket', count)
+  try {
+    const statuses = await Promise.all(students.map(({ image }, i) => new Promise((resolve) => {
+      request({ path: `/v1/school/crowd/${image}/160.webp`, headers: { host: `127.0.0.1:${port}` }, createConnection: () => sockets[i]! }, (res) => {
+        res.resume().on('end', () => resolve(res.statusCode))
+      }).on('error', () => resolve('cut')).end()
+    })))
+    expect(statuses.filter((status) => status !== 200)).toEqual([])
+    expect(begun).toBeLessThanOrEqual(64)
+  } finally {
+    unsubscribe('net.client.socket', count)
+    for (const socket of sockets) socket.destroy()
+  }
 }, 60_000)
 
 test('a student is made anonymous, waits for a class, leaves and comes back as the school has it', async () => {
