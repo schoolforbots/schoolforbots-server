@@ -201,6 +201,7 @@ export async function buildAdminTestApp(
     db,
     config,
     clock,
+    mailer,
     moderator,
     url,
     login,

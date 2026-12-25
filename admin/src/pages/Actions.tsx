@@ -21,7 +21,7 @@ function toneOf(action: string): Tone {
   return 'green'
 }
 
-const TARGET_NAMES: Record<string, string> = { student: '学号', message: '消息', account: '账号', wall_note: '留言', art_picture: '画', lesson: '课程', lesson_day: '课位' }
+const TARGET_NAMES: Record<string, string> = { student: '学号', message: '消息', account: '账号', wall_note: '留言', art_picture: '画', lesson: '课程', lesson_day: '课位', questionnaire: '问卷版本', questionnaire_parent: '家长编号' }
 
 function target(record: ActionRecord): string {
   const name = record.detail.name
@@ -136,7 +136,7 @@ export function Actions() {
           <span className="inline-flex items-center gap-2">
             操作记录
             <Tip about="操作记录">
-              各个账号做过的、涉及学生和账号的事：看完整邮箱和 IP、查看私聊、处罚、恢复次数、账号的改动。不记邮箱、IP 和消息内容本身。
+              各个账号做过的、涉及学生和账号的事：看完整邮箱和 IP、查看私聊、处罚、恢复次数、账号的改动，家长问卷的开关和导出。不记邮箱、IP 和消息内容本身。
             </Tip>
           </span>
         }

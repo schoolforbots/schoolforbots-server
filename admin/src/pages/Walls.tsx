@@ -1,12 +1,12 @@
 import { useId, useRef, useState } from 'react'
 import { removeWallNote, request, useLoad, wallsPath, type ApiError, type WallFilter, type WallId, type WallNoteRow, type WallNotesPage } from '../api.js'
 import { Confirm } from '../components/Confirm.js'
+import { Done } from '../components/Done.js'
 import { Empty, Failed, Loading } from '../components/States.js'
 import { StudentLink } from '../components/StudentLink.js'
 import { CELL, DataTable } from '../components/Tables.js'
 import { NativeSelect } from '../components/ui/native-select.js'
 import { cardSurface } from '../components/ui/card.js'
-import { useFocusOnMount } from '../focus.js'
 import { moment } from '../labels.js'
 import { cn } from '../lib/utils.js'
 import { Badge, Button, Card, Input, TextArea, Tip } from '../ui.js'
@@ -21,15 +21,6 @@ const LABEL = 'mb-1 block text-sm font-medium text-gray-700'
 /** The most characters a reason may have, as the server takes it. */
 const REASON_MAX = 200
 const NO_FILTER: WallFilter = { wall: '', student: '', q: '', date: '' }
-
-function Done({ text }: { text: string }) {
-  const self = useFocusOnMount<HTMLParagraphElement>()
-  return (
-    <p ref={self} tabIndex={-1} className="rounded-md bg-green-50 px-4 py-3 text-sm text-green-800" role="status">
-      {text}
-    </p>
-  )
-}
 
 /** The note a note answers, above its words: its first characters, or that it is gone. */
 function Answering({ replyTo }: { replyTo: NonNullable<WallNoteRow['replyTo']> }) {

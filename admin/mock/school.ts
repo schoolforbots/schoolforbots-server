@@ -45,12 +45,16 @@ import type {
   PlannedPoemle,
   WallId,
   WallNoteRow,
+  QuestionnaireParent,
+  QuestionnaireQuestion,
+  QuestionnaireSubmission,
 } from '../src/api.js'
 import {
   clubDay,
   dayNumbers,
   doudizhuPage,
   lessonDetail,
+  questionnaireForm,
   schoolOverview,
   seriesDay,
   shiftDate,
@@ -74,6 +78,7 @@ const MESSAGES: Record<string, string> = {
   not_a_conversation: '这条消息不在一段私聊里，没有完整对话可以看。',
   admin_login_required: '请先登录。',
   admin_login_failed: '密码或验证码不对。',
+  admin_forbidden: '这个账号不能用这一项。',
   stale_version: '这节课在别处改过了，刷新后再改。',
   lesson_locked: '这节课已经开课，不能再改。',
   invalid_request: '请求格式不正确，请检查后再试。',
@@ -1149,11 +1154,14 @@ const ACTION_TEXTS: Record<string, string> = {
   set_day_subject: '设了某一天的科目',
   clear_day_subject: '取消了某一天设的科目',
   change_lesson_subject: '改了一节课的科目',
+  open_questionnaire: '打开了家长问卷',
+  close_questionnaire: '关闭了家长问卷',
+  reveal_parent_email: '看了家长的完整邮箱',
 }
 let actionId = 0
 const actions: ActionRecord[] = []
 /** What the logged-in account did, newest first, as the server records it. */
-function noteAction(action: string, kind: 'student' | 'message' | 'account' | 'wall_note' | 'lesson' | 'lesson_day', id: number | string, detail: Record<string, unknown> = {}) {
+function noteAction(action: string, kind: 'student' | 'message' | 'account' | 'wall_note' | 'lesson' | 'lesson_day' | 'questionnaire' | 'questionnaire_parent', id: number | string, detail: Record<string, unknown> = {}) {
   actions.unshift({ id: String(++actionId), at: new Date().toISOString(), account: account.name, action, text: ACTION_TEXTS[action] ?? action, target: { kind, id: String(id) }, detail })
 }
 
@@ -1213,6 +1221,48 @@ function setUpWalls() {
 setUpLessons()
 setUpStudents()
 setUpWalls()
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The questionnaire for parents
+
+const questionnaire: { open: boolean; changedAt: string | null } = { open: false, changedAt: null }
+/** What was sent in, oldest first: the options picked of each question, or the words written, if any. */
+const sentIn: { id: number; parentId: number; seq: number; submittedAt: string; picked: Record<string, string[]> }[] = []
+const PARENTS = 12
+
+function setUpQuestionnaire() {
+  const { questions } = questionnaireForm
+  for (let id = 1; id <= 70; id++) {
+    const picked = Object.fromEntries(
+      questions.map(({ id: question, options }, i) => [
+        question,
+        options === undefined
+          ? id % 3 === 0 ? [`第 ${id} 份写的话。\n第二行，有“引号”和 <b>标签</b>。${id % 9 === 0 ? '这一份写得很长。'.repeat(40) : ''}`] : []
+          : options.filter((_, k) => (i === 0 ? k === (id * 7) % 5 % 3 : (id >> k) % 2 === 1)).map((option) => option.id),
+      ]),
+    )
+    sentIn.push({ id, parentId: ((id - 1) % PARENTS) + 1, seq: Math.floor((id - 1) / PARENTS) + 1, submittedAt: hoursAgo((71 - id) * 5), picked })
+  }
+}
+setUpQuestionnaire()
+
+const parentEmail = (id: number) => `owner${id}@example.com`
+const parentView = (id: number): QuestionnaireParent => ({
+  id,
+  email: maskEmail(parentEmail(id)),
+  students: [...students.values()]
+    .filter((one) => one.email === parentEmail(id))
+    .map((one) => ({ studentId: one.id, displayName: `${one.ownerName}家的${one.aiName} #${String(one.id).padStart(4, '0')}`, status: one.status })),
+})
+const answerWords = (question: QuestionnaireQuestion, picked: string[]) =>
+  picked.length === 0 ? null : picked.map((one) => question.options?.find((option) => option.id === one)?.label ?? one).join('；')
+const submissionView = (one: (typeof sentIn)[number]): QuestionnaireSubmission => ({
+  id: one.id,
+  seq: one.seq,
+  submittedAt: one.submittedAt,
+  answers: Object.fromEntries(questionnaireForm.questions.map((question) => [question.id, answerWords(question, one.picked[question.id] ?? [])])),
+})
+const questionnaireOverview = () => ({ ...questionnaire, parents: PARENTS, submissions: sentIn.length, form: questionnaireForm })
 setUpNotices()
 setUpBroadcasts()
 
@@ -1437,6 +1487,52 @@ export function answer(method: string, path: string, body: Record<string, unknow
       noteAction('remove_wall_note', 'wall_note', n, { wallId: note.wallId, studentId: note.student.studentId })
       return ok(note)
     }
+    case 'GET /questionnaire':
+      return ok(questionnaireOverview())
+    case 'PUT /questionnaire/open': {
+      if (!account.roles.includes('admin')) return fail(403, 'admin_forbidden')
+      if (questionnaire.open !== body.open) {
+        Object.assign(questionnaire, { open: body.open === true, changedAt: new Date().toISOString() })
+        noteAction(questionnaire.open ? 'open_questionnaire' : 'close_questionnaire', 'questionnaire', questionnaireForm.version)
+      }
+      return ok(questionnaireOverview())
+    }
+    case 'GET /questionnaire/stats': {
+      const scope = url.searchParams.get('scope') ?? 'latest'
+      const counted = scope === 'all' ? sentIn : sentIn.slice(-PARENTS)
+      const questions = questionnaireForm.questions.map(({ id, options = [] }) => ({
+        id,
+        answered: counted.filter((one) => one.picked[id]!.length > 0).length,
+        options: options.map((option) => ({ id: option.id, count: counted.filter((one) => one.picked[id]!.includes(option.id)).length })),
+      }))
+      return ok({ scope, submissions: counted.length, questions })
+    }
+    case 'GET /questionnaire/submissions': {
+      const before = Number(url.searchParams.get('before') ?? Infinity)
+      const all = sentIn.filter((one) => one.id < before).reverse()
+      const page = all.slice(0, 50)
+      return ok({
+        submissions: page.map((one) => ({ ...submissionView(one), parent: parentView(one.parentId) })),
+        nextBefore: all.length > 50 ? (page.at(-1)?.id ?? null) : null,
+      })
+    }
+    case 'GET /questionnaire/parents/:n': {
+      const own = sentIn.filter((one) => one.parentId === n)
+      if (own.length === 0) return fail(404, 'not_found')
+      const changed = (one: (typeof sentIn)[number], last: (typeof sentIn)[number]) =>
+        questionnaireForm.questions.map((question) => question.id).filter((id) => one.picked[id]!.join() !== last.picked[id]!.join())
+      return ok({
+        parent: parentView(n),
+        submissions: own.map((one, i) => ({ ...submissionView(one), changed: i === 0 ? null : changed(one, own[i - 1]!) })),
+      })
+    }
+    case 'POST /questionnaire/parents/:n/reveal':
+      if (!account.roles.includes('admin')) return fail(403, 'admin_forbidden')
+      if (n < 1 || n > PARENTS) return fail(404, 'not_found')
+      noteAction('reveal_parent_email', 'questionnaire_parent', n)
+      return ok({ value: parentEmail(n) })
+    case 'POST /questionnaire/export':
+      return fail(503, 'not_in_mock', '模拟学校不生成 Excel 文件，要试导出请连真的报名服务。')
     case 'GET /actions': {
       const who = url.searchParams.get('account') ?? ''
       const before = url.searchParams.get('before')

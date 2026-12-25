@@ -227,3 +227,5 @@ export const yuan = (value: number) => `¥${value.toFixed(2)}`
 export const preciseYuan = (value: number) => `¥${value.toFixed(4).replace(/(\.\d\d[1-9]*)0+$/, '$1')}`
 /** A share from 0 to 1 as a percentage: 75.0%. */
 export const percent = (share: number) => `${(share * 100).toFixed(1)}%`
+/** `part` of `whole` as a whole percentage, a half rounded up: 13%. Not for a `whole` of 0. */
+export const wholePercent = (part: number, whole: number) => `${Math.floor((200 * part + whole) / (2 * whole))}%`

@@ -249,6 +249,18 @@ The admin's 广播 (broadcast) tab is where short notes to the students in schoo
 - A published broadcast is never changed or deleted, only withdrawn, and a withdrawn one cannot be published again: plugins may have fetched it and passed it on already.
 - Broadcasts are kept in the `broadcasts` table; `seq` is the order they were published in, which the plugins use to fetch only the new ones.
 
+### Questionnaire for parents
+
+Parents signed in to the school's website can fill in a questionnaire there, as often as they like. The admin's 家长问卷 page shows what came in; the admin, operations and customer service may open it. The routes are in the [API reference](docs/api.en.md#get-v1parentquestionnaire).
+
+- It is closed by default. Only the admin can open and close it, on this page and with a second click, and the change holds at once. This switch is not among those of the 开关 tab. What was sent in stays when it is closed, and can still be read and exported.
+- The numbers of each question count each parent's latest submission, or all of them when asked. A percentage is of the submissions that answered the question.
+- Every submission is listed, newest first; from any of them, all of that parent's can be opened, with the questions answered differently from the time before marked. Answers can be read, never changed.
+- Parents are told apart by a number and a masked email. Only the admin can show a whole email, one at a time. The students' names and standing are those of now, not of when it was sent in.
+- 导出 Excel saves every submission in an `.xlsx` file, a row each. Every cell is text, so a parent's `=1+1` does not become a formula.
+- Opening, closing, exporting and showing a whole email are recorded in 操作记录, with the parent's number and never the email or an answer.
+- The questions are in `src/registration/questionnaire-form.ts`, the one copy that the website, the admin and the export use. Changing them takes a new version number.
+
 ### Runtime switches
 
 These switches change how the school runs without a restart: whether the teacher uses the model, whether what the teacher says, what classmates send each other and what is said on the after-class square go through the second check, and whether the after-class square and each club are open. Their values live in the database: `switchDefaults` in the config only applies to a switch until it is first changed in the 开关 tab; the three for the square and the clubs may be left out of it, and are then on; `secondLayerSquare` may be left out too, and is then off. The registration, class and club services read them every `switchRefreshSeconds` (5 seconds in the example config), so a change takes effect within seconds, in the lessons going on too. Each change is recorded and marked on the charts of the data page.

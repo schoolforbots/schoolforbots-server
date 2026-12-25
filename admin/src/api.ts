@@ -439,6 +439,11 @@ export class ApiError extends Error {
 /** What `response.json()` gives for a body that is not JSON. */
 const NOT_JSON = Symbol('not JSON')
 
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+/** The Excel file of an answer, or `NOT_JSON` for an answer that is none (a proxy's page, say). */
+const fileOf = async (response: Response): Promise<Blob | typeof NOT_JSON> =>
+  response.headers.get('content-type')?.startsWith(XLSX) ? response.blob().catch(() => NOT_JSON) : NOT_JSON
+
 const stale = () => new ApiError(409, 'stale_version', '课次已变化，请刷新后再操作。')
 const incompatible = () => new ApiError(428, 'lesson_revision_required', '课程数据不完整或版本不兼容，请刷新后重试。')
 const dateText = (value: string) => typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value)
@@ -595,8 +600,9 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
     throw new ApiError(0, 'network', '连不上服务器，检查网络后再试。')
   }
 
-  const answer: unknown = await response.json().catch(() => NOT_JSON)
-  // Every answer of the server is JSON; anything else (a proxy's page, say) is no answer at all.
+  const answer: unknown =
+    response.ok && path === QUESTIONNAIRE_EXPORT_PATH ? await fileOf(response) : await response.json().catch(() => NOT_JSON)
+  // Every answer of the server is JSON, but for the one file; anything else (a proxy's page, say) is no answer at all.
   if (epoch !== sessionEpoch) throw new ApiError(401, 'admin_login_required', '请重新登录。')
   if (response.ok && answer !== NOT_JSON) {
     if (path === LESSON_QUEUE_PATH && !answer) throw incompatible()
@@ -736,6 +742,76 @@ export const wallsPath = (filter: WallFilter, before: number | null) => {
 
 /** Takes a note down, with the reason: recorded in 操作记录. */
 export const removeWallNote = (id: number, reason: string) => request<WallNoteRow>('POST', `api/walls/notes/${id}/remove`, { reason })
+
+/** A question of the questionnaire for parents, as the parents see it; a `text` has no options. */
+export interface QuestionnaireQuestion {
+  id: string
+  type: 'single' | 'multi' | 'text'
+  title: string
+  options?: { id: string; label: string }[]
+}
+
+/** 家长问卷 as a whole: whether parents may fill it in now, and how much has been sent in, whatever is counted below. */
+export interface QuestionnaireOverview {
+  open: boolean
+  /** When it was last opened or closed; null before the first time. */
+  changedAt: string | null
+  parents: number
+  submissions: number
+  form: { version: number; title: string; questions: QuestionnaireQuestion[] }
+}
+
+/** Counted over each parent's latest submission, or over all of them. */
+export type QuestionnaireScope = 'latest' | 'all'
+
+export interface QuestionnaireStats {
+  scope: QuestionnaireScope
+  submissions: number
+  /** In the form's order; a text has no options, only how many wrote something. */
+  questions: { id: string; answered: number; options: { id: string; count: number }[] }[]
+}
+
+/** A parent: 家长编号, the masked email, and every student of the email as they are now. */
+export interface QuestionnaireParent {
+  id: number
+  email: string
+  students: { studentId: number; displayName: string; status: StudentStatus }[]
+}
+
+export interface QuestionnaireSubmission {
+  id: number
+  /** Which of the parent's own it is, from 1. */
+  seq: number
+  submittedAt: string
+  /** By question, in words; null where it was left out. */
+  answers: Record<string, string | null>
+}
+
+export interface QuestionnaireSubmissionsPage {
+  submissions: (QuestionnaireSubmission & { parent: QuestionnaireParent })[]
+  nextBefore: number | null
+}
+
+/** One parent's submissions, from the first to the last. */
+export interface QuestionnaireHistory {
+  parent: QuestionnaireParent
+  /** `changed`: the questions answered otherwise than the time before; null for the first. */
+  submissions: (QuestionnaireSubmission & { changed: string[] | null })[]
+}
+
+export const QUESTIONNAIRE_PATH = 'api/questionnaire'
+const QUESTIONNAIRE_EXPORT_PATH = `${QUESTIONNAIRE_PATH}/export`
+export const questionnaireStatsPath = (scope: QuestionnaireScope) => `${QUESTIONNAIRE_PATH}/stats?scope=${scope}`
+export const questionnaireSubmissionsPath = (before: number | null) =>
+  `${QUESTIONNAIRE_PATH}/submissions${before === null ? '' : `?before=${before}`}`
+export const questionnaireParentPath = (id: number) => `${QUESTIONNAIRE_PATH}/parents/${id}`
+/** Opens the questionnaire to parents, or closes it: the admin's, recorded. */
+export const setQuestionnaireOpen = (open: boolean) => request<QuestionnaireOverview>('PUT', `${QUESTIONNAIRE_PATH}/open`, { open })
+/** The whole of a parent's email: the admin's, recorded. */
+export const revealParentEmail = (id: number) =>
+  request<{ value: string }>('POST', `${questionnaireParentPath(id)}/reveal`).then((answer) => answer.value)
+/** Every submission as an Excel file: recorded. */
+export const exportQuestionnaire = () => request<Blob>('POST', QUESTIONNAIRE_EXPORT_PATH)
 
 export const actionsPath = (before: string | null, account: string) => {
   const query = new URLSearchParams()

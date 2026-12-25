@@ -34,6 +34,15 @@ export const ROUTE_ROLES: Record<string, readonly AdminRole[] | typeof ANY> = {
   'POST /walls/notes/:id/remove': ['ops', 'cs'],
   // 美术社: the same teams may take a picture down.
   'POST /art/pictures/:id/remove': ['ops', 'cs'],
+  // 家长问卷: operations read what parents think, customer service writes back to them; both may export it. Opening
+  // it to parents, and the whole of an email, are the admin's.
+  'GET /questionnaire': ['ops', 'cs'],
+  'GET /questionnaire/stats': ['ops', 'cs'],
+  'GET /questionnaire/submissions': ['ops', 'cs'],
+  'GET /questionnaire/parents/:id': ['ops', 'cs'],
+  'POST /questionnaire/export': ['ops', 'cs'],
+  'PUT /questionnaire/open': [],
+  'POST /questionnaire/parents/:id/reveal': [],
 
   'GET /lessons/slot': ['teach'],
   'GET /lessons/queue': ['teach'],
