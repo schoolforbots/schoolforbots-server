@@ -10,7 +10,7 @@ import type { PortraitStatus, StudentStatus } from '../../src/shared/schema.js'
 import { buildTestApp } from '../helpers/app.js'
 import { insertStudent } from '../helpers/factories.js'
 import { captureLogs } from '../helpers/logs.js'
-import { admin, anyPicture, outcome, setPortraitsOpen, went } from '../helpers/portraits.js'
+import { admin, anyPicture, largeOne, outcome, setPortraitsOpen, signIn, went } from '../helpers/portraits.js'
 
 // The school's group picture as anyone may read it: who is in it, who is not, and which pictures can be had.
 
@@ -52,8 +52,8 @@ async function picture(studentId: number, status: PortraitStatus, received = 0):
   return id
 }
 
-async function student(status: StudentStatus, p: { anonymous?: boolean; aiName?: string; queuedAt?: Date } = {}): Promise<number> {
-  const { id } = await insertStudent(t.db, { status, createdAt: LONG_AGO, aiName: p.aiName, queuedAt: p.queuedAt })
+async function student(status: StudentStatus, p: { email?: string; anonymous?: boolean; aiName?: string; queuedAt?: Date } = {}): Promise<number> {
+  const { id } = await insertStudent(t.db, { status, createdAt: LONG_AGO, email: p.email, aiName: p.aiName, queuedAt: p.queuedAt })
   if (p.anonymous) await set(id, { liveAnonymous: true })
   return id
 }
@@ -278,6 +278,38 @@ describe('the pictures', () => {
     await setPortraitsOpen(t.db, false)
     later()
     expect((await get(image.get(stays!.student)!)).statusCode).toBe(404)
+  })
+
+  test('its student waiting for a class, whether shown, never shown or not reviewed yet: only the parent still sees it', async () => {
+    await shown(6)
+    const email = 'mum@example.com'
+    const [seen, unseen, unreviewed] = [await student('active', { email }), await student('active', { email, anonymous: true }), await student('active', { email })]
+    const mum = await signIn(t, email)
+    const pictures = { seen: await picture(seen, 'shown', 50), unseen: await picture(unseen, 'waiting', 51), unreviewed: await picture(unreviewed, 'waiting', 52) }
+    await admin(t).approve(pictures.unseen)
+    const { token } = await t.db.selectFrom('portraits').select('token').where('id', '=', pictures.unseen).executeTakeFirstOrThrow()
+    const image = (await crowd()).students.find((s) => s.studentId === seen)!.image
+    // One not reviewed has no name for an address: its number is all there is to try.
+    const addresses = [image, token!, String(pictures.unreviewed)]
+    const answers = () => Promise.all(addresses.map(async (one) => (await get(one)).statusCode))
+    expect(await answers()).toEqual([200, 404, 404])
+
+    // Not anonymous any more, so that waiting for a class is all that keeps it from being seen.
+    for (const id of [seen, unseen, unreviewed]) await set(id, { status: 'pending', liveAnonymous: false })
+    t.clock.advance(5 * 60_000)
+    for (const one of addresses) {
+      for (const size of [0, 160, 192, 320]) expect((await get(one, size)).statusCode, `${one} ${size}`).toBe(404)
+    }
+    expect((await crowd()).students).toHaveLength(6)
+    for (const id of Object.values(pictures)) {
+      const mine = await largeOne(t.app, mum, id)
+      expect([mine.statusCode, mine.body]).toEqual([200, `${id}/0`])
+      expect((await largeOne(t.app, undefined, id)).statusCode).toBe(401)
+    }
+
+    for (const id of [seen, unseen, unreviewed]) await set(id, { status: 'active' })
+    later()
+    expect(await answers()).toEqual([200, 200, 404])
   })
 
   test('approved but never shown, for being anonymous or while closed: not to be had by its name either', async () => {

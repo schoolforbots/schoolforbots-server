@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
+import { sql } from 'kysely'
 import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { registerActivities } from '../../src/club/activities.js'
 import { ParentMe, ParentNotLoggedInError } from '../../src/protocol/registration/http.js'
 import { ParentPortraits, PortraitRefusedError } from '../../src/protocol/registration/portraits.js'
+import type { Picture } from '../../src/registration/portrait-reader.js'
 import { clearPortraits } from '../../src/registration/portrait-store.js'
-import type { StudentStatus } from '../../src/shared/schema.js'
+import type { PortraitStatus, StudentStatus } from '../../src/shared/schema.js'
 import { buildTestApp, exampleModerator } from '../helpers/app.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
 import {
@@ -178,6 +180,24 @@ describe('sent again', () => {
     expect(await statusesOf(t.db, id)).toEqual(['withdrawn'])
   })
 
+  test.each(['approve', 'reject'] as const)('its answer lost, and the school did %s it before it is sent again: told it is there, and what became of it', async (act) => {
+    const { id } = await student()
+    const sent = { file: Buffer.from('one'), key: randomUUID() }
+    const picture = await handedIn(t.app, mum, id, sent)
+    await school[act](picture)
+    for (const open of [true, false]) {
+      await setPortraitsOpen(t.db, open)
+      const res = await handIn(t.app, mum, id, sent)
+      expect([res.statusCode, res.json()]).toEqual([200, { id: picture }])
+      expect(await keptOf(t.db, id)).toEqual([act === 'approve' ? { id: picture, status: 'shown', files: 4 } : { id: picture, status: 'rejected', files: 0 }])
+      expect(await onlyStudent()).toMatchObject({
+        left: 4,
+        waiting: null,
+        ...(act === 'approve' ? { shown: { id: picture }, ended: [] } : { shown: null, ended: [{ id: picture, result: 'rejected' }] }),
+      })
+    }
+  })
+
   test('the fifth of the day, its answer lost, is told it is there', async () => {
     const { id } = await student()
     for (let i = 0; i < 4; i++) await handedIn(t.app, mum, id)
@@ -216,6 +236,17 @@ describe('sent again', () => {
       { id: back, status: 'waiting', files: 4 },
     ])
     expect((await onlyStudent()).left).toBe(2)
+  })
+
+  test('the file of the one approved is that one for an anonymous student too', async () => {
+    const { id } = await student()
+    await set(id, { liveAnonymous: true })
+    const picture = await handedIn(t.app, mum, id, { file: Buffer.from('mine') })
+    await school.approve(picture)
+    const res = await handIn(t.app, mum, id, { file: Buffer.from('mine') })
+    expect([res.statusCode, res.json()]).toEqual([200, { id: picture }])
+    expect(await keptOf(t.db, id)).toEqual([{ id: picture, status: 'shown', files: 4 }])
+    expect(await onlyStudent()).toMatchObject({ anonymous: true, left: 4, waiting: null, shown: { id: picture } })
   })
 
   test('the file of one that has ended is a new picture', async () => {
@@ -399,6 +430,49 @@ describe('what becomes of a picture', () => {
     expect((await takeBack(t.app, mum, waiting)).statusCode).toBe(204)
     // Nothing left to take back: not listed until they are in a class.
     expect((await parentPage(t.app, mum)).students).toEqual([])
+  })
+})
+
+describe('what the database holds of a picture', () => {
+  /** Which of `files` are in any row of any table, as they are, in hex or in base64. */
+  async function found(files: Buffer[]): Promise<Buffer[]> {
+    const tables = await t.db.introspection.getTables()
+    expect(tables.map((table) => table.name)).toContain('portrait_files')
+    const rows: string[] = []
+    for (const { name } of tables) {
+      const { rows: all } = await sql<{ row: string }>`select x::text as row from ${sql.table(name)} as x`.execute(t.db)
+      rows.push(...all.map((r) => r.row))
+    }
+    return files.filter((file) => (['latin1', 'hex', 'base64'] as const).some((as) => rows.some((row) => row.includes(file.toString(as)))))
+  }
+
+  test.each<[string, PortraitStatus, (picture: number, studentId: number) => Promise<unknown>]>([
+    ['replaced while it waited', 'replaced', (_, id) => handedIn(t.app, mum, id)],
+    ['replaced while it was shown', 'replaced', async (picture, id) => {
+      await school.approve(picture)
+      await school.approve(await handedIn(t.app, mum, id))
+    }],
+    ['turned down', 'rejected', (picture) => school.reject(picture)],
+    ['taken back', 'withdrawn', (picture) => takeBack(t.app, mum, picture)],
+    ['taken off', 'removed', async (picture) => {
+      await school.approve(picture)
+      await school.remove(picture)
+    }],
+    ['of one who left', 'left', async (_, id) => {
+      await set(id, { status: 'dropped' })
+      await clearPortraits(t.db, t.clock.now)
+    }],
+  ])('%s: neither the file the parent sent, which it never held, nor any made of it', async (_name, status, end) => {
+    const { id } = await student()
+    const file = Buffer.from(`the very file ${randomUUID()}`)
+    const made = (await anyPicture().read(file)) as Picture
+    const smaller = made.files.map((f) => f.body)
+    const picture = await handedIn(t.app, mum, id, { file })
+    expect(await found([file])).toEqual([])
+    expect(await found(smaller)).toEqual(smaller)
+    await end(picture, id)
+    expect((await keptOf(t.db, id))[0]).toEqual({ id: picture, status, files: 0 })
+    expect(await found([file, ...smaller])).toEqual([])
   })
 })
 
