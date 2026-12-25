@@ -251,7 +251,7 @@ describe('the process that reads them', () => {
     ['runs out of memory', ENDING.outOfMemory, /ended with/],
     ['crashes', ENDING.crashes, /ended with/],
     ['hangs', 'setInterval(() => {}, 1000)', /too long/],
-    ['does not stop talking', "const a = Buffer.alloc(65536); const go = () => process.stdout.write(a, go); go()", /too long/],
+    ['does not stop talking', "const a = Buffer.alloc(65536); const go = () => process.stdout.write(a, go); go()", /answer was too long/],
     ['says something else', "process.stdout.write('hello')", /could not be read/],
   ])('one that %s is no answer, and the next picture is read', { timeout: 3 * ENDING_MS }, async (name, source, why) => {
     const bad = createPictureReader({ worker: program(source), workMs: name === 'hangs' ? 1500 : ENDING_MS })
