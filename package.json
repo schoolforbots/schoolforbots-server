@@ -45,7 +45,7 @@
     "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
     "sharp": "^0.35.6",
-    "typebox": "^1.4.7",
+    "typebox": "^1.4.12",
     "ws": "^8.23.0"
   },
   "devDependencies": {
