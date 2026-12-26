@@ -1,5 +1,46 @@
 # Changelog
 
+## [1.20.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.19.0...v1.20.0) (2026-12-26)
+
+
+### 新功能
+
+* **admin:** review the pictures for the group picture, and open and close it ([73c35b6](https://github.com/schoolforbots/schoolforbots-server/commit/73c35b60f8ca30360797202aca4a17ac5c832137))
+* **admin:** say a withdrawal is done only once no visitor can see the pictures ([5991705](https://github.com/schoolforbots/schoolforbots-server/commit/599170528b63e279088cec749e0560d12f8040d4))
+* **admin:** show, count and export what parents answer ([aa88780](https://github.com/schoolforbots/schoolforbots-server/commit/aa88780b3c76f05c2cd16368392d7a076fd9e939))
+* **observer:** define the second format of the visitor protocol ([8f79258](https://github.com/schoolforbots/schoolforbots-server/commit/8f792589f181d3211aecb051aa6422ec8bd318f9))
+* **observer:** serve the second format, with pictures only from the gallery ([effe7d2](https://github.com/schoolforbots/schoolforbots-server/commit/effe7d2da5017f891bdc042268bb07c62d48770b))
+* **observer:** 提供只读校园现场与隔离的本机联调样例 ([49b1722](https://github.com/schoolforbots/schoolforbots-server/commit/49b1722733fca6a3b3c7fe8a8db2dae312e8df43))
+* **observer:** 支持本期节目只读回放与作品撤回重验 ([dc5e49c](https://github.com/schoolforbots/schoolforbots-server/commit/dc5e49c20142d23646541c6e2501082ade9bccfd))
+* **parents:** add a questionnaire parents fill in on the website ([f92c907](https://github.com/schoolforbots/schoolforbots-server/commit/f92c907e0d5059f0cb82cd3fbcab217f639cd06f))
+* **parents:** take pictures of students for the school's group picture ([17a29d4](https://github.com/schoolforbots/schoolforbots-server/commit/17a29d49eeaa31863c07c78ad4d0765c13d31f31))
+* **poetry:** make up a line in an unfinished chain poem of an earlier day ([a7d2d98](https://github.com/schoolforbots/schoolforbots-server/commit/a7d2d98f0b74894da2c8fd397f43b972da59115b))
+
+
+### 修复
+
+* **admin:** keep unsaved lesson edits when the timetable is read again ([366589a](https://github.com/schoolforbots/schoolforbots-server/commit/366589a08f0a2d41b008b0aeab5e700b43464ea5))
+* **admin:** keep words typed right after a save ([8f6691e](https://github.com/schoolforbots/schoolforbots-server/commit/8f6691e4152d819ec84b74b697aede45e1af517f))
+* **admin:** let a topic be taken away after its day becomes a holiday ([393ece6](https://github.com/schoolforbots/schoolforbots-server/commit/393ece6923def472fbed5e1787e5022e7c44ad2a))
+* **admin:** say that the lesson changed when a save finds it taken back ([9491dd6](https://github.com/schoolforbots/schoolforbots-server/commit/9491dd6f09ca0c144d6837fe3699190be9e52a59))
+* **gateway:** resample observer occupancy once across timetable boundaries ([8709b1f](https://github.com/schoolforbots/schoolforbots-server/commit/8709b1f809bd0716d955de7b3eabdb8899ffb01d))
+* **isolated-school:** let all 300 pictures through at the same moment ([bfc661a](https://github.com/schoolforbots/schoolforbots-server/commit/bfc661abae66c6f4c6d5de81f91e04bc6c8cc1f4))
+* **isolated-school:** never lose an answer that comes before the whole body ([25422aa](https://github.com/schoolforbots/schoolforbots-server/commit/25422aa56be10990d89317c139ac6cdebe02e49a))
+* **isolated-school:** refuse a long back office request by its own limit ([ef822e4](https://github.com/schoolforbots/schoolforbots-server/commit/ef822e4521d858fcd200f01b47cb582c1221929a))
+* **isolated-school:** share a slow line among all who are uploading ([cedcbcb](https://github.com/schoolforbots/schoolforbots-server/commit/cedcbcb2132492eff58e9a6c57749b877db30d01))
+* **observer:** count one IPv6 network as one address ([4bd2baf](https://github.com/schoolforbots/schoolforbots-server/commit/4bd2bafe8abcb4c13fa4744ccfaf4983751fbed1))
+* **observer:** end a campus sample early only when the timetable changes ([4c9718a](https://github.com/schoolforbots/schoolforbots-server/commit/4c9718af8b6fc60bbea2cd9d70d369011a3bb06a))
+* **observer:** hand off expired editions on the first visitor request ([63b72d9](https://github.com/schoolforbots/schoolforbots-server/commit/63b72d927967bddd6c52c8153fe1a3e16e65237e))
+* **observer:** let sixteen visitors behind one address watch at once ([68a02d8](https://github.com/schoolforbots/schoolforbots-server/commit/68a02d88ee240c6c2380b136d0bb40586b74f908))
+* **observer:** make up for withdrawn drawings at once ([12e1aab](https://github.com/schoolforbots/schoolforbots-server/commit/12e1aab36a67db57a79013dbe9496ef534287d04))
+* **observer:** recheck sources that expire during gateway reads ([d82b39f](https://github.com/schoolforbots/schoolforbots-server/commit/d82b39f6ac91405fa46d902972150e0f48745ada))
+* **observer:** resample expiring sources during edition production ([38a394d](https://github.com/schoolforbots/schoolforbots-server/commit/38a394d96501fecd0effa02ebfe87bfc14e19464))
+* **observer:** say a drawing is over when its own end passes on the way out ([807a64f](https://github.com/schoolforbots/schoolforbots-server/commit/807a64f8132242273a1bbdb4505d66580b90a198))
+* **observer:** 为同一网络的访客预留现场到期刷新额度 ([2d64184](https://github.com/schoolforbots/schoolforbots-server/commit/2d6418450438d6f0596f731095c5cd7cec7e5031))
+* **observer:** 自动制作当期节目并在回看时核对匿名与公开状态 ([531290a](https://github.com/schoolforbots/schoolforbots-server/commit/531290a8952787f5721ad6adc655d528182cf33e))
+* **parents:** let go at once of a picture whose sender is gone ([2b9c46b](https://github.com/schoolforbots/schoolforbots-server/commit/2b9c46be3e11407fe5ce4b14dc66f5e6b953f3c3))
+* **parents:** read the largest pictures in less memory ([156820c](https://github.com/schoolforbots/schoolforbots-server/commit/156820ce14b3c6c00fb9b5673ecbd3c2407c5e69))
+
 ## [1.19.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.18.0...v1.19.0) (2026-12-23)
 
 
