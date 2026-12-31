@@ -3,6 +3,7 @@ import type { Static } from 'typebox'
 import { isSchoolDay, nextSchoolDay } from './calendar.js'
 import { squareConfig, type SchoolConfig, type Slot } from './config.js'
 import { addDaysToDate, atLocalTime, localDate, localTimeOfDay } from './local-time.js'
+import { squareHoursOpenAt, squareOvernight } from './square-hours.js'
 import { lessonSteps, type StepName } from './timeline.js'
 
 // The timetable of a day, from the config and the clock alone: neither the switches nor maintenance is counted.
@@ -63,7 +64,7 @@ export function schoolMoment(config: SchoolConfig, now: Date) {
     .some((s) => Date.parse(s.doorsOpenAt) <= now.getTime() && now.getTime() < Date.parse(s.endsAt))
   // The same opening and closing time keep the clubs open all day.
   const clubsOpen = clubsOpenOn(today, config) && (club.opensAt === club.closesAt || within(club.opensAt, club.closesAt))
-  const open = inClass || clubsOpen || (square.enabled && within(square.opensAt, square.closesAt))
+  const open = inClass || clubsOpen || (square.enabled && squareHoursOpenAt(config, now))
   return {
     phase: within(DAY.from, DAY.until) ? 'day' as const : 'night' as const,
     reason: open ? 'in_session' as const : isSchoolDay(today, config) ? 'after_hours' as const : 'no_school' as const,
@@ -82,7 +83,10 @@ export function nextTimetableChange(config: SchoolConfig, now: Date): number {
   const today = localDate(now, timezone)
   const times = [DAY.from, DAY.until]
   if (clubsOpenOn(today, config) && club.opensAt !== club.closesAt) times.push(club.opensAt, club.closesAt)
-  if (square.enabled) times.push(square.opensAt, square.closesAt)
+  if (square.enabled) {
+    if (!squareOvernight(config, addDaysToDate(today, -1))) times.push(square.opensAt)
+    if (!squareOvernight(config, today)) times.push(square.closesAt)
+  }
   const slots = isSchoolDay(today, config) ? slotsOf(today, config) : []
   return Math.min(...[
     atLocalTime(addDaysToDate(today, 1), '00:00', timezone).getTime(),
