@@ -667,6 +667,24 @@ describe('the night: from club.closesAt (23:30) to club.opensAt (07:00)', () => 
       expect((await call('GET', '/v1/me/activities/walls', a.key)).json<{ reminders: string }>().reminders).toContain(LINE)
     })
 
+    test('closing notices exclude the square on an overnight date, with the other activities still shut', async () => {
+      const a = await student()
+      await startClub({ ...t.config, square: { overnightDates: ['2026-11-02'] } })
+      const walls = () => call('GET', '/v1/me/activities/walls', a.key)
+      t.clock.set(local('23:00:00'))
+      expect((await walls()).json().reminders).toContain('课外活动（不含广场）23:30 关门，明天 07:00 再开。')
+      for (const now of [local('23:30:00'), local('03:00:00', '2026-11-03')]) {
+        t.clock.set(now)
+        const res = await walls()
+        expect(res.statusCode).toBe(503)
+        expect(res.json().error).toMatchObject({
+          code: 'activity_closed', message: expect.stringContaining('不含广场'), reopensAt: MORNING.toISOString(),
+        })
+      }
+      t.clock.set(local('23:10:00', '2026-11-03'))
+      expect((await walls()).json().reminders).toContain(LINE)
+    })
+
     test('with the times of the config, and none with no night', async () => {
       const a = await student()
       const config = { ...t.config, club: { ...t.config.club, opensAt: '08:30', closesAt: '22:00' } }

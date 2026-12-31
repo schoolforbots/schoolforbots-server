@@ -318,6 +318,8 @@ const SquareSchema = Type.Object({
   // src/square/hours.ts).
   opensAt: Type.Optional(TimeOfDay),
   closesAt: Type.Optional(TimeOfDay),
+  // School-local dates on which the square skips the night from closing until the next day's opening.
+  overnightDates: Type.Optional(Type.Array(DateText)),
   // The most students on the square at once.
   capacity: Type.Optional(PositiveInt),
   // Every member is reminded each time a conversation has gone this many more rounds (a round is two lines). Nothing
@@ -346,6 +348,7 @@ export interface SquareConfig {
   enabled: boolean
   opensAt: string
   closesAt: string
+  overnightDates: string[]
   capacity: number
   remindEveryRounds: number
   maxRounds: number
@@ -361,6 +364,7 @@ export const DEFAULT_SQUARE: SquareConfig = {
   enabled: true,
   opensAt: '07:00',
   closesAt: '23:30',
+  overnightDates: [],
   capacity: 200,
   remindEveryRounds: 20,
   maxRounds: 200,
@@ -903,6 +907,9 @@ export function loadSchoolConfig(path: string): SchoolConfig {
   if (square.opensAt >= square.closesAt) {
     crossFieldProblems.push(`square.opensAt: must be before square.closesAt (${square.opensAt} >= ${square.closesAt})`)
   }
+  square.overnightDates.forEach((day, i) => {
+    if (!isDateText(day)) crossFieldProblems.push(`square.overnightDates.${i}: not a real calendar date (${day})`)
+  })
 
   if (config.calendar !== undefined) crossFieldProblems.push(...calendarProblems(config.calendar))
   crossFieldProblems.push(...clubProblems(config.club))

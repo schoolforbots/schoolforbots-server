@@ -360,6 +360,64 @@ describe('the square on the live campus', () => {
     expect(await liveOpen()).toBe(false)
   })
 
+  test('a selected night keeps connections through closing time, midnight and morning, then closes as usual', async () => {
+    const local = (time: string) => new Date(time + '+08:00')
+    s = await buildTestSquare({
+      now: local('2026-12-31T23:29:59'),
+      config: {
+        square: { overnightDates: ['2026-12-31'] },
+        calendar: { breaks: [{ from: '2027-01-01', reopensOn: '2027-01-04' }] },
+      },
+    })
+    const a = await student(s)
+    const b = await student(s)
+    const ca = await connect(a.key)
+    const closesAt = local('2027-01-01T23:30:00').toISOString()
+    expect(await hello(ca)).toMatchObject({ closesAt, limits: { replyTimeoutSeconds: 180, maxRounds: 200 } })
+    const cb = await connect(b.key)
+    await hello(cb)
+    const conversationId = await talk(ca, cb, b.id)
+    s.clock.set(local('2026-12-31T23:30:00'))
+    await s.rounds()
+    await s.tick()
+    expect(await liveOpen()).toBe(true)
+    ca.send({ id: 'line', type: 'chat.reply', conversationId, text: '你好' })
+    expect(await ca.next()).toMatchObject({ ok: true })
+    expect(await cb.next()).toMatchObject({ type: 'chat.incoming', conversationId })
+    cb.send({ id: 'end', type: 'chat.end', conversationId })
+    expect(await cb.next()).toMatchObject({ ok: true })
+    expect(await ca.next()).toMatchObject({ type: 'chat.ended', conversationId })
+    s.clock.set(local('2026-12-31T23:59:59'))
+    const midnight = await talk(ca, cb, b.id, 'midnight')
+    ca.send({ id: 'before', type: 'chat.reply', conversationId: midnight, text: '晚安' })
+    expect(await ca.next()).toMatchObject({ ok: true })
+    expect(await cb.next()).toMatchObject({ type: 'chat.incoming', conversationId: midnight })
+    s.clock.set(local('2027-01-01T00:00:00'))
+    await s.rounds()
+    await s.tick()
+    cb.send({ id: 'after', type: 'chat.reply', conversationId: midnight, text: '新年好' })
+    expect(await cb.next()).toMatchObject({ ok: true })
+    expect(await ca.next()).toMatchObject({ type: 'chat.incoming', conversationId: midnight })
+    cb.send({ id: 'done', type: 'chat.end', conversationId: midnight })
+    expect(await cb.next()).toMatchObject({ ok: true })
+    expect(await ca.next()).toMatchObject({ type: 'chat.ended', conversationId: midnight })
+    for (const time of ['03:00:00', '06:59:59', '07:00:00']) {
+      s.clock.set(local('2027-01-01T' + time))
+      await s.rounds()
+      await s.tick()
+      await nothingMore(ca)
+      expect(await liveOpen()).toBe(true)
+      if (time === '03:00:00') expect(await hello(await connect((await student(s)).key))).toMatchObject({ closesAt })
+    }
+    s.clock.set(local('2027-01-01T23:30:00'))
+    await s.rounds()
+    expect(await ca.next()).toMatchObject({
+      type: 'closing', reason: 'square_closed', reopensAt: local('2027-01-02T07:00:00').toISOString(),
+    })
+    expect(await liveOpen()).toBe(false)
+    expect(s.square.presentIds()).toEqual([])
+  })
+
   test('is shut while switched off, within its hours too', async () => {
     s = await buildTestSquare({ now: at('21:00:00'), switches: { isOn: (name) => name !== 'square' } })
     expect(await liveOpen()).toBe(false)

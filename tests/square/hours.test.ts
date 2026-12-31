@@ -79,6 +79,47 @@ describe('squareWindow', () => {
   })
 })
 
+describe('overnight dates', () => {
+  test('only the selected night stays open, including before the usual opening on the next school day', () => {
+    const c = exampleConfig({ square: { opensAt: '09:00', closesAt: '22:00', overnightDates: [MON] } })
+    expect(squareHoursOpenAt(c, at(MON, '08:59'))).toBe(false)
+    for (const now of [at(MON, '22:00'), at(TUE, '00:00'), at(TUE, '08:59'), at(TUE, '09:00')]) {
+      expect(squareHoursOpenAt(c, now)).toBe(true)
+      expect(squareWindow(c, 'morning', now)).toEqual({ open: true, closesAt: at(TUE, '09:45') })
+    }
+    expect(squareWindow(c, 'morning', at(TUE, '09:45'))).toEqual({ open: false, why: 'class', reopensAt: at(TUE, '10:30') })
+    expect(squareHoursOpenAt(c, at(TUE, '22:00'))).toBe(false)
+    expect(squareWindow(c, 'evening', at(TUE, '22:00'))).toEqual({ open: false, why: 'late', reopensAt: at('2026-11-04', '09:00') })
+  })
+
+  test('an early class still interrupts an overnight opening before the usual doors', () => {
+    const c = exampleConfig({ square: { opensAt: '12:00', overnightDates: [MON] } })
+    expect(squareWindow(c, 'morning', at(TUE, '08:00'))).toEqual({ open: true, closesAt: at(TUE, '09:45') })
+    expect(squareWindow(c, 'morning', at(TUE, '10:00'))).toEqual({ open: false, why: 'class', reopensAt: at(TUE, '10:30') })
+    expect(squareWindow(c, 'morning', at(TUE, '10:30'))).toEqual({ open: true, closesAt: at(TUE, '23:30') })
+  })
+
+  test('a long run on break ends at the first actual closing, even beyond a week', () => {
+    const overnightDates = Array.from({ length: 12 }, (_, i) => '2026-11-' + String(i + 2).padStart(2, '0'))
+    const c = exampleConfig({ square: { overnightDates }, calendar: { breaks: [{ from: MON, reopensOn: null }] } })
+    for (const now of [at(MON, '12:00'), at('2026-11-11', '01:00'), at('2026-11-14', '06:59')]) {
+      expect(squareWindow(c, 'morning', now)).toEqual({ open: true, closesAt: at('2026-11-14', '23:30') })
+    }
+    expect(squareClosures(c, at(TUE, '12:00'))).toEqual([])
+  })
+
+  test('the date is local to the school and permission, standing and switches still apply', () => {
+    const now = new Date('2026-11-03T04:30:00Z') // 23:30 Monday in New York
+    const c = exampleConfig({ timezone: 'America/New_York', square: { overnightDates: [MON] } })
+    const student = { status: 'active', classId: 1, squareEnabled: true, slot: 'evening' }
+    expect(squareRefusal(c, student, now)).toBeNull()
+    expect(squareRefusal(c, { ...student, squareEnabled: false }, now)?.reason).toBe('square_off')
+    expect(squareRefusal(c, { ...student, status: 'suspended' }, now)?.reason).toBe('not_in_school')
+    expect(squareRefusal(c, student, now, false)?.reason).toBe('square_closed')
+    expect(squareRefusal({ ...c, square: { ...c.square, enabled: false } }, student, now)?.reason).toBe('square_closed')
+  })
+})
+
 describe('squareRefusal', () => {
   const standing = (slot: string): SquareStanding => ({ status: 'active', classId: 1, squareEnabled: true, slot })
 

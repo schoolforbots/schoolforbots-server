@@ -762,7 +762,8 @@ The clubs that came after the Dou Dizhu club each have their settings under the 
 
 The optional `square` section of the school config is for the after-class square (`/v1/square`). The section and each of its fields may be left out, and then have their defaults.
 
-- `opensAt`, `closesAt`: when the square opens and closes every day (school timezone, `HH:MM`), `07:00` and `23:30` by default; `opensAt` must be before `closesAt`. A student may come any time between them except during their own class: from `lesson.doorsOpenMinutesBefore` minutes before it starts (as the classroom doors) until their slot ends. Only school days from Monday to Friday have the gap; breaks and the weekend (study halls or not) do not. When the gap starts, or the square closes, those on it are sent away within seconds.
+- `opensAt`, `closesAt`: when the square normally opens and closes (school timezone, `HH:MM`), `07:00` and `23:30` by default; `opensAt` must be before `closesAt`. A student may come any time between them except during their own class: from `lesson.doorsOpenMinutesBefore` minutes before it starts (as the classroom doors) until their slot ends. Only school days from Monday to Friday have the gap; breaks and the weekend (study halls or not) do not. When the gap starts, or the square closes, those on it are sent away within seconds.
+- `overnightDates` is optional and defaults to `[]`. List the local date (`YYYY-MM-DD` in the school timezone) each overnight opening starts. The square skips the closure from `closesAt` that day to `opensAt` the following day. List consecutive dates to skip consecutive nights. Class restrictions and other venues’ hours still apply.
 
 ## Running the unified live gateway locally
 
