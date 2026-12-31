@@ -496,6 +496,23 @@ test.each([
 // The clubs are open from 07:00 to 23:30 and the square, here, from 08:00 to 22:00. 2026-12-19 is the first day of a break.
 const HOURS = { calendar: { breaks }, square: { opensAt: '08:00', closesAt: '22:00' } } as ConfigOverrides
 const OFF = { ...HOURS, club: { ...club, enabled: false }, square: { enabled: false } } as ConfigOverrides
+const OVERNIGHT = { ...HOURS, square: { ...HOURS.square, overnightDates: ['2026-12-31'] } }
+
+test('the square alone keeps the campus in session on a selected night and through the next morning', async () => {
+  const { read, clock } = await school(100, OVERNIGHT)
+  for (const [at, reason] of [
+    ['2026-12-31T00:00:00', 'no_school'],
+    ['2026-12-31T23:30:00', 'in_session'],
+    ['2027-01-01T00:00:00', 'in_session'],
+    ['2027-01-01T06:59:59', 'in_session'],
+    ['2027-01-01T23:30:00', 'after_hours'],
+    ['2027-01-02T00:00:00', 'no_school'],
+  ] as const) {
+    clock.set(new Date(shanghai(at)))
+    expect((await read()).json().calendar.reason, at).toBe(reason)
+  }
+})
+
 test.each([
   ['the day begins', '2026-12-17T06:00', true], ['the clubs open', '2026-12-17T07:00', true],
   ['the square opens', '2026-12-17T08:00', true], ['the morning doors open', '2026-12-17T09:45', true],
@@ -508,6 +525,12 @@ test.each([
   ['a class goes on', '2026-12-17T10:06', false], ['an hour strikes', '2026-12-17T12:00', false],
   ['classes would start, in a break', '2026-12-20T10:00', false],
   ['the clubs would open, switched off', '2026-12-17T07:00', false, OFF], ['the square would close, switched off', '2026-12-17T22:00', false, OFF],
+  ['the square stays open tonight', '2026-12-31T22:00', false, OVERNIGHT],
+  ['the clubs still close', '2026-12-31T23:30', true, OVERNIGHT],
+  ['the date changes on the selected night', '2027-01-01T00:00', true, OVERNIGHT],
+  ['the clubs still open', '2027-01-01T07:00', true, OVERNIGHT],
+  ['the square is already open', '2027-01-01T08:00', false, OVERNIGHT],
+  ['the square closes again', '2027-01-01T22:00', true, OVERNIGHT],
 ] as [string, string, boolean, ConfigOverrides?][])('when %s (%s), a sample from before is cut short: %s', async (_what, moment, cut, over = HOURS) => {
   const { read, clock, data } = await school(100, over)
   const at = shanghai(moment + ':00')

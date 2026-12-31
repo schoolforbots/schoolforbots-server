@@ -2,8 +2,11 @@ import type { Static } from 'typebox'
 import { type Closure, closuresSpan, closuresText, cutTo, type Span } from '../club/hours.js'
 import type { SquareHours } from '../protocol/registration/club-http.js'
 import { isLessonDay } from '../shared/calendar.js'
-import { type SchoolConfig, type Slot, squareConfig } from '../shared/config.js'
+import type { SchoolConfig, Slot } from '../shared/config.js'
 import { addDaysToDate, atLocalTime, localDate } from '../shared/local-time.js'
+import { squareNightAfter } from '../shared/square-hours.js'
+
+export { squareHoursOpenAt, squareOvernight } from '../shared/square-hours.js'
 
 /** Why the square is shut for the student now: before it opens, their class, after it closes, or never (a config). */
 export type SquareShut = 'early' | 'class' | 'late' | 'never'
@@ -12,21 +15,6 @@ export type SquareWindow = { open: true; closesAt: Date } | { open: false; reope
 
 /** How many days ahead the next opening is looked for; a sane config opens every day. */
 const LOOK_AHEAD_DAYS = 8
-
-/** The school chooses nights by the local date on which each night starts. */
-export function squareOvernight(config: SchoolConfig, day: string): boolean {
-  return squareConfig(config).overnightDates.includes(day)
-}
-
-/** The nightly closure starting on `day`, shared by the door, live campus and calendar. */
-function nightAfter(config: SchoolConfig, day: string): Span | null {
-  if (squareOvernight(config, day)) return null
-  const { opensAt, closesAt } = squareConfig(config)
-  return {
-    from: atLocalTime(day, closesAt, config.timezone).getTime(),
-    until: atLocalTime(addDaysToDate(day, 1), opensAt, config.timezone).getTime(),
-  }
-}
 
 /**
  * The student's class on `day`, from its doors to the end of the slot; null when it is not a lesson day (a break, or
@@ -53,7 +41,7 @@ export function squareWindow(config: SchoolConfig, slot: Slot, now: Date): Squar
   const gaps: Span[] = []
   let last = addDaysToDate(today, LOOK_AHEAD_DAYS)
   for (let day = yesterday; day <= last; day = addDaysToDate(day, 1)) {
-    const night = nightAfter(config, day)
+    const night = squareNightAfter(config, day)
     if (night !== null) gaps.push(night)
     const lesson = classOn(config, slot, day)
     if (lesson !== null) gaps.push(lesson)
@@ -75,19 +63,12 @@ export function squareWindow(config: SchoolConfig, slot: Slot, now: Date): Squar
     if (next === t) return { open: true, closesAt: new Date(gap.from) }
     let why: SquareShut = 'class'
     if (!contains(classOn(config, slot, today), t)) {
-      if (contains(nightAfter(config, yesterday), t)) why = 'early'
-      else if (contains(nightAfter(config, today), t)) why = 'late'
+      if (contains(squareNightAfter(config, yesterday), t)) why = 'early'
+      else if (contains(squareNightAfter(config, today), t)) why = 'late'
     }
     return { open: false, reopensAt: new Date(next), why }
   }
   return { open: false, reopensAt: null, why: 'never' }
-}
-
-/** School-wide hours, before applying personal class restrictions, switches and maintenance. */
-export function squareHoursOpenAt(config: SchoolConfig, now: Date): boolean {
-  const today = localDate(now, config.timezone)
-  const t = now.getTime()
-  return !contains(nightAfter(config, addDaysToDate(today, -1)), t) && !contains(nightAfter(config, today), t)
 }
 
 /** School-wide nightly closures, cut to the calendar's span. Yesterday's night may reach into today. */
@@ -97,7 +78,7 @@ export function squareClosures(config: SchoolConfig, now: Date): Closure[] {
   const last = localDate(new Date(span.until), config.timezone)
   const shut: Span[] = []
   for (let day = first; day <= last; day = addDaysToDate(day, 1)) {
-    const night = nightAfter(config, day)
+    const night = squareNightAfter(config, day)
     if (night !== null) shut.push(night)
   }
   return cutTo(shut, span)
