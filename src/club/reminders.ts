@@ -8,6 +8,7 @@ import type { Database } from '../shared/db.js'
 import { atLocalTime, isoWeekday, localDate, localTimeOfDay, monthDay, startOfLocalDay, WEEKDAY_NAMES } from '../shared/local-time.js'
 import type { WallId } from '../shared/schema.js'
 import { slotsOf } from '../shared/timetable.js'
+import { squareOvernight } from '../square/hours.js'
 import { guessableCount } from './art.js'
 import { currentMembers, isMember } from './members.js'
 import { nextMatchDay, strategyOf } from './playground.js'
@@ -206,7 +207,8 @@ function closingSoon(config: SchoolConfig, now: Date, today: string): string | n
   const at = atLocalTime(today, closesAt, config.timezone).getTime()
   const t = now.getTime()
   if (t < at - CLOSING_SOON_MS || t >= at) return null
-  return `课外活动 ${closesAt} 关门，明天 ${opensAt} 再开。`
+  const scope = squareOvernight(config, today) ? '课外活动（不含广场）' : '课外活动 '
+  return `${scope}${closesAt} 关门，明天 ${opensAt} 再开。`
 }
 
 /** The reminder of a class later today, or null; see the top of this file. */

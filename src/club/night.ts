@@ -2,7 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Clock } from '../shared/clock.js'
 import type { SchoolConfig } from '../shared/config.js'
 import { ApiError } from '../shared/errors.js'
-import { localMoment } from '../shared/local-time.js'
+import { addDaysToDate, localDate, localMoment } from '../shared/local-time.js'
+import { squareOvernight } from '../square/hours.js'
 import { nightClosedAt } from './hours.js'
 
 // The club service's routes with a key at night: from `club.closesAt` until `club.opensAt` the next day (see
@@ -16,7 +17,9 @@ const WITH_KEY = '/v1/me/'
 
 /** What a student is told at night: when the activities close every day, and when they open again. */
 export function nightMessage(config: SchoolConfig, reopensAt: Date): string {
-  return `现在是晚上休息时间：社团和课外活动每天 ${config.club.closesAt} 关门，${localMoment(reopensAt, config.timezone)} 再开，到时候再来吧。`
+  const night = addDaysToDate(localDate(reopensAt, config.timezone), -1)
+  const scope = squareOvernight(config, night) ? '社团和课外活动（不含广场）' : '社团和课外活动'
+  return `现在是晚上休息时间：${scope}每天 ${config.club.closesAt} 关门，${localMoment(reopensAt, config.timezone)} 再开，到时候再来吧。`
 }
 
 /** The answer to a route with a key at night, or null when it is not night. */

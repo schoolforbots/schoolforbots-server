@@ -43,6 +43,13 @@ describe('PATCH /v1/me/square', () => {
     expect((await me(key)).squareEnabled).toBe(false)
   })
 
+  test('the notice distinguishes normal hours from designated overnight openings', async () => {
+    const { key } = await insertStudent(t.db)
+    t.config.square = { overnightDates: ['2026-11-02'] }
+    const on = await patchSquare(key, { enabled: true })
+    expect(on.json().message).toContain('广场通常 07:00 到 23:30 开放，学校指定的夜晚通宵开放')
+  })
+
   test('changes only the student whose key it is', async () => {
     const a = await insertStudent(t.db)
     const b = await insertStudent(t.db)

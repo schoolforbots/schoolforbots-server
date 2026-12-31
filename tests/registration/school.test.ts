@@ -301,6 +301,22 @@ describe('the clubs in the school calendar', () => {
     expect(calendar.square).toEqual({ closures: [MORNING('2026-12-07'), NIGHT('2026-12-07')] })
   })
 
+  test('only the square skips the selected night, on both sides of midnight', async () => {
+    t = await buildTestApp({ config: { calendar: OPENING, square: { overnightDates: ['2026-12-31'] } } })
+    t.clock.set(new Date('2026-12-31T23:00:00+08:00'))
+    const before = await getFullCalendar()
+    expect(before.square.closures).toEqual([MORNING('2026-12-31')])
+    expect(before.activities.closures).toContainEqual(NIGHT('2026-12-31'))
+    expect(before.clubs.closures).toContainEqual(NIGHT('2026-12-31'))
+    t.clock.set(new Date('2027-01-01T03:00:00+08:00'))
+    const after = await getFullCalendar()
+    expect(after.square.closures).toEqual([{
+      startsAt: NIGHT('2027-01-01').startsAt, endsAt: new Date('2027-01-02T03:00:00+08:00').toISOString(),
+    }])
+    expect(after.activities.closures).toContainEqual(MORNING('2027-01-01'))
+    expect(after.clubs.closures).toContainEqual(MORNING('2027-01-01'))
+  })
+
   test('in the small hours the nights are given from 00:00, and the ones going on 24 hours from now are cut there', async () => {
     await clubSchool('2026-12-07T03:00:00+08:00')
     const calendar = await getFullCalendar()

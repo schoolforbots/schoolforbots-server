@@ -165,20 +165,29 @@ test('the square opens at 07:00 and closes at 23:30 unless the config says other
   const none = writeTmpConfig((c) => {
     delete c.square
   })
-  expect(squareConfig(loadSchoolConfig(none))).toMatchObject({ opensAt: '07:00', closesAt: '23:30' })
+  expect(squareConfig(loadSchoolConfig(none))).toMatchObject({ opensAt: '07:00', closesAt: '23:30', overnightDates: [] })
   const others = writeTmpConfig((c) => {
     c.square = { opensAt: '08:30' }
   })
-  expect(squareConfig(loadSchoolConfig(others))).toMatchObject({ opensAt: '08:30', closesAt: '23:30' })
+  expect(squareConfig(loadSchoolConfig(others))).toMatchObject({ opensAt: '08:30', closesAt: '23:30', overnightDates: [] })
+  const leapDay = writeTmpConfig((c) => {
+    c.square = { overnightDates: ['2028-02-29'] }
+  })
+  expect(squareConfig(loadSchoolConfig(leapDay)).overnightDates).toEqual(['2028-02-29'])
 })
 
 test.each([
   [{ opensAt: '7:00' }, /square.*opensAt/],
+  [{ overnightDates: '2026-11-02' }, /square.*overnightDates/],
+  [{ overnightDates: [null] }, /square.*overnightDates/],
+  [{ overnightDates: ['2026-2-01'] }, /square.*overnightDates/],
+  [{ overnightDates: ['2026-02-01', '2026-02-29'] }, /square\.overnightDates\.1: not a real calendar date/],
   [{ opensAt: '24:00' }, /square.*opensAt/],
   [{ opensAt: '23:30' }, /square\.opensAt: must be before square\.closesAt/],
   [{ opensAt: '12:00', closesAt: '11:00' }, /square\.opensAt: must be before square\.closesAt/],
 ])('square %j stops the start and names it', (square, problem) => {
   const tmpPath = writeTmpConfig((c) => {
+    delete c.calendar
     c.square = square
   })
   expect(() => loadSchoolConfig(tmpPath)).toThrow(problem)

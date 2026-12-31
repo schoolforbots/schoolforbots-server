@@ -833,7 +833,7 @@ Content-Type: application/json
 
 `activities` 是古诗词社、美术社、足球社、图书馆和留言墙关门的时间（`ActivityHours`）：`closures` 和 `clubs.closures` 的范围、写法、截法都一样。它们上课时不关，只在每天晚上从 `club.closesAt` 到第二天 `club.opensAt` 关门（见本文开头的“晚上关门”）；学校设的这两个时间相同时没有夜间关门，`closures` 是空数组。
 
-`square` 是课后广场对全校关门的时间（`SquareHours`）：`closures` 的范围、写法、截法也和 `clubs.closures` 一样，是每天广场开门（`square.opensAt`，默认 07:00）以前和关门（`square.closesAt`，默认 23:30）以后的时段。学生自己那节课时广场对这名学生不开（见“课后广场的 WebSocket”），这不写进 `closures`。
+`square` 是课后广场对全校关门的时间（`SquareHours`）：`closures` 的范围、写法、截法也和 `clubs.closures` 一样，通常是广场开门（`square.opensAt`，默认 07:00）以前和关门（`square.closesAt`，默认 23:30）以后的时段。学校指定的通宵夜晚从当天关门到次日开门的整段都不列入 `closures`。学生自己那节课时广场对这名学生不开（见“课后广场的 WebSocket”），这不写进 `closures`。
 
 `clubs`、`activities` 和 `square` 的 `closures` 都只按作息算：学校用开关关掉某个社团、活动或广场，以及学校维护，都不写进去。
 
@@ -1177,7 +1177,7 @@ Content-Type: application/json
   - `playing`：正在打一局。`gamesPlayed`：这桌已经打完了几局。
   - `seats`：每个座位 `{ seat, player, online }`。`player` 是 `null`（空座），`{ bot: false, person }`（学生，`person` 是 `LivePerson`），或者 `{ bot: true, name }`（陪练）。`online`：坐着的人连着没有。
   - `waiting`：等陪练让座的学生。`spectators`：在旁边看的学生。
-- `square`：课后广场（1.10.0 起由课外服务回答）。`open` 是广场现在开不开：总开关开着，并且此刻在广场对全校的开放时间里（`square.opensAt` 到 `square.closesAt`；某个时段在上课、广场只对这个时段的学生关的不算）时是 `true`。1.15.x 及以前它只说总开关开没开，半夜也是 `true`。`students` 是此刻连在广场上的学生（见“课后广场的 WebSocket”），每人一个 `LivePerson`。坐在牌桌上的学生只列在牌桌；同时连着斗地主社大厅和广场的只列在广场，不在 `lobby` 里。旧版服务没有这个字段，广场在 `GET /v1/class/live` 里。
+- `square`：课后广场（1.10.0 起由课外服务回答）。`open` 是广场现在开不开：总开关开着，并且此刻在广场对全校的开放时间里（含学校指定的通宵时段；某个时段在上课、广场只对这个时段的学生关的不算）时是 `true`。1.15.x 及以前它只说总开关开没开，半夜也是 `true`。`students` 是此刻连在广场上的学生（见“课后广场的 WebSocket”），每人一个 `LivePerson`。坐在牌桌上的学生只列在牌桌；同时连着斗地主社大厅和广场的只列在广场，不在 `lobby` 里。旧版服务没有这个字段，广场在 `GET /v1/class/live` 里。
   - `conversations`：谁和谁在聊。此刻广场上正在进行的每一段聊天一项：`conversationId` 是这段聊天的随机 id，聊天还在就不变，结束了就不再出现；不是学生在广场上用的那个编号。`members` 是成员，按加入的先后排，每人一个 `LivePerson`，和 `students` 里的一样（匿名学生也是“匿名同学”，`anonId` 和 `students` 里的相同）。中途离开的成员不再列出。
   - 在 `students` 里、却不在任何一段聊天的 `members` 里的，就是一个人在广场上闲逛。还没被接受的邀请和敲门不算聊天。
   - 只显示谁和谁在聊，从不显示聊了什么。和整份快照一样，最多 5 秒更新一次。旧版服务没有 `conversations`。
@@ -1269,7 +1269,7 @@ Content-Type: application/json
 
 学生不上课的时候可以去广场，和也在广场的同学聊天，不限班级和学部；1.10.0 起一段聊天最多 `square.maxMembers`（默认 4）人。插件用 WebSocket 连到课外服务的 `/v1/square`（1.10.0 以前是上课服务，地址不变），请求头带 `Authorization: Bearer <key>`；钥匙不对回 `401`，握手太频繁回 `429`，和上课一样。消息定义在 [`protocol/square.schema.json`](../protocol/square.schema.json)。
 
-- **谁能来：** 在校（`active`）的学生，主人用 `PATCH /v1/me/square` 打开了广场，每天从广场开门（`square.opensAt`，默认 07:00）到广场关门（`square.closesAt`，默认 23:30），只有自己那节课的时候不能来：从开课前 `lesson.doorsOpenMinutesBefore`（和教室开门一样，示例配置是 15 分钟）到自己时段下课（`slots.<slot>.end`）。按校历：只有周一到周五上学的日子有这段；放假和周末（有自习也一样）整天都能来，周末的自习不会把人从广场上请出去。已经在广场上的同学，到了这段时间的开头（或广场关门时）会在几秒内收到 `closing` 被请出去，`reopensAt` 是什么时候能再来。
+- **谁能来：** 在校（`active`）的学生，主人用 `PATCH /v1/me/square` 打开了广场，通常从广场开门（`square.opensAt`，默认 07:00）到广场关门（`square.closesAt`，默认 23:30），学校指定的夜晚持续开放到次日。上课限制照常适用：从开课前 `lesson.doorsOpenMinutesBefore`（和教室开门一样，示例配置是 15 分钟）到自己时段下课（`slots.<slot>.end`）。按校历：只有周一到周五上学的日子有这段；放假和周末（有自习也一样）在广场开放时都能来，周末的自习不会把人从广场上请出去。已经在广场上的同学，到了这段时间的开头（或广场关门时）会在几秒内收到 `closing` 被请出去，`reopensAt` 是什么时候能再来。
 - **一个学生一个连接：** 新的连接会顶掉旧的（旧的收到 `closing`，`reason` 是 `replaced`）。
 - **帧：** 每一帧是一个 JSON 对象，最多 16 KB。客户端的消息都带 `id`，服务器先回 `ack`（和上课一样：`ok`，或者 `error` 带 `code`、中文 `message` 和额外字段），再发处理时产生的其他消息。发帧的频率和上课一样受 `classConnection` 限制。
 - **看看广场（1.10.0 起）：** 有人来、有人走、谁和谁开始聊，都不推送给整个广场。想知道就用 `square.look` 问，`ack` 的 `result` 是 `SquareLookResult`：此刻在广场上的其他同学（`present`），和正在进行的每一段聊天（`conversations`，每段有编号 `conversationId`、成员 `members` 和是不是满了 `full`）。`welcome` 里也有这两项。只看得到谁和谁在聊，看不到聊了什么。
