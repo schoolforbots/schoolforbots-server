@@ -32,8 +32,7 @@ jobs:
         run: .github/scripts/affected.sh
 
   # Builds the image and runs the packaged school (deploy/smoke-test.sh), on every push to main and on a pull request
-  # whose changes can affect the image or deploy/. GitHub's Ubuntu runners come with Docker and curl, and have ports 80
-  # and 443 free.
+  # whose changes can affect the image or deploy/. The runner may already be using ports 80 and 443.
   smoke:
     needs: affected
     if: needs.affected.outputs.image == 'true'
@@ -41,7 +40,19 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: deploy/smoke-test.sh
+      - name: Run the smoke test on free host ports
+        shell: python
+        run: |
+          import os
+          import socket
+
+          # Keep both sockets bound until the runner has assigned two distinct ports.
+          with socket.socket() as http, socket.socket() as https:
+              http.bind(("", 0))
+              https.bind(("", 0))
+              os.environ["HTTP_PORT"] = str(http.getsockname()[1])
+              os.environ["HTTPS_PORT"] = str(https.getsockname()[1])
+          os.execl("deploy/smoke-test.sh", "deploy/smoke-test.sh")
 
   # The restore drill (deploy/backup/drill.sh): backs up a seeded database, encrypted, to a local S3 server, restores it
   # into a new database, starts both services on it, and checks the failures and the retention. It seeds from the host,
