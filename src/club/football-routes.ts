@@ -20,7 +20,7 @@ import type { Database } from '../shared/db.js'
 import { ApiError } from '../shared/errors.js'
 import { isDateText, localDate, WEEKDAY_NAMES } from '../shared/local-time.js'
 import { isMember, requireMember } from './members.js'
-import { dayPlayed, dayResults, latestPlayedDay, myResults, nextMatchDay, practice, saveStrategy, strategyOf } from './playground.js'
+import { dayPlayed, dayResults, hasMatches, latestPlayedDay, myResults, nextMatchDay, practice, saveStrategy, strategyOf } from './playground.js'
 import { PUBLIC_PER_MINUTE } from './poetry.js'
 import { noteWhere, type ActivityPresence } from './presence.js'
 import { replyExtras, type Reminders } from './reminders.js'
@@ -83,7 +83,7 @@ export function footballRoutes(deps: FootballDeps): FastifyPluginAsyncTypebox {
     const dayToShow = async (asked: string | undefined): Promise<string | null> => {
       if (asked !== undefined) {
         if (!isDateText(asked)) throw new ApiError(400, 'invalid_request')
-        if (!(await dayPlayed(deps.db, asked))) throw new ApiError(404, 'not_found', {}, '这一天的点球比赛还没有踢，或者这一天没有比赛。')
+        if (!(await hasMatches(deps.db, asked))) throw new ApiError(404, 'not_found', {}, '这一天的点球比赛还没有踢，或者这一天没有比赛。')
         return asked
       }
       return latestPlayedDay(deps.db, localDate(deps.clock.now(), deps.config.timezone))

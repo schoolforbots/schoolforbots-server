@@ -218,7 +218,7 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
   const app = buildClubApp(appDeps)
   // The first tick can precede listen(). Share the same initialization with app.ready() and later ticks.
   let activation: Promise<void> | undefined
-  const activate = () => (activation ??= startStandingStrategies(db, clock.now()))
+  const activate = () => (activation ??= startStandingStrategies(db, config, clock.now()))
   if (deps.activities !== undefined) app.addHook('onReady', activate)
 
   // ---- The doors ----
@@ -383,6 +383,8 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
       await game.drain(drainTimeoutMs).catch(() => {})
       club.disconnectAll(SERVICE_STOPPING)
       square?.closeAll(SQUARE_STOPPING)
+      // The ticker starts settlement asynchronously. Its transaction still needs the pool until it finishes.
+      await playing
     },
     watchTicker(ticker, intervalMs) {
       watched = { ticker, intervalMs }

@@ -12,6 +12,7 @@ import { ApiError } from '../shared/errors.js'
 import { studentDisplayName } from '../shared/identity.js'
 import { looksOf } from '../shared/avatar.js'
 import type { PenaltyKick, StoredPenaltyKick } from '../shared/schema.js'
+import { switchDefaults } from '../shared/switches.js'
 import { addDaysToDate, atLocalTime, isoWeekday, localDate } from '../shared/local-time.js'
 import { houseStrategy, pairEntrants, playMatch, REGULAR_ROUNDS, seededRandom, type MatchResult, type PenaltyStrategy } from './penalties.js'
 
@@ -80,8 +81,26 @@ export function nextMatchDay(config: SchoolConfig, now: Date): { date: string; c
 type MatchDay = { date: string; closesAt: Date }
 
 /** Keep the first activation across restarts. A missed closing before this point must not acquire new entrants. */
-export async function startStandingStrategies(db: Db, startedAt: Date): Promise<void> {
-  await db.insertInto('playgroundCarry').values({ id: 1, startedAt }).onConflict((oc) => oc.column('id').doNothing()).execute()
+export async function startStandingStrategies(db: Db, config: SchoolConfig, startedAt: Date): Promise<void> {
+  const clubsEnabled = config.club.enabled
+  const footballDefault = switchDefaults(config).clubFootball
+  await db.transaction().execute(async (trx) => {
+    await sql`select pg_advisory_xact_lock(hashtext('playground:activation'))`.execute(trx)
+    const last = await trx.selectFrom('playgroundCarry').selectAll().orderBy('id', 'desc').limit(1).executeTakeFirst()
+    if (last?.clubsEnabled === clubsEnabled && last.footballDefault === footballDefault) return
+    await trx.insertInto('playgroundCarry').values({ startedAt, clubsEnabled, footballDefault }).execute()
+  })
+}
+
+// Downtime is caught up. A closing before activation, or while an operator had disabled football, is not.
+async function scheduledAt(db: Db, closesAt: Date): Promise<boolean> {
+  const settings = await db.selectFrom('playgroundCarry').select(['clubsEnabled', 'footballDefault'])
+    .where('startedAt', '<', closesAt).orderBy('startedAt', 'desc').orderBy('id', 'desc').limit(1).executeTakeFirst()
+  if (!settings?.clubsEnabled) return false
+  const change = await db.selectFrom('switchChanges').select('on')
+    .where('name', '=', 'clubFootball').where('createdAt', '<=', closesAt)
+    .orderBy('createdAt', 'desc').orderBy('id', 'desc').limit(1).executeTakeFirst()
+  return change?.on ?? settings.footballDefault
 }
 
 // A later submission may already exist when a missed day is played. Its target day and timestamp must both fit.
@@ -106,7 +125,7 @@ export async function strategyOf(db: Db, studentId: number, day: MatchDay) {
   return row ?? null
 }
 
-/** Whether `date`'s matches have been played. */
+/** A settled day stays closed even if no eligible student remained. Only actual matches count as results. */
 export async function dayPlayed(db: Db, date: string): Promise<boolean> {
   return (await db.selectFrom('playgroundDays').select('date').where('date', '=', date).executeTakeFirst()) !== undefined
 }
@@ -161,6 +180,7 @@ export async function playDay(deps: { db: Db; config: SchoolConfig }, date: stri
     await sql`select pg_advisory_xact_lock(${dayLock(date)})`.execute(trx)
     if (await dayPlayed(trx, date)) return null
     const daySeed = seed ?? randomInt(0, 2 ** 32)
+    // Settle even an empty roster so rejoining tomorrow cannot create a match retroactively.
     await trx.insertInto('playgroundDays').values({ date, seed: daySeed, playedAt: now }).execute()
 
     const rows = await trx
@@ -218,22 +238,25 @@ export async function playDueDays(deps: { db: Db; config: SchoolConfig }, now: D
     if (isMatchDay(deps.config, date)) due.push(date)
   }
   if (due.length === 0) return []
-  const { startedAt } = await deps.db.selectFrom('playgroundCarry').select('startedAt').where('id', '=', 1).executeTakeFirstOrThrow()
   const done = await deps.db.selectFrom('playgroundDays').select('date').where('date', 'in', due).execute()
   const played: string[] = []
   for (const date of due) {
     if (done.some((d) => d.date === date)) continue
     const closesAt = atLocalTime(date, playgroundSettings(deps.config).closesAt, deps.config.timezone)
-    if (closesAt <= startedAt) continue
+    if (!(await scheduledAt(deps.db, closesAt))) continue
     const possible = await effectiveStrategies(deps.db, { date, closesAt }).select('studentId').limit(1).executeTakeFirst()
-    if (possible && (await playDay(deps, date, now)) !== null) played.push(date)
+    if (possible && ((await playDay(deps, date, now)) ?? 0) > 0) played.push(date)
   }
   return played
 }
 
-/** The newest day played, up to `upTo` if given; null when none. */
+export async function hasMatches(db: Db, date: string): Promise<boolean> {
+  return (await db.selectFrom('playgroundMatches').select('id').where('date', '=', date).limit(1).executeTakeFirst()) !== undefined
+}
+
+/** The newest day with matches, up to `upTo` if given; null when none. */
 export async function latestPlayedDay(db: Db, upTo?: string): Promise<string | null> {
-  let q = db.selectFrom('playgroundDays').select('date').orderBy('date', 'desc').limit(1)
+  let q = db.selectFrom('playgroundMatches').select('date').orderBy('date', 'desc').limit(1)
   if (upTo !== undefined) q = q.where('date', '<=', upTo)
   return (await q.executeTakeFirst())?.date ?? null
 }

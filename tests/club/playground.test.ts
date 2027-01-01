@@ -15,7 +15,7 @@ import {
   PublicPlaygroundResults,
 } from '../../src/protocol/activities.js'
 import { ClubLiveResult } from '../../src/protocol/http.js'
-import type { SwitchName } from '../../src/shared/switches.js'
+import { setSwitch, type SwitchName } from '../../src/shared/switches.js'
 import { buildTestApp, exampleModerator } from '../helpers/app.js'
 import { insertClass, insertStudent } from '../helpers/factories.js'
 import { fakeGame } from './helpers/fake-game.js'
@@ -221,6 +221,46 @@ describe('playing a day', () => {
     expect(await t.db.selectFrom('playgroundDays').select('date').orderBy('date').execute()).toEqual([{ date: TODAY }, { date: THURSDAY }])
   })
 
+  test('reopening football does not catch up an intentionally closed day', async () => {
+    const a = await student()
+    await submit(a.key)
+    await setSwitch(t.db, 'clubFootball', false, new Date(CLOSING.getTime() - 1))
+    await setSwitch(t.db, 'clubFootball', true, new Date(CLOSING.getTime() + 1))
+    const friday = new Date('2026-11-06T09:00:00+08:00')
+    expect(await playDueDays(t, friday)).toEqual([THURSDAY])
+    expect((await matches()).map((m) => m.date)).toEqual([THURSDAY, THURSDAY, THURSDAY])
+  })
+
+  test('the master switch at the original closing survives service restarts', async () => {
+    const a = await student()
+    await submit(a.key)
+    await club.app.close()
+    t.config.club.enabled = false
+    t.clock.set(new Date(CLOSING.getTime() - 1000))
+    await startClub()
+    await club.app.close()
+    t.config.club.enabled = true
+    t.clock.set(new Date(CLOSING.getTime() + 1000))
+    await startClub()
+    expect(await playDueDays(t, new Date('2026-11-06T09:00:00+08:00'))).toEqual([THURSDAY])
+  })
+
+  test('a day without eligible entrants stays settled but never hides real results', async () => {
+    const a = await student()
+    await submit(a.key)
+    expect(await playDueDays(t, CLOSING)).toEqual([TODAY])
+    await leave(t.db, a.id, 'football')
+    t.clock.set(new Date('2026-11-06T09:00:00+08:00'))
+    expect(await playDueDays(t, t.clock.now())).toEqual([])
+    for (const url of ['/v1/clubs/football/results', '/v1/me/clubs/football/results']) {
+      expect((await call('GET', url, a.key)).json().date).toBe(TODAY)
+      expect((await call('GET', url + '?date=' + THURSDAY, a.key)).statusCode).toBe(404)
+    }
+    await join(t.db, a.id, 'football', t.clock.now())
+    expect(await playDueDays(t, t.clock.now())).toEqual([])
+    expect(await matches()).toHaveLength(3)
+  })
+
   test('a later target or a timestamp at the closing cannot change a missed match', async () => {
     const a = await student()
     const b = await student()
@@ -331,6 +371,19 @@ describe('playing a day', () => {
     expect((await call('GET', '/v1/me/clubs/football/today', a.key)).json()).toMatchObject({ date: '2026-11-07', matchDays: [6] })
     expect(await playDueDays({ db: t.db, config: t.config }, CLOSING)).toEqual([])
     expect(await playDueDays({ db: t.db, config: t.config }, new Date('2026-11-07T21:00:00+08:00'))).toEqual(['2026-11-07'])
+  })
+
+  test('shutdown waits for an in-flight settlement before the database can be closed', async () => {
+    const a = await student()
+    await submit(a.key)
+    t.clock.set(CLOSING)
+    let finished = false
+    const run = club.playground().then(() => { finished = true })
+    await club.stop(1000)
+    const completedAtStop = finished
+    await run
+    expect(completedAtStop).toBe(true)
+    expect(await matches()).toHaveLength(3)
   })
 
   test('the tick starts the run once the day has closed', async () => {
