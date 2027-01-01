@@ -1,10 +1,12 @@
 import type { Kysely } from 'kysely'
 
-// The first club startup with standing strategies, independent of subsequent restarts and of registration upgrades.
+// First activation and subsequent changes to the two configuration defaults. The live switch has its own history.
 export async function up(db: Kysely<any>): Promise<void> {
   await db.schema
     .createTable('playground_carry')
-    .addColumn('id', 'integer', (c) => c.primaryKey())
+    .addColumn('id', 'serial', (c) => c.primaryKey())
+    .addColumn('clubs_enabled', 'boolean', (c) => c.notNull())
+    .addColumn('football_default', 'boolean', (c) => c.notNull())
     .addColumn('started_at', 'timestamptz', (c) => c.notNull())
     .execute()
 }

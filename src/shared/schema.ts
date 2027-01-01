@@ -1041,7 +1041,7 @@ export interface Database {
   artAssignments: ArtAssignmentsTable
   artGuesses: ArtGuessesTable
   artLikes: ArtLikesTable
-  playgroundCarry: { id: number; startedAt: Date }
+  playgroundCarry: { id: Generated<number>; startedAt: Date; clubsEnabled: boolean; footballDefault: boolean }
   playgroundStrategies: PlaygroundStrategiesTable
   playgroundDays: PlaygroundDaysTable
   playgroundMatches: PlaygroundMatchesTable
