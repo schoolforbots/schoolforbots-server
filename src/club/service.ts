@@ -19,7 +19,7 @@ import { Club, type ClubOptions, type DoorClosing, SERVICE_STOPPING, studentRefu
 import { clubDoor, clubLastCallClosing } from './connection.js'
 import type { GameModule } from './game.js'
 import { GONE_STANDING, standingsAmong } from './members.js'
-import { playDueDays } from './playground.js'
+import { playDueDays, startStandingStrategies } from './playground.js'
 import type { WordLists } from './reactions.js'
 
 // The club service assembled: the club (club.ts), its WebSocket app (app.ts), and what runs on time.
@@ -216,6 +216,10 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
     ...(square === null ? {} : { square, squareOn, squareElsewhere: (studentId: number) => (seated().has(studentId) ? SQUARE_IN_GAME : null) }),
   }
   const app = buildClubApp(appDeps)
+  // The first tick can precede listen(). Share the same initialization with app.ready() and later ticks.
+  let activation: Promise<void> | undefined
+  const activate = () => (activation ??= startStandingStrategies(db, clock.now()))
+  if (deps.activities !== undefined) app.addHook('onReady', activate)
 
   // ---- The doors ----
 
@@ -329,6 +333,7 @@ export function createClubService(deps: ClubServiceDeps): ClubService {
 
   function playground(): Promise<void> {
     playing ??= (async () => {
+      await activate()
       const played = await playDueDays({ db, config }, clock.now())
       if (played.length > 0) app.log.info({ days: played }, 'playground matches played')
     })()

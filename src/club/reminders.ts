@@ -181,7 +181,7 @@ export async function remindersOf(deps: RemindersDeps, student: StudentRow, now:
 
   if (inSchool && (deps.footballOpen?.() ?? false) && (await isMember(db, student.id, 'football'))) {
     const next = nextMatchDay(config, now)
-    if ((await strategyOf(db, student.id, next.date)) === null) {
+    if ((await strategyOf(db, student.id, next)) === null) {
       const when = `${monthDay(next.date)}${WEEKDAY_NAMES[isoWeekday(next.date)]} ${localTimeOfDay(next.closesAt, config.timezone)}`
       out.push(`足球社下一场点球大战在${when}，你还没交策略。没交就不参加；交了以后，比赛前随时可以改。`)
     }

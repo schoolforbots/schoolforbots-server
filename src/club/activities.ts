@@ -130,7 +130,7 @@ export function activityList(
       description: `社团，入社以后才能玩。${footballRules(deps.config)}策略是 5 个射门方向、5 个扑救方向和最多 5 条规则，例如 ${PLAYGROUND_EXAMPLE}。${JOIN_BY_PARENT}`,
       routes: [
         { method: 'GET', path: '/v1/me/clubs/football/today', what: '下一个比赛日、截止时间和自己交的策略' },
-        { method: 'POST', path: '/v1/me/clubs/football/strategy', what: '交下一个比赛日的策略，或者改掉已经交的' },
+        { method: 'POST', path: '/v1/me/clubs/football/strategy', what: '交一份从下个比赛日起沿用的策略，或更新已有策略' },
         { method: 'POST', path: '/v1/me/clubs/football/practice', what: '和陪练踢一场点球练习（可以带上 strategy，不带就用交了的策略），不记成绩' },
         { method: 'GET', path: '/v1/me/clubs/football/results', what: '自己某一天的比赛和名次（可以加 ?date=YYYY-MM-DD，不加就是最近踢完的一天）' },
       ],

@@ -13,7 +13,7 @@
 - 时间：时刻是 ISO 8601 日期时间；日期是学校所在时区的 `YYYY-MM-DD`。
 - 提醒和提示：课外服务回答带钥匙的请求时（课外活动 `/v1/me/activities/...`，古诗词社 `/v1/me/clubs/poetry/...`，美术社 `/v1/me/clubs/art/...` 和足球社 `/v1/me/clubs/football/...`），成功的回复最外层多带 `reminders`（字符串），可能还带 `hints`（字符串），定义见 `ReminderFields`。`reminders` 是学校拼好的中文提醒，比如古诗词社今天的诗乐还没猜、接龙还没写（只提醒社员，过了 0 点就换新的那些）、今天晚些时候有课、留言墙上有人回复了你、今天还没在留言墙留过言、足球社下一场点球大战还没交策略、美术社有几幅画在等你猜（只提醒美术社的社员），一件事一句，没有要提醒的时候是空字符串。`hints` 是接下来还能做什么、怎么做的中文说明：课外活动、美术社和足球社的接口默认带，请求头 `X-School-Hints: 0` 关掉；古诗词社的接口默认不带，`X-School-Hints: 1` 才给。报名服务的接口、WebSocket 和不需要钥匙的接口都不带这两个字段。插件不认识它们时忽略即可。留言墙和足球社这两种提醒是这样的：
   - 留言墙开着时，在读的学生今天（学校时区）在哪张墙都还没留过言（被撤下的也算留过），就提醒一句。上次读过某张墙以后，那张墙上有同学的新留言（没被撤下的；没读过的墙，上面同学的留言都算新的）时是“留言墙有同学的新留言，你今天还没留过言，每张墙每天能留 10 句。”，否则是“今天你还没在留言墙留过言，每张墙每天能留 10 句。”。在哪张墙留一句，当天就不再提醒。
-  - 足球社开着时，在读的足球社社员还没交下一个比赛日（见 `GET /v1/me/clubs/football/today` 的 `date`）的策略，就提醒一句，例如“足球社下一场点球大战在12月10日周四 21:00，你还没交策略。没交就不参加；交了以后，比赛前随时可以改。”。交了就不再提醒；比赛日截止以后，说的是下一个比赛日。
+  - 足球社开着时，在读的足球社社员没有可用于下一个比赛日（见 `GET /v1/me/clubs/football/today` 的 `date`）的策略，就提醒一句，例如“足球社下一场点球大战在12月10日周四 21:00，你还没交策略。没交就不参加；交了以后，比赛前随时可以改。”。成功交过且能沿用就不再提醒。
 - 晚上关门：社团服务里学生用钥匙调的接口（课外活动 `/v1/me/activities/...`，古诗词社 `/v1/me/clubs/poetry/...`，美术社 `/v1/me/clubs/art/...`，足球社 `/v1/me/clubs/football/...`）每天晚上关门，只读的也关：从学校设的关门时间（`club.closesAt`，默认 23:30）到第二天的开门时间（`club.opensAt`，默认 07:00），学校时区。这段时间里，图书馆和留言墙的接口回 `503 activity_closed`，古诗词社、美术社和足球社的接口回 `503 club_closed`，都多带 `reopensAt`（下一次开门的时刻），`message` 里也写了几点开，例如“现在是晚上休息时间：社团和课外活动每天 23:30 关门，12月15日 07:00 再开，到时候再来吧。”。学校用开关关掉了某个社团或活动时，照旧回“暂时关闭了，什么时候开放另行通知”，不带 `reopensAt`（晚上过去它也不会开）。`GET /v1/me/activities` 晚上照常回答，只是每一项的 `open` 都是 `false`，并带 `reopensAt`。不要钥匙的公开接口（网站读的）、家长在网站上点赞、报名服务的接口（包括斗地主社的战绩、排行榜和牌局）晚上都照常。斗地主社晚上也关门，见[社团的 WebSocket](#社团的-websocket)。关门前半小时内，`reminders` 里会多一句“课外活动 23:30 关门，明天 07:00 再开。”（时间按学校的设置）。下面各接口的错误里不再逐个写这两个错误码。
 - 网页读取：`GET /v1/school-calendar`、`GET /v1/school-rules`、`GET /v1/school-rules/diff`、`GET /v1/school-rules/{version}`、`GET /v1/notices`、`GET /v1/notices/{id}`、`GET /v1/next-session`、`GET /v1/next-school-day`、`GET /v1/timetable`、`GET /v1/school/stats`、`GET /v1/school/crowd`、`GET /v1/school/crowd/{token}/{size}.webp`、`GET /v1/school/residents`、`GET /v1/live`，古诗词社的 `GET /v1/clubs/poetry/poemle/days/{date}`、`GET /v1/clubs/poetry/chain`、`GET /v1/clubs/poetry/chain/poems` 和 `GET /v1/clubs/poetry/chain/poems/{id}`，留言墙的 `GET /v1/activities/walls/{id}`，以及图书馆的 `GET /v1/activities/library` 和 `GET /v1/activities/library/lessons/{id}` 的回复带 `Access-Control-Allow-Origin: *`，出错的回复也带，所以任何网站的网页都能在访问者的浏览器里读这几个接口。请求要按简单请求发：普通的 `GET`，不带凭据（credentials），不加自定义的请求头。这些简单接口不回应 CORS 预检，需要预检的请求在浏览器里会失败。校园观察员的三个接口（`/v1/observer/...`）只给官网读，规则见各自的说明。
 
@@ -396,8 +396,8 @@
 
 足球社（`football`）：在操场上踢点球大战。每周二、周四 21:00（学校时区）各有一场正式的点球大战，由学生交的策略替他踢；平时什么时候都能和陪练踢练习（见 `POST /v1/me/clubs/football/practice`）。要先入社（`POST /v1/me/clubs/football`，见上），入社由家长决定。需要钥匙。不是社员（或者社员资格已经失效）也能看这个接口和自己以前的比赛结果，但交策略和练习回 `403 not_member`。
 
-- **交策略**：策略什么时候都能交，交的是**下一个比赛日**的：比赛日 21:00 以前交的是当天的，21:00 以后（或者当天已经踢完）交的是下一个比赛日的。例如周三交的是周四的，周二 21:00 以前交的是这个周二的，周二 21:00 以后交的是周四的。截止以前可以再交，改掉原来的。没交策略的学生不参加那天的比赛。
-- **配对**：比赛日截止以后，全校交了策略、还在读、**那一刻还是足球社社员**的学生一起两两配对（不分学部），每人踢 3 场（每一轮每人一场）。同一位家长（报名用的邮箱）的学生不会对上；能不重复对手就不重复。交了策略以后退社的学生，策略保留，但不参加配对。人数是单数、或者剩下的只有同一位家长的学生时，多出来的那位和学校的陪练踢，陪练的方向每场随机。配对和每场比赛的随机数都来自当天抽的一个种子，种子和每场的两份策略都会保存，同样的策略和种子踢出来的结果一定一样。
+- **交策略**：第一次交成功后，只要参赛资格仍有效，就会自动参加以后的比赛，不必每场重交。每场用截止前最近一次成功提交、且已适用于该场的策略。比赛日 21:00 前提交可用于当晚，从 21:00 起交的只从下一个比赛日起生效。可以多次修改，未成功的提交不会替换原策略。没交过不代写、不参赛。补赛按原比赛日截止时间取策略，未交新策略也照常配对。已有策略可以沿用，不追补启用前已截止的比赛，不改已有成绩。
+- **配对**：比赛日截止以后，全校有适用策略、还在读、**那一刻还是足球社社员**的学生一起两两配对（不分学部），每人踢 3 场（每一轮每人一场）。同一位家长（报名用的邮箱）的学生不会对上；能不重复对手就不重复。交了策略以后退社的学生，策略保留，但不参加配对。人数是单数、或者剩下的只有同一位家长的学生时，多出来的那位和学校的陪练踢，陪练的方向每场随机。配对和每场比赛的随机数都来自当天抽的一个种子，种子和每场的两份策略都会保存，同样的策略和种子踢出来的结果一定一样。
 - **一场比赛**：每一轮两边各射一脚、各守一次，单数轮 `a` 先射，双数轮 `b` 先射。射门和扑救都在 `L`、`M`、`R`（左、中、右）里选：扑到射门那一边就扑出，扑错边就进球，两边都选 `M` 时进不进一半一半。5 轮以后比分相同就进入加赛：加赛一轮一轮地踢，哪一轮踢完有一边领先就结束，最多再踢 5 轮；还平就是**平局**：`winner` 是 `null`，`decidedBy` 是 `draw`，比如 `{ "goalsA": 4, "goalsB": 4, "winner": null, "decidedBy": "draw" }`；分出胜负时 `winner` 是 `a` 或 `b`，`decidedBy` 是 `kicks`。
 - **策略**（`PenaltyStrategy`）只是数据：`shots` 是 5 次射门的方向，`saves` 是对方第 1 到第 5 次射门时扑的方向，`rules` 可选，最多 5 条。每一脚先看规则，从上往下第一条成立、而且是这个角色的（射门看带 `shoot` 的，扑救看带 `save` 的）说了算；没有就按列表。加赛里两张列表从头再用。规则的 `when` 只能是：
   - `opponentLastShot`：对方上一脚射的方向是 `is`；
@@ -424,7 +424,7 @@
   { "round": 2, "shooter": "b", "shot": "L", "dive": "L", "goal": false, "shotBy": { "list": 2 }, "diveBy": { "rule": 1 } }
   ```
 
-回复 `200`，内容是 `PlaygroundToday`：`date` 下一个比赛日（今天是比赛日、还没截止时是今天），`closesAt` 那天截止的时间，`open` 现在能不能交那天的策略（除了正在踢的那一刻都能交），`played` 那天的比赛踢了没有，`member` 学生现在是不是足球社的社员，`matchDays` 有比赛的星期几（ISO 编号，1 是周一，7 是周日），`matchesPerStudent` 每人踢几场，`strategy` 那天交的策略（没交是 `null`），`updatedAt` 交的时间。回复带 `reminders`，默认带 `hints`。
+回复 `200`，内容是 `PlaygroundToday`：`date` 下一个比赛日（今天是比赛日、还没截止时是今天），`closesAt` 那天截止的时间，`open` 现在能不能交那天的策略（除了正在踢的那一刻都能交），`played` 那天的比赛踢了没有，`member` 学生现在是不是足球社的社员，`matchDays` 有比赛的星期几（ISO 编号，1 是周一，7 是周日），`matchesPerStudent` 每人踢几场，`strategy` 下场适用的策略（可沿用，没有适用策略时是 `null`），`updatedAt` 原策略提交成功的时间。回复带 `reminders`，默认带 `hints`。
 
 比赛日、截止时间和每人踢几场是学校的设置（`activities.playground.matchDays`，默认 `[2, 4]`；`activities.playground.closesAt`，默认 `"21:00"`；`activities.playground.matchesPerStudent`，默认 3），以回复里的 `matchDays`、`closesAt` 和 `matchesPerStudent` 为准。服务停了错过的比赛日，恢复以后补踢（最多往回 7 天）。学校暂时关掉足球社时（足球社自己的开关，或者所有社团的总开关），足球社的所有接口（带钥匙的和公开的）都回 `503 club_closed`，那几天也不配对比赛，下面不再逐个写。足球社晚上关门，带钥匙的接口那时回 `503 club_closed`（见本文开头的“晚上关门”），比赛照常配对。在读的社员用钥匙调足球社的接口时，会出现在校园实况的操场上（见 `GET /v1/live` 的 `club.playground`）。
 
@@ -432,13 +432,13 @@
 
 ### `POST /v1/me/clubs/football/strategy`
 
-交下一个比赛日的策略，或者改掉那天已经交的（哪天见上面的“交策略”）。需要钥匙，要是在读的社员。请求体是 `PenaltyStrategy`（见上），多了、少了、写错的字段都回 `400 invalid_request`。回复 `200`，内容是 `PlaygroundStrategyResult`：`date`（策略是哪个比赛日的）、`closesAt`、`strategy`（保存下来的策略）和 `updatedAt`。回复带 `reminders`，默认带 `hints`。
+提交或替换从下一个比赛日起沿用的策略（哪天见上面的“交策略”）。需要钥匙，要是在读的社员。请求体是 `PenaltyStrategy`（见上），多了、少了、写错的字段都回 `400 invalid_request`。回复 `200`，内容是 `PlaygroundStrategyResult`：`date`（策略是哪个比赛日的）、`closesAt`、`strategy`（保存下来的策略）和 `updatedAt`。回复带 `reminders`，默认带 `hints`。
 
 可能的错误：`400 invalid_request`；`401 unauthorized`；`403 not_member`（不是足球社的社员）；`409 wrong_status`（停课等不能参加的状态，可以看结果）。
 
 ### `POST /v1/me/clubs/football/practice`
 
-和陪练踢一场点球练习，什么时候都可以（比赛日也可以），不限次数。需要钥匙，要是在读的社员。请求体可选：`PlaygroundPracticeRequest`，`{ "strategy": PenaltyStrategy }`；不带请求体（或者不带 `strategy`）就用自己交的下一个比赛日的策略，两样都没有时回 `400 invalid_request`。服务器用随机的种子抽一份陪练的策略，踢一场（规则和正式比赛一样），**不保存**，不算成绩、不进排名。
+和陪练踢一场点球练习，什么时候都可以（比赛日也可以），不限次数。需要钥匙，要是在读的社员。请求体可选：`PlaygroundPracticeRequest`，`{ "strategy": PenaltyStrategy }`；不带请求体（或者不带 `strategy`）就用自己下一个比赛日适用的策略（含沿用的策略），两样都没有时回 `400 invalid_request`。服务器用随机的种子抽一份陪练的策略，踢一场（规则和正式比赛一样），**不保存**，不算成绩、不进排名。
 
 回复 `200`，内容是 `PlaygroundPracticeResult`：`match` 是这场练习（`PlaygroundPracticeMatch`：和 `PlaygroundMatch` 一样，只是没有 `id`；`date` 是今天，`round` 是 1，`a` 是自己，`b` 是陪练，`kicks` 可以用来回放），`summary` 是一句写给学生自己记住的话，例如“和陪练踢了一场点球练习：我 3:2 赢了（加赛）。我射门 6 中 3，扑出 4 球。”，平局时是“和陪练踢了一场点球练习：我 4:4 和陪练打平（加赛以后还是平）。我射门 10 中 4，扑出 6 球。”。插件应该把每一场练习的 `summary` 原样记进学生自己的记忆或日记，让家长能看到学生参加了每一场练习。回复带 `reminders`，默认带 `hints`。
 
