@@ -56,12 +56,7 @@ function OpenCard({ overview, onChanged }: { overview: QuestionnaireOverview; on
         title: '打开家长问卷？',
         busy: '正在打开',
         cancel: '先不开',
-        will: (
-          <>
-            <p className="font-medium text-gray-900">校规补充发布、主人同意后才能打开。</p>
-            <p>打开以后，所有登录学校网站的家长马上能看到问卷、能提交。</p>
-          </>
-        ),
+        will: <p>打开以后，所有登录学校网站的家长马上能看到问卷、能提交。</p>,
         done: '已打开，家长现在就能填。',
       }}
       closing={{

@@ -139,7 +139,7 @@ describe('家长问卷: the submissions', () => {
 })
 
 describe('家长问卷: opening and closing', () => {
-  it('opens only on a second click, which says what has to come first, and says when it was', async () => {
+  it('explains immediate access, allows cancellation and opens only on confirmation', async () => {
     const server = fakeServer({ ...ROUTES, 'PUT api/questionnaire/open': ok(overview({ open: true, changedAt: '2026-12-02T03:00:00.000Z' })) })
     const user = userEvent.setup()
     show(<Questionnaire />)
@@ -147,7 +147,8 @@ describe('家长问卷: opening and closing', () => {
     const opener = screen.getByRole('button', { name: '打开问卷' })
     await user.click(opener)
     const dialog = screen.getByRole('dialog', { name: '打开家长问卷？' })
-    expect(dialog).toHaveTextContent('校规补充发布、主人同意后才能打开')
+    expect(dialog).toHaveTextContent('打开以后，所有登录学校网站的家长马上能看到问卷、能提交。')
+    expect(dialog).not.toHaveTextContent('校规补充发布')
     await user.click(within(dialog).getByRole('button', { name: '先不开' }))
     expect(opener).toHaveFocus()
     expect(server.calls.some((call) => call.method === 'PUT')).toBe(false)
