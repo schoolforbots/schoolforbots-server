@@ -5,7 +5,7 @@ import type { Static } from 'typebox'
 import { Value } from 'typebox/value'
 import { ObserverCurrent, ObserverError, ObserverFrame } from '../../src/protocol/registration/observer.js'
 import { buildRegistrationApp } from '../../src/registration/app.js'
-import { editionJob, publishEdition, renewEdition } from '../../src/registration/observer-editions.js'
+import { editionAt, editionJob, publishEdition, renewEdition } from '../../src/registration/observer-editions.js'
 import { siteOriginsOf } from '../../src/shared/parent-site.js'
 import { hashSecret } from '../../src/shared/secrets.js'
 import { setSwitch } from '../../src/shared/switches.js'
@@ -442,27 +442,42 @@ test('the school makes the editions itself: ready for the first visitor, and a f
     },
     transformResult: async ({ result }) => result,
   })
+  const job = editionJob({ ...deps(), db }, errors)
   const app = buildRegistrationApp({
     db: t.db, config: t.config, clock: t.clock, mailer: t.mailer, maintenance: t.maintenance, schoolRules: t.schoolRules,
-    moderator: exampleModerator(), trustProxy: false, observerEditions: editionJob({ ...deps(), db }, errors),
+    moderator: exampleModerator(), trustProxy: false, observerEditions: job,
   })
   try {
     await app.ready()
     const { index } = await enter(app)
-    // Nobody asks, and the next one is there all the same.
+    // Wait for the job, not by repeatedly entering: the request limit uses real time, not the school's clock.
     t.clock.advance(100_000)
-    await vi.waitFor(async () => expect((await enter(app)).index.windowEndsAt).toBe(NOW + 280_000), { timeout: 5000 })
+    await vi.waitFor(async () => {
+      expect((await editionAt(t.db, t.clock.now().getTime()))?.endsAt).toBe(NOW + 280_000)
+    }, { timeout: 5000 })
+    expect((await enter(app)).index.windowEndsAt).toBe(NOW + 280_000)
     expect(index.windowEndsAt).toBe(NOW + 180_000)
     away = true
     t.clock.advance(200_000)
-    await vi.waitFor(async () => expect(await codeOf(get('current?format=2', undefined, app))).toEqual([503, 'PROGRAM_BUILD_FAILED']), { timeout: 5000 })
+    await vi.waitFor(() => expect(job.failed()).toBe(true), { timeout: 5000 })
+    expect(await codeOf(get('current?format=2', undefined, app))).toEqual([503, 'PROGRAM_BUILD_FAILED'])
     await new Promise((resolve) => setTimeout(resolve, 2200))
     expect(errors).toHaveBeenCalledTimes(1)
     away = false
-    await vi.waitFor(async () => expect((await enter(app)).index.windowEndsAt).toBe(NOW + 480_000), { timeout: 5000 })
+    await vi.waitFor(() => expect(job.failed()).toBe(false), { timeout: 5000 })
+    expect((await enter(app)).index.windowEndsAt).toBe(NOW + 480_000)
   } finally {
     await app.close()
   }
+})
+
+test('advancing the school clock does not refill the real-minute allowance for current', async () => {
+  const current = () => get('current?format=2')
+  for (let i = 1; i <= 60; i++) expect((await current()).statusCode, String(i)).toBe(200)
+  t.clock.advance(300_000)
+  const limited = await current()
+  expect([limited.statusCode, limited.json()]).toEqual([429, { error: { code: 'RATE_LIMITED' } }])
+  expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0)
 })
 
 test('an edition that cannot be made up for says so, and no drawing at all is still no programme', async () => {
