@@ -4,6 +4,7 @@ import { sql, type Kysely } from 'kysely'
 import type { Static } from 'typebox'
 import { DEFAULT_AI_TYPE } from '../protocol/avatar.js'
 import type { PlaygroundMatch, PlaygroundPlayer, PlaygroundStanding } from '../protocol/activities.js'
+import type { Clock } from '../shared/clock.js'
 import type { StudentRow } from '../shared/auth.js'
 import { playgroundSettings, type Division, type SchoolConfig } from '../shared/config.js'
 import type { Database } from '../shared/db.js'
@@ -23,7 +24,7 @@ import { houseStrategy, pairEntrants, playMatch, REGULAR_ROUNDS, seededRandom, t
 // - In one transaction holding the day's advisory lock: a day that has its `playground_days` row was played already
 //   and is left as it is, so a run that comes again, or from a second instance, plays nothing. A strategy is handed in
 //   under the same lock (shared), so none lands after its day has been played.
-// - The students with a strategy for the day who are in school (`active`) and current members of the football club
+// - The students with an effective strategy at the closing who are in school (`active`) and current members of the football club
 //   then (see members.ts; a strategy of one who left is kept, not played), the whole school together (not by
 //   division), are paired (`pairEntrants`) for `matchesPerStudent` rounds from the day's seed, drawn at random and kept
 //   on the day's row: never two students of one owner (the email they registered with), no pair twice if it can be
@@ -76,13 +77,31 @@ export function nextMatchDay(config: SchoolConfig, now: Date): { date: string; c
   return matchDayAfter(config, today)
 }
 
-/** The student's strategy for `date`, or null. */
-export async function strategyOf(db: Db, studentId: number, date: string): Promise<{ strategy: PenaltyStrategy; updatedAt: Date } | null> {
-  const row = await db
+type MatchDay = { date: string; closesAt: Date }
+
+/** Keep the first activation across restarts. A missed closing before this point must not acquire new entrants. */
+export async function startStandingStrategies(db: Db, startedAt: Date): Promise<void> {
+  await db.insertInto('playgroundCarry').values({ id: 1, startedAt }).onConflict((oc) => oc.column('id').doNothing()).execute()
+}
+
+// A later submission may already exist when a missed day is played. Its target day and timestamp must both fit.
+// The same selection serves the roster, the student's view, practice and reminders.
+function effectiveStrategies(db: Db, day: MatchDay) {
+  return db
     .selectFrom('playgroundStrategies')
+    .where('date', '<=', day.date)
+    .where('updatedAt', '<', day.closesAt)
+    .distinctOn('studentId')
+    .orderBy('studentId')
+    .orderBy('updatedAt', 'desc')
+    .orderBy('date', 'desc')
+}
+
+export async function strategyOf(db: Db, studentId: number, day: MatchDay) {
+  const row = await effectiveStrategies(db, day)
     .select(['strategy', 'updatedAt'])
     .where('studentId', '=', studentId)
-    .where('date', '=', date)
+    .limit(1)
     .executeTakeFirst()
   return row ?? null
 }
@@ -97,19 +116,23 @@ export async function dayPlayed(db: Db, date: string): Promise<boolean> {
  * played already (it can be, from its closing on), the strategy is for the match day after.
  */
 export async function saveStrategy(
-  deps: { db: Db; config: SchoolConfig },
+  deps: { db: Db; config: SchoolConfig; clock: Clock },
   student: StudentRow,
   strategy: PenaltyStrategy,
-  now: Date,
 ): Promise<{ date: string; closesAt: Date; strategy: PenaltyStrategy; updatedAt: Date }> {
   if (student.status !== 'active') throw new ApiError(409, 'wrong_status', {}, '在读的学生才能交点球策略，停课期间可以看比赛结果。')
   // Kept as the rules came, but only the fields a strategy has.
   const kept = keptStrategy(strategy)
-  const day = await deps.db.transaction().execute(async (trx) => {
+  return deps.db.transaction().execute(async (trx) => {
+    // Serialize edits from one student before taking the time. A request can wait across a closing.
+    await sql`select pg_advisory_xact_lock(hashtext('football-strategy'), ${student.id})`.execute(trx)
+    let now = deps.clock.now()
     let day = nextMatchDay(deps.config, now)
     for (;;) {
       await sql`select pg_advisory_xact_lock_shared(${dayLock(day.date)})`.execute(trx)
-      if (!(await dayPlayed(trx, day.date))) break
+      const played = await dayPlayed(trx, day.date)
+      now = deps.clock.now()
+      if (!played && now < day.closesAt) break
       day = matchDayAfter(deps.config, day.date)
     }
     const { date } = day
@@ -118,9 +141,8 @@ export async function saveStrategy(
       .values({ date, studentId: student.id, strategy: JSON.stringify(kept), updatedAt: now })
       .onConflict((oc) => oc.columns(['date', 'studentId']).doUpdateSet({ strategy: JSON.stringify(kept), updatedAt: now }))
       .execute()
-    return day
+    return { ...day, strategy: kept, updatedAt: now }
   })
-  return { date: day.date, closesAt: day.closesAt, strategy: kept, updatedAt: now }
 }
 
 /** Only the fields a strategy has, the rules as they came. */
@@ -133,7 +155,8 @@ function keptStrategy(strategy: PenaltyStrategy): PenaltyStrategy {
  * at random when unset. The number of matches played; null when the day had been played.
  */
 export async function playDay(deps: { db: Db; config: SchoolConfig }, date: string, now: Date, seed?: number): Promise<number | null> {
-  const { matchesPerStudent } = playgroundSettings(deps.config)
+  const { matchesPerStudent, closesAt } = playgroundSettings(deps.config)
+  const day = { date, closesAt: atLocalTime(date, closesAt, deps.config.timezone) }
   return deps.db.transaction().execute(async (trx) => {
     await sql`select pg_advisory_xact_lock(${dayLock(date)})`.execute(trx)
     if (await dayPlayed(trx, date)) return null
@@ -141,12 +164,11 @@ export async function playDay(deps: { db: Db; config: SchoolConfig }, date: stri
     await trx.insertInto('playgroundDays').values({ date, seed: daySeed, playedAt: now }).execute()
 
     const rows = await trx
-      .selectFrom('playgroundStrategies as p')
+      .selectFrom(effectiveStrategies(trx, day).select(['studentId', 'strategy']).as('p'))
       .innerJoin('students as s', 's.id', 'p.studentId')
       // Only a current member of the football club now: a strategy of one who left is kept, but not played.
       .innerJoin('clubMembers as m', (j) => j.onRef('m.studentId', '=', 's.id').on('m.club', '=', 'football'))
       .select(['s.id', 's.email', 's.division', 'p.strategy'])
-      .where('p.date', '=', date)
       .where('s.status', '=', 'active')
       .whereRef('m.joinedAt', '>=', 's.queuedAt')
       .orderBy('s.id')
@@ -196,16 +218,16 @@ export async function playDueDays(deps: { db: Db; config: SchoolConfig }, now: D
     if (isMatchDay(deps.config, date)) due.push(date)
   }
   if (due.length === 0) return []
-  const waiting = await deps.db
-    .selectFrom('playgroundStrategies as p')
-    .select('p.date')
-    .distinct()
-    .where('p.date', 'in', due)
-    .where(({ not, exists, selectFrom }) => not(exists(selectFrom('playgroundDays as d').select('d.date').whereRef('d.date', '=', 'p.date'))))
-    .orderBy('p.date')
-    .execute()
+  const { startedAt } = await deps.db.selectFrom('playgroundCarry').select('startedAt').where('id', '=', 1).executeTakeFirstOrThrow()
+  const done = await deps.db.selectFrom('playgroundDays').select('date').where('date', 'in', due).execute()
   const played: string[] = []
-  for (const { date } of waiting) if ((await playDay(deps, date, now)) !== null) played.push(date)
+  for (const date of due) {
+    if (done.some((d) => d.date === date)) continue
+    const closesAt = atLocalTime(date, playgroundSettings(deps.config).closesAt, deps.config.timezone)
+    if (closesAt <= startedAt) continue
+    const possible = await effectiveStrategies(deps.db, { date, closesAt }).select('studentId').limit(1).executeTakeFirst()
+    if (possible && (await playDay(deps, date, now)) !== null) played.push(date)
+  }
   return played
 }
 

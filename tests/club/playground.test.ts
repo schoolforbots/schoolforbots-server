@@ -1,3 +1,5 @@
+import { Migrator } from 'kysely/migration'
+import { migrationProvider } from '../../src/shared/db.js'
 import { Value } from 'typebox/value'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { playMatch, type PenaltyStrategy } from '../../src/club/penalties.js'
@@ -42,6 +44,10 @@ beforeEach(async () => {
   t = await buildTestApp()
   t.clock.set(NOON)
   switchedOff = new Set()
+  await startClub()
+})
+
+async function startClub() {
   club = createClubService({
     db: t.db,
     config: t.config,
@@ -52,7 +58,7 @@ beforeEach(async () => {
     activities: { moderator: exampleModerator() },
   })
   await club.app.ready()
-})
+}
 
 afterEach(async () => {
   await club.app.close()
@@ -108,7 +114,8 @@ describe('handing in a strategy', () => {
       closesAt: '2026-11-05T13:00:00.000Z',
       open: true,
       played: false,
-      strategy: null,
+      strategy: OTHER,
+      updatedAt: '2026-11-03T12:59:00.000Z',
     })
     const late = await submit(a.key)
     expect(late.statusCode).toBe(200)
@@ -165,6 +172,69 @@ describe('handing in a strategy', () => {
 })
 
 describe('playing a day', () => {
+  test('without a new submission, eligible students continue across a restart, once per day', async () => {
+    const [a, b, c, d] = [await student(), await student(), await student(), await student()]
+    const deps = { db: t.db, config: t.config }
+    for (const st of [a, b, c]) expect((await submit(st.key)).statusCode).toBe(200)
+    expect(await playDueDays(deps, CLOSING)).toEqual([TODAY])
+    const first = await matches()
+    await leave(t.db, b.id, 'football')
+    await t.db.updateTable('students').set({ status: 'suspended' }).where('id', '=', c.id).execute()
+    const friday = new Date('2026-11-06T09:00:00+08:00')
+    await club.app.close()
+    t.clock.set(friday)
+    await startClub()
+    const runs = await Promise.all([playDueDays(deps, friday), playDueDays(deps, friday)])
+    expect(runs.flat()).toEqual([THURSDAY])
+    expect(await playDueDays(deps, friday)).toEqual([])
+    const rows = await matches()
+    expect(rows.slice(0, first.length)).toEqual(first)
+    expect(rows.slice(first.length)).toHaveLength(3)
+    for (const row of rows.slice(first.length)) {
+      expect(row).toMatchObject({ date: THURSDAY, aStudentId: a.id, bStudentId: null, aStrategy: STRATEGY })
+    }
+    expect((await call('GET', '/v1/me/clubs/football/today', d.key)).json().strategy).toBeNull()
+    expect(await t.db.selectFrom('playgroundStrategies').select('date').execute()).toHaveLength(3)
+  })
+
+  test('an old strategy is available after upgrade, without replaying past closings or using later edits', async () => {
+    await club.app.close()
+    const migrator = new Migrator({ db: t.db, provider: migrationProvider })
+    expect((await migrator.migrateTo('0050_portraits')).error).toBeUndefined()
+    const a = await student()
+    const deps = { db: t.db, config: t.config }
+    await t.db.insertInto('playgroundStrategies').values({
+      studentId: a.id, date: '2026-10-27', updatedAt: REGISTERED, strategy: JSON.stringify(STRATEGY),
+    }).execute()
+    expect((await migrator.migrateToLatest()).error).toBeUndefined()
+    await startClub()
+    expect((await submit(a.key, { shots: ['L'] })).statusCode).toBe(400)
+    expect((await call('GET', '/v1/me/clubs/football/today', a.key)).json()).toMatchObject({
+      strategy: STRATEGY, updatedAt: REGISTERED.toISOString(),
+    })
+    expect((await call('POST', '/v1/me/clubs/football/practice', a.key)).statusCode).toBe(200)
+    t.clock.set(CLOSING)
+    expect((await submit(a.key, OTHER)).json().date).toBe(THURSDAY)
+    const friday = new Date('2026-11-06T08:00:00+08:00')
+    expect(await playDueDays(deps, friday)).toEqual([TODAY, THURSDAY])
+    expect((await matches()).map((r) => r.aStrategy)).toEqual([STRATEGY, STRATEGY, STRATEGY, OTHER, OTHER, OTHER])
+    expect(await t.db.selectFrom('playgroundDays').select('date').orderBy('date').execute()).toEqual([{ date: TODAY }, { date: THURSDAY }])
+  })
+
+  test('a later target or a timestamp at the closing cannot change a missed match', async () => {
+    const a = await student()
+    const b = await student()
+    await t.db.insertInto('playgroundStrategies').values([
+      { studentId: a.id, date: '2026-10-29', strategy: JSON.stringify(STRATEGY), updatedAt: REGISTERED },
+      { studentId: a.id, date: TODAY, strategy: JSON.stringify(OTHER), updatedAt: CLOSING },
+      { studentId: b.id, date: THURSDAY, strategy: JSON.stringify(OTHER), updatedAt: NOON },
+    ]).execute()
+    expect(await playDueDays(t, new Date('2026-11-04T08:00:00+08:00'))).toEqual([TODAY])
+    const rows = await matches()
+    expect(rows).toHaveLength(3)
+    for (const row of rows) expect(row).toMatchObject({ aStudentId: a.id, aStrategy: STRATEGY, bStudentId: null })
+  })
+
   test('at the closing, each student with a strategy plays three matches, the whole school together, a pure function of what is stored', async () => {
     const [a, b, c] = [await student(), await student(), await student()]
     const senior = await student({ division: 'senior' })
@@ -239,7 +309,7 @@ describe('playing a day', () => {
     expect(await playDueDays(deps, new Date('2026-11-05T08:00:00+08:00'))).toEqual([TODAY])
     const days = await t.db.selectFrom('playgroundDays').select('date').execute()
     expect(days).toEqual([{ date: TODAY }])
-    expect(await playDueDays(deps, new Date('2026-11-05T21:00:00+08:00'))).toEqual([])
+    expect(await playDueDays(deps, new Date('2026-11-05T21:00:00+08:00'))).toEqual([THURSDAY])
   })
 
   test('another set of match days in the config', async () => {
@@ -628,7 +698,7 @@ describe('the reminder of no strategy', () => {
   const TUESDAY_TEXT = '足球社下一场点球大战在11月3日周二 21:00，你还没交策略。没交就不参加；交了以后，比赛前随时可以改。'
   const THURSDAY_TEXT = '足球社下一场点球大战在11月5日周四 21:00，你还没交策略。没交就不参加；交了以后，比赛前随时可以改。'
 
-  test('for the next match day until the member hands one in; from its closing on, for the match day after', async () => {
+  test('a strategy stops the reminder across successive match days', async () => {
     const a = await student()
     expect(await remind(a.id, () => true)).toContain(TUESDAY_TEXT)
     // Handing one in: the reply is worked out afresh.
@@ -636,14 +706,16 @@ describe('the reminder of no strategy', () => {
     expect(handed.json<{ reminders: string }>().reminders).not.toContain('足球社')
     t.clock.set(new Date('2026-11-03T20:59:00+08:00'))
     expect(await remind(a.id, () => true)).not.toContain('足球社')
-    // 21:00: Tuesday's is closed, Thursday has none.
+    // 21:00: Tuesday's strategy also covers Thursday.
     t.clock.set(CLOSING)
-    expect(await remind(a.id, () => true)).toContain(THURSDAY_TEXT)
+    expect(await remind(a.id, () => true)).not.toContain('足球社')
+    const newcomer = await student()
+    expect(await remind(newcomer.id, () => true)).toContain(THURSDAY_TEXT)
     expect((await submit(a.key, OTHER)).json<{ date: string }>().date).toBe(THURSDAY)
     expect(await remind(a.id, () => true)).not.toContain('足球社')
     // A day that is not a match day: the next one.
     t.clock.set(new Date('2026-11-06T09:00:00+08:00'))
-    expect(await remind(a.id, () => true)).toContain('足球社下一场点球大战在11月10日周二 21:00，你还没交策略。')
+    expect(await remind(a.id, () => true)).not.toContain('足球社')
   })
 
   test('not to one who is not a member, left, or is out of school, nor while the club is closed', async () => {

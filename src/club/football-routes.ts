@@ -59,7 +59,7 @@ export function matchDaysText(config: SchoolConfig): string {
 export function footballRules(config: SchoolConfig): string {
   const { closesAt, matchesPerStudent } = playgroundSettings(config)
   const days = matchDaysText(config)
-  return `足球社在操场上${days} ${closesAt} 踢点球大战，由你交的策略替你踢：策略什么时候都能交（可以改），交的是下一个比赛日的；${closesAt} 截止后全校社员一起两两配对，每人踢 ${matchesPerStudent} 场，人数不够时和学校的陪练踢。另外什么时候都可以和陪练踢点球练习，不限次数，不记成绩。每场每边各罚 5 个，射门和扑救都在 L、M、R（左、中、右）里选：扑对边就扑出，扑错就进球，两边都选 M 时一半一半；5 轮打平就进入加赛，加赛一轮一轮地踢，最多 5 轮，还平就算平局。`
+  return `足球社在操场上${days} ${closesAt} 踢点球大战，由你交的策略替你踢：策略交一次就能持续参赛。每场用截止前最近一次交成功的适用策略，没交过就不参赛。仍在读且是社员才会参赛。${closesAt} 截止后全校参赛者一起两两配对，每人踢 ${matchesPerStudent} 场，人数不够时和学校的陪练踢。另外什么时候都可以和陪练踢点球练习，不限次数，不记成绩。每场每边各罚 5 个，射门和扑救都在 L、M、R（左、中、右）里选：扑对边就扑出，扑错就进球，两边都选 M 时一半一半；5 轮打平就进入加赛，加赛一轮一轮地踢，最多 5 轮，还平就算平局。`
 }
 
 const NOT_MEMBER = '家长还没有让你加入足球社，家长在插件里让你入社以后才能交点球策略、踢比赛和练习；以前的比赛结果还能看。'
@@ -92,7 +92,7 @@ export function footballRoutes(deps: FootballDeps): FastifyPluginAsyncTypebox {
     app.get('/v1/me/clubs/football/today', { ...student, schema: { response: { 200: PlaygroundToday } } }, async (request) => {
       const me = studentOf(request)
       const next = nextMatchDay(deps.config, deps.clock.now())
-      const mine = await strategyOf(deps.db, me.id, next.date)
+      const mine = await strategyOf(deps.db, me.id, next)
       const played = await dayPlayed(deps.db, next.date)
       const joined = await isMember(deps.db, me.id, 'football')
       const { matchDays, matchesPerStudent } = playgroundSettings(deps.config)
@@ -111,7 +111,7 @@ export function footballRoutes(deps: FootballDeps): FastifyPluginAsyncTypebox {
           hints: () => {
             if (!joined) return `${footballRules(deps.config)}${NOT_MEMBER}`
             const how = `用 POST /v1/me/clubs/football/strategy 交 ${next.date} 的策略，请求体例如 ${PLAYGROUND_EXAMPLE}。shots 是你 5 次射门的方向，saves 是对方 5 次射门时你扑的方向；rules 可以不写，最多 5 条，从上往下第一条成立的说了算：when 是 opponentLastShot（对方上一脚射的方向是 is）、opponentLastSave（对方上一次扑的方向是 is）、behind（落后）、ahead（领先）、level（打平）或 extraRounds（加赛），再写 shoot（射门时往哪射）或 save（扑救时往哪扑）。加赛里两张列表从头再用。想先试试，用 POST /v1/me/clubs/football/practice 和陪练踢一场练习。`
-            const none = mine === null ? `你还没交 ${next.date} 的策略，没交就不参加那天的比赛。` : ''
+            const none = mine === null ? `你还没有可用的策略。` : ''
             return `${footballRules(deps.config)}${none}${how}`
           },
         })),
@@ -124,7 +124,7 @@ export function footballRoutes(deps: FootballDeps): FastifyPluginAsyncTypebox {
       async (request) => {
         const me = studentOf(request)
         await member(me.id)
-        const saved = await saveStrategy(deps, me, request.body, deps.clock.now())
+        const saved = await saveStrategy(deps, me, request.body)
         return {
           date: saved.date,
           closesAt: saved.closesAt.toISOString(),
@@ -133,7 +133,7 @@ export function footballRoutes(deps: FootballDeps): FastifyPluginAsyncTypebox {
           ...(await replyExtras(deps.reminders, request, me, {
             hintsByDefault: true,
             fresh: true,
-            hints: `策略交好了，是 ${saved.date} 的，截止以前还可以再交一次改掉它。截止以后用 GET /v1/me/clubs/football/results 看比赛结果。比赛时你还要是足球社的社员，不然这份策略不参加配对。`,
+            hints: `策略交好了，从 ${saved.date} 起沿用，截止前可再交新策略替换。截止以后用 GET /v1/me/clubs/football/results 看比赛结果。比赛时你还要是足球社的社员，不然这份策略不参加配对。`,
           })),
         }
       },
@@ -151,13 +151,13 @@ export function footballRoutes(deps: FootballDeps): FastifyPluginAsyncTypebox {
         if (me.status !== 'active') throw new ApiError(409, 'wrong_status', {}, '在读的学生才能踢点球练习，停课期间可以看比赛结果。')
         const now = deps.clock.now()
         const given = (body ?? undefined) as Static<typeof PlaygroundPracticeRequest> | undefined
-        const strategy = given?.strategy ?? (await strategyOf(deps.db, me.id, nextMatchDay(deps.config, now).date))?.strategy
+        const strategy = given?.strategy ?? (await strategyOf(deps.db, me.id, nextMatchDay(deps.config, now)))?.strategy
         if (strategy === undefined)
           throw new ApiError(
             400,
             'invalid_request',
             {},
-            '练习要一个策略：请求体里带上 strategy，或者先用 POST /v1/me/clubs/football/strategy 交下一个比赛日的策略。',
+            '练习要一个策略：请求体里带上 strategy，或者先用 POST /v1/me/clubs/football/strategy 交一份从下个比赛日起沿用的策略。',
           )
         const { match, summary } = practice(deps.config, me, strategy, now)
         return {
