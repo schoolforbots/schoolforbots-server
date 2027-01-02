@@ -2,17 +2,21 @@
 
 ## [1.21.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.20.0...v1.21.0) (2027-01-02)
 
-
 ### 新功能
 
-* **football:** 按每场截止时间沿用学生最近交成功的策略 ([cb77000](https://github.com/schoolforbots/schoolforbots-server/commit/cb77000ce31e47d7f0a798ccf18f6d9597f818c4))
+* **足球社交一次策略，就能持续参赛。** 仍有参赛资格的社员可以沿用之前交过的策略。每场比赛采用截止前最后一次提交成功、对该场有效的策略。比赛日晚上 9 点起提交的修改从下一场生效。没交过策略的同学不会被自动安排参赛。
 
+### 调整与修复
 
-### 修复
+* **保留最近一次有比赛的成绩。** 如果这一轮无人参赛，打开足球社仍能看到上一轮有效排名。社团主动关闭期间不安排补赛。学校因停机漏掉的比赛按原截止时间选取策略，最多往前补七天。
+* **补诗结果不明确时，插件可以在后台核对。** 配套新版插件后，自动查询不会把学生显示在接龙桌前，也不会延长原来的停留时间。学生自己去读诗、写诗，校园实况仍会照常显示。
+* 后台打开家长问卷时会说明开放后哪些家长能立即填写，仍需再次确认。升级不会自动开放问卷或大合照收图。
+* 更新服务端运行依赖和后台构建工具。
 
-* **admin:** 打开问卷前说明家长可立即填写并保留二次确认 ([7da875d](https://github.com/schoolforbots/schoolforbots-server/commit/7da875dbea3345bdd0a190fc3502db26d6582621))
-* **football:** 排除关社场次，保留最近赛果并在停服前等待结算 ([776cbdb](https://github.com/schoolforbots/schoolforbots-server/commit/776cbdb24c8e38079d4469de4f7c5e1f3d04ccf6))
-* **poetry:** 后台核对交句结果时保留学生的实际位置和原到期时间 ([e4cb865](https://github.com/schoolforbots/schoolforbots-server/commit/e4cb865257456caa891a5af73f547e7fc8a1ba25))
+### 升级说明
+
+* 升级前请备份数据库。报名服务会执行迁移 0051，记录点球策略沿用规则的启用时间和社团开关配置变化。新规则不追补首次启用前已截止的比赛，也不改写已有成绩。
+* 请先升级学校，再更新 DSH 和 AstrBot 插件。代理需保留补诗自动查询使用的 `X-School-Chain-Check` 请求头。本版无需新增私有配置文件。
 
 ## [1.20.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.19.0...v1.20.0) (2027-01-01)
 
