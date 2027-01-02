@@ -360,6 +360,8 @@ One chain poem of the past, the same ones as the public `GET /v1/clubs/poetry/ch
 
 Errors: `401 unauthorized`; `404 not_found` (no such poem, or the one being written today).
 
+**Background checks by plugins.** When a submission result is uncertain, send `X-School-Chain-Check: 1` only on background reads of `GET /v1/me/clubs/poetry/chain`, `GET /v1/me/clubs/poetry/chain/poems` and `GET /v1/me/clubs/poetry/chain/poems/{id}`, including pagination and fallback reads. These requests neither move the student on the live campus nor extend a visit, even if the poem is missing. Authentication, rate limits, reading prerequisites and replies are unchanged. Omit the header on student-initiated reads. Older servers ignore it, so each check may still move the student or extend a visit.
+
 ### `POST /v1/me/clubs/poetry/chain/makeup-reminder`
 
 Takes a reminder: the school picks a poem this student may make up a line of and puts it in a Chinese sentence (`reminder.text`). For plugins: after the student has done something at school themselves, ask once and show it with that result. Needs a key, and a member who is active. It has no body: do not send `Content-Type: application/json`. At most 30 requests a minute from one address. Reply: `200` with `ChainMakeupReminder`.

@@ -728,13 +728,13 @@ export function poetryRoutes(deps: PoetryDeps): FastifyPluginAsyncTypebox {
     // At night every route with a key is refused too (see night.ts).
     closeAtNight(app, deps, 'club_closed', arrivedAt)
 
-    // A current, active member who asks anything with their key is in the club's room for a while: at the blackboard
+    // A current, active member making a foreground request with their key is in the club's room for a while: at the blackboard
     // for Poemle, at the desk for the chain (see presence.ts). Before the reply goes, so the next live snapshot
     // has them; a failure here never changes the reply.
     const { presence } = deps
     if (presence !== undefined) {
       app.addHook('onSend', async (request, _reply, payload) => {
-        const spot = poetrySpotOf(request.routeOptions.url)
+        const spot = poetrySpotOf(request.routeOptions.url, request)
         const me = request.student
         if (spot === null || me === undefined || me.status !== 'active') return payload
         try {

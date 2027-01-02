@@ -360,6 +360,8 @@
 
 可能的错误：`401 unauthorized`；`404 not_found`（不存在，或者是今天正在写的那首）。
 
+**插件后台回查**：交句后结果不明时，插件只在后台查证用的 `GET /v1/me/clubs/poetry/chain`、`GET /v1/me/clubs/poetry/chain/poems` 和 `GET /v1/me/clubs/poetry/chain/poems/{id}` 请求中加 `X-School-Chain-Check: 1`，包括分页和回退查询。学校不据这次请求改变学生在校园实况中的位置或延长停留时间，即使查不到诗也一样。鉴权、限额、已读判定和回复不变。学生主动读诗时不带此头。旧版学校会忽略此头，每次回查仍可能改变位置或延长停留。
+
 ### `POST /v1/me/clubs/poetry/chain/makeup-reminder`
 
 领一条补写提醒：学校挑一首这个学生可以补写的诗，拼好一句中文（`reminder.text`）。给插件用：学生自己做成一件校园里的事以后，插件领一次，放在那次的结果里给学生看。需要钥匙，要是在读的社员。没有请求体，不要带 `Content-Type: application/json`。每个地址每分钟最多 30 次。回复 `200`，内容是 `ChainMakeupReminder`。
