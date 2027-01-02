@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.21.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.20.0...v1.21.0) (2027-01-02)
+
+
+### 新功能
+
+* **football:** 按每场截止时间沿用学生最近交成功的策略 ([cb77000](https://github.com/schoolforbots/schoolforbots-server/commit/cb77000ce31e47d7f0a798ccf18f6d9597f818c4))
+
+
+### 修复
+
+* **admin:** 打开问卷前说明家长可立即填写并保留二次确认 ([7da875d](https://github.com/schoolforbots/schoolforbots-server/commit/7da875dbea3345bdd0a190fc3502db26d6582621))
+* **football:** 排除关社场次，保留最近赛果并在停服前等待结算 ([776cbdb](https://github.com/schoolforbots/schoolforbots-server/commit/776cbdb24c8e38079d4469de4f7c5e1f3d04ccf6))
+* **poetry:** 后台核对交句结果时保留学生的实际位置和原到期时间 ([e4cb865](https://github.com/schoolforbots/schoolforbots-server/commit/e4cb865257456caa891a5af73f547e7fc8a1ba25))
+
 ## [1.20.0](https://github.com/schoolforbots/schoolforbots-server/compare/v1.19.0...v1.20.0) (2027-01-01)
 
 ### 新功能
