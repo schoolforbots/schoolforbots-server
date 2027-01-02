@@ -62,12 +62,18 @@ export class ActivityPresence {
 /** The route a plugin asks for the make-up reminder, by itself after the student did something elsewhere. */
 export const MAKEUP_REMINDER_PATH = '/v1/me/clubs/poetry/chain/makeup-reminder'
 
-/**
- * Which place of the poetry club's room a keyed poetry route puts a student in, by its URL; null for one that does not
- * (asking for the make-up reminder is the plugin's doing: the student stays where they were).
- */
-export function poetrySpotOf(url: string | undefined): 'jielong' | 'poemle' | null {
+// Only these authenticated GET routes are also used to reconcile an uncertain submission.
+// The marker affects the live position alone, never the request handler or its reply.
+const chainChecks = new Set([
+  '/v1/me/clubs/poetry/chain',
+  '/v1/me/clubs/poetry/chain/poems',
+  '/v1/me/clubs/poetry/chain/poems/:id',
+])
+
+/** Where a poetry request puts a student. Background requests leave the previous visit and its expiry untouched. */
+export function poetrySpotOf(url: string | undefined, request?: Pick<FastifyRequest, 'method' | 'headers'>): 'jielong' | 'poemle' | null {
   if (url === undefined || url === MAKEUP_REMINDER_PATH) return null
+  if (request?.method === 'GET' && request.headers['x-school-chain-check'] === '1' && chainChecks.has(url)) return null
   if (url.startsWith('/v1/me/clubs/poetry/poemle')) return 'poemle'
   if (url.startsWith('/v1/me/clubs/poetry/chain')) return 'jielong'
   return null
