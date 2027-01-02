@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
+import type { Static } from 'typebox'
 import { describe, expect, test } from 'vitest'
+import type { ActivityList } from '../../src/protocol/activities.js'
 import { CHAIN_CLIENTS, chainDays, type Reply } from './helpers/chain-day.js'
 
 // The chain of the day, before and after lines could be made up in the poems of other days: two days of it, as three
@@ -11,6 +13,23 @@ const CHAIN = '/v1/me/clubs/poetry/chain'
 const before = JSON.parse(readFileSync(new URL('../fixtures/chain-day-replies.json', import.meta.url), 'utf8')) as {
   hints: Record<string, string>
   replies: Reply[]
+}
+
+/** The shared activities list now describes standing football strategies. Keep the recorded replies intact. */
+function withStandingStrategyCopy(reply: Reply): Reply {
+  if (reply.url !== '/v1/me/activities' || reply.status !== 200) return reply
+  const body = structuredClone(reply.body) as Static<typeof ActivityList>
+  const football = body.activities.find((a) => a.id === 'football')!
+  const submit = football.routes.find((r) => r.method === 'POST' && r.path === '/v1/me/clubs/football/strategy')!
+  const oldRule = '策略什么时候都能交（可以改），交的是下一个比赛日的；21:00 截止后全校社员一起两两配对'
+  expect(football.description).toContain(oldRule)
+  expect(submit.what).toBe('交下一个比赛日的策略，或者改掉已经交的')
+  football.description = football.description.replace(
+    oldRule,
+    '策略交一次就能持续参赛。每场用截止前最近一次交成功的适用策略，没交过就不参赛。仍在读且是社员才会参赛。21:00 截止后全校参赛者一起两两配对',
+  )
+  submit.what = '交一份从下个比赛日起沿用的策略，或更新已有策略'
+  return { ...reply, body }
 }
 
 /** The lists and poems of the past say of each line when it was made up: null on all of these. Taken out. */
@@ -32,7 +51,9 @@ describe('two days of the chain get the replies of the version before', () => {
     const replies = (await chainDays(client)).map(withoutMadeUp)
     // Nothing told to a client of the day, its hints and errors too, speaks of making up lines or names its routes.
     expect(JSON.stringify(replies)).not.toMatch(/makeup|unfinished|补/)
-    const expected = before.replies.filter((r) => client === 'plain' || r.step !== 'the half poem of yesterday')
+    const expected = before.replies
+      .filter((r) => client === 'plain' || r.step !== 'the half poem of yesterday')
+      .map(withStandingStrategyCopy)
 
     if (client !== 'hinted') {
       expect(replies).toEqual(expected)
